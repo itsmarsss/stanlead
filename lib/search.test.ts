@@ -162,6 +162,9 @@ describe("helpers", () => {
 
   it("isBlocked covers pinterest.*, quora and search engine pages", () => {
     expect(isBlocked("https://pinterest.com/x")).toBe(true);
+    expect(isBlocked("https://rocketreach.co/rachel-aaker-email_1")).toBe(true);
+    expect(isBlocked("https://www.zoominfo.com/p/x")).toBe(true);
+    expect(isBlocked("https://theorg.com/org/cocokind")).toBe(false);
     expect(isBlocked("https://www.google.com/search?q=x")).toBe(true);
     expect(isBlocked("https://www.bing.com/search?q=x")).toBe(true);
     expect(isBlocked("https://blog.google.com/post")).toBe(false);

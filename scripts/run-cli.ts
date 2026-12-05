@@ -12,7 +12,9 @@ import { DemoLabel, ProfileSchema, type RunRequest } from "../lib/schemas";
 type Args = { goal?: string; about?: string; name: string; links: string[]; know: string[]; live: boolean; pin?: string };
 
 function parseArgs(argv: string[]): Args {
-  const a: Args = { name: "CLI User", links: [], know: [], live: false };
+  // One word on purpose: the A-side search skips one-word names, so a run without --name never
+  // searches the web for a placeholder (a live run spent 2 searches on "CLI User").
+  const a: Args = { name: "You", links: [], know: [], live: false };
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i];
     const val = () => {

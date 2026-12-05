@@ -48,7 +48,7 @@ async function searchWith(provider: Provider, query: string, n: number, signal?:
   const hit = get<SearchResult[]>(key);
   if (hit) {
     h?.emit({ type: "debug", kind: "search", detail: { tag: provider, cache: true, query } });
-    return hit;
+    return hit.filter(r => !isBlocked(r.url));   // a domain blocked after the result was cached
   }
   const { q, site } = parseSite(query);
   const t0 = Date.now();
@@ -200,9 +200,19 @@ export function isSnippetOnly(url: string): boolean {
   return getEnv().SNIPPET_ONLY_DOMAINS.some(d => hostMatches(host, d.toLowerCase()));
 }
 
+// People-data brokers are never a source (D31): their pages expose emails and phone numbers, which
+// would then be shown as "evidence", and their "colleagues" lists aren't proof of where anyone
+// works. Always blocked, whatever BLOCK_DOMAINS says.
+export const DATA_BROKERS = [
+  "rocketreach.co", "rocketreach.com", "zoominfo.com", "contactout.com", "signalhire.com", "apollo.io", "lusha.com",
+  "leadiq.com", "adapt.io", "spokeo.com", "whitepages.com", "peoplefinders.com", "truepeoplesearch.com",
+  "fastpeoplesearch.com", "radaris.com", "beenverified.com", "nuwber.com", "clustrmaps.com", "idcrawl.com", "wiza.co",
+];
+
 export function isBlocked(url: string): boolean {
   const host = hostOf(url);
   if (/(^|\.)pinterest\.[a-z.]+$/.test(host)) return true;
+  if (DATA_BROKERS.some(d => hostMatches(host, d))) return true;
   if (getEnv().BLOCK_DOMAINS.some(d => hostMatches(host, d.toLowerCase()))) return true;
   if (/(^|\.)google\.[a-z.]+$/.test(host) && new URL(url).pathname.startsWith("/search")) return true;
   return SEARCH_ENGINE_HOSTS.some(d => hostMatches(host, d)) && /^\/(search|html)?$/.test(new URL(url).pathname.replace(/\/+$/, "") || "/");
