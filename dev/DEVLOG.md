@@ -15,6 +15,14 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sat Dec 5, 3:00 PM — research pipeline (#11 #12 #13 #14)
+**Did:** the real phase-1 steps: profile with the link-in-bio pivot and handles from URLs (#11), target spec and target discovery with LinkedIn titles and one fit call (#12), the orbit with a priority queue, page caps, org → linked upgrades and one lead round per target (#13), and "we think you know them" from A's footprint (#14). `scripts/orbit-fixtures.ts` measures the extractor on hand-labelled pages.
+**Numbers:** 223 unit tests, all on fakes. A whole phase 1 over a hand-written world (6 pages) runs through the runner in about 1 s with fakes; re-running it makes 0 network calls. Nothing was measured live: no keys on this machine.
+**Broke / learned:** an aborted page read (Find my path, step timeout) was cached as a 1-hour failure; fixed. The lead prompt and the fit prompt now list things in a stable order, so a re-run hits the LLM cache even when pages arrive in a different order. `eval/fixtures/pages/` only has 2 hand-written smoke pages: the 10 real pages still need picking from the spike's goals and labelling by a person.
+**Next:** someone with keys runs 5 goals through `npm run cli`, then `npx tsx scripts/orbit-fixtures.ts` once real pages are labelled.
+
+---
+
 ## Sat Dec 5, 2:30 PM — Tim: scoring, deploy config, app shell (#8 #9 #10)
 **Did:** `lib/graph.ts` + `lib/score.ts` (paths from taps, scoring, `pickTop`, weakest-link labels, `ratePath`) (#8). `Dockerfile`, `railway.json`, `/dev/mic`, and the Railway steps in SETUP.md (#9). The app shell: `app/state.ts` reducer, `lib/client/api.ts` with mock mode, input screen with hold-to-talk voice, placeholder Orbit / Results, Error screen (#10).
 **Numbers:** 151 unit tests. Rebuilding the worked example from the mock fixture's people and edges gives 0.857 / 0.616 / 0.329, the fixture's exact scores. On this laptop's Chromium, `/dev/mic` reports webm;codecs=opus yes, mp4 yes, ogg no (no phone tested yet).
