@@ -17,9 +17,14 @@ export type LlmOpts<T> = {
   maxTokens?: number;       // default 1500 fast, 2500 strong
   signal?: AbortSignal;
   tag: string;              // prompt name, for logs and eval
+  // Data URLs for a vision call (#30, the `llmVision` note in 05 § LLM wrapper): uses MODEL_VISION
+  // and the strong pool, and is never cached, so the image (or anything keyed on it) never
+  // reaches the disk (D29).
+  images?: string[];
 };
 
-type Msg = { role: "system" | "user"; content: string };
+type Part = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
+type Msg = { role: "system"; content: string } | { role: "user"; content: string | Part[] };
 type CallBody = {
   model: string; temperature: number; max_tokens: number;
   response_format?: { type: "json_object" };
@@ -34,29 +39,33 @@ const noJsonMode: Set<string> = (g.__bridgeNoJsonMode ??= new Set());
 const BACKOFF_MS = [500, 1500];
 
 export async function llm<T>(o: LlmOpts<T>, h?: RunHandle): Promise<T | null> {
-  const model = o.tier === "fast" ? modelFor("MODEL_FAST") : modelFor("MODEL_STRONG");
+  const vision = !!o.images?.length;
+  const fast = o.tier === "fast" && !vision;
+  const model = vision ? modelFor("MODEL_VISION") : fast ? modelFor("MODEL_FAST") : modelFor("MODEL_STRONG");
   const temperature = o.temperature ?? 0;
   const key = cacheKey("llm", { model, system: o.system, prompt: o.prompt, temperature });
-  const hit = get<T>(key);
+  const hit = vision ? undefined : get<T>(key);
   if (hit !== undefined) {
     h?.emit({ type: "debug", kind: "llm", detail: { tag: o.tag, cache: true, model } });
     return hit;
   }
 
-  const pool = o.tier === "fast" ? pools.llmFast : pools.llmStrong;
-  const timeoutMs = o.tier === "fast" ? 20_000 : 40_000;
+  const pool = fast ? pools.llmFast : pools.llmStrong;
+  const timeoutMs = fast ? 20_000 : 40_000;
   let lastErr = "";
   for (let attempt = 0; attempt < 3; attempt++) {
     if (o.signal?.aborted) return null;
     const timeout = AbortSignal.timeout(timeoutMs);
+    const text = o.prompt + "\n\nReturn only JSON." + (lastErr ? `\n\nYour previous reply was invalid: ${lastErr}. Fix it.` : "");
     const res: CallResult | { error: unknown } = await pool(() => callOpenRouter({
       model, temperature,
-      max_tokens: o.maxTokens ?? (o.tier === "fast" ? 1500 : 2500),
+      max_tokens: o.maxTokens ?? (fast ? 1500 : 2500),
       response_format: noJsonMode.has(model) ? undefined : { type: "json_object" },
       messages: [
         ...(o.system ? [{ role: "system" as const, content: o.system }] : []),
-        { role: "user" as const, content: o.prompt + "\n\nReturn only JSON." +
-            (lastErr ? `\n\nYour previous reply was invalid: ${lastErr}. Fix it.` : "") },
+        { role: "user" as const, content: vision
+            ? [{ type: "text" as const, text }, ...o.images!.map(url => ({ type: "image_url" as const, image_url: { url } }))]
+            : text },
       ],
     }, anySignal(timeout, o.signal))).catch(e => ({ error: e }));
 
@@ -71,7 +80,7 @@ export async function llm<T>(o: LlmOpts<T>, h?: RunHandle): Promise<T | null> {
     const parsed = safeJson(stripFences(res.content));
     const v = parsed.ok ? o.schema.safeParse(parsed.value) : undefined;
     if (v?.success) {
-      put(key, "llm", v.data);
+      if (!vision) put(key, "llm", v.data);
       h?.emit({ type: "debug", kind: "llm", detail: {
         tag: o.tag, cache: false, model, ms: res.ms,
         inTok: res.usage.prompt_tokens, outTok: res.usage.completion_tokens } });
@@ -119,7 +128,7 @@ function fatalError(message: string) {
   return Object.assign(new Error(message), { fatal: true });
 }
 
-function modelFor(k: "MODEL_FAST" | "MODEL_STRONG"): string {
+function modelFor(k: "MODEL_FAST" | "MODEL_STRONG" | "MODEL_VISION"): string {
   try { return requireEnv(k); } catch (e) { throw fatalError((e as Error).message); }
 }
 

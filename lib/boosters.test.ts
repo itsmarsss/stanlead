@@ -1,6 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { MAX_CONNECTIONS_PER_TARGET, connectionsRoute, knowNameRoute, orgMatches, proveAtOrg } from "./boosters";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MAX_CONNECTIONS_PER_TARGET, connectionsRoute, knowNameRoute, mutualsRoute, orgMatches, proveAtOrg } from "./boosters";
+import { countCached } from "./cache";
+import { resetEnvForTests } from "./env";
 import { buildGraph, findPaths } from "./graph";
+import { MutualsBody } from "./schemas";
+import { ratePath } from "./score";
 import { RunHandle } from "./registry";
 import type { SearchResult } from "./search";
 import { emptySnapshot } from "./testing/ctx";
@@ -98,6 +102,75 @@ describe("POST /api/run/:id/connections (#31)", () => {
     connectionsRoute(h, { connections: many });
     expect(h.snap.near[MAYA.id]).toHaveLength(MAX_CONNECTIONS_PER_TARGET);
     expect(connectionsRoute(handle({ status: "ranking" }), { connections: many }).status).toBe(409);
+  });
+});
+
+describe("POST /api/run/:id/mutuals (#30)", () => {
+  // A tiny synthetic "screenshot": the vision reply is faked, so the pixels don't matter.
+  const IMAGE = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  const JORDAN = { id: "jordan-park@x", name: "Jordan Park", aliases: [], handles: ["@jordanpark"], urls: [], headline: "Beauty creator" };
+  const REPLY = { platform: "instagram", people: [
+    { name: "Jordan Park", handle: "jordanpark" },     // already in Maya's org ring
+    { name: "Lena Ortiz", handle: null },              // new
+    { name: "Kay Brooks", handle: null },              // A
+    { name: "Maya Lee", handle: null },                // D
+    { name: "Sam", handle: null },                     // first name only, no handle: too vague
+    { name: "riya.makes", handle: "riya.makes" },      // handle only
+  ] };
+  const vision = () => { vi.stubEnv("MODEL_VISION", "test/vision"); resetEnvForTests(); };
+  const withJordan = () => {
+    const h = handle();
+    h.snap.people[JORDAN.id] = structuredClone(JORDAN);
+    h.snap.near[MAYA.id] = [{ personId: JORDAN.id, ring: "org" }];
+    return h;
+  };
+
+  it("reads names with one uncached vision call, glows matches, adds the rest to the linked ring, and a tap reads 'mutual connection (your screenshot)'", async () => {
+    vision();
+    const net = fakeNet({ llm: p => (p.includes("mutual") ? REPLY : undefined) });
+    const h = withJordan();
+    const cachedBefore = countCached("llm");
+    const r = await mutualsRoute(h, { dId: MAYA.id, image: IMAGE });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ ok: true, platform: "instagram", names: 6, matched: 1, added: 2 });
+    expect(net.llm).toHaveLength(1);
+    expect(net.llm[0].model).toBe("test/vision");
+    expect(net.llm[0].images).toEqual([IMAGE]);
+    // Never cached, and nothing keyed on the image is kept in the run.
+    expect(countCached("llm")).toBe(cachedBefore);
+    expect(JSON.stringify(h.snap)).not.toContain("base64");
+
+    const near = h.snap.near[MAYA.id];
+    const ids = near.map(n => n.personId);
+    expect(near.find(n => n.personId === JORDAN.id)!.ring).toBe("linked");   // upgraded from org
+    const names = ids.map(id => h.snap.people[id].name).sort();
+    expect(names).toEqual(["Jordan Park", "Lena Ortiz", "riya.makes"]);
+    expect(Object.keys(h.snap.suggested).sort()).toEqual([...ids].sort());
+    const bd = h.snap.edges.find(e => e.from === MAYA.id && e.to === JORDAN.id)!;
+    expect(bd).toMatchObject({ relation: "other", evidenceVia: "screenshot", confidence: 0.5, evidenceUrl: "",
+      evidenceQuote: "Shown as a mutual connection of Maya Lee on Instagram (your screenshot)" });
+
+    // A glow alone makes no path; tapping Jordan does.
+    expect(findPaths(buildGraph(h.snap.people, h.snap.edges), "a", [MAYA.id], h.snap.knows)).toEqual([]);
+    h.snap.knows[JORDAN.id] = { personId: JORDAN.id, closeness: 3, at: 1 };
+    const [path] = findPaths(buildGraph(h.snap.people, h.snap.edges), "a", [MAYA.id], h.snap.knows);
+    expect(path.kind).toBe("direct");
+    const rated = ratePath(path, { fit: 0.9, people: h.snap.people, knows: h.snap.knows });
+    expect(rated.weakest.label).toBe("Jordan → Maya: mutual connection (your screenshot)");
+  });
+
+  it("503s without a vision model, 502s an unreadable reply, and the body schema bounds the image", async () => {
+    fakeNet({ llm: () => REPLY });
+    expect((await mutualsRoute(withJordan(), { dId: MAYA.id, image: IMAGE })).status).toBe(503);
+    vision();
+    fakeNet({ llm: () => ({ nope: true }) });
+    const h = withJordan();
+    expect((await mutualsRoute(h, { dId: MAYA.id, image: IMAGE })).status).toBe(502);
+    expect(h.snap.near[MAYA.id]).toHaveLength(1);
+    expect((await mutualsRoute(h, { dId: "nobody", image: IMAGE })).status).toBe(404);
+    expect(MutualsBody.safeParse({ dId: "d", image: IMAGE }).success).toBe(true);
+    expect(MutualsBody.safeParse({ dId: "d", image: "data:text/html;base64,PGI+" }).success).toBe(false);
+    expect(MutualsBody.safeParse({ dId: "d", image: "data:image/png;base64," + "A".repeat(5_600_000) }).success).toBe(false);
   });
 });
 

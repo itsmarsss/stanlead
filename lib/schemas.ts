@@ -42,6 +42,15 @@ export const ConnectionSchema = z.object({
 }).strict();
 export const ConnectionsBody = z.object({ connections: z.array(ConnectionSchema).max(30_000) }).strict();
 
+// A pasted or uploaded mutuals screenshot (#30): an image data URL of at most 4 MB of image bytes.
+export const MUTUALS_IMAGE_MAX_BYTES = 4 * 1024 * 1024;
+export const MutualsBody = z.object({
+  dId: z.string().min(1),
+  image: z.string()
+    .regex(/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/, "must be a base64 PNG, JPEG, WebP or GIF data URL")
+    .max(Math.ceil(MUTUALS_IMAGE_MAX_BYTES / 3) * 4 + 40, "image is over 4 MB"),
+}).strict();
+
 export const PathsBody = z.object({ focusD: z.string().min(1).optional() }).strict();
 
 export const MessagesBody = z.object({
@@ -70,6 +79,7 @@ export type KnowBody = z.infer<typeof KnowBody>;
 export type PathsBody = z.infer<typeof PathsBody>;
 export type KnowNameBody = z.infer<typeof KnowNameBody>;
 export type ConnectionsBody = z.infer<typeof ConnectionsBody>;
+export type MutualsBody = z.infer<typeof MutualsBody>;
 export type MessagesBody = z.infer<typeof MessagesBody>;
 export type CardCreateBody = z.infer<typeof CardCreateBody>;
 export type PinBody = z.infer<typeof PinBody>;
@@ -96,7 +106,7 @@ export const EdgeSchema = z.object({
   id: z.string().min(1), from: z.string().min(1), to: z.string().min(1),
   relation: RelationSchema,
   evidenceUrl: z.string(), evidenceQuote: z.string(),
-  evidenceVia: z.enum(["page", "snippet", "import"]),
+  evidenceVia: z.enum(["page", "snippet", "import", "screenshot"]),
   pageDate: z.string(),
   confidence: z.number().min(0).max(1),
   foundVia: z.array(z.string()),

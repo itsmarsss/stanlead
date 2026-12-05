@@ -27,6 +27,7 @@ No keys yet? Frontend work only needs the mock streams: open **http://localhost:
 |---|---|---|
 | `OPENROUTER_API_KEY` | `/credits` in the team Discord channel | One shared key. Never commit it or paste it in public channels. Check the balance before the eval or spike |
 | `MODEL_FAST`, `MODEL_STRONG` | openrouter.ai/models | Chosen in #3; recorded in DEVLOG.md |
+| `MODEL_VISION` | openrouter.ai/models (one that accepts images) | Optional: only the mutuals screenshot booster (#30) uses it |
 | `SEARCH_API_KEY` | Exa (exa.ai), Tavily (tavily.com) or Brave (brave.com/search/api) | Whichever has free credits. Exa preferred: it returns page text with results |
 | `SEARCH_FALLBACK_KEY` | A second one of the above | Used automatically if the first runs out |
 | `JINA_API_KEY` | jina.ai (optional) | Raises rate limits on `r.jina.ai` |

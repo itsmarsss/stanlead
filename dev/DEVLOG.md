@@ -15,6 +15,14 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sat Dec 5, 11:30 PM — Tim: boosters (#29, #31, #30)
+**Did:** "Know anyone at {org}?" (#29): a typed or spoken name is checked with 2 searches and only added (org ring, tapped at closeness 2) when a LinkedIn title with matching name + org, or a snippet sentence naming them, the org and a job word, passes `orgEvidenceOk`. LinkedIn `Connections.csv` (#31) is parsed in the browser (Notes preamble skipped); only name, company, position, connected-on and profile URL go up, and the strict schema 400s an email. Mutuals screenshot (#30): paste or upload, one vision call (`llm({ images })`, `MODEL_VISION`, never cached), names resolved against the index, B–D edges that read "mutual connection (your screenshot)". D29 makes import / screenshot evidence a labelled exception; the eval skips it instead of failing it.
+**Numbers (SYNTHETIC):** 351 unit tests (+11 from 340). On a production build with the recorded demo run: `POST /connections` put Sam Ortiz in Maya's org ring with a "your LinkedIn connections" receipt and a glow; an email field got a 400; know-name and mutuals answered 503 (no keys on this machine).
+**Broke / learned:** nothing measured live: no real export, no real screenshots, no search key, so recall, the ≥ 90% name accuracy and the ≤ 8 s know-name latency are unverified. A big employer can hold hundreds of connections; the org ring takes 15 per target.
+**Next:** someone with keys runs know-name on a real colleague, and the vision prompt on 3 real screenshots.
+
+---
+
 ## Sat Dec 5, 10:00 PM — Tim: eval harness and MVP check (#25, #43)
 **Did:** `npm run eval` (#25): offline by default on the fake world, `--live` for `eval/goals.json` (refuses without keys, D28). It re-runs `acceptEdge` / the org-evidence check on every stored edge against the cached page, checks hook pages, talking-point and earn-a-link links ⊆ hooks, every frozen Path Card (people = nodes, receipts are verified edges) and that the target view never carries the token or `toB`, then audits the raw model replies. Prints recognition yield, times and the demo-path check, writes `eval/reports/`. `--corrupt` overwrites a cached page and exits 1. Fixed: a reloaded Results screen now looks up the selected path's card (`GET /api/cards?runId&pathId`) and resumes polling.
 **Numbers (SYNTHETIC, fake world, not live):** 10 edges re-verified, 0 blocking failures; the audit caught all 7 deliberate bad outputs (Lena Ortiz's unsupported quote, Nina Volkova, the "Milan" hook, 3× the non-hook talking-point link, the non-hook fallback step). 331 unit tests (+11). MVP gate on a production build: mock run, recorded demo replay, card vouch → Vouched → Accepted, reload keeps the card, keyless run → Error → Use cached demo: all pass.

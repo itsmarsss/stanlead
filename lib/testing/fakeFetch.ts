@@ -17,7 +17,7 @@ export type FakeWorld = {
 /** Optional delay per request, so a recorded run streams at a believable pace. */
 export type Latency = (url: string) => number;
 
-export type NetLog = { llm: { model: string; prompt: string }[]; queries: string[]; pages: string[]; all: string[] };
+export type NetLog = { llm: { model: string; prompt: string; images?: string[] }[]; queries: string[]; pages: string[]; all: string[] };
 
 const completion = (content: string, model: string) => ({
   id: "gen-test", object: "chat.completion", created: 1, model,
@@ -32,9 +32,13 @@ export function fakeNet(w: FakeWorld, latency?: Latency): NetLog {
     log.all.push(url);
     if (latency) await sleep(latency(url), init?.signal ?? undefined);
     if (url.startsWith("https://openrouter.ai/")) {
-      const body = JSON.parse(String(init?.body)) as { model: string; messages: { content: string }[] };
-      const prompt = body.messages.at(-1)!.content;
-      log.llm.push({ model: body.model, prompt });
+      type Part = { type: string; text?: string; image_url?: { url: string } };
+      const body = JSON.parse(String(init?.body)) as { model: string; messages: { content: string | Part[] }[] };
+      const last = body.messages.at(-1)!.content;
+      // A vision call (#30) sends text and image parts; the fake world routes on the text.
+      const prompt = typeof last === "string" ? last : last.flatMap(p => (p.text !== undefined ? [p.text] : [])).join("\n");
+      const images = typeof last === "string" ? [] : last.flatMap(p => (p.image_url ? [p.image_url.url] : []));
+      log.llm.push({ model: body.model, prompt, ...(images.length ? { images } : {}) });
       const reply = w.llm?.(prompt, body.model);
       if (reply === undefined) return Response.json({ error: { message: "no fake reply" } }, { status: 500 });
       return Response.json(completion(typeof reply === "string" ? reply : JSON.stringify(reply), body.model));

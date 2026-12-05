@@ -13,6 +13,7 @@ export const EnvSchema = z.object({
   OPENROUTER_API_KEY: str(),
   MODEL_FAST: str(),
   MODEL_STRONG: str(),
+  MODEL_VISION: str(),
 
   SEARCH_PROVIDER: z.preprocess(blankToUndef, provider.default("exa")),
   SEARCH_API_KEY: str(),
@@ -53,7 +54,7 @@ export function getEnv(): Env {
   return cached;
 }
 
-type SecretKey = "OPENROUTER_API_KEY" | "MODEL_FAST" | "MODEL_STRONG" | "SEARCH_API_KEY" | "SEARCH_FALLBACK_KEY" | "JINA_API_KEY";
+type SecretKey = "OPENROUTER_API_KEY" | "MODEL_FAST" | "MODEL_STRONG" | "MODEL_VISION" | "SEARCH_API_KEY" | "SEARCH_FALLBACK_KEY" | "JINA_API_KEY";
 
 // For live features: throws a clear error naming the missing variable.
 export function requireEnv(key: SecretKey): string {
