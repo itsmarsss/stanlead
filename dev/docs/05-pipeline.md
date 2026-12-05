@@ -1,22 +1,29 @@
 # 05 · Pipeline
 
-The research and writing engine: the runner, the shared helpers it uses, and steps 1–8 in detail. Every prompt lives in `lib/prompts/<name>.ts` and exports `{ build(input): string, schema: ZodType }`.
+The research and writing engine, spec **v3 (recognition flow)**. Every prompt lives in `lib/prompts/<name>.ts` and exports `{ build(input): string, schema: ZodType }`.
+
+- **Phase 1 · research** (`POST /api/run`): `profile` → `spec` → `targets` → `orbit`. It streams people onto the screen and ends with `research.done`. **The user taps people they know while it runs.**
+- **Phase 2 · paths** (`POST /api/run/:id/paths`, when the user presses **Find my path**): `notes` → `rank` → `messages`, or `fallback` when there's no path. It can run again after more taps.
 
 Contents:
 - [Runner](#runner-librunnerts)
 - [LLM wrapper](#llm-wrapper-libllmts)
 - [Web search](#web-search-libsearchts)
+- [LinkedIn search results](#linkedin-search-results-liblinkedints)
 - [Page reading](#page-reading-libfetchpagets)
 - [Quote verification](#quote-verification-libverifyts)
-- [Steps 1–3: goal, target spec, candidates](#steps-13-goal-target-spec-candidates)
-- [Step 4: circles and edge extraction](#step-4--circles-and-edge-extraction-4-circlests)
-- [Step 5: entity resolution and path finding](#step-5--entity-resolution-and-path-finding-5-pathsts)
-- [Entity resolution](#entity-resolution-libresolvets)
-- [Graph and path finding](#graph-and-path-finding-libgraphts)
-- [Step 6: confirmation and voice notes](#step-6--confirmation-and-voice-notes-6-confirmts)
-- [Step 7: scoring and ranking](#step-7--scoring-and-ranking-7-rankts)
+- [Step 1 · Profile and link-in-bio pivot](#step-1--profile-and-link-in-bio-pivot-1-profilets)
+- [Step 2 · Target spec](#step-2--target-spec-2-spects)
+- [Step 3 · Targets](#step-3--targets-3-targetsts)
+- [Step 4 · Orbit research](#step-4--orbit-research-4-orbitts)
+- [People index](#people-index-libpeoplets)
+- [Know taps and voice notes](#know-taps-and-voice-notes)
+- [Step 5 · Notes](#step-5--notes-5-notests)
+- [Step 6 · Rank](#step-6--rank-6-rankts)
+- [Graph](#graph-libgraphts)
 - [Scoring](#scoring-libscorets)
-- [Step 8: message generation](#step-8--message-generation-8-messagests)
+- [Step 7 · Messages and things to talk about](#step-7--messages-and-things-to-talk-about-7-messagests)
+- [Step 8 · Earn a link](#step-8--earn-a-link-8-fallbackts)
 
 ---
 
@@ -28,70 +35,70 @@ Contents:
 type StepCtx = {
   run: RunHandle;
   snap: RunSnapshot;
-  signal: AbortSignal;          // run abort + step deadline combined
-  deadline: number;             // epoch ms
-  timeLeft(): number;
+  signal: AbortSignal;                      // phase abort + step timeout, combined
   progress(msg: string, url?: string): void;   // emits step.progress
+  bumpStats(d: Partial<RunStats>): void;        // honesty counter; emits `stats` at most every 500 ms
 };
 
 type Step = {
   id: StepId;
-  label: string;                // shown in the feed: "Finding people who can say yes"
-  budgetMs: number;
-  run(ctx: StepCtx): Promise<void>;             // writes into ctx.snap, emits events
-  onBudget?: (ctx: StepCtx) => Promise<void>;   // the fallback when the budget runs out
+  label: string;          // shown in the feed, e.g. "Mapping who's around them"
+  timeoutMs: number;
+  run(ctx: StepCtx): Promise<void>;
 };
 ```
 
-**Rule for every step:** write results into `snap` **as they arrive** (one candidate or edge at a time), not all at the end. That's what makes "carry on with whatever's finished when the budget runs out" work without extra code.
+**Rule for every step:** write results into `snap` (and emit events) **as they arrive**, not at the end. When a step times out or research is stopped, the run carries on with whatever is already in `snap`. There is no separate fallback code path.
+
+Every network helper (`llm`, `search`, `fetchPage`) takes `signal`, so an abort unwinds within about a second.
 
 ### Execution
 
 ```ts
-const PHASE1: Step[] = [profile, spec, candidates, circles, paths, confirmCards];
-const PHASE2: Step[] = [confirmParse, rank, messages];
+export const PHASE1: Step[] = [profile, spec, targets, orbit];
+export const PHASE2: Step[] = [notes, rank, messages, fallback];   // messages and fallback each no-op when not applicable
 
-export async function phase1(h: RunHandle, from: StepId = "profile") {
+export async function phase1(h: RunHandle) {
+  h.phase = 1;
+  h.snap.status = "researching";
   h.emit({ type: "run.started", runId: h.snap.id, replay: false, phase: 1 });
-  h.snap.status = "phase1_running";
-  for (const step of PHASE1.slice(PHASE1.findIndex(s => s.id === from))) {
-    await runStep(h, step);
-    if (h.abort.signal.aborted) return;
+  for (const step of PHASE1) {
+    if (h.research.signal.aborted) break;           // the user pressed Find my path early
+    await runStep(h, step, h.research.signal);
     db.saveSnapshot(h.snap);
   }
-  h.snap.status = "awaiting_confirm";
+  h.snap.status = "ready";
+  h.emit({ type: "research.done", stats: h.snap.stats });
   db.saveSnapshot(h.snap);
 }
 
-export async function phase2(h: RunHandle, confirmations: Confirmation[]) {
+export async function phase2(h: RunHandle, opts: { focusD?: string } = {}) {
+  if (h.snap.status === "researching") { h.research.abort(); await h.phase1Done; }
   h.phase = 2;
-  h.snap.confirmations = confirmations;
-  h.snap.status = "phase2_running";
+  h.snap.status = "ranking";
+  h.snap.focusD = opts.focusD ?? h.snap.focusD;
   h.emit({ type: "run.started", runId: h.snap.id, replay: false, phase: 2 });
-  for (const step of PHASE2) { await runStep(h, step); db.saveSnapshot(h.snap); }
+  const never = new AbortController().signal;       // phase 2 isn't cancellable from the UI
+  for (const step of PHASE2) { await runStep(h, step, never); db.saveSnapshot(h.snap); }
   h.snap.status = "completed";
   h.emit({ type: "run.completed" });
   db.saveSnapshot(h.snap);
 }
 
-async function runStep(h: RunHandle, step: Step) {
+async function runStep(h: RunHandle, step: Step, phaseSignal: AbortSignal) {
   const t0 = Date.now();
-  const stepSignal = AbortSignal.any([h.abort.signal, AbortSignal.timeout(step.budgetMs)]);
+  const signal = AbortSignal.any([phaseSignal, AbortSignal.timeout(step.timeoutMs)]);
   h.emit({ type: "step.started", step: step.id, label: step.label });
-  const ctx = makeCtx(h, step, stepSignal, t0 + step.budgetMs);
   let partial = false;
   try {
-    await step.run(ctx);
+    await step.run(makeCtx(h, step, signal));
   } catch (err) {
-    if (stepSignal.aborted && !h.abort.signal.aborted) {        // budget ran out, not a cancel
-      partial = true;
-      await step.onBudget?.(ctx);
-    } else if (!h.abort.signal.aborted) {
-      const fatal = isFatal(err);
-      h.emit({ type: "error", step: step.id, message: String(err), recoverable: !fatal });
-      if (fatal) { h.snap.status = "failed"; throw err; }
-      // recoverable: the next step gets whatever is in snap (possibly empty)
-    }
+    if (signal.aborted) partial = true;                       // timeout or research stopped: keep what we have
+    else if (isFatal(err)) {
+      h.snap.status = "failed";
+      h.emit({ type: "error", step: step.id, message: String(err), recoverable: false });
+      throw err;
+    } else h.emit({ type: "error", step: step.id, message: String(err), recoverable: true });
   }
   const ms = Date.now() - t0;
   h.snap.stepTimings[step.id] = ms;
@@ -99,30 +106,31 @@ async function runStep(h: RunHandle, step: Step) {
 }
 ```
 
-`isFatal(err)`: OpenRouter 401 or 402, or a body that says credits are exhausted. Everything else is recoverable.
+- `h.research` is the phase-1 `AbortController`; `h.phase1Done` is a promise that resolves when `phase1` returns.
+- `isFatal(err)`: OpenRouter 401 or 402, or a body saying credits are exhausted. Everything else is recoverable.
+- Phase 2 can run several times on one run (the user taps more people and presses Find my path again). `seq` keeps counting across all phases.
+
+### Headless runs
+
+`createRun(profile, goal)` returns a `RunHandle` with no HTTP subscriber. `scripts/run-cli.ts` subscribes, prints events, and can tap people by name, so a whole run can be driven from the terminal: `npm run cli -- --goal "…" --about "…" --know "Jordan Park"`.
 
 ### Shared concurrency pools (`lib/limits.ts`)
 
 ```ts
 import pLimit from "p-limit";
-export const pools = {
-  search: pLimit(5),
-  page: pLimit(6),
-  llmFast: pLimit(8),
-  llmStrong: pLimit(3),
-};
+export const pools = { search: pLimit(5), page: pLimit(6), llmFast: pLimit(8), llmStrong: pLimit(3) };
 ```
 
-These pools are shared across the whole process, so two runs at once (say a live run and a replay) share them. That's fine because replays make no network calls.
+The pools are process-wide, so two runs at once share them. That's fine, because replays make no network calls.
 
 ---
 
 ## LLM wrapper (`lib/llm.ts`)
 
 - Sends `response_format: { type: "json_object" }` where the model supports it, and always adds "Return only JSON" to the prompt.
-- Parses the response and validates it against a zod schema per prompt. On a parse or validation failure, retries once with the error message appended; if that also fails, returns `null` and the caller skips that item.
-- Logs model, tokens, time and cache hit per call as `debug` events, which the debug overlay displays.
-- Two model tiers set by env variables (`MODEL_FAST`, `MODEL_STRONG`). Pick both from OpenRouter's current list on Saturday night and test them on 3 goals.
+- Validates every response with the prompt's zod schema. On a parse or validation failure, it retries once with the error appended. If that also fails, it returns `null` and the caller skips that item.
+- Logs model, tokens, time and cache hit per call as `debug` events.
+- Two tiers set by env (`MODEL_FAST`, `MODEL_STRONG`). Never hard-code a model id.
 
 ```ts
 type Tier = "fast" | "strong";
@@ -178,73 +186,111 @@ export async function llm<T>(o: LlmOpts<T>, h?: RunHandle): Promise<T | null> {
 }
 ```
 
-- `callOpenRouter` = the `openai` SDK with `baseURL: "https://openrouter.ai/api/v1"`, plus headers `HTTP-Referer` and `X-Title: Bridge`.
+- `callOpenRouter` = the `openai` SDK with `baseURL: "https://openrouter.ai/api/v1"`, plus headers `HTTP-Referer: <PUBLIC_BASE_URL>` and `X-Title: Bridge`.
 - `stripFences` removes ```` ```json ```` fences; some models add them even in JSON mode.
 - **Never cache `null`.** A failure must not be replayed as if it were a result.
-- Use `temperature: 0` for extraction and scoring so cached and fresh outputs agree.
+- `temperature: 0` for extraction and scoring, so cached and fresh outputs agree.
+- `llmVision` (P1, the mutuals screenshot booster) is the same wrapper with an `images: string[]` (data URLs) option.
 
 ---
 
 ## Web search (`lib/search.ts`)
 
 ```ts
-type SearchResult = { url: string; title: string; snippet: string; publishedDate?: string; provider: string };
+type SearchResult = {
+  url: string; title: string; snippet: string; publishedDate?: string;
+  provider: string; snippetOnly: boolean;   // true for SNIPPET_ONLY_DOMAINS (linkedin.com): never fetch
+};
 export async function search(q: string, n = 5, signal?: AbortSignal): Promise<SearchResult[]>
 ```
 
 | Provider | Request | Maps to `SearchResult` |
 |---|---|---|
-| Exa | `POST https://api.exa.ai/search` with `{ query, numResults: n, type: "auto", contents: { text: { maxCharacters: 1500 } } }`, header `x-api-key` | `results[].{url, title, text→snippet, publishedDate}` |
-| Tavily | `POST https://api.tavily.com/search` with `{ query, max_results: n, search_depth: "basic" }`, header `Authorization: Bearer <key>` | `results[].{url, title, content→snippet, published_date}` |
+| Exa | `POST https://api.exa.ai/search` with `{ query, numResults: n, type: "auto", includeDomains?, contents: { text: { maxCharacters: 1500 } } }`, header `x-api-key` | `results[].{url, title, text→snippet, publishedDate}` |
+| Tavily | `POST https://api.tavily.com/search` with `{ query, max_results: n, search_depth: "basic", include_domains? }`, header `Authorization: Bearer <key>` | `results[].{url, title, content→snippet, published_date}` |
 | Brave | `GET https://api.search.brave.com/res/v1/web/search?q=…&count=n`, header `X-Subscription-Token` | `web.results[].{url, title, description→snippet, page_age}` |
 
+- **`site:` operators:** queries may contain `site:linkedin.com/in`. Brave understands `site:` natively. For Exa and Tavily, strip the token from the query, pass the domain as `includeDomains` / `include_domains`, and filter results to URLs that contain the path part (`/in/`).
 - **Cache key:** `search:{provider}:{q}:{n}`, with the query lowercased and whitespace collapsed.
-- **Fallback:** on 429, 402 or 5xx from the primary (after 2 retries with 0.5 s then 1.5 s backoff), switch to `SEARCH_FALLBACK` for the rest of the process (a sticky flag) and log it to the debug overlay.
-- **Blocked domains:** drop results from `BLOCK_DOMAINS` (linkedin.com, pinterest.*, quora.com, and search engines' own pages).
-- **URL canonicalisation:** strip `utm_*`, `ref`, `fbclid` and the `#fragment`; force https; remove a trailing slash. The canonical URL is the key for de-duplication **and** for the page cache.
+- **Fallback:** on 429, 402 or 5xx from the primary (after 2 retries with 0.5 s then 1.5 s backoff), switch to `SEARCH_FALLBACK` for the rest of the process (a sticky flag), and log it as a `debug` event.
+- **Blocked domains** (`BLOCK_DOMAINS`): pinterest.*, quora.com, and search engines' own pages are dropped.
+- **Snippet-only domains** (`SNIPPET_ONLY_DOMAINS`, default `linkedin.com`): kept, marked `snippetOnly: true`, and **never fetched** (D17).
+- **URL canonicalisation:** strip `utm_*`, `ref`, `fbclid` and the `#fragment`; force https; remove a trailing slash. The canonical URL is the key for de-duplication and for the page cache.
+
+---
+
+## LinkedIn search results (`lib/linkedin.ts`)
+
+LinkedIn profiles are the best public evidence of "who holds this role at this org", and search engines show their titles publicly. **We read the search result only. We never request a linkedin.com page.**
+
+```ts
+// "Maya Lee - Creator Partnerships Manager - Glow Recipe | LinkedIn"
+// "Maya Lee – Glow Recipe | LinkedIn"
+// "Maya Lee - Creator Partnerships at Glow Recipe | LinkedIn"
+export function parseLinkedInTitle(title: string): { name: string; headline?: string; org?: string } | null {
+  const t = title.replace(/\s*\|\s*LinkedIn.*$/i, "").trim();
+  const parts = t.split(/\s+[-–—]\s+/);
+  const name = parts[0]?.trim() ?? "";
+  if (!/^\S+\s+\S+/.test(name) || name.length > 60) return null;      // need at least first + last name
+  if (parts.length === 1) return { name };
+  if (parts.length === 2) {
+    const m = parts[1].match(/^(.*)\s+at\s+(.*)$/i);
+    return m ? { name, headline: m[1].trim(), org: m[2].trim() } : { name, org: parts[1].trim() };
+  }
+  return { name, headline: parts.slice(1, -1).join(" - ").trim(), org: parts.at(-1)!.trim() };
+}
+```
+
+- The evidence quote is the result title. It's verified against `title + "\n" + snippet` (the same `verifyQuote` check as every other source).
+- The source chip reads **"LinkedIn · search result"**. Its link goes to the profile URL without a text fragment; opening it is the user's choice.
+- Unit tests: the three title shapes above, a title with no org, a company page title (`Glow Recipe | LinkedIn` → `null`), a single-name title → `null`.
 
 ---
 
 ## Page reading (`lib/fetchPage.ts`)
 
 ```ts
-type Page = { url: string; title: string; text: string; date: string | "unknown";
-              domain: string; via: "direct" | "jina" | "snippet" };
+type Page = {
+  url: string; title: string; text: string; date: string | "unknown";
+  domain: string; via: "direct" | "jina" | "snippet";
+  links: string[];          // absolute hrefs from the raw DOM (first 200); used by the link-in-bio pivot
+};
 export async function fetchPage(url: string, fallbackSnippet?: string, signal?: AbortSignal): Promise<Page | null>
 ```
 
 1. **Cache:** `page:{canonicalUrl}`. A hit returns immediately.
-2. If the domain is in `JINA_DOMAINS` (x.com, twitter.com, instagram.com, tiktok.com, youtube.com), skip to step 5.
-3. **Direct fetch:** browser-like `User-Agent`, `Accept: text/html`, follow redirects, **8 s timeout**. Read the body with a **2 MB cap** (stop reading after 2 MB). Reject anything that isn't `text/html` or `text/plain`; PDFs are skipped.
-4. **Parse:** `jsdom` + `@mozilla/readability`. If Readability returns `null` or under 300 characters, use `document.body.textContent`. **Extract the date** from the raw DOM before Readability strips it. Order: the search API's published date → `<meta property="article:published_time">` → JSON-LD `datePublished` → `<time datetime>` → `"unknown"`.
-5. **Jina fallback:** `GET https://r.jina.ai/{url}` returns the page as markdown. Used when step 3 fails or gives under 300 characters.
-6. **Last resort:** if `fallbackSnippet` has at least 200 characters, use it with `via: "snippet"`.
-7. **Clean:** collapse whitespace; remove boilerplate (lines under 25 characters that repeat 3 or more times); cap at **12,000 characters**. For longer pages, keep the first 8,000 plus a 4,000-character window around the first mention of a focal name, so a person halfway down a long team page isn't cut off.
-8. **Cache** the page. Cache failures as `{ failed: true }` for **1 hour only**, so a flaky page isn't dead for the rest of the weekend.
+2. **Snippet-only domains** (linkedin.com): never fetched. Return `{ text: fallbackSnippet, via: "snippet" }`, or `null` if there's no snippet.
+3. If the domain is in `JINA_DOMAINS` (x.com, twitter.com, instagram.com, tiktok.com, youtube.com), skip to step 6.
+4. **Direct fetch:** browser-like `User-Agent`, `Accept: text/html`, follow redirects, **8 s timeout**. Read the body with a **2 MB cap**. Reject anything that isn't `text/html` or `text/plain`; PDFs are skipped.
+5. **Parse:** `jsdom` + `@mozilla/readability`. If Readability returns `null` or under 300 characters, use `document.body.textContent`. **Before Readability runs,** collect `links` (`a[href]`, made absolute) and the **date**, in this order: the search API's published date → `<meta property="article:published_time">` → JSON-LD `datePublished` → `<time datetime>` → `"unknown"`.
+6. **Jina fallback:** `GET https://r.jina.ai/{url}` returns markdown (links stay inline as `[text](url)`, which is enough for the pivot). Used when step 4 fails or gives under 300 characters.
+7. **Last resort:** if `fallbackSnippet` has at least 200 characters, use it with `via: "snippet"`.
+8. **Clean:** collapse whitespace; remove boilerplate (lines under 25 characters that repeat 3 or more times); cap at **12,000 characters**. For longer pages, keep the first 8,000 plus a 4,000-character window around the first mention of a focal name (pass `focal?: string[]` in options).
+9. **Cache** the page. Cache failures as `{ failed: true }` for **1 hour only**.
 
 ---
 
 ## Quote verification (`lib/verify.ts`)
 
-This is the most important code in the project. It has its own unit tests ([07 § Unit tests](07-cache-ops-testing.md#unit-tests-vitest-pure-functions-only)).
+The most important code in the project. Unchanged from v2. Unit tests in [07 § Unit tests](07-cache-ops-testing.md#unit-tests-vitest).
 
-**Every edge passes this check in code before it's stored or shown:**
+**Every edge passes this check in code before it's stored, emitted or shown:**
 
 1. Normalise the quote and the page text: lowercase, convert curly quotes and dashes to plain ones, strip accents, collapse whitespace.
-2. Reject quotes under 20 characters; they prove nothing.
+2. Reject quotes under 20 characters.
 3. Accept if the quote is an exact substring of the page.
-4. Otherwise accept if at least 90% of the quote's tokens appear, in order, within a single 400-character window of the page.
-5. Otherwise drop the edge and log it as rejected for the evaluation set.
-6. Both people must also appear on the page by name (last name at minimum, or a known alias), **and within 600 characters of where the quote matched**. This stops a quote about two other people being attached to the wrong pair.
+4. Otherwise accept if at least 90% of the quote's tokens appear, in order, within a single 400-character window.
+5. Otherwise drop the edge and record it as rejected.
+6. Both people must appear on the page by name (last name at minimum, or a known alias or handle), **within 600 characters of where the quote matched**.
 
 ```ts
 export function norm(s: string): string {
   return s
-    .normalize("NFKD").replace(/[̀-ͯ]/g, "")    // strip accents
+    .normalize("NFKD").replace(/[̀-ͯ]/g, "")
     .replace(/[‘’‚‛′]/g, "'")
     .replace(/[“”„‟″]/g, '"')
     .replace(/[‐-―−]/g, "-")
-    .replace(/ /g, " ")
+    .replace(/ /g, " ")
     .toLowerCase()
     .replace(/\s+/g, " ")
     .trim();
@@ -258,10 +304,8 @@ export function verifyQuote(quote: string, pageText: string):
   if (q.length < 20) return { ok: false, how: "none" };
   const at = p.indexOf(q);
   if (at >= 0) return { ok: true, how: "exact", at };
-
-  // fuzzy: >= 90% of the quote's tokens appear IN ORDER inside one 400-char window
   const qt = tok(q);
-  const anchor = qt.reduce((a, b) => (b.length > a.length ? b : a), "");   // longest token as anchor
+  const anchor = qt.reduce((a, b) => (b.length > a.length ? b : a), "");
   for (let i = p.indexOf(anchor); i >= 0; i = p.indexOf(anchor, i + 1)) {
     const wt = tok(p.slice(Math.max(0, i - 200), i + 200));
     let j = 0, hit = 0;
@@ -271,15 +315,15 @@ export function verifyQuote(quote: string, pageText: string):
   return { ok: false, how: "none" };
 }
 
-/** Returns the position of the name on the page nearest to `near`, or -1. */
+/** Position of the name (or an alias / handle / last name) nearest to `near`, or -1. */
 export function findName(name: string, aliases: string[], pageText: string, near = 0): number {
   const p = norm(pageText);
-  const variants = [name, ...aliases].map(norm);
+  const variants = [name, ...aliases].filter(Boolean).map(norm);
   const last = tok(norm(name)).at(-1) ?? "";
   if (last.length >= 3) variants.push(last);
   let best = -1;
   for (const v of variants) {
-    const re = new RegExp(`(^|[^a-z0-9])${escapeRe(v)}([^a-z0-9]|$)`, "g");
+    const re = new RegExp(`(^|[^a-z0-9@])${escapeRe(v)}([^a-z0-9]|$)`, "g");
     for (const m of p.matchAll(re)) {
       if (best < 0 || Math.abs(m.index! - near) < Math.abs(best - near)) best = m.index!;
     }
@@ -287,68 +331,68 @@ export function findName(name: string, aliases: string[], pageText: string, near
   return best;
 }
 
-export function acceptEdge(e: RawEdge, from: NameRef, to: NameRef, pageText: string): RejectedEdge["reason"] | null {
-  if (norm(e.from) === norm(e.to)) return "self_edge";
-  if (norm(e.quote).length < 20) return "quote_too_short";
-  const v = verifyQuote(e.quote, pageText);
-  if (!v.ok) return "quote_not_found";
-  const a = findName(from.name, from.aliases, pageText, v.at);
-  const b = findName(to.name, to.aliases, pageText, v.at);
-  if (a < 0 || b < 0) return "name_missing";
-  if (Math.abs(a - v.at!) > 600 || Math.abs(b - v.at!) > 600) return "names_far_from_quote";
-  return null;   // accepted
+type NameRef = { name: string; aliases: string[] };
+
+export function acceptEdge(quote: string, a: NameRef, b: NameRef, pageText: string):
+  { ok: true; at: number } | { ok: false; reason: RejectedEdge["reason"] } {
+  if (norm(a.name) === norm(b.name)) return { ok: false, reason: "self_edge" };
+  if (norm(quote).length < 20) return { ok: false, reason: "quote_too_short" };
+  const v = verifyQuote(quote, pageText);
+  if (!v.ok) return { ok: false, reason: "quote_not_found" };
+  const pa = findName(a.name, a.aliases, pageText, v.at);
+  const pb = findName(b.name, b.aliases, pageText, v.at);
+  if (pa < 0 || pb < 0) return { ok: false, reason: "name_missing" };
+  if (Math.abs(pa - v.at!) > 600 || Math.abs(pb - v.at!) > 600) return { ok: false, reason: "names_far_from_quote" };
+  return { ok: true, at: v.at! };
 }
 ```
 
-Every rejected edge is pushed to `snap.rejected` with its reason. The debug overlay shows them, and the eval uses them.
+Every rejection is pushed to `snap.rejected` and counted in `stats.edgesRejected`.
 
 ---
 
-## Steps 1–3: goal, target spec, candidates
+## Step 1 · Profile and link-in-bio pivot (`1-profile.ts`)
 
-These three steps turn a sentence into 5–8 real, named people worth reaching, each with a source. **Target run time: under 20 seconds combined.**
+**Timeout 8 s.** Input: `Profile { name, about?, links[] }` and the goal.
 
-### Step 1 — profile and goal (`1-profile.ts`, budget 8 s)
-
-- **Input:** `Profile` + the goal as a string (typed, or transcribed from voice in the browser).
-- **Work:** fetch A's links (at most 3 pages, in parallel), then one fast-model call.
-- **Output:** the normalised profile and goal, stored on the run as `snap.normalized`.
-- **Failure:** if A's links can't be fetched, continue using just the name and bio.
-- **Events:** `step.progress` "Reading {domain}" for each link.
-
-Prompt (`prompts/profile.ts`, fast):
+1. Fetch A's links (at most 3, in parallel).
+2. **Link-in-bio pivot:** if a link is on a link-in-bio domain (`stan.store`, `linktr.ee`, `beacons.ai`, `bio.link`, `lnk.bio`, `solo.to`, `hoo.be`), also read its `links` and treat the social profiles it points to as A's.
+3. **Handles from URLs** (code, not the LLM): `instagram.com/<h>`, `tiktok.com/@<h>`, `youtube.com/@<h>`, `x.com/<h>`, `twitter.com/<h>`, `threads.net/@<h>`, `twitch.tv/<h>`, `github.com/<h>`, `<h>.substack.com`, `stan.store/<h>`, `linktr.ee/<h>`. Skip reserved paths (`p`, `reel`, `reels`, `explore`, `watch`, `channel`, `c`, `user`, `home`, `share`, `intent`, `hashtag`). Store as `@h`.
+4. **Booking URL:** A's first `stan.store/<h>` link, else the first `calendly.com` or `cal.com` link, else none. This is the "Book a call" button on the Path Card.
+5. One fast-model call (`prompts/profile.ts`):
 
 ```
-You summarise who the user is and what they want, from their own pages.
-USER NAME: {profile.name}
-BIO (typed by the user): {profile.bio or "none"}
+You summarise who the user is and what they want, from their own words and pages.
+USER: {profile.name}
+ABOUT (their one line): {profile.about or "none"}
 GOAL (their words): {goal}
 PAGES THEY LINKED:
---- {url1} ---
-{text1}
---- {url2} ---
-{text2}
+--- {url} ---
+{text}
 
 Return JSON:
 {
   "aboutA": "<= 60 words: who they are, their audience or role, their level",
-  "goal": { "intent": "one sentence", "domain": "e.g. beauty creator brand deals",
-            "constraints": ["e.g. based in Canada", "budget under X"] },
-  "aliases": ["other names they go by on these pages: @handles, channel names, short names"],
+  "goal": { "intent": "one sentence", "domain": "e.g. creator brand deals", "constraints": ["e.g. based in Canada"] },
+  "aliases": ["other names they go by on these pages: channel names, short names"],
   "orgs": ["organisations they belong or belonged to"],
-  "isTechnical": true|false,
+  "isCreator": true|false,
   "styleSamples": ["up to 5 passages THEY wrote, copied verbatim, each <= 400 chars"]
 }
-Use only what the pages and bio say. If unknown, leave the field empty.
+Use only what the pages and the user's words say. Leave unknown fields empty.
 ```
 
-After the call:
-- Run `verifyQuote` on each style sample against its page and drop the ones that fail (only A's real writing is used as a style example).
-- `aliases` always includes `profile.name` plus any `@handle` taken from the links' URL paths (e.g. `youtube.com/@kaybeauty` gives `@kaybeauty` and `kaybeauty`). This is how creators known by a handle still get an A circle ([D6](03-architecture.md#design-decisions-log)).
+6. Run `verifyQuote` on each style sample against its page; drop the ones that fail. Only A's real writing is used as a style example.
+7. Write `snap.normalized = { aboutA, goal, aliases, handles, orgs, isCreator, styleSamples, bookingUrl }`. Seed the people index with A (name, aliases, handles).
 
-### Step 2 — target spec (`2-spec.ts`, budget 12 s)
+- **Events:** `step.progress` "Reading {domain}" per page.
+- **If links can't be fetched:** continue with the name, the one-line about, and the goal. `aboutA` = the about line.
 
-One strong-model call. **The key judgement is choosing reachable decision-makers, not the most famous person in the field.**
+---
+
+## Step 2 · Target spec (`2-spec.ts`)
+
+**Timeout 12 s.** One strong-model call (`prompts/spec.ts`). **The key judgement is choosing reachable decision-makers, not the most famous person in the field.**
 
 ```
 SYSTEM: You plan who someone should contact to reach a goal.
@@ -358,43 +402,40 @@ Goal: {goal.intent} (domain: {goal.domain}; constraints: {constraints})
 
 Return JSON:
 {
+  "namedTargets": [people the goal names explicitly: {"name","org","why"}],
   "roles": [3-5 job titles of people who can say yes to this goal],
   "orgTypes": [2-4 kinds of organisation],
   "exampleOrgs": [5-10 real organisations that fit, favouring mid-size ones that
                   work with people at the user's level],
-  "queries": [6-10 web search queries that would surface NAMED people in those
-              roles at those orgs: team pages, "head of X at Y", interviews,
-              podcast appearances, press releases],
-  "queryIntent": [for each query, the role @ org it targets],
+  "queries": [6-10 web search queries that surface NAMED people in those roles at
+              those orgs: team pages, "head of X at Y", interviews, podcast
+              appearances, press releases. Include 2 of the form
+              site:linkedin.com/in "<role>" "<org>"],
   "mustHave": [hard filters, e.g. "based in Canada"],
   "why": "one sentence"
 }
-Rules: prefer people who make the decision over executives far above it.
-Never invent people. Queries must be specific enough to return names.
+Rules:
+- Prefer the person who makes the decision over an executive far above it.
+- If the goal names a person, put them in namedTargets AND add queries for 1-2
+  reachable people who decide for them (producer, guest booker, partnerships lead,
+  chief of staff).
+- Never invent people. Queries must be specific enough to return names.
 ```
 
-- **Clean-up in code:** remove duplicate queries, keep at most 10, and make sure at least 3 queries name a specific org from `exampleOrgs`.
-- Emit `spec.ready`. The UI shows the spec as **editable chips** (roles, orgs). If the user edits a chip, step 3 runs again with the change (`POST /rerun { fromStep: "candidates" }`); steps 1–2 are not repeated.
-- **Budget fallback:** retry once with the fast model (10 s). If that also fails and `exampleOrgs` is available, build a template spec (`roles = ["partnerships manager", "head of " + domain]`, `queries = exampleOrgs.map(o => o + " partnerships team")`). Otherwise emit a fatal error for this run.
+- **Clean-up in code:** remove duplicate queries, keep at most 10, keep at most 2 `site:linkedin.com` queries, and make sure at least 3 queries name a specific org from `exampleOrgs`.
+- Emit `spec.ready`. The UI shows roles and orgs as read-only chips (editing them is cut, D21).
+- **If the call fails:** retry once with the fast model. If that also fails, build a template spec from the goal (`roles = ["partnerships manager", "head of " + domain]`, `queries = [goal.intent + " partnerships manager", goal.intent + " team"]`).
 
-### Step 3 — candidate discovery (`3-candidates.ts`, budget 25 s)
+---
 
-1. Run all `spec.queries` in parallel, taking the **top 5 results each**, then de-duplicate by canonical URL and keep **at most 15 pages**.
-2. `fetchPage` each, **6 at a time**, with an 8-second timeout and the text capped at 12,000 characters.
-3. Fast model, **one call per page**: extract the people on the page who match the spec.
-4. Check each person's quote exists on the page; drop those that fail. Each survivor becomes a `Mention` and a feed line ("Found Maya Lee, Creator Partnerships at Glow Recipe").
-5. **Filter in code:** drop A, people at A's own orgs, and anyone whose name has only one word.
-6. Merge duplicates (`resolve.ts`, cheap pass only, no LLM).
-7. Strong model, **one batched call** scoring all survivors at once, so the scores are relative to each other.
-8. Keep the **top 8 with fit ≥ 0.5**. Emit `candidate.found` for each.
+## Step 3 · Targets (`3-targets.ts`)
 
-Candidates are only emitted after scoring, so the UI first shows mentions streaming in as feed lines, then the scored cards. A candidate never appears and then disappears.
+**Timeout 20 s.** Turns the spec into **3 real, named targets (Ds)**, each with a source and a fit reason.
 
-**If there are fewer than 3 candidates:** generate 4 more queries from `exampleOrgs` (`"{org} partnerships team"`, `"{org} head of {role}"`) and run step 3 once more (`snap.retriedCandidates = true`), merging into the existing mentions.
-
-**Budget fallback:** score whoever has been extracted so far. If nobody has, continue to step 4 with no Ds; step 5 will show the empty state.
-
-Per-page people extraction prompt (`prompts/people.ts`, fast):
+1. **Queries:** `spec.queries` plus, for each named target, `"{name}"` and `"{name}" "{org}"` (or `"{name}" interview OR podcast` when there's no org).
+2. Run them all in parallel, **top 5 results each**. De-duplicate by canonical URL.
+3. **LinkedIn results:** `parseLinkedInTitle(title)` → a mention `{ name, role: headline, org, url, quote: title }`, verified against title + snippet. No fetch, no LLM call.
+4. **Other results:** fetch up to **12 pages** (6 at a time) and run one fast-model call per page (`prompts/people.ts`):
 
 ```
 From this page, list real people who could match this target:
@@ -406,7 +447,11 @@ PAGE ({url}):
 {text}
 ```
 
-Batched fit scoring prompt (`prompts/fit.ts`, strong):
+5. Check each quote with `verifyQuote` and that the name is near it; drop failures.
+6. **Named targets:** if a named target has no verified mention yet, take the best search result whose title or snippet contains their name. The quote is the sentence that contains it.
+7. **Filters in code:** drop A, people at A's own orgs, and anyone with a one-word name.
+8. Add every mention to the people index (merges spellings).
+9. **Fit:** one strong-model call scores all distinct people at once (at most 25, preferring ones with a role), so scores are relative (`prompts/fit.ts`):
 
 ```
 User: {aboutA}. Goal: {goal.intent}.
@@ -414,300 +459,294 @@ Score each person 0-1 on how well contacting them advances the goal.
 Consider: decision power for this goal, fit with the user's level,
 likelihood they respond to someone like the user.
 Return JSON {"scores":[{"id","fit","reason"}]}; reason <= 15 words.
-PEOPLE: {id, name, role, org, quote}[]
+PEOPLE: {id, name, role, org, quote, named}[]
 ```
+
+10. **Pick 3:** named targets first (in the order the goal names them), then the highest fit ≥ 0.5. Emit `target.found` for each, and seed the people index with each D (name, aliases, handles, org).
+11. **If no target qualifies:** generate 4 queries from `exampleOrgs` (`"{org}" partnerships team`, `site:linkedin.com/in "{role}" "{org}"`) and run steps 2–10 once more (`snap.retriedTargets = true`).
+
+`Target = { person, fit, fitReason, sourceUrl, sourceQuote, named }`.
+
+Targets are emitted only after scoring, so a target never appears and then disappears. Mentions stream in first as `step.progress` lines ("Found Maya Lee, Creator Partnerships at Glow Recipe").
 
 ---
 
-## Step 4 — circles and edge extraction (`4-circles.ts`)
+## Step 4 · Orbit research (`4-orbit.ts`)
 
-Step 4 builds two sets of sourced edges: **A's public circle** and **a circle for each of the top 5 Ds**. It reads **at most 45 pages in total** and streams `edge.found` events as it goes. **Budget: 40 s (target 30–40 s).**
+**Timeout 40 s.** Builds the **orbit**: the people around each target, each linked by a verified quote. People stream to the screen as `person.near` events, so **the user starts tapping about 30 seconds into a live run**.
 
-### Queries
+### Work queue
 
-| Circle | Queries (top 4 results each) | Page cap |
+One priority queue feeds the search, page and LLM pools. Higher numbers run first.
+
+| Work | Priority | Page cap |
 |---|---|---|
-| A | A's own links (already fetched in step 1); `"{name}"`; `"{name}" podcast OR interview`; `"{name}" collaboration OR "worked with"`; `"{name}" "{org}"` for up to 2 orgs from `aboutA`; `"{name}" site:github.com` (only if `isTechnical`), otherwise `"{best handle}" collab` | 15 |
-| Each D (top 5 by fit) | `"{D}" "{org}"`; `"{D}" podcast OR interview OR panel`; `"{org}" team OR about`; `"{D}" partnered OR collaborated` | 6 per D |
+| D1 first wave (4 queries) | 100 | 10 per D, wave + leads |
+| A-side suggestions (A's pages + 2–3 queries) | 90 | 8 |
+| D2 first wave | 80 | (per D) |
+| D3 first wave | 70 | (per D) |
+| Lead-following round per D | 60 − D index | (per D) |
+| Hooks prefetch per D (owned by step 7, #16) | 10 | 3 per D |
 
-### Scheduling
+A URL is fetched once. If two focal people need the same page, it's extracted once per focal person; the LLM cache makes repeats free.
 
-- All searches go out at once (about 6 + 4 × 5 = 26 queries, through the search pool of 5).
-- Page work goes into a **priority queue**: A's pages first, then each D's pages in order of D's fit. If the budget runs out, A's circle is complete and the weakest Ds are the ones cut short.
-- **De-duplicate URLs across all circles:** a page fetched once is extracted once, and its edges can count for either side. Its focal set is the union of everyone whose query found it.
+### First-wave queries per D (top 4 results each)
 
-### Edge extraction prompt (`prompts/edges.ts`, fast, one call per page)
+| D has an org | D has no org (e.g. a named creator) |
+|---|---|
+| `"{D}" "{org}"` | `"{D}"` |
+| `"{D}" podcast OR interview OR panel` | `"{D}" podcast OR interview` |
+| `"{D}" partnered OR collaborated OR campaign` | `"{D}" collab OR "worked with" OR featuring` |
+| `"{org}" team OR about` | `"{D}" team OR manager OR agency` |
 
-The focal people are A (for A-side pages) or the D whose query found the page.
+### Orbit extraction prompt (`prompts/orbit.ts`, fast, one call per page per focal person)
+
+The same prompt serves the A side, with `allowOrgRing: false`.
 
 ```
-You extract relationships between real, named people from one web page.
-Focus on relationships involving: {focalNames}.
-The focal people may appear under these names: {focalAliases}. Treat these as the same person.
-Also include relationships between other people on the page if they are stated directly.
+You find people connected to {focal.name} ({focal.headline}) on one web page.
+{focal.name} may appear as: {focal.aliases and handles}.
 
 Return JSON:
-{"edges":[{"from":"Full Name","fromOrg":"...","to":"Full Name","toOrg":"...",
-  "relation":"cofounded|worked_with|same_team|hosted|guest_of|coauthored|
-              sponsored|collaborated|invested_in|mentored|other",
-  "quote":"exact sentence from the page proving it"}]}
+{"people":[{
+  "name": "Full Name",
+  "handle": "@handle if the page shows one, else null",
+  "role": "their role if stated, else null",
+  "org": "their organisation if stated, else null",
+  "ring": "linked" | "org",
+  "relation": "cofounded|worked_with|same_team|hosted|guest_of|coauthored|
+               sponsored|collaborated|invested_in|mentored|other",
+  "quote": "the exact sentence from the page that proves it, copied verbatim"
+}]}
 
-Rules:
-- Only relationships the page states. Never infer friendship from proximity.
-- The quote must be copied verbatim from the page.
-- Full names only; skip people with only a first name or handle
-  (the focal people's aliases above are the exception).
-- Return {"edges":[]} if nothing qualifies.
+- "linked": the page states a direct relationship between this person and
+  {focal.name}: hosted, interviewed, co-authored, ran a campaign together, spoke
+  on the same panel, worked together.
+- "org": the page only shows this person works at {focal.org} (e.g. a team page).
+  {orgRingRule}
+- Full names only. A first name plus a handle is fine for creators.
+- Never infer a relationship from two names appearing on the same page.
+- Return {"people": []} if nothing qualifies.
 PAGE ({url}, published {date or "unknown"}):
 {text}
 ```
 
-### Per edge
+`{orgRingRule}` = "Use relation same_team only if the page says they work on the same team as {focal.name}; otherwise other." When `allowOrgRing` is false, it's "Do not return any \"org\" entries."
 
-1. Map any focal alias in `from`/`to` back to the focal person's canonical name.
-2. `acceptEdge(...)` ([Quote verification](#quote-verification-libverifyts)). On failure, push to `snap.rejected` and continue.
-3. Create or reuse `Mention`s for both people, carrying `fromOrg`/`toOrg` and any role phrase from the quote.
-4. Build the `Edge` with `confidence = relationWeight × recency(page.date)`.
-5. Push to `snap.edges`, emit `edge.found`.
+### Per extracted person
 
-A person's org and headline are filled from the role text in any edge or quote that mentions them. When a quote places a person at an org (e.g. a team page), store it as `orgEvidence`. **This is what makes company-level paths possible in step 5.**
+- **`ring: "linked"`:** `acceptEdge(quote, {D.name, D.aliases}, {p.name, [p.handle]}, page.text)`.
+  - On success: `pid = index.add(mention)`. Build the `Edge { from: D.id, to: pid, relation, evidenceUrl, evidenceQuote, pageDate, confidence: edgeConfidence(relation, date), foundVia }`. Push it to `snap.edges`, add `{ personId: pid, ring: "linked" }` to `snap.near[D.id]`, and emit `person.near { dId, ring: "linked", person, edge }`.
+  - If `pid` was already in D's org ring, upgrade it to linked and emit `person.near` again. The UI moves the chip inward.
+- **`ring: "org"`:** require `verifyQuote(quote, text)`, the person's name within 600 characters of the quote, **and** an org-name token (from `normOrg(D.org)`) within 600 characters. On success, set `person.orgEvidence ??= { url, quote }`, set `person.org ??= D.org`, add `{ personId: pid, ring: "org" }`, and emit `person.near { dId, ring: "org", person, orgEvidence }`.
+- **The person is A:** that's an A–D link. Store the edge and emit `person.suggested { personId: D.id, dId: D.id, edgeId }` ("We think you know Maya directly").
+- **The person is in A's linked set** (see A-side below): emit `person.suggested { personId: pid, dId, edgeId: aLinked[pid] }`.
+- **Rejected:** push to `snap.rejected` and bump `stats.edgesRejected`. Accepted edges bump `stats.edgesVerified`; new orbit people bump `stats.people`.
+- **Merges:** if `index.add` merged two existing people, call `applyMerge(snap, into, from)` and emit `people.merged`.
 
-### Edge confidence
+### Lead-following round
 
-`confidence = relationWeight × recency`
+The model reads what it has found and follows up on specifics. This is where B–D links actually live (full speaker lists, episode guest lists, campaign rosters), and it makes the feed read like an agent thinking.
 
-| Relation | Weight |
-|---|---|
-| cofounded | 0.95 |
-| coauthored | 0.90 |
-| mentored | 0.85 |
-| worked_with, collaborated, invested_in, hosted, guest_of | 0.80 |
-| same_team | 0.75 |
-| sponsored | 0.70 |
-| other | 0.50 |
+- **When:** once per D, when D's first-wave pages are all processed or when 50% of the step time has passed, whichever comes first. Skip a D with no linked edges and no page titles.
+- **Call** (`prompts/leads.ts`, fast):
 
-**Recency** is 1.0 if the page date is within 3 years or unknown, 0.8 for 3–6 years, and 0.6 for older.
+```
+You are researching people connected to {D.name} ({D.headline}).
+Found so far:
+{relation — quote — page title — url, one per line}
+Pages already read: {urls}
+Suggest up to 3 web searches that would find MORE people directly connected to
+{D.name}: the full speaker list of a panel they were on, the guest list of an
+episode, the creators in a campaign they ran, their team at a named event.
+Each query must name a specific event, episode, campaign or team from the list above.
+Return JSON {"queries":[{"q":"...","lead":"<= 10 words: what this follows up"}]}.
+Return {"queries":[]} if there's nothing specific to follow.
+```
 
-**Output:** `{ people: Record<id, Person>, edges: Edge[] }` (still keyed by mention id until step 5).
+- Emit `step.progress` "Following lead: {lead}" for each query, then run it at priority 60 with the same extraction.
 
-**Budget fallback:** stop scheduling new pages and let the ones in flight finish (they have their own timeouts). Use the edges found so far.
+### A-side suggestions ("We think you know them")
+
+Low-cost research on A's own public footprint. **It only suggests.** A path exists only when the user taps.
+
+- **Pages:** A's links from step 1 (already cached) plus `"{A}" collab OR collaboration OR "worked with" OR featuring`, `"{A}" podcast OR interview`, and `"{best handle}"` for creators. At most 8 pages.
+- **Extraction:** `prompts/orbit.ts` with focal = A and `allowOrgRing: false`. Accepted edges (`acceptEdge` with A's name, aliases and handles) go into `snap.edges` and `aLinked[pid] = edgeId`.
+- **Matching:** whenever a person is both in `aLinked` and in any `snap.near[dId]`, whichever came first, emit `person.suggested` once per (person, D).
+- A–B edges found this way are also shown as receipts on the A → B link of a path.
+
+### Stats and research.done
+
+- `ctx.bumpStats` keeps `{ pagesRead, edgesVerified, edgesRejected, people, ms }` and emits `stats` at most every 500 ms. These drive the honesty counter.
+- **End:** when the queue is empty and nothing is in flight, or at the timeout, stop scheduling and let in-flight work finish (up to 3 s, then abort). The runner then emits `research.done`.
 
 ---
 
-## Step 5 — entity resolution and path finding (`5-paths.ts`)
+## People index (`lib/people.ts`)
 
-Step 5 merges different spellings of the same person, then intersects A's neighbours with each D's neighbours. It's pure code apart from one optional LLM call. **Budget: 5 s (target under 2 s).**
-
-1. `resolve(allMentions, seeds, { llm: timeLeft() > 3000 })`. If time is short, skip the LLM merge pass and merge exact name matches only.
-2. Remap every edge's `from`/`to` from mention ids to stable ids. Drop edges that became self-edges. Emit `people.merged` for merges involving people already on screen.
-3. Build the graph and run `findPaths(A, topDs)`.
-4. **Provisional ranking:** `fit × min(public link strengths)`, where the A→B link uses the best A–B edge confidence and a company link uses 0.35.
-5. Choose the confirmation cards (below) and emit `confirm.request`.
-
-### Empty state
-
-If no paths are found: emit a `step.progress` event saying "No public bridge found yet", then `confirm.request { cards: [], emptyState: true }`. The UI offers the voice brain-dump ("Name up to 10 people you know well"). The names arrive as `POST /rerun { fromStep: "circles", extraNames }`:
-
-- Each name becomes an A-side node, pre-confirmed at closeness 2 (the user just said they know them).
-- Run 2 queries per name (`"{name}"`, `"{name}" "{D.org}"` for the top D) through step 4's extraction.
-- Run step 5 again. **One extra round only** (`snap.brainDumpUsed = true`).
-
----
-
-## Entity resolution (`lib/resolve.ts`)
-
-A union-find structure over every person seen in steps 3 and 4.
+A deliberately small entity-resolution layer that runs **incrementally**, because chips appear on screen as people are found (D21 cut the nickname map and the LLM merge pass).
 
 ```ts
-export function resolve(ms: Mention[], seeds: Seed[], opts: { llm: boolean }): Promise<{
-  people: Record<string, Person>;
-  midToId: Map<string, string>;
-  merges: { into: string; from: string[] }[];
-}>
-```
+type Seed = { id: string; name: string; aliases: string[]; handles: string[]; org?: string };
 
-1. **Normalise the name** (`nk`): lowercase, strip accents and punctuation, remove titles (Dr, Prof, Mr, Ms, Mrs) and suffixes (Jr, Sr, II, III, PhD, MD), drop middle names and single-letter initials, leaving `first last`.
-2. **Normalise the org** (`ok`) the same way, also removing common suffixes (Inc, Ltd, LLC, Co, Corp, Labs, HQ, The, Group, Studio, Studios).
-3. **Seeds first:** A and each D are seeded with their known aliases (from the profile, links and candidate record), so edges about them attach to the right node. A mention joins a seed if its name matches any alias, **unless** the seed has a known org and the mention has a different known org.
-4. **Merge automatically** when the normalised names are equal **and** one of these is true: the same normalised org, a shared URL domain, or both appear on the same page.
-5. **Nicknames:** merge using a small built-in map (Mike/Michael, Alex/Alexander, Kate/Katie/Katherine/Kathryn, Chris/Christopher, Sam/Samantha/Samuel, Dan/Daniel, Matt/Matthew, Liz/Beth/Elizabeth, Jen/Jennifer, Nick/Nicholas, Tony/Anthony, Will/Bill/William, Bob/Rob/Robert), **only when the last name and org also match**.
-6. **Initial-only last names** ("Maya L."): merge into a full-name cluster when the first name matches, the initial matches the last name, the org matches, **and** there's exactly one such cluster.
-7. **Ambiguous groups** (same name, different orgs, no shared page): one fast-model call per group, **at most 20 groups**, in parallel, returning `{"same": true|false, "reason"}` given each person's role, org and quotes. **Default to keeping them separate.**
-8. **Stable ids:** `slug(canonicalName) + "@" + slug(bestOrg || "x")`, with `-2`, `-3` added on collisions. `canonicalName` is the longest full-name variant; `bestOrg` is the most frequent known org.
-
-Ambiguous-group prompt (`prompts/same.ts`, fast):
-
-```
-Are these the same real person? Decide only from what is given.
-A: {name}, {role} at {org}. Quotes: {quotes}
-B: {name}, {role} at {org}. Quotes: {quotes}
-Return JSON {"same": true|false, "reason": "<= 15 words"}.
-If unsure, answer false.
-```
-
----
-
-## Graph and path finding (`lib/graph.ts`)
-
-The graph is undirected: nodes are person ids, edges are verified `Edge`s (several edges may join the same pair).
-
-```ts
-type Graph = {
-  people: Record<string, Person>;
-  adj: Map<string, Map<string, Edge[]>>;
-};
-const neighbours = (g: Graph, x: string) => new Set(g.adj.get(x)?.keys() ?? []);
-
-export function findPaths(g: Graph, A: string, Ds: string[]): Path[] {
-  const NA = neighbours(g, A);                              // A's public circle
-  const DS = new Set(Ds);
-  const paths: Path[] = [];
-  for (const D of Ds) {
-    if (NA.has(D)) paths.push(path("known", [A, D]));       // A is already publicly connected to D
-    const ND = neighbours(g, D);
-    // 1) one person in between: A - B - D
-    for (const B of intersect(NA, ND)) if (!DS.has(B)) paths.push(path("direct", [A, B, D]));
-    // 2) company-level: B is in A's circle and works at D's org (with evidence)
-    for (const B of NA) {
-      if (!ND.has(B) && !DS.has(B) && sameOrg(g.people[B], g.people[D]) && g.people[B].orgEvidence)
-        paths.push(path("company", [A, B, D]));             // B–D link = shared org
-    }
-    // 3) two people in between (P1, only when ENABLE_TWO_HOP=1): A - B - C - D
-    if (env.ENABLE_TWO_HOP) for (const B of NA) for (const C of neighbours(g, B))
-      if (C !== A && C !== D && !DS.has(B) && !DS.has(C) && ND.has(C))
-        paths.push(path("two_hop", [A, B, C, D]));
-  }
-  return dedupe(paths);   // same nodes = same path; keep the best kind: known > direct > company > two_hop
+export class PeopleIndex {
+  constructor(snap: RunSnapshot);          // uses snap.people as its storage; builds lookup maps from it
+  seed(s: Seed): void;                     // A in step 1, each D in step 3
+  add(m: Mention): { id: string; isNew: boolean; merged?: { into: string; from: string[] } };
+  get(id: string): Person | undefined;
+  finalPass(): { into: string; from: string[] }[];   // initials merges, run in step 6
 }
-
-const sameOrg = (b: Person, d: Person) => !!b.org && !!d.org && normOrg(b.org) === normOrg(d.org);
+export function indexFor(h: RunHandle): PeopleIndex;   // one index per run (WeakMap), rebuilt from the snapshot after a restart
+export function applyMerge(snap: RunSnapshot, into: string, from: string[]): void;   // remaps edges, near, aLinked, suggested, knows, targets, focusD
 ```
 
-- **Company links:** the evidence is the quote that placed B at that org (for example a team page). It is labelled "works at {org}" in the UI and is **never shown as a personal relationship**. With no `orgEvidence`, there's no company path.
-- **Two-hop** paths are shown only when every link has a verified edge; company links aren't allowed inside a two-hop.
+**A's person id is always `"a"`** (stored in `snap.people.a` with A's name, aliases and handles), and each D is in `snap.targets`, so `indexFor` can rebuild every seed from the snapshot.
 
-### Choosing whom to ask about
+- **`normName`:** lowercase, strip accents and punctuation, remove titles (Dr, Prof, Mr, Ms, Mrs) and suffixes (Jr, Sr, II, III, PhD, MD), drop middle names and single-letter initials, leaving `first last`.
+- **`normOrg`:** the same, plus removing Inc, Ltd, LLC, Co, Corp, Labs, HQ, The, Group, Studio(s).
+- **`normHandle`:** lowercase, strip a leading `@`.
 
-Before step 6, rank paths provisionally by fit × min(edge confidence). Take the distinct first-hop people (the Bs) from the **top 12 paths**, up to **8 confirmation cards**. Each card lists the Ds it leads to, so the user understands why they're being asked.
+**`add(mention)` rules, in order:**
+1. **Handle** equals a known person's handle → that person.
+2. **`normName` and `normOrg`** both known and equal → that person.
+3. **`normName` equal**, the org unknown on at least one side, and exactly one existing person with that name → that person.
+4. **Seeds** (A and each D): any alias or handle match → the seed, unless the seed has a known org and the mention has a different known org.
+5. Otherwise a **new person**: `id = slug(name) + "@" + slug(org || "x")`, with `-2`, `-3` on collisions.
 
-```ts
-function chooseCards(paths: Path[], g: Graph, A: string): ConfirmCard[] {
-  const top = [...paths].filter(p => p.kind !== "known").sort(byProvisional).slice(0, 12);
-  const byB = new Map<string, Path[]>();
-  for (const p of top) {
-    const B = p.nodes[1];
-    if (!byB.has(B)) byB.set(B, []);
-    byB.get(B)!.push(p);
-  }
-  return [...byB.entries()]
-    .sort((a, b) => maxScore(b[1]) - maxScore(a[1]))
-    .slice(0, 8)
-    .map(([B, ps]) => ({
-      personId: B, name: g.people[B].name, headline: g.people[B].headline,
-      evidence: strongestEdges(g, A, B, 2),              // the A–B evidence chips
-      leadsTo: [...new Set(ps.map(p => p.nodes.at(-1)!))]
-        .map(d => `${g.people[d].name}${g.people[d].org ? ` (${g.people[d].org})` : ""}`),
-    }));
-}
-```
+When a mention adds a handle that links two existing people, merge them. The one with more evidence is kept, and the caller emits `people.merged`.
+
+**`finalPass()`** (step 6): "Maya L." merges into "Maya Lee" when the first name matches, the initial matches the last name, the org matches, and there's exactly one such person.
+
+Unit tests: [07 § Unit tests](07-cache-ops-testing.md#unit-tests-vitest).
 
 ---
 
-## Step 6 — confirmation and voice notes (`6-confirm.ts`)
+## Know taps and voice notes
 
-The run pauses here so A can say who they actually know. **This is where real relationship strength comes from, and the voice note supplies the personal detail the messages need.**
+Taps arrive **while phase 1 is running**, through `POST /api/run/:id/know` (#6 stores them, #15 parses notes).
 
-The card UI is specified in [06-frontend.md](06-frontend.md#confirmcard).
+```ts
+// body variants
+{ personId: string; closeness: 1 | 2 | 3; voiceNote?: string }   // tap or update
+{ personId: string; remove: true }                                 // untap
+{ personId: string; dismiss: true }                                // hide a "we think you know them" suggestion
+```
 
-| Choice | Closeness | Effect |
-|---|---|---|
-| Know well | 3 | Full strength in step 7 |
-| Know a bit | 2 | Reduced strength |
-| Don't know | n/a | Every path through this person is removed |
-| Skipped | — (public evidence only) | Path kept, labelled "unconfirmed" |
+- The route validates that `personId` exists in `snap.people`. It writes `snap.knows[personId] = { personId, closeness, voiceNote, at }`, or removes the entry, or adds the id to `snap.dismissed`. It returns `{ ok: true }`.
+- Allowed while the run is `researching`, `ready` or `completed`. Taps are saved in the snapshot, which is what replay matching compares.
+- When a tap has a `voiceNote`, `parseNote(h, personId)` runs **in the background straight away** (fast model), so phase 2 rarely waits.
+- **Tapping D itself** ("I know them already") is allowed and creates a `known` path.
+- **There's no "Don't know" and no "skipped" state** (D26). Untapped people are simply not used.
 
-A **Continue** button is always available; the user doesn't have to answer every card. Unanswered cards are left out of the payload.
-
-### Parsing voice notes (start of phase 2)
-
-When `POST /confirm` arrives, every voice note is parsed in parallel with one fast-model call each:
+Voice-note prompt (`prompts/note.ts`, fast):
 
 ```
 The user described their relationship with {name} ({headline}).
 Transcript: "{voiceNote}"
 Return JSON:
-{"closenessAdjust": -1|0|1,     // e.g. "haven't talked in years" = -1
+{"closenessAdjust": -1|0|1,
  "sharedContext": "<= 12 words, e.g. 'did 2 collabs, met at VidCon 2025'",
  "lastContact": "recent|this_year|years_ago|unknown",
- "willingToAsk": true|false}    // false if the user signals hesitation
+ "willingToAsk": true|false}
+closenessAdjust is about how close they are, NOT how recently they talked:
+do not lower it just because it has been a long time.
+willingToAsk is false only if the user sounds hesitant to ask this person.
 ```
 
-- **Final closeness** = the button's value + `closenessAdjust`, kept between 1 and 3.
-- `sharedContext` is passed to step 8 as the personal detail for the message to B. At least 60% of its words must come from the transcript; otherwise use the transcript's first 12 words instead.
-- If `willingToAsk` is false, the path still shows but drops to the bottom of the list with the label "you seemed unsure".
-- Only the transcript reaches the server, never audio.
+- **Final closeness** = the tapped value + `closenessAdjust`, kept between 1 and 3.
+- `sharedContext` must take at least 60% of its words from the transcript; otherwise use the transcript's first 12 words.
+- `lastContact: "years_ago"` adds a **"dormant tie"** badge to the path. It doesn't change the score (D22).
+- `willingToAsk: false` halves the score and adds the label "you seemed unsure".
+- Only the transcript reaches the server, never audio. The voice vouch on the Path Card is the one exception, and it's recorded by B.
 
 ---
 
-## Step 7 — scoring and ranking (`7-rank.ts`)
+## Step 5 · Notes (`5-notes.ts`)
 
-A path is only as good as its weakest link, so the score multiplies D's fit by the strength of the weakest link. **Budget: 15 s.**
+**Timeout 8 s.** Parses any voice notes that haven't been parsed yet, or that changed since they were parsed (`parsedNotes[id].hash !== hash(voiceNote)`), all in parallel. Usually there's nothing left to do.
 
-### Link strength (0 to 1)
+---
 
-| Link | Formula |
-|---|---|
-| A → B, confirmed | closeness 3 → 1.0, closeness 2 → 0.7, closeness 1 → 0.45 |
-| A → B, unconfirmed (skipped) | 0.4 × the highest confidence among the public A–B edges |
-| B → D, or B → C and C → D (public evidence) | 1 − ∏(1 − confidenceᵢ) over every edge between the pair, capped at 0.95. Several independent pieces of evidence strengthen the link |
-| B → D, company-level | fixed at 0.35 |
-| A → D, known path | same formula as public evidence |
+## Step 6 · Rank (`6-rank.ts`)
 
-### Path score
+**Timeout 12 s.**
 
-**score = fit(D) × minᵢ sᵢ × h × w**
-
-- sᵢ is the strength of each link in the path
-- h is the hop penalty: 1.0 for one person in between (or none), 0.6 for two
-- w is 0.5 when the voice note signalled hesitation, 1.0 otherwise
-
-**Ties** are broken by the sum of link strengths, then by fewer hops.
-
-**Variety in the top 5:** at most 2 paths to the same D and at most 2 through the same B, so the user isn't asking one friend for five favours.
-
-### Worked example
-
-| Path | Fit | Link strengths | Weakest | Score |
-|---|---|---|---|---|
-| A → Jordan → Maya | 0.94 | 1.0 (know well), 0.91 (panel 0.80 + older campaign 0.56) | 0.91 | **0.86** |
-| A → Sam → Dev | 0.88 | 0.7 (know a bit), 0.80 (podcast guest) | 0.70 | **0.62** |
-| A → Priya → Maya (company) | 0.94 | 1.0, 0.35 (works at Glow Recipe) | 0.35 | **0.33** |
-
-Check: Jordan → Maya = 1 − (1 − 0.80)(1 − 0.56) = 1 − 0.2 × 0.44 = 0.912. The "older campaign" is `sponsored` 0.70 × recency 0.8 = 0.56.
-
-### Explanations
-
-One strong-model call for the top 5 paths returns a single sentence per path explaining why it works. The prompt passes in the evidence quotes and `sharedContext`, and forbids any claim that isn't in them:
+1. `index.finalPass()` → `applyMerge` + `people.merged` for each merge.
+2. `buildGraph(snap.people, snap.edges)` → `findPaths(g, A, targetIds, snap.knows)`.
+3. For each path, compute link strengths, score, `weakest`, and `flags` (`unsure`, `dormant`).
+4. `pickTop(paths, 5)` (at most 2 paths per D and 2 per B).
+5. **Explanations:** one strong-model call for the top 5 (`prompts/why.ts`):
 
 ```
 For each path, write one sentence (<= 30 words) explaining why it is a good
-route to the target. Use ONLY the facts given (evidence quotes, shared context).
-Do not add facts.
+route to the target. Use ONLY the facts given (evidence quotes, shared context,
+org evidence). Do not add facts.
 Return JSON {"why":[{"pathId","text"}]}
-PATHS: {pathId, nodes with name/role/org, edges with relation + quote, sharedContext}[]
+PATHS: {pathId, kind, nodes with name/role/org, edges with relation + quote, orgEvidence, sharedContext}[]
 ```
 
-**Budget fallback:** a template sentence: `"{B} {relation phrase A–B} and {relation phrase B–D} {D}."`
+   If the call fails or times out, use a template: `"{B} {relation phrase A–B} and {relation phrase B–D} {D}."`.
+6. Emit `path.ranked { paths, people }` with only the people on those paths. With no paths, emit `path.ranked { paths: [] }`; step 8 runs next.
 
-The UI shows the score as **"Fit 94%"** together with the weakest link, named with its evidence: *"Weakest link: Jordan → Maya, panel at Creator Week 2025"*. For a confirmed A→B link, it shows "you know them a bit" instead of a quote.
+**Weakest-link label:**
+- A → B: `"You → {B}: you know them well"` / `"…a bit"`
+- B → D: `"{B} → {D}: {relation phrase} ({domain})"`
+- Company: `"{B} works at {org}"`
 
-Emit `path.ranked` with the top 5.
+---
+
+## Graph (`lib/graph.ts`)
+
+The graph is undirected: nodes are person ids, edges are verified `Edge`s (several edges may join the same pair). **Paths only go through people the user tapped** (D26).
+
+```ts
+type Graph = { people: Record<string, Person>; adj: Map<string, Map<string, Edge[]>> };
+export const edgesBetween = (g: Graph, a: string, b: string) => g.adj.get(a)?.get(b) ?? [];
+
+export function findPaths(g: Graph, A: string, Ds: string[], knows: Record<string, Know>): Path[] {
+  const paths: Path[] = [];
+  const tapped = Object.keys(knows);
+  for (const D of Ds) {
+    if (knows[D]) paths.push(makePath(g, "known", [A, D]));          // A knows D already
+    for (const B of tapped) {
+      if (B === D || B === A) continue;
+      if (edgesBetween(g, B, D).length) paths.push(makePath(g, "direct", [A, B, D]));
+      else if (sameOrg(g.people[B], g.people[D]) && g.people[B].orgEvidence)
+        paths.push(makePath(g, "company", [A, B, D]));                 // B–D link = shared org
+    }
+  }
+  return dedupe(paths);   // same nodes = same path; keep the better kind: known > direct > company
+}
+
+const sameOrg = (b: Person, d: Person) => !!b.org && !!d.org && normOrg(b.org) === normOrg(d.org);
+```
+
+- `makePath` fills `edges` with every B–D edge (direct), every A–D edge (known), or none (company, which carries `orgEvidence`). Any public A–B edges are attached as receipts for the first link.
+- A B may be another target (the user knows D2, and D2 is linked to D1). That's a valid path.
+- A company link is labelled "works at {org}" in the UI and is **never shown as a personal relationship**.
+- Two-hop paths are cut (D21).
 
 ---
 
 ## Scoring (`lib/score.ts`)
 
-Pure functions. The worked example above is the unit test.
+Pure functions. The worked example below is the unit test.
+
+### Link strength (0 to 1)
+
+| Link | Formula |
+|---|---|
+| A → B (tapped) | final closeness 3 → 1.0, 2 → 0.7, 1 → 0.45 |
+| A → D (known path, tapped) | same as A → B |
+| B → D (public evidence) | 1 − ∏(1 − confidenceᵢ) over every edge between the pair, capped at 0.95 |
+| B → D (company) | fixed at 0.35 |
+
+### Path score
+
+**score = fit(D) × minᵢ sᵢ × w**, where w = 0.5 when the voice note signalled hesitation, else 1.0.
+
+- Ties: the higher sum of link strengths wins, then fewer nodes.
+- Variety in the top 5: at most 2 paths per D and at most 2 through the same B.
 
 ```ts
 export const RELATION_WEIGHT: Record<Relation, number> = {
@@ -723,54 +762,59 @@ export function recency(date: string | "unknown", now = new Date()): number {
   const yrs = (now.getTime() - t) / 3.156e10;
   return yrs <= 3 ? 1 : yrs <= 6 ? .8 : .6;
 }
-
-export const edgeConfidence = (rel: Relation, date: string | "unknown") =>
-  RELATION_WEIGHT[rel] * recency(date);
-
-export const publicStrength = (edges: Edge[]) =>
-  Math.min(.95, 1 - edges.reduce((acc, e) => acc * (1 - e.confidence), 1));
-
+export const edgeConfidence = (rel: Relation, date: string | "unknown") => RELATION_WEIGHT[rel] * recency(date);
+export const publicStrength = (edges: Edge[]) => Math.min(.95, 1 - edges.reduce((acc, e) => acc * (1 - e.confidence), 1));
 export const COMPANY_LINK = .35;
+export const closenessStrength = (c: 1 | 2 | 3) => ({ 3: 1, 2: .7, 1: .45 } as const)[c];
+export const finalCloseness = (k: Know, n?: ParsedNote) => Math.max(1, Math.min(3, k.closeness + (n?.closenessAdjust ?? 0))) as 1 | 2 | 3;
 
-export function aToB(closeness: 1 | 2 | 3 | undefined, publicEdges: Edge[]): number {
-  if (closeness === undefined) return .4 * Math.max(0, ...publicEdges.map(e => e.confidence));
-  return ({ 3: 1, 2: .7, 1: .45 } as const)[closeness];
-}
-
-export function scorePath(kind: Path["kind"], fit: number, s: number[], hesitant: boolean) {
-  const h = kind === "two_hop" ? .6 : 1;
-  const w = hesitant ? .5 : 1;
-  return fit * Math.min(...s) * h * w;
+export function scorePath(fit: number, s: number[], hesitant: boolean) {
+  return fit * Math.min(...s) * (hesitant ? .5 : 1);
 }
 
 export function pickTop(paths: Path[], n = 5): Path[] {
   const sorted = [...paths].sort((a, b) =>
-    b.score - a.score ||
-    sum(b.linkStrengths) - sum(a.linkStrengths) ||
-    a.nodes.length - b.nodes.length);
+    b.score - a.score || sum(b.linkStrengths) - sum(a.linkStrengths) || a.nodes.length - b.nodes.length);
   const perD = new Map<string, number>(), perB = new Map<string, number>();
   const out: Path[] = [];
   for (const p of sorted) {
-    const D = p.nodes.at(-1)!, B = p.nodes[1];
-    if ((perD.get(D) ?? 0) >= 2 || (p.kind !== "known" && (perB.get(B) ?? 0) >= 2)) continue;
+    const D = p.nodes.at(-1)!, B = p.kind === "known" ? null : p.nodes[1];
+    if ((perD.get(D) ?? 0) >= 2 || (B && (perB.get(B) ?? 0) >= 2)) continue;
     out.push(p);
     perD.set(D, (perD.get(D) ?? 0) + 1);
-    if (p.kind !== "known") perB.set(B, (perB.get(B) ?? 0) + 1);
+    if (B) perB.set(B, (perB.get(B) ?? 0) + 1);
     if (out.length === n) break;
   }
   return out;
 }
 ```
 
+### Edge confidence
+
+`confidence = RELATION_WEIGHT[relation] × recency(pageDate)`. Recency is 1.0 within 3 years or unknown, 0.8 for 3–6 years, and 0.6 for older.
+
+### Worked example
+
+| Path | Fit | Link strengths | Weakest | Score |
+|---|---|---|---|---|
+| A → Jordan → Maya | 0.94 | 1.0 (know well), 0.91 (panel 0.80 + older campaign 0.56) | 0.91 | **0.86** |
+| A → Sam → Dev | 0.88 | 0.7 (know a bit), 0.80 (podcast guest) | 0.70 | **0.62** |
+| A → Priya → Maya (company) | 0.94 | 1.0, 0.35 (works at Glow Recipe) | 0.35 | **0.33** |
+
+Check: Jordan → Maya = 1 − (1 − 0.80)(1 − 0.56) = 0.912. The older campaign is `sponsored` 0.70 × recency 0.8 = 0.56.
+
 ---
 
-## Step 8 — message generation (`8-messages.ts`)
+## Step 7 · Messages and things to talk about (`7-messages.ts`)
 
-For each of the **top 3 paths**, Bridge writes three messages that hand off down the chain: the ask to B, a blurb B can forward to D without editing, and the opener for D once the intro happens. Messages for paths 4–5 are generated only when the user opens them (`POST /api/messages`). **Budget: 25 s per path, run in parallel.** Messages are shown as each path finishes.
+**Timeout 30 s** (top 3 paths in parallel, each with its own 25 s budget). Skipped when there are no paths. Paths 4–5 are written only when the user opens them (`POST /api/messages`).
 
-### Gathering hooks for D
+### Hooks (`lib/hooks.ts`)
 
-Before writing, run 2 searches per D (`"{D}" interview OR podcast OR post 2026` and `"{org}" campaign OR launch`), read up to 3 pages, and extract up to 3 hooks with one fast-model call. A hook is a recent, specific thing D said or did: `{ hook, url, date }`. **The same quote check applies.** Hooks are what make the opener feel personal rather than generic. Hooks are cached per D, so a second path to the same D reuses them.
+A hook is a recent, specific thing D said or did: `{ hook, url, date }`. Hooks make the opener and the talking points personal.
+
+- **Prefetch:** during phase 1, step 4 queues hooks work for each D at priority 10 (it runs when the queue is otherwise idle). Phase 2 reuses `snap.hooks[dId]`, or gathers hooks now if they're missing.
+- **Gather:** 2 searches (`"{D}" interview OR podcast OR post 2026`, `"{org}" campaign OR launch`), read up to 3 pages, one fast-model call. **The same quote check applies.** At most 3 hooks per D.
 
 ```
 From these pages, list up to 3 recent, specific things {D.name} ({D.headline}) said or did.
@@ -791,42 +835,47 @@ HOW B KNOWS D (evidence): {edges with relation + quote + url}
 HOOKS ABOUT D: {hooks}
 A'S WRITING SAMPLES: {styleSamples}   // copy tone and length, not content
 
-Write JSON {"toB","forwardable","toD","subjectLine"}:
+Write JSON {"toB","forwardable","toD","subjectLine","talkingPoints"}:
 - toB (<= 90 words): to B, from A. Open with the shared context. Say exactly
   what A wants (an intro to D) and why D. Offer something back to B that fits
-  A's profile. Give B an easy way to say no. Mention the blurb below.
+  A's profile. Give B an easy way to say no. Mention the card link below.
 - forwardable (<= 70 words): written by A in the third person, so B can paste it
   as-is: who A is, the one-line ask, why it's worth D's time. No mention of B.
 - toD (<= 120 words): to D after the intro. Open with a hook, state the ask in
   one sentence, give a concrete next step (15-minute call, a deck, a sample).
 - subjectLine: for an email to D, <= 8 words.
+- talkingPoints.withB: 3 points (<= 15 words each) for A's chat with B: the
+  shared context, the exact ask, what's in it for B.
+- talkingPoints.withD: 3 points (<= 20 words each) for A's first conversation
+  with D, each tied to the goal and, where possible, to a hook:
+  [{"point","url"}] with the hook's url, or url null.
 Rules: use only the facts given. No flattery, no "I hope this finds you well".
 Write like A writes.
 ```
 
-Variants:
-- **Two-hop paths (P1):** add a `toC` field, a blurb B forwards to C, asking C to pass along the forwardable blurb.
-- **Known paths:** only `toD` and `subjectLine`, with *"A and D have a public connection: {edge}. Write as a re-connection; no intro is needed."*
-- **Company paths:** `toB` asks B for an internal intro to a colleague, and must not claim B knows D personally.
-- **`tone`** from `POST /api/messages`: "casual" or "formal" is added as one line to the prompt.
-- **No style samples** (style matching is P1, or none were found): drop that line.
+**Variants:**
+- **`style: "generic"`:** drop the writing samples and add "Write in a clear, friendly, neutral tone." The results screen toggles between **Your voice** and **Generic** (#20). The default is `mine` when `styleSamples` exist, otherwise `generic`.
+- **`tone`** (`casual` or `formal`) from `POST /api/messages` adds one line to the prompt.
+- **Known path:** only `toD`, `subjectLine` and `talkingPoints.withD`, plus "A and D have a public connection: {edge}. Write as a re-connection; no intro is needed."
+- **Company path:** `toB` asks B for an introduction to a colleague and must not claim B knows D personally.
 
 ### After generation
 
-- **Check claims in code:** every proper noun in the output must appear in the prompt's inputs. If one doesn't, regenerate once with "Do not mention: {words}"; if it still fails, emit the message with `flagged` set, and the UI highlights those words for review.
-- **UI:** each message gets a copy button and a regenerate button (`POST /api/messages` with a tone option), and the text is editable inline.
-- **Send (P1):** builds a `mailto:` link with the subject and body, or opens D's profile URL so the user can paste the message. **Bridge never sends anything on the user's behalf.**
+- **Check claims in code:** every proper noun in the output must appear in the prompt's inputs. If one doesn't, regenerate once with "Do not mention: {words}". If it still fails, emit the message with `flagged` set; the UI underlines those words.
+- Emit `messages.ready { pathId, messages, flagged? }` as each path finishes.
+- Store in `snap.messages[pathId]` (style `mine`), or `snap.messages[pathId + "#generic"]`.
 
 ```ts
 const COMMON_CAPS = new Set(["I", "Hi", "Hey", "Hello", "Thanks", "Thank", "Best", "Cheers",
   "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
   "January", "February", "March", "April", "May", "June", "July", "August",
   "September", "October", "November", "December",
-  "LinkedIn", "Instagram", "TikTok", "YouTube", "Twitter", "X", "Zoom", "Google", "Gmail"]);
+  "LinkedIn", "Instagram", "TikTok", "YouTube", "Twitter", "X", "Zoom", "Google", "Gmail", "Stan"]);
 
 export function unknownProperNouns(m: Messages, inputs: string): string[] {
   const allowed = new Set(tok(norm(inputs)));
-  const text = [m.toB, m.forwardable, m.toC, m.toD, m.subjectLine].filter(Boolean).join("\n");
+  const tp = [...m.talkingPoints.withB, ...m.talkingPoints.withD.map(p => p.point)];
+  const text = [m.toB, m.forwardable, m.toD, m.subjectLine, ...tp].filter(Boolean).join("\n");
   const out = new Set<string>();
   for (const sentence of text.split(/(?<=[.!?])\s+|\n/)) {
     sentence.split(/\s+/).forEach((w, i) => {
@@ -839,4 +888,29 @@ export function unknownProperNouns(m: Messages, inputs: string): string[] {
 }
 ```
 
-After all three paths finish (or time out), emit `run.completed`.
+**Bridge never sends anything on the user's behalf.** The user copies messages or shares the Path Card.
+
+---
+
+## Step 8 · Earn a link (`8-fallback.ts`)
+
+**Timeout 20 s.** Runs only when step 6 found **no paths**. A judge's random goal always ends with something useful.
+
+1. Use `snap.focusD` (the target tab the user was on when they pressed Find my path), else D1.
+2. Get its hooks (prefetched or gathered now).
+3. One strong-model call (`prompts/fallback.ts`):
+
+```
+{A.name} wants to reach {D.name} ({D.headline}) for this goal: {goal.intent}.
+There is no warm path yet.
+What {D.name} has done recently (with sources): {hooks}
+Write 3 specific public steps {A.name} can take this week to become known to
+{D.name} before asking for anything: a thoughtful comment on a specific post, a
+reply to a specific thread, attending a specific event, making something that
+builds on their work. Each step must use one of the hooks above.
+Return JSON {"steps":[{"action":"<= 20 words","where":"e.g. her Creator Week recap on YouTube","url":"hook url","why":"<= 15 words"}]}
+Use only the facts given.
+```
+
+4. Drop any step whose `url` isn't one of the hook URLs. Emit `fallback.ready { fallback: { dId, steps } }`.
+5. If there are no hooks: emit `fallback.ready` with `steps: []`; the UI shows "Try another target" and the target tabs.

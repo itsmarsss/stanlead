@@ -1,22 +1,32 @@
 # 01 · Build plan
 
-HackAI 3.0 Build Plan — Goal-to-Intro Path Finder · Dec 5, 2026 · @Mars
+HackAI 3.0 · Dec 5–6, 2026 · spec **v3 (recognition flow)**. Replaces the v2 plan (kept in [`../hackai-build-plan.docx`](../hackai-build-plan.docx)). Tim's Keystone plan ([`../tim-hackai-plan.md`](../tim-hackai-plan.md)) supplied the Path Card, the consent ladder and the vouch; its system-design half is cut.
 
 ## Overview
 
-We are building **Bridge** (working name): you say a goal out loud, and it finds the right person to reach, a warm path to them through people you know, and the messages to send at each step. Every link in the path comes with a public source. Nobody imports contacts, and the product does not depend on other users joining.
+**Bridge** (working name): say a goal, and it finds the person who can say yes. Then it shows you the people around that person, each linked to them by a public source, and you tap the ones you know. One tap becomes a ranked warm path, things to talk about, the messages for each step, and a **Path Card** your friend can vouch on with their voice. The target opens the card and books a call on Stan.
 
-**Example:** "I'm a 40k beauty creator and I want a skincare brand deal." Bridge returns **Maya L., Creator Partnerships at Glow Recipe**, reachable through **Jordan**, whom you've collaborated with twice and who ran a campaign with Maya last spring. It also writes the ask to Jordan, a blurb Jordan can forward, and the opener for Maya.
+> **The insight:** you already know someone who knows them. You just can't remember who. People are bad at listing their network on demand, imports are friction (and LinkedIn is locked down), and the public web barely records an ordinary person's relationships. But the public web is rich on the *target's* side (team pages, panels, podcasts, campaigns), and people are excellent at *recognising* names. So we research the target's side and let the user recognise.
+
+**Illustrative example** (the real demo path is chosen in #24): "I'm a 40k beauty creator and I want a skincare brand deal."
+1. Bridge picks **Maya Lee, Creator Partnerships at Glow Recipe** (source: a search result).
+2. Around Maya it shows 30-odd people with receipts: creators from her campaigns, co-speakers at Creator Week, her team.
+3. You tap **Jordan Park**: "we did two collabs, talked in the spring." It had already guessed, from a video you both appear in.
+4. You get the path, three things to talk about with Jordan and with Maya, the ask to Jordan, a blurb Jordan can forward, and the opener for Maya, all in your writing voice.
+5. Jordan opens the Path Card on their phone, taps **Intro**, and records 10 seconds. Maya sees Jordan's voice and books a call on your Stan Store.
 
 ### Key times
 
 | When | What |
 |---|---|
-| Sat 6 PM | Work starts |
-| Sun 4 AM | Demo path must be found, or switch to the backup goal |
-| Sun 10 AM | Feature freeze |
+| Sat 10:30 AM | v3 approved, issues created |
+| Sat 1 PM | Spike go/no-go (#2) |
+| Sat 3 PM | **M1 · Foundations + spike** |
+| Sat ~11 PM | Send the real Path Card to the real bridge (#24) |
+| Sun 2 AM | **M2 · End-to-end** |
+| Sun 10 AM | **M3 · Feature freeze** |
 | Sun 3:30 PM | Final Build in Public post |
-| **Sun Dec 6, 4:00 PM** | **Submission deadline** |
+| **Sun 4:00 PM** | **M4 · Submit** |
 | Sun 4:30 PM | Room judging, 4-minute demo |
 | Sun 6:30 PM | Finalist pitches |
 
@@ -24,165 +34,126 @@ We are building **Bridge** (working name): you say a goal out loud, and it finds
 
 | What's scored or awarded | How Bridge addresses it |
 |---|---|
-| **Requirements** | All three parts of the prompt are on screen: pick who to reach (from a goal), see who can introduce you, get things to talk about |
-| **Functionality** | One reliable end-to-end flow, plus a live run on a goal a judge chooses |
-| **Creativity** | Starts from a goal rather than a known person, finds paths from public evidence, and shows a source for every link |
-| **First Place ($15,000)** | All of the above, plus proof that a real intro request was sent through a Bridge path |
-| **Build in Public ($5,000)** | Posts every few hours; final post up before 4:30 PM Sunday |
-| **Most AI Native ($1,000)** | Agents research, extract, rank and write; there is no product without the AI |
-| **Best for Creators ($1,000)** | The creator brand-deal example leads the demo |
-| **Best Design ($1,000)** | A clean path view with sources on every link, and a single focused flow |
+| **Requirements** | Three labelled parts on screen: **Who can say yes** (targets), **Who can introduce you** (the orbit and paths), **Things to talk about** (its own panel, first tab) |
+| **Functionality** | Works live on a judge's own goal: they tap names they know. No import, no pre-seeded graph |
+| **Creativity** | Recognition instead of recall or import; a source on every link that opens the page at the quote; a friend's voice vouch on a shareable card |
+| **First Place ($15,000)** | All of the above, plus a real intro we sent through Bridge and its reply, plus real users at the event |
+| **Build in Public ($5,000)** | Posts every few hours; real-user reactions as clips; final post before 3:30 PM Sunday |
+| **Most AI Native ($1,000)** | Agents pick the target, research outward, follow leads, verify, rank and write; the honesty counter shows the work |
+| **Best for Creators ($1,000)** | Reads your Stan Store or link-in-bio, writes in your voice, ends in a booked call on Stan |
+| **Best Design ($1,000)** | The orbit screen (people stream in around the target, the path draws when you tap) and the Path Card |
 
 ## Scope
 
-We ship **one goal-to-messages flow that works reliably**, built as a web app. Anything outside it is a bonus that only goes in if the core is finished by **Sunday 10 AM**.
+One focused flow that works reliably, on a hosted web app.
 
-### Must have (core flow, P0)
+### Must have (P0)
 
-- Goal input by voice (browser speech recognition) or text, plus a short profile of A: name and one or two links or handles.
-- Goal → a description of the right person, which A can edit.
-- Candidate Ds found through web search: shortlist 5–8.
-- A general-purpose extractor that turns any web page into relationship lines (person, person, how they're connected, source URL).
-- A's public circle and each D's public circle, built with the extractor.
-- Meet in the middle: paths with one person in between (A→B→D) and company-level paths (A→someone at D's company→D).
-- "Do you know them?" confirmation: A taps yes or no, then records a short voice note about each person they know.
-- Ranking by goal fit × strength of the weakest link, with a source shown on every link.
-- Message chain: the ask to B (with something in it for B), a blurb B can forward, and an opener for D based on D's recent public activity.
-- Cache and replay for every step of a run, keyed by (A, goal).
+- **Input:** a goal by voice or text, plus one line about you; optional links. Link-in-bio pages (Stan Store, Linktree) are read for handles and a booking link.
+- **Targets:** goal → target spec → **3 targets**, each with a source and a fit reason. Named people in the goal ("get on Ali Abdaal's podcast") become targets, plus the people who decide for them. LinkedIn **search results** count as evidence; LinkedIn pages are never opened.
+- **Orbit:** the people around each target, each with a quote-checked source. A linked ring (direct relationship) and an org ring (works at the target's org, for company paths). One **lead-following** round per target.
+- **Suggestions:** "We think you know them" from your own public footprint.
+- **Recognition:** tap people you know **while research runs**; Know well / Know a bit; a 5-second voice note.
+- **Ranking:** fit × weakest link; a source on every link; **receipts open the page scrolled to the quote**.
+- **Things to talk about** + messages (ask to B, forwardable blurb, opener for D) **in your voice**, with a Generic toggle.
+- **Earn a link** when there's no path: 3 public steps toward the target, each sourced.
+- **Path Card:** a bridge view (Intro / Mention me / Advice only / Not now + a voice vouch) and a target view (the path, the vouch audio, the opener, **Book a call**), with the **consent ladder** Found → Confirmed → Vouched → Accepted.
+- **Honesty counter:** pages read · links verified · rejected.
+- Cache, replay and pinning; hosted on one always-on instance with a volume.
 
-### Nice to have (P1, only if the core is finished by Sunday 10 AM)
+### Nice to have (P1, only after every P0 is done and before Sun 10 AM)
 
-- Paths with two people in between (A→B→C→D), shown only when every link has a source.
-- Messages written in A's style, learned from 3–5 of A's public posts.
-- A small Chrome extension that reads LinkedIn mutual connections for the top 3 paths, started by the user, at most 10 profile views.
-- A "Send" button that opens the real message box (Gmail or LinkedIn) with the draft filled in.
+- Photos on orbit chips (#27)
+- A share preview image for Path Cards (#28)
+- "Know anyone at {org}?" name entry (#29)
+- **Mutuals screenshot booster** (#30): paste a screenshot of the target's "Followed by…" / "mutual connections" list
+- **LinkedIn connections CSV booster** (#31)
+- Debug overlay (#32)
+
+The boosters become P0 if the spike says so (#2).
 
 ### Cut
 
-- Account linking or OAuth (Gmail, LinkedIn, Instagram)
-- Any background crawling or scraping of LinkedIn
-- A stored central network database
-- Network effects (invites, shared networks)
-- More than 3 platform-specific connectors
-- Login and user accounts: the demo runs as a single local user
+- Two-hop paths (A → B → C → D)
+- OAuth or account linking; opening LinkedIn pages; any background crawling
+- A central network database; login and user accounts
+- Tim's system design: GraphQL, Inngest, Postgres/pgvector, Redis, the bandit, the 11-tool agent, the X API
+- Editing the target spec chips; the voice brain-dump; a separate ranking screen; a hands-free voice conversation
+- Researching judges in advance; messaging Stan staff as a demo target
+- Sending anything on the user's behalf
 
 ## Architecture (summary)
 
-Bridge is a single Next.js app. The server runs an 8-step pipeline and streams each step's results to the UI as they arrive, and every step's output is cached so demo runs can be replayed.
+```mermaid
+flowchart LR
+  G[Goal] --> S[Spec] --> T[3 targets] --> O[Orbit around each target]
+  AS[Your footprint] -. suggests .-> O
+  O --> K[You tap who you know] --> R[Rank] --> M[Talking points + messages] --> C[Path Card + vouch]
+  R -. no path .-> E[Earn a link]
+```
 
-![Bridge pipeline · 8 steps over a cache layer](images/image1.png)
-
-Steps 4 and 6 matter most: in step 4 the AI does the research, and in step 6 the user supplies the ground truth about who they actually know. Every step writes its output to the cache.
-
-Full detail: [03-architecture.md](03-architecture.md).
+One Next.js app on one hosted instance. Phase 1 streams research to the orbit screen while the user taps; phase 2 ranks and writes when they press **Find my path**. Every search, page read and model call goes through a SQLite cache, so runs can be replayed. Full detail: [03-architecture.md](03-architecture.md).
 
 ### Stack
 
 | Layer | Choice | Why |
 |---|---|---|
-| App | Next.js (App Router) + TypeScript + Tailwind | One repo for UI and API routes; fast to deploy |
-| Streaming | Server-Sent Events from one `/api/run` route | Partial results appear in the UI as each step finishes |
-| LLMs | OpenRouter key from Discord (OpenAI-compatible SDK) | Fast, cheap model for extraction; strong model for ranking and writing |
-| Web search | Exa, Tavily or Brave Search API (whichever has free credits) | Finding candidate Ds and both people's public circles |
-| Page reading | Server-side fetch + Mozilla Readability, or Jina Reader | Clean text for the extractor; no browser agent needed |
-| Voice | Browser Web Speech API (Chrome) | Free, no setup, works in the demo browser |
-| Cache | SQLite (better-sqlite3) | Saves every step by (A, goal) for replay |
-| Hosting | Run locally for the demo; a second laptop as backup | Local avoids cold starts and Wi-Fi surprises. Vercel can't host this (see [D4](03-architecture.md#design-decisions-log)) |
+| App | Next.js (App Router) + TypeScript + Tailwind | One repo for UI and API routes |
+| Streaming | Server-Sent Events from `POST` routes | People appear as they're found |
+| LLMs | OpenRouter key from Discord (OpenAI-compatible SDK) | Fast model for extraction; strong model for spec, scoring, writing |
+| Web search | Exa (preferred: returns page text), Tavily or Brave | Targets, orbits, hooks |
+| Page reading | Server-side fetch + Mozilla Readability; Jina Reader fallback | Clean text for the extractor |
+| Voice | Web Speech API (goal, voice notes); MediaRecorder (the vouch) | Free; no setup |
+| Storage | SQLite (better-sqlite3) on a persistent volume | Cache, runs, events, cards; audio files beside it |
+| Hosting | Railway (or Fly), one instance, HTTPS | Path Cards open on any phone; mic needs HTTPS. Local copy for offline replay |
 
-### Data model (summary)
+## Work tracking
 
-```
-Person       { id, name, aliases[], headline, org, urls[] }
-Edge         { from, to, relation, evidenceUrl, evidenceQuote, confidence }
-TargetSpec   { roles[], orgTypes[], orgs[], why }
-Candidate    { person: Person, fitScore, fitReason }
-Confirmation { personId, knows, voiceNote, strength (1-3) }
-Path         { nodes: Person[], edges: Edge[], fit, weakestLink, score, why }
-Messages     { toB, forwardableBlurb, toD }
-Run          { id, profile, goal, spec, candidates[], edges[], paths[], status, steps[] }
-```
+**The backlog is GitHub issues.** Each issue is scoped for one person or agent: why it matters, what to build, interfaces, files, acceptance criteria, how to verify, what's out of scope, gotchas, and which spec section it implements. Start from the pinned tracker issue (#35).
 
-The exact TypeScript types are in [04-api-and-events.md](04-api-and-events.md#core-types-libtypests).
+| Milestone | Issues |
+|---|---|
+| **M1 · Foundations + spike** (Sat 3 PM) | #1 scaffold · #2 spike · #3 LLM + cache · #4 search + pages · #5 verification · #6 runner + routes · #7 people index · #8 graph + scoring · #9 deploy · #10 app shell + input |
+| **M2 · End-to-end** (Sun 2 AM) | #11 profile · #12 targets · #13 orbit · #14 suggestions · #15 taps + ranking · #16 messages · #17 earn a link · #18 orbit view · #19 orbit screen · #20 results · #21 card API · #22 card pages · #23 replay · #24 demo path |
+| **M3 · Feature freeze** (Sun 10 AM) | #25 eval · #26 real users · P1: #27 photos · #28 share image · #29 know-anyone · #30 mutuals booster · #31 CSV booster · #32 debug overlay |
+| **M4 · Submit** (Sun 4 PM) | #33 pitch + rehearsal · #34 Build in Public |
 
-**Matching the same person across pages:** match on name plus organisation first. Run one LLM pass that merges near-duplicates ("Maya Lee" at Glow Recipe and "Maya L." at Glow Recipe). Keep it simple; the confirmation step catches what this misses. Full algorithm: [05-pipeline.md § Entity resolution](05-pipeline.md#entity-resolution-libresolvets).
+**Critical path:** #1 → #3/#4/#5 → #6 → #12 → #13 → #15 → #16, with #18/#19 on the frontend side.
 
-## Implementation tasks
+## Ranking rules (summary)
 
-There are twelve tasks across four tracks. Each has a clear "done when" so nobody has to guess whether it's finished. Hour estimates are for one person; P0 tasks are the core flow, P1 tasks are nice to have.
-
-| # | Track | Task | Done when | Hrs | Pri |
-|---|---|---|---|---|---|
-| 1 | Infra | Next.js repo, env with OpenRouter key, `llm()` wrapper with JSON mode, retries and timeouts | One script call returns valid JSON from both a fast model and a strong model | 1 | P0 |
-| 2 | Infra | `/api/run` SSE route + step runner + SQLite cache keyed by (A, goal, step) | A run streams step events; a second identical run replays from the cache in under 5 s | 2 | P0 |
-| 3 | Research | `search(q)` and `readPage(url)` helpers (search API + Readability), with a 10 s timeout per page | 10 queries in parallel return clean text in under 15 s | 1.5 | P0 |
-| 4 | Research | Target spec: goal + profile → roles, org types, example orgs, search queries | 5 test goals (creator, job, investor, podcast, research) produce sensible specs | 1 | P0 |
-| 5 | Research | Candidate finder: run spec queries, extract people, score fit, keep the top 5–8 | Real, named people with a source URL and a one-line fit reason for 4 of 5 test goals | 2 | P0 |
-| 6 | Research | Edge extractor: page text → `Edge[]`, with a quote from the page as evidence; drop any edge whose quote isn't found in the page | 0 invented edges on 10 hand-checked pages; recall is good enough to find the demo path | 3 | P0 |
-| 7 | Research | Circle builder for A and for each D (about 6 queries each: name + org, podcasts, collaborations, team page, press) + matching the same person across pages | A's circle has 15 or more people for a teammate; the demo D's circle includes the known bridge | 2 | P0 |
-| 8 | Graph | Meet in the middle: overlap of A's circle and D's circle, plus a company-level fallback; score = fit × min(link strength) | Demo goal returns the known path ranked in the top 3 | 1.5 | P0 |
-| 9 | UI | Screens: goal input with mic → live research feed → confirmation cards with voice note → ranked paths → message panel | Full flow is clickable start to finish with streamed data | 5 | P0 |
-| 10 | Writing | Message chain: ask to B (with something in it for B), forwardable blurb, opener for D using D's recent activity and A's voice note | A teammate reads them and says they would send them as written | 1.5 | P0 |
-| 11 | Writing | Style matching: 3–5 of A's public posts as style examples | Side-by-side with and without, and the difference is visible | 1 | P1 |
-| 12 | Extras | Two-hop paths, a LinkedIn mutuals helper extension, and a "Send" button that fills the real message box | Each works on the demo goal without breaking the core flow | 4+ | P1 |
-
-Total P0: about 20.5 person-hours.
-
-The order to build in, with mocks so tracks don't block each other, is in [07-cache-ops-testing.md § Build order](07-cache-ops-testing.md#build-order).
-
-### Extractor prompt (task 6), the most important prompt in the project
-
-```
-You extract relationships between real people from one web page.
-Return JSON: {"edges":[{"from","to","relation","quote"}]}
-Rules:
-- Only relationships the page states directly (co-founded, worked with,
-  hosted, co-authored, sponsored, interviewed, invested in, same team).
-- "quote" = the exact sentence from the page that proves it, copied verbatim.
-- Full names only. No guesses, no inferred friendships.
-- If nothing qualifies, return {"edges":[]}.
-```
-
-After the LLM returns, **check in code that each quote actually appears in the page text, and drop any edge that fails.** This one check is what prevents invented connections. The production version of this prompt (with focal people, aliases, orgs and page date) is in [05-pipeline.md § Step 4](05-pipeline.md#step-4--circles-and-edge-extraction-4-circlests).
-
-### Ranking rules (task 8)
-
-> **Updated** to match the tech design (see [D1](03-architecture.md#design-decisions-log)). The earlier "confirmed + note = 3, confirmed = 2, public = 1" and "×0.6 for company paths" rules are replaced by the following.
-
-- **A → B link strength:** Know well = 1.0, Know a bit = 0.7, closeness 1 = 0.45. The voice note can move closeness up or down by one. If the user skips the card, the link is 0.4 × the best public A–B edge confidence.
-- **B → D link strength:** combined confidence of all public edges between them, capped at 0.95. A company-level link (B works at D's org) is a fixed 0.35.
-- **Path score** = fit(D) × min(link strengths) × hop penalty (0.6 for two-hop) × 0.5 if the voice note signalled hesitation.
-- Show the top 5 paths (at most 2 per D and 2 per B), and always show the reason behind each score.
+- **A → B link:** from your tap. Know well = 1.0, Know a bit = 0.7, closeness 1 = 0.45. The voice note can move closeness by one (never for "it's been a while").
+- **B → D link:** the combined confidence of every public edge between them, capped at 0.95. A company link (B works at D's org) is 0.35.
+- **Score** = fit(D) × the weakest link, halved if the voice note sounded hesitant.
+- Top 5 paths (at most 2 per D and 2 per B), each with the reason behind its score.
 
 Full formulas and the worked example: [05-pipeline.md § Scoring](05-pipeline.md#scoring-libscorets).
 
-## Timeline
+## Timeline (from Sat 10:30 AM)
 
-We freeze features at Sunday 10 AM and submit by 4 PM. The research pipeline and the UI are built in parallel overnight, and the real outreach goes out as soon as the demo path is found.
-
-![Build timeline · Sat 6 PM to Sun 4 PM](images/image2.png)
-
-| Workstream | Window |
+| When | What |
 |---|---|
-| Infra and cache (tasks 1–2) | Sat 6 PM → Sat 9 PM |
-| Research pipeline (tasks 3–8) | Sat 6 PM → Sun 4 AM |
-| UI flow (task 9) | Sat 8 PM → Sun 6 AM |
-| Message chain (task 10) | Sun 12 AM → Sun 3 AM |
-| ◆ Send the real ask to B | Sun 2 AM |
-| Integrate, tune demo path | Sun 4 AM → Sun 10 AM |
-| **◆ Feature freeze** | **Sun 10 AM** |
-| Polish, cache, record, rehearse | Sun 10 AM → Sun 3 PM |
-| Build in Public posts | Sat 6 PM → Sun 3:30 PM |
-| ◆ Submit | Sun 4 PM |
+| Sat 10:30 AM – 12 PM | #1 scaffold. #2 spike starts right away (it doesn't need the scaffold). Ask your mentor for the full theme |
+| Sat 12 – 3 PM | M1 in parallel: #3, #4, #5, #6, #7, #8, #9, #10. **1 PM: spike go/no-go** |
+| Sat 3 – 10 PM | Pipeline #11–#17; frontend #18–#20; cards #21–#22. BiP: the problem, the insight |
+| Sat 10 PM – 2 AM | Integration on the hosted URL; #23 replay; **#24: send the real Path Card by ~11 PM** |
+| Sun 2 AM | M2 end-to-end checkpoint |
+| Sun 2 – 8 AM | #25 eval and tuning; P1s; sleep in shifts (2-hour blocks, someone always awake on the pipeline) |
+| Sun 8 – 10 AM | #26 real users at the event; pin the demo goal + 2 backups |
+| **Sun 10 AM** | **Feature freeze** |
+| Sun 10 AM – 3 PM | #33: polish, fallback video, rehearse 3× with a timer, demo-day checklist |
+| Sun 3:30 PM | Final Build in Public post (#34) |
+| **Sun 4 PM** | **Submit** |
 
-If the demo path isn't found by **Sunday 4 AM**, switch to the backup goal instead of tuning further. Sleep in shifts: a 2-hour block each, staggered so that someone is always awake on the research pipeline.
+**If the demo path isn't real by Sunday 4 AM**, switch to a backup goal instead of tuning further.
 
 ## Roles
 
-| Role | Owns | Tasks |
+| Role | Owns | Issues |
 |---|---|---|
-| Pipeline lead | Search, extractor, circles, matching | 3, 5, 6, 7, 8 |
-| Frontend lead | All screens, streaming UI, voice, design polish | 9 |
-| Prompts and infra | LLM wrapper, cache, target spec, messages, demo tuning | 1, 2, 4, 10 |
-| Story and demo | Build in Public posts, outreach, recording, pitch rehearsal | Demo plan, Build in Public |
+| Pipeline lead | Search, orbit, people index, graph, eval | #2, #4, #5, #7, #8, #13, #14, #25 |
+| Frontend lead | Every screen, the orbit, the card pages, design polish | #10, #18, #19, #20, #22 |
+| Prompts and infra | Scaffold, LLM, runner, deploy, targets, ranking, messages, replay | #1, #3, #6, #9, #11, #12, #15, #16, #17, #21, #23 |
+| Story and demo | Demo path, real users, pitch, Build in Public | #24, #26, #33, #34 |
 
-With three people, the prompts-and-infra person also takes story and demo. With two, one person owns the pipeline and the other owns the UI and the story.
+With three people, prompts-and-infra also takes story and demo. With two, one person owns the pipeline and prompts, the other owns the UI, cards and story. Coding agents can take any issue labelled `agent-ready`.

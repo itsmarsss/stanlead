@@ -1,15 +1,15 @@
-# 07 · Cache, operations, testing
+# 07 · Cache, hosting, operations, testing
 
-## Cache and replay
+Spec **v3 (recognition flow)**.
 
-There are two layers. A **network cache** makes every search, page read and LLM call repeatable and free the second time. A **run log** records every event a run emitted, so the demo can replay a real run at a compressed pace.
+## Database (`lib/db.ts`)
 
-### Schema (SQLite, `lib/cache.ts`)
+One SQLite file at `CACHE_PATH` (default `./data/bridge.db`, or `/data/bridge.db` on the server). `lib/db.ts` opens it once (on `globalThis`, so hot reloads don't open extra connections) and runs every migration on startup. **All tables are created in the LLM-and-cache issue (#3)**, so later issues never edit the schema at the same time.
 
 ```sql
-PRAGMA journal_mode = WAL;     -- the server writes while the eval script reads
+PRAGMA journal_mode = WAL;     -- the server writes while scripts read
 
-CREATE TABLE kv (
+CREATE TABLE IF NOT EXISTS kv (
   key TEXT PRIMARY KEY,          -- sha256(kind + canonical JSON of input)
   kind TEXT,                     -- 'search' | 'page' | 'llm'
   value TEXT,
@@ -17,30 +17,46 @@ CREATE TABLE kv (
   expires_at INTEGER             -- NULL = forever; set for cached failures (1 h)
 );
 
-CREATE TABLE runs (
+CREATE TABLE IF NOT EXISTS runs (
   id TEXT PRIMARY KEY,
   run_key TEXT,
   source_run_id TEXT,            -- set when this run is a replay
   profile TEXT, goal TEXT,
   status TEXT,
-  snapshot TEXT,                 -- RunSnapshot JSON, written after every step
+  snapshot TEXT,                 -- RunSnapshot JSON, written after every step and tap
   created_at INTEGER,
+  updated_at INTEGER,
   pinned_label TEXT
 );
-CREATE INDEX runs_key ON runs(run_key, status, created_at);
+CREATE INDEX IF NOT EXISTS runs_key ON runs(run_key, status, created_at);
 
-CREATE TABLE run_events (
-  run_id TEXT, phase INTEGER, seq INTEGER, t INTEGER, event TEXT,
-  PRIMARY KEY (run_id, phase, seq)
+CREATE TABLE IF NOT EXISTS run_events (
+  run_id TEXT, seq INTEGER, phase INTEGER, t INTEGER, event TEXT,
+  PRIMARY KEY (run_id, seq)
 );
 
-CREATE TABLE confirmations (run_id TEXT PRIMARY KEY, payload TEXT);
+CREATE TABLE IF NOT EXISTS cards (
+  id TEXT PRIMARY KEY,           -- 10 random url-safe chars
+  run_id TEXT, path_id TEXT,
+  bridge_token TEXT,             -- 32 hex chars; gates the bridge view and the vouch
+  rung TEXT,                     -- found | confirmed | vouched | accepted
+  payload TEXT,                  -- frozen PublicCard fields (path, people, messages, a)
+  created_at INTEGER, accepted_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS cards_run ON cards(run_id, path_id);
+
+CREATE TABLE IF NOT EXISTS vouches (
+  card_id TEXT PRIMARY KEY,
+  level TEXT,                    -- intro | mention | advice | not_now
+  audio_path TEXT, mime TEXT,    -- under ${DATA_DIR}/audio/
+  created_at INTEGER
+);
 ```
 
 ### Keys
 
-- **Network cache keys:** search = provider + query + n; page = canonical URL; llm = model + system + full prompt + temperature. Use `temperature: 0` for extraction and scoring so cached outputs and fresh outputs agree.
-- **Run key:** sha256 of the lowercased profile name, the sorted canonical links and the whitespace-normalised, lowercased goal.
+- **Network cache keys:** search = provider + query + n; page = canonical URL; llm = model + system + full prompt + temperature.
+- **Run key:** sha256 of the lowercased profile name, the sorted canonical links, and the whitespace-normalised, lowercased goal. The `about` line isn't part of the key.
 
 ```ts
 export const cacheKey = (kind: string, input: unknown) =>
@@ -55,108 +71,128 @@ export const runKey = (p: Profile, goal: string) =>
   ])).digest("hex");
 ```
 
-### Replay
+## Replay (`lib/replay.ts`)
 
-- `POST /api/run` with `mode: "auto"` finds the newest completed run with the same `run_key`. A pinned run is preferred.
-- A replay creates a **new run id** (with `source_run_id` pointing at the original). The source run is never changed.
-- Phase 1 events are re-emitted with a delay of **min((tᵢ − tᵢ₋₁) × 0.35, 1500 ms)**, so a 60-second research phase replays in about 20 seconds and still visibly streams. `debug` events are not re-emitted.
-- **The confirmation cards are real UI:** the presenter taps and records a voice note live.
-- **On `POST /confirm`:** if the confirmations match the stored ones (the same set of `{personId, knows, closeness}`), phase 2 replays. If they don't, phase 2 runs live; it's fast because every page, search and hook and most LLM calls are already in the network cache. Voice-note wording is ignored for matching unless it changes the parsed `sharedContext`, in which case only the message calls run live.
-- The `run.started` event carries `replay: true`. The UI shows nothing about it on screen, but it's visible in the debug overlay (press `d`) if a judge asks.
-- `?live=1` forces a live run even if that goal happens to be cached.
+- `POST /api/run` with `mode: "auto"` finds the newest completed run with the same `run_key`, preferring a pinned one. `mode: "live"` (or `/?live=1`) always runs live.
+- A replay creates a **new run id** with `source_run_id` pointing at the original. The source run is never changed.
+- **Phase 1** events are re-emitted with a delay of **min((tᵢ − tᵢ₋₁) × `REPLAY_SPEED`, 1500 ms)** (`REPLAY_SPEED = 0.35`), so a 60-second research phase replays in about 20 seconds and still visibly streams. `debug` events are skipped. At the end, the snapshot is cloned to the new id (with taps cleared).
+- **Taps are live:** the presenter taps chips during the replay, and they're stored on the new run as normal.
+- **Phase 2:** if the new run's taps equal the source run's taps at its last phase 2 (same set of `{personId, closeness}`), phase 2 replays with compressed timing. Otherwise it runs live, which is fast because pages, searches and hooks, and most LLM calls, are already cached. Voice-note wording doesn't affect matching.
+- **Cards:** `POST /api/cards` and the lookup check the run **and its source run** (D25), so a replay shows the real card with the real vouch.
+- `run.started` carries `replay: true`. Nothing on screen says so; the debug overlay (P1) shows it.
 
 ```ts
-async function replayPhase(h: RunHandle, sourceRunId: string, phase: 1 | 2) {
-  const evs = db.events(sourceRunId, phase).filter(e => e.type !== "debug" && e.type !== "run.started");
+async function replayPhase(h: RunHandle, source: string, phase: 1 | 2) {
+  const evs = db.events(source, phase).filter(e => e.type !== "debug" && e.type !== "run.started");
   h.emit({ type: "run.started", runId: h.snap.id, replay: true, phase });
   let prevT = evs[0]?.t ?? 0;
   for (const e of evs) {
-    if (h.abort.signal.aborted) return;
+    if (h.research.signal.aborted && phase === 1) return;    // Find my path pressed mid-replay
     await sleep(Math.min((e.t - prevT) * env.REPLAY_SPEED, 1500));
     prevT = e.t;
     const { seq, t, ...rest } = e;
-    h.emit(rest);
+    h.emit(rewriteRunId(rest, h.snap.id));
   }
-  h.snap = cloneSnapshot(sourceRunId, h.snap.id, phase);   // so phase 2 / messages work on the new id
 }
 ```
+
+If Find my path is pressed mid-replay, stop re-emitting phase 1 and copy the source snapshot's research state, so every person found in the original is available for ranking.
 
 ### Pinning demo runs
 
 - `POST /api/run/:id/pin { label }` on a completed run sets `pinned_label`.
 - `/?demo=<label>` loads the pinned run's profile and goal into the input screen, ready to speak or submit.
-- **Back up `data/bridge.db` to two places** after the final demo prep (a USB stick and a cloud drive). Losing the cache file means losing the prepared runs. Copy it with `sqlite3 data/bridge.db ".backup bridge-backup.db"`, not `cp`, because of WAL mode.
+- **Back up the database** after the final demo prep: `sqlite3 bridge.db ".backup bridge-backup.db"` (not `cp`, because of WAL mode). Keep a copy on the demo laptop (for the local fallback), a USB stick and a cloud drive. Back up `audio/` too.
 
----
+## Hosting
 
-## Concurrency, budgets and errors
+**One always-on instance with a persistent volume** (D18). Railway is the default; Fly.io works the same way.
 
-Every step has a time budget. When the budget runs out, the step moves on with whatever it has finished rather than failing. **A slow page or a failed call never stops a run.**
+| Setting | Value |
+|---|---|
+| Source | GitHub repo, branch `main`, deploy on push |
+| Build / start | `npm ci && npm run build` / `npm start` (`next start -p $PORT`) |
+| Node | 20 (`"engines": { "node": ">=20" }` in package.json) |
+| Volume | one volume mounted at `/data` |
+| Env | everything in `dev/env.example`, plus `DATA_DIR=/data`, `CACHE_PATH=/data/bridge.db`, `PUBLIC_BASE_URL=https://<app>.up.railway.app` |
+| Health check | `GET /api/health` → `{ ok: true, db: true, version }` |
+| Instances | **exactly 1** (the registry and SQLite are per process) |
 
-### Limits (shared `p-limit` pools in `lib/limits.ts`)
+- **HTTPS matters:** phones only allow microphone access on secure origins, so the vouch recorder works on the hosted URL. In local dev, `localhost` is fine. For testing on a phone against a laptop, use `cloudflared tunnel --url http://localhost:3000`.
+- `PUBLIC_BASE_URL` builds the bridge and target links in `POST /api/cards`. It must be the hosted URL, even when a card is created from a local run.
+- **Local fallback:** the demo laptop runs `npm run build && npm start` with a fresh copy of the hosted `bridge.db`. It can replay pinned runs offline, but voice input, live runs and other people's phones need the internet.
+
+## Concurrency, timeouts and errors
+
+A slow page or a failed call never stops a run. Steps write as they go and stop at their timeout.
+
+### Limits (shared `p-limit` pools, `lib/limits.ts`)
 
 | Resource | Concurrency | Timeout | Retries |
 |---|---|---|---|
 | Search API | 5 | 6 s | 2 (on 429 or 5xx; backoff 0.5 s, then 1.5 s) |
-| Page fetch | 6 | 8 s, 2 MB cap | 1 (then Jina, then snippet) |
+| Page fetch | 6 | 8 s, 2 MB cap | 1 (then Jina, then the snippet) |
 | Fast-model LLM call | 8 | 20 s | 2 |
 | Strong-model LLM call | 3 | 40 s | 2 |
 
-### Step budgets (time on the clock)
+### Step timeouts
 
-| Step | Budget | When the budget runs out |
+| Step | Timeout | When it runs out |
 |---|---|---|
-| 1 Profile | 8 s | Continue with name and bio only |
-| 2 Spec | 12 s | Retry once with the fast model, then a template spec |
-| 3 Candidates | 25 s | Score whoever has been extracted so far |
-| 4 Circles | 40 s | Use the edges found so far; the A circle takes priority over D circles |
-| 5 Paths | 5 s | Skip the LLM merge pass; merge exact name matches only |
-| 6 Confirm | — (waits for the user, 30 min) | Run becomes `expired`; still resumable |
-| 7 Rank | 15 s | Use a template sentence for "why" |
-| 8 Messages | 25 s per path, run in parallel | Show messages as each path finishes |
+| 1 Profile | 8 s | Continue with name, about line and goal |
+| 2 Spec | 12 s | Retry with the fast model, then a template spec |
+| 3 Targets | 20 s | Score whoever has been extracted |
+| 4 Orbit | 40 s | Keep everyone found so far (D1's wave and A-side run first) |
+| 5 Notes | 8 s | Unparsed notes count as closeness from the tap only |
+| 6 Rank | 12 s | Template "why" sentences |
+| 7 Messages | 30 s (25 s per path, in parallel) | Show messages as each path finishes |
+| 8 Fallback | 20 s | "Try another target" |
 
-**Phase 1 target: about 80 seconds live, about 25 seconds replayed.**
+### Page caps
+
+`MAX_PAGES_PER_TARGET=10` (first wave + leads), `MAX_PAGES_ASIDE=8`, `TARGETS=3`, so at most 38 pages for the orbit, plus 12 for targets and 9 for hooks.
 
 ### Errors
 
 | Failure | Handling |
 |---|---|
 | One page or LLM call fails | Skip the item, log it, keep going |
-| A whole step throws | `error` event with `recoverable: true`; the runner passes whatever is in the snapshot to the next step |
-| Invalid OpenRouter key or no credits left | `error` with `recoverable: false`; the UI shows "Model access failed" and offers the cached demo |
+| A whole step throws | `error` with `recoverable: true`; the next step uses whatever is in the snapshot |
+| Invalid OpenRouter key or no credits left | `error` with `recoverable: false`; "Model access failed" + "Use cached demo" |
 | Search provider out of credits | Switch to the second provider automatically (`SEARCH_FALLBACK`) |
 | Page behind a login wall | Jina Reader, then the search snippet |
-| Client disconnects during the stream | The run keeps going on the server; the client re-attaches with `GET /api/run/:id/events?after=N` |
-| Server restarts mid-run | Phase 1 in progress is lost (start again; it's mostly cached). A run in `awaiting_confirm` can still be confirmed from its snapshot |
+| Client disconnects mid-stream | The run keeps going; the client re-attaches with `GET /api/run/:id/events?after=N` |
+| Server restarts mid-run | A phase in progress is lost (start again; it's mostly cached). Taps, re-ranks and cards still work from the stored snapshot |
+| Vouch upload fails on a phone | The recorder keeps the blob and offers Retry; the level alone can be sent without audio |
 
 ### Cost
 
-Rough cost per live run: about 70 fast-model calls averaging 4,000 tokens, plus about 10 strong-model calls averaging 6,000 tokens, which is roughly **340,000 tokens**. Check how this compares with the team's credit balance using `/credits` before running bulk evaluations. Replays and repeated runs of the same goal cost close to nothing.
-
----
+About **280k tokens** per live run (~60 fast calls × 4k + ~6 strong × 6k). Replays and repeat runs of a cached goal cost almost nothing. Check the balance with `/credits` before running the eval or the spike on many goals.
 
 ## Configuration
 
-Everything is configured through `.env.local`, which is never committed: **the OpenRouter key must stay private to the team.** `lib/env.ts` validates it with zod at startup and fails loudly if a key is missing.
+`.env.local` at the repo root (never committed). `lib/env.ts` validates with zod **lazily** (on first use), so the mock routes and the UI work without any keys.
 
 ```bash
 OPENROUTER_API_KEY=...          # from /credits in the team Discord channel
-MODEL_FAST=...                  # chosen Saturday night from OpenRouter's list
+MODEL_FAST=...
 MODEL_STRONG=...
-SEARCH_PROVIDER=exa|tavily|brave
+SEARCH_PROVIDER=exa             # exa | tavily | brave
 SEARCH_API_KEY=...
-SEARCH_FALLBACK=...             # second provider name
+SEARCH_FALLBACK=tavily
 SEARCH_FALLBACK_KEY=...
-JINA_API_KEY=                   # optional; raises Jina rate limits
-CACHE_PATH=./data/bridge.db
+JINA_API_KEY=                   # optional
+PUBLIC_BASE_URL=http://localhost:3000   # hosted: https://<app>.up.railway.app
+DATA_DIR=./data                 # hosted: /data
+CACHE_PATH=./data/bridge.db     # hosted: /data/bridge.db
 REPLAY_SPEED=0.35
-MAX_PAGES_A=15
-MAX_PAGES_PER_D=6
-TOP_DS=5
-ENABLE_TWO_HOP=0
-CONFIRM_TTL_MIN=30
-BLOCK_DOMAINS=linkedin.com,pinterest.com,quora.com
+TARGETS=3
+MAX_PAGES_PER_TARGET=10
+MAX_PAGES_ASIDE=8
+BLOCK_DOMAINS=pinterest.com,quora.com
+SNIPPET_ONLY_DOMAINS=linkedin.com
 JINA_DOMAINS=x.com,twitter.com,instagram.com,tiktok.com,youtube.com
+ALLOW_MOCK=1                    # serves /api/mock-run and the "demo" card; set 0 in production if you like
 LOG_LEVEL=info
 ```
 
@@ -169,105 +205,94 @@ zod openai better-sqlite3 p-limit
 vitest tsx            # dev
 ```
 
----
+Prefer no new dependency. If one is needed, say why in the PR.
 
 ## Testing and evaluation
 
-Testing is about one question: **do the paths it shows actually exist?** A small evaluation harness answers that in minutes and runs every time a prompt changes.
+Testing answers two questions: **do the links it shows actually exist**, and **does the user recognise someone near the target often enough**?
+
+### The spike (#2, Saturday): recognition yield
+
+A throwaway script in `spike/`, separate from the app, answers the riskiest question before the UI is built: when we show a teammate the people around the targets for their own goal, do they recognise anyone?
+
+- 10 real goals across 2–3 teammates: creator brand deal, podcast guest spot, internship or job at a named company, meeting an investor or founder, a research mentor.
+- For each goal it prints the 3 targets and their orbit, and the teammate marks who they know.
+- Outputs `spike/results/<slug>.json` and a summary in DEVLOG.md.
+- **Go / no-go at 1 PM Saturday:**
+  - ≥ 5 of 10 goals with at least one recognised person → recognition is the core, as planned.
+  - 3–4 of 10 → the mutuals screenshot booster (#30) becomes P0.
+  - ≤ 2 of 10 → both boosters (#30, #31) become P0, and the team reviews the flow.
 
 ### Files
 
 ```
 eval/
-  goals.json              # [{ id, profile, goal, confirm: {name: closeness}, expect: {...} }]
+  goals.json              # [{ id, profile, goal, knows: ["Jordan Park"], expect: {...} }]  (knows from the spike)
   fixtures/pages/*.txt    # 10 hand-picked pages for extractor tests
-  fixtures/edges.json     # hand-labelled true edges for those pages
-  fixtures/demo-trace.jsonl  # event stream for frontend development (see 04)
+  fixtures/edges.json     # hand-labelled true links for those pages
+  fixtures/demo-phase1.jsonl, demo-phase2.jsonl, demo-card.json   # mock streams (04-api-and-events.md)
   run.ts                  # npm run eval
   spotcheck.md            # human spot-check results
-  reports/                # one JSON report per eval run
+  reports/                # one JSON report per eval run (gitignored)
 ```
 
-### Test set (`eval/goals.json`)
+### Checks (`npm run eval`, #25)
 
-| # | A | Goal | Expected |
-|---|---|---|---|
-| 1 | Demo teammate | The demo goal | The known path in the top 3 |
-| 2 | Demo teammate | Creator brand deal (backup goal) | At least 1 sourced path |
-| 3 | A teammate | Software job at a named Toronto company | At least 1 direct or company path |
-| 4 | A teammate | Meet a named investor or founder | Candidates are real people; no invented edges |
-| 5 | A person with almost no public presence | Any goal | The empty state and brain-dump prompt appear |
+Runs each goal live over HTTP against `BASE_URL` (default `http://localhost:3000`). It auto-taps orbit people whose names match `knows` (closeness 2, no note), calls `/paths`, and collects the snapshot.
 
-### Checks (`npm run eval`)
+- **Hallucination check:** re-run `acceptEdge` (or the org-evidence check) on every edge against the cached page. **Target 0 failures; any failure blocks the demo.** Non-zero exit code on failure.
+- **Recognition yield:** the share of goals where at least one `knows` name appears in the orbit. Target ≥ the spike's number.
+- **Time to first person** (first `person.near`): median ≤ 35 s live. **Phase 1:** median ≤ 75 s. **Phase 2:** median ≤ 30 s.
+- **Demo path check:** goal 1 ranks the known path in the top 3 on three runs in a row, with the `llm` cache rows cleared each time (pages kept).
+- **Message check:** every proper noun in the messages appears in the inputs (the same check as step 7).
+- **Human spot check:** a teammate opens 10 random edges and confirms each source says what the edge claims, in `eval/spotcheck.md`.
+- Each run writes `eval/reports/<timestamp>.json`.
 
-The script runs each goal with `mode: "live"`, auto-confirms the cards named in `confirm` (others skipped), and collects the final snapshot.
+### Unit tests (vitest)
 
-- **Hallucination check:** for every edge in every run, load the cached page again and re-run `acceptEdge`. **Target: 0 failures. Any failure blocks the demo until fixed.** Exit code is non-zero on any failure.
-- **Extractor precision and recall** on the 10 fixture pages: precision (after verification) must be 1.0; recall target ≥ 0.6.
-- **Human spot check:** a teammate opens 10 random edges and confirms each source says what the edge claims. Record the results in `eval/spotcheck.md`.
-- **Demo path check:** goal 1 ranks the known path in the top 3 on three runs in a row, with the cache cleared each time except for pages.
-- **Timing:** median live phase 1 under 90 s over goals 2–4. The script prints step timings per goal.
-- **Message check:** every proper noun in the generated messages appears in the inputs (the same code check as step 8).
-- Each run writes `eval/reports/<timestamp>.json`, so a prompt change can be compared with the previous run.
+- **`verify.ts`:** accepts curly-quote, non-breaking-space and dash variants; accepts a fuzzy match with one dropped word; rejects a quote with one changed name; rejects quotes under 20 characters; rejects names more than 600 characters from the quote; finds a person by handle.
+- **`linkedin.ts`:** the three title shapes, no org, a company page → `null`, a single name → `null`.
+- **`people.ts`:** "Maya Lee" and "Maya L." at Glow Recipe merge (final pass); two John Smiths at different orgs stay separate; `@kaybeauty` resolves to A's seed; a handle links two people → a merge is reported.
+- **`graph.ts`:** taps produce known, direct and company paths; no company path without `orgEvidence`; untapped people never appear in a path; B can be another target.
+- **`score.ts`:** the worked example gives 0.86, 0.62 and 0.33; the diversity cap (2 per D, 2 per B); tie-breaking; the hesitation halving.
+- **`client/sse.ts`:** frames split across chunks and several frames in one chunk.
+- **`client/receipt.ts`:** encoding of `-`, `,` and `&`; a URL with an existing `#`.
 
-### Unit tests (vitest, pure functions only)
+## Milestones
 
-- **`verify.ts`:** accepts curly-quote, non-breaking-space and dash variants; accepts a fuzzy match with one dropped word; rejects a quote with one changed name; rejects quotes under 20 characters; rejects names more than 600 characters from the quote.
-- **`resolve.ts`:** "Maya Lee" and "Maya L." at Glow Recipe merge; two people called John Smith at different orgs stay separate; "Mike Chen" and "Michael Chen" at the same org merge; `@kaybeauty` attaches to A.
-- **`graph.ts`:** a hand-built graph gives the expected known, direct, company and two-hop paths; no company path without `orgEvidence`; a D is never used as a B.
-- **`score.ts`:** the worked example in step 7 gives 0.86, 0.62 and 0.33; the diversity cap (2 per D, 2 per B); tie-breaking.
-- **`client/sse.ts`:** the parser handles frames split across chunks and several frames in one chunk.
+Work is tracked in GitHub issues, grouped into four milestones. The tracker issue (pinned) lists every issue.
 
----
-
-## Build order
-
-Built so the tracks don't block each other. The frontend starts against a recorded event stream before the backend exists.
-
-| Order | Owner | Deliverable | Unblocks |
-|---|---|---|---|
-| **F0** (hour 0–1) | Prompts/infra | `types.ts`, `events.ts`, `eval/fixtures/demo-trace.jsonl` (hand-written), and `GET /api/mock-run` streaming it with its timings | Frontend can build every screen immediately |
-| B1 | Prompts/infra | `env.ts`, `llm.ts`, `cache.ts`, `limits.ts` (task 1) | All steps |
-| B2 | Pipeline | `search.ts`, `fetchPage.ts`, `verify.ts` + tests (task 3) | Steps 3–4 |
-| B3 | Prompts/infra | Registry, runner, SSE route, replay (task 2) | Real streaming |
-| B4 | Pipeline + prompts | Steps 1–3 (tasks 4–5) | First real candidates |
-| B5 | Pipeline | Step 4 + extractor fixtures (tasks 6–7) — **the critical one** | Edges |
-| B6 | Pipeline | `resolve.ts`, `graph.ts`, `score.ts` + tests, step 5 (tasks 7–8) | Paths |
-| B7 | Prompts/infra | Steps 6–8, `/api/messages` (task 10) | Full flow |
-| F1–F4 | Frontend | Input + voice → research feed → confirm → results + messages, all against the mock (task 9) | Swap the mock URL for `/api/run` when B3 lands |
-| E1 | Anyone | `npm run eval` | Prompt tuning loop |
-
-**Integration checkpoint (Sunday ~2 AM):** the demo goal works end to end live once, and the eval shows 0 hallucinations. If the demo path still isn't found by **4 AM**, switch to the backup goal.
-
----
+| Milestone | Due | Done when |
+|---|---|---|
+| **M1 · Foundations + spike** | Sat 3 PM | Scaffold, LLM/cache, search/fetch, verify, runner with stubs, people index, graph/score, deploy, app shell all merged. Spike go/no-go made (1 PM) |
+| **M2 · End-to-end** | Sun 2 AM | A live run goes goal → orbit → taps → paths → messages → Path Card → vouch on a phone, on the hosted URL. Replay works. The real demo card has been sent |
+| **M3 · Feature freeze** | Sun 10 AM | Eval passes with 0 hallucinations; demo goal + 2 backups pinned; real users tried it; P1s that made it are merged |
+| **M4 · Submit** | Sun 4 PM | Pitch rehearsed 3×, fallback video recorded, final Build in Public post up by 3:30 PM, submitted |
 
 ## Demo-day operations
 
-The demo runs locally on one laptop with a production build.
-
 ### Before the demo
 
-- [ ] `npm run build && npm start` on the demo laptop (a production build avoids slow development-mode compiles).
+- [ ] The hosted app is on the latest `main`; `GET /api/health` is OK.
 - [ ] `npm run eval` passes with 0 hallucination failures.
-- [ ] The demo goal and 2 backup goals are pinned; the `?demo=` links are open in browser tabs.
-- [ ] `data/bridge.db` backed up to a USB stick and a cloud drive.
-- [ ] Second laptop: same build, a copy of `bridge.db`, `.env.local`, tested once.
-- [ ] Chrome: microphone allowed for localhost, zoom at 110%, notifications off, bookmarks bar hidden.
-- [ ] Phone hotspot connected once and remembered; the app tested on it.
+- [ ] The demo goal and 2 backup goals are pinned; their `?demo=` links are open in browser tabs (hosted).
+- [ ] The real Path Card (with the real vouch) opens from the demo run's results.
+- [ ] Local fallback: the demo laptop has `npm start` running with a fresh copy of `bridge.db` and `audio/`, in another tab.
+- [ ] Database and audio backed up to a USB stick and a cloud drive.
+- [ ] Chrome: microphone allowed for the hosted URL, zoom 110%, notifications off, bookmarks bar hidden.
+- [ ] Phone hotspot connected once and remembered; the hosted app tested on it.
 - [ ] OpenRouter balance checked with `/credits`; enough for at least 10 live runs.
 - [ ] 60-second fallback recording saved on the desktop.
 
 ### During the demo
 
-- Start each demo by loading its `?demo=` link, so the profile is already filled in and the presenter only speaks the goal.
-- For the live run, type the judge's goal if the room is noisy; voice is shown with the demo goal.
-- If a live run goes past **3:35** on the clock, say "here's one we ran earlier" and switch to a backup tab.
-
----
+- Start each demo from its `?demo=` link, so the profile is already filled in and the presenter only speaks the goal.
+- For the judge's live run, type the goal if the room is noisy.
+- If the live run hasn't shown its first person by 3:20 on the clock, say "here's one we ran earlier" and switch to a backup tab.
 
 ## Open questions
 
-1. **Which search provider is primary?** Exa returns page text with the results, which lets step 3 skip fetching most pages and saves about 10 s. Pick it if it has credits.
-2. **Who is the demo A?** Step 4's recall depends on A's public footprint more than on any prompt. Run step 4 on each teammate tonight and pick the one with the largest A circle.
-3. **Two-hop paths** stay off (`ENABLE_TWO_HOP=0`) unless the demo path needs them.
-4. **Hooks in replay.** If D posts something new on Sunday, a live phase 2 would still use the cached hooks. That's fine and probably better for the demo; just be aware of it.
+1. **The full theme** ("AI × Voice × …"): ask your mentor. If it changes the direction, it changes these docs first.
+2. **Which search provider is primary?** Exa returns page text with the results, which lets step 3 skip most fetches. Pick it if it has credits.
+3. **Who is the demo A, and what's the demo goal?** Decided in #24, after the spike.
+4. **Name:** Bridge or Keystone (or something else) before the first Build in Public post that shows the product.

@@ -1,130 +1,144 @@
 # 03 · Architecture
 
-This file and the ones after it specify how each part of Bridge works, in enough detail to build from directly. [01-plan.md](01-plan.md) covers scope, timeline and roles; these cover the system.
+Spec **v3 (recognition flow)**. This file and the ones after it specify how each part of Bridge works, in enough detail to build from directly. [01-plan.md](01-plan.md) covers scope, timeline and roles. Work is tracked in GitHub issues; each issue links back to the section it implements.
 
-## Pipeline
+## The flow
 
-![Bridge pipeline · 8 steps over a cache layer](images/image1.png)
+```mermaid
+flowchart LR
+  subgraph P1[Phase 1 · research, streamed]
+    G[Goal + one line about you] --> S[Target spec]
+    S --> T[3 targets, each sourced]
+    T --> O[Orbit: people around each target,<br/>every link quote-checked]
+    AS[Your public footprint] -. suggests .-> O
+  end
+  O --> K[You tap who you know<br/>+ 5-second voice note]
+  subgraph P2[Phase 2 · paths, streamed]
+    K --> R[Rank: fit × weakest link]
+    R --> M[Things to talk about +<br/>messages in your voice]
+    R -. no path .-> E[Earn a link]
+  end
+  M --> C[Path Card: friend vouches by voice,<br/>target books a call on Stan]
+```
 
-| # | Step | File | Model calls | Budget | Output |
+| # | Step | File | Model calls | Timeout | Output |
 |---|---|---|---|---|---|
-| 1 | Profile and goal | `1-profile.ts` | 1 fast | 8 s | `aboutA`, normalised goal, aliases, style samples |
-| 2 | Target spec | `2-spec.ts` | 1 strong | 12 s | roles, org types, example orgs, queries |
-| 3 | Candidates | `3-candidates.ts` | ~15 fast + 1 strong | 25 s | 5–8 scored Ds with sources |
-| 4 | Circles | `4-circles.ts` | ~45 fast | 40 s | verified edges around A and each D |
-| 5 | Paths | `5-paths.ts` | 0–20 fast | 5 s | merged people, candidate paths, confirm cards |
-| 6 | Confirm | `6-confirm.ts` | 1 fast per voice note | user | closeness per B, shared context |
-| 7 | Rank | `7-rank.ts` | 1 strong | 15 s | top 5 paths with "why" |
-| 8 | Messages | `8-messages.ts` | 3 fast (hooks) + 3 strong | 25 s per path | 3 messages per top-3 path |
+| 1 | Profile | `1-profile.ts` | 1 fast | 8 s | `aboutA`, handles, booking URL, style samples |
+| 2 | Target spec | `2-spec.ts` | 1 strong | 12 s | named targets, roles, orgs, queries |
+| 3 | Targets | `3-targets.ts` | ≤12 fast + 1 strong | 20 s | 3 Ds with source + fit |
+| 4 | Orbit | `4-orbit.ts` | ~40 fast | 40 s | people around each D (linked + org rings), suggestions, hooks |
+| — | *taps* | `POST …/know` | 1 fast per voice note | user | closeness, shared context |
+| 5 | Notes | `5-notes.ts` | 0–3 fast | 8 s | any unparsed voice notes |
+| 6 | Rank | `6-rank.ts` | 1 strong | 12 s | top 5 paths with "why" |
+| 7 | Messages | `7-messages.ts` | 3 strong (+ hooks if missing) | 30 s | talking points + 3 messages per top-3 path |
+| 8 | Fallback | `8-fallback.ts` | 1 strong | 20 s | earn-a-link plan (only when no path) |
 
-Phase 1 target: about 80 s live, about 25 s replayed. Rough cost per live run: about 70 fast calls × 4k tokens + about 10 strong calls × 6k tokens ≈ **340k tokens**.
+**Targets:** time to the first person on screen ≤ 35 s live (≈ 12 s replayed); phase 1 ≤ 75 s live; phase 2 ≤ 30 s. Rough cost per live run: about 60 fast calls × 4k tokens + about 6 strong calls × 6k tokens ≈ **280k tokens**.
 
 ## Process model
 
 ```
-Browser (Chrome)                     Next.js server (one Node process, `npm start`)
-────────────────                     ─────────────────────────────────────────────
-page.tsx  ── POST /api/run ───────▶  route.ts ──▶ registry.start(runId)
-  useReducer ◀── SSE (phase 1) ────           └─▶ runner.phase1()  steps 1–6a
-                                                        │  search / fetch / llm
-                                                        ▼  (through cache.ts)
-  ConfirmCards                                    status = awaiting_confirm
-      │                                                 │
-      └── POST /api/run/:id/confirm ──▶  runner.phase2()   steps 6b–8
-  useReducer ◀── SSE (phase 2) ────
-                                     data/bridge.db  (kv, runs, run_events)
+Phones (Path Card)          Browser (Chrome, demo laptop)
+/c/[id]                     page.tsx — input → orbit → results
+   │                           │  ▲ SSE (phase 1, phase 2)
+   │                           │  │      POST /know (taps)
+   ▼                           ▼  │
+┌──────────────────────────────────────────────────────────────┐
+│ One Next.js server process (Railway, one instance, HTTPS)     │
+│  API routes ──▶ registry (live runs) ──▶ runner ──▶ steps      │
+│                                         │ llm / search / fetch │
+│                                         ▼ through cache.ts     │
+│  /data (volume): bridge.db (cache, runs, events, cards), audio/│
+└──────────────────────────────────────────────────────────────┘
+          A local copy (npm start + a copy of bridge.db) = offline replay fallback
 ```
 
-- **One process, one runner per run.** No queues or workers. A run starts inside the request that kicked it off, but the work is **not tied to the response**: the runner writes events to the run registry, and the HTTP response is just one subscriber. If the browser disconnects, the run keeps going.
-- **The browser only talks to the API routes.** The runner is the only code that calls web search or the LLM. The UI never calls an LLM or search directly.
+- **One process, one instance.** No queues, no workers, no separate services. A run starts inside the request that kicked it off, but **its work isn't tied to the response**: the runner writes events to the run registry, and the HTTP response is just one subscriber. If the browser disconnects, the run keeps going.
+- **Hosted, not local** (D18). The live pipeline needs the internet anyway, Path Cards must open on other people's phones at any hour, and phones need HTTPS to record audio. Railway (or Fly) with one persistent volume at `/data`. The local copy only protects the **cached replay** when the venue Wi-Fi dies.
+- **The browser only talks to the API routes.** The runner is the only code that calls web search or the LLM.
 - **The cache sits in front of every external call.** On a cache hit for a whole run, the API route replays stored events and the runner isn't involved.
-- All routes declare `export const runtime = "nodejs"` and `export const dynamic = "force-dynamic"`. `better-sqlite3` is a native module and cannot run on the Edge runtime.
+- All routes declare `export const runtime = "nodejs"` and `export const dynamic = "force-dynamic"`. `better-sqlite3` is a native module and can't run on the Edge runtime.
 - The registry lives on `globalThis.__bridgeRuns` so it survives hot reloads in dev.
 
 ## Request lifecycle
 
-A run is two HTTP streams with the user in between. The first stream researches and ends by asking the user to confirm who they know. The second ranks the paths and writes the messages.
-
-![Request lifecycle · two streamed phases](images/image3.png)
-
 ```mermaid
 sequenceDiagram
   participant UI as Browser
-  participant API as API route
-  participant C as Cache (SQLite)
+  participant API as API routes
   participant R as Runner
-  participant W as Web search / pages
-  participant L as LLM
+  participant C as Cache (SQLite)
+  participant W as Search / pages / LLM
   UI->>API: POST /api/run {profile, goal, mode:auto}
-  API->>C: find pinned or latest completed run by run_key
-  alt cache hit and mode != live
-    C-->>API: stored phase-1 events
-    API-->>UI: re-emit events (compressed timing)
-  else miss
-    API->>R: start steps 1-5
-    R->>W: search, fetch
-    R->>L: extract + score
-    R->>C: save every call
-    R-->>UI: SSE events (step.*, candidate.found, edge.found)
-    R-->>UI: confirm.request {cards}
+  API->>C: pinned or latest completed run with this run_key?
+  alt cached and mode != live
+    API-->>UI: re-emit stored phase-1 events (compressed timing)
+  else live
+    API->>R: phase 1
+    R->>W: search, fetch, extract (cached)
+    R-->>UI: target.found, person.near, person.suggested, stats …
   end
-  Note over UI: user confirms
-  UI->>API: POST /api/run/:id/confirm {confirmations}
-  API->>R: resume steps 6-8
-  R->>L: rank + write
-  R-->>UI: path.ranked, messages.ready ×3, run.completed
-  R->>C: save run log
+  UI->>API: POST /know {personId, closeness, voiceNote} (any number, during research)
+  API->>R: store tap, parse note in background
+  R-->>UI: research.done
+  UI->>API: POST /paths {focusD}
+  API->>R: phase 2 (stops research if still running)
+  R-->>UI: path.ranked, messages.ready ×3 (or fallback.ready), run.completed
+  UI->>API: POST /api/cards → bridge link
+  Note over UI: B opens /c/[id]?k=… on their phone, records a vouch; D opens /c/[id], books
 ```
-
-Dashed arrows in the image are streamed responses.
 
 ## Run state machine (server)
 
 ```
-created ─▶ phase1_running ─▶ awaiting_confirm ─▶ phase2_running ─▶ completed
-               │   ▲                  │                  │
-               │   └──── rerun ───────┤                  │
-               ▼                      ▼                  ▼
-            failed                 expired             failed
+created ─▶ researching ─▶ ready ─▶ ranking ─▶ completed ─┐
+                │            ▲          ▲                  │ (more taps → Find my path again)
+                │            └──────────┴──────────────────┘
+                └─(Find my path early: research stops)─▶ ranking
+any ─▶ failed  (non-recoverable error)
 ```
 
-| Status | Entered when | Requests allowed |
+| Status | Entered when | Allowed |
 |---|---|---|
 | `created` | `POST /api/run` accepted | — |
-| `phase1_running` | Runner starts step 1 (or step 3/4 on a rerun) | `GET …/events`, `POST …/rerun` (aborts and restarts) |
-| `awaiting_confirm` | `confirm.request` emitted | `POST …/confirm`, `POST …/rerun` |
-| `phase2_running` | `POST …/confirm` accepted | `GET …/events` |
-| `completed` | `run.completed` emitted | `POST /api/messages`, `GET`, `POST …/pin` |
-| `failed` | A non-recoverable error | `GET` |
-| `expired` | 30 min in `awaiting_confirm` | `POST …/confirm` (rebuilds the run from its snapshot) |
-
-`POST …/confirm` in any status other than `awaiting_confirm` or `expired` returns **409**.
+| `researching` | phase 1 starts | `GET …/events`, `POST …/know`, `POST …/paths` (stops research) |
+| `ready` | `research.done` | `POST …/know`, `POST …/paths` |
+| `ranking` | phase 2 starts | `GET …/events` (taps return 409) |
+| `completed` | `run.completed` | `POST …/know`, `POST …/paths` (re-rank), `POST /api/messages`, `POST /api/cards`, `POST …/pin` |
+| `failed` | a non-recoverable error | `GET` |
 
 ### Run snapshot
 
-Everything phase 2 needs is in the snapshot, so phase 2 can rebuild a run from the database alone (after a server restart, or after `expired`). Write it to `runs.snapshot` at the end of every step.
+Everything phase 2 and the cards need is in the snapshot, so they work from the database alone (after a restart, or for a replay). It's written to `runs.snapshot` at the end of every step and after every tap.
 
 ```ts
+type RunStatus = "created" | "researching" | "ready" | "ranking" | "completed" | "failed";
+
 type RunSnapshot = {
   id: string; runKey: string; status: RunStatus; sourceRunId?: string;   // set on replays
+  createdAt: number;
   profile: Profile; goal: string;
-  normalized?: { aboutA: string; goal: Goal; aliases: string[]; orgs: string[];
-                 isTechnical: boolean; styleSamples: string[] };
+  normalized?: { aboutA: string; goal: Goal; aliases: string[]; handles: string[]; orgs: string[];
+                 isCreator: boolean; styleSamples: string[]; bookingUrl?: string };
   spec?: TargetSpec;
-  mentions: Mention[];                 // raw people sightings before resolution
-  candidates: Candidate[];
-  people: Record<string, Person>;      // after resolution (stable ids)
-  edges: Edge[];                       // verified only
-  provisionalPaths: Path[];            // from step 5
-  cards: ConfirmCard[];
-  confirmations?: Confirmation[];
-  parsedNotes?: Record<string, ParsedNote>;
-  paths?: Path[];                      // ranked top 5
-  messages: Record<string, Messages>;  // pathId -> messages
-  hooks: Record<string, Hook[]>;       // D id -> hooks
+  targets: Target[];                                   // top 3
+  people: Record<string, Person>;
+  edges: Edge[];                                       // verified only
+  near: Record<string, Near[]>;                        // dId -> people around them
+  aLinked: Record<string, string>;                     // personId -> A–person edge id (A-side)
+  suggested: Record<string, { dId: string; edgeId: string }[]>;
+  knows: Record<string, Know>;
+  dismissed: string[];
+  parsedNotes: Record<string, ParsedNote>;
+  hooks: Record<string, Hook[]>;                       // dId -> hooks
+  focusD?: string;
+  paths?: Path[];
+  messages: Record<string, Messages>;                  // pathId, or pathId + "#generic"
+  fallback?: Fallback;
+  stats: RunStats;
   stepTimings: Partial<Record<StepId, number>>;
-  rejected: RejectedEdge[];            // for eval and the debug overlay
-  retriedCandidates?: boolean; brainDumpUsed?: boolean;
+  rejected: RejectedEdge[];
+  retriedTargets?: boolean;
 };
 ```
 
@@ -134,12 +148,15 @@ type RunSnapshot = {
 type Subscriber = (e: RunEvent) => void;
 
 export class RunHandle {
-  events: RunEvent[] = [];           // all events, both phases
+  events: RunEvent[] = [];
   subs = new Set<Subscriber>();
-  abort = new AbortController();
+  research = new AbortController();      // phase 1 only; aborted by Find my path
+  phase1Done: Promise<void>;             // resolves when phase 1 returns
   startedAt = Date.now();
   phase: 1 | 2 = 1;
   constructor(public snap: RunSnapshot) {}
+
+  get lastSeq() { return this.events.length - 1; }
 
   emit(e: DistributiveOmit<RunEvent, "seq" | "t">) {
     const ev = { ...e, seq: this.events.length, t: Date.now() - this.startedAt } as RunEvent;
@@ -157,60 +174,63 @@ export class RunHandle {
 
 const g = globalThis as any;
 export const registry: Map<string, RunHandle> = (g.__bridgeRuns ??= new Map());
+export function getRun(id: string): RunHandle | undefined   // registry, else rebuild from the stored snapshot + events
 ```
 
-- `seq` is **global across both phases** (it doesn't restart at 0 in phase 2), so a single `after` cursor is enough to re-attach.
-- A run is removed from the registry 1 hour after `completed` or `failed`. After that, `GET /api/run/:id/events` replays from the `run_events` table.
+- `seq` is **global across all phases**, so one `after` cursor is enough to re-attach.
+- A run leaves the registry 1 hour after its last activity. After that, `getRun` rebuilds a handle from SQLite, so taps, re-ranks and cards still work.
 
 ## Repository layout
 
-One Next.js app. Server-only code lives in `lib/`, each pipeline step is one file in `lib/steps/`, and the UI never calls an LLM or search directly.
+One Next.js app at the repo root. Server-only code in `lib/`, one pipeline step per file in `lib/steps/`, and the UI never calls an LLM or search directly.
 
 ```
-bridge/
-├─ app/
-│  ├─ page.tsx                       # single-page app, renders by run state
-│  ├─ state.ts                       # UI reducer (see 06-frontend.md)
-│  ├─ api/run/route.ts               # POST: start or replay a run, streams SSE
-│  ├─ api/run/[id]/route.ts          # GET: full run snapshot (reload, debugging)
-│  ├─ api/run/[id]/events/route.ts   # GET: re-attach to a run's event stream
-│  ├─ api/run/[id]/confirm/route.ts  # POST: confirmations, resumes the run
-│  ├─ api/run/[id]/rerun/route.ts    # POST: re-run from step 3 (spec edit) or 4 (brain-dump)
-│  ├─ api/run/[id]/pin/route.ts      # POST: pin a run as a demo
-│  ├─ api/demo/[label]/route.ts      # GET: profile + goal of a pinned run
-│  ├─ api/mock-run/route.ts          # GET: streams eval/fixtures/demo-trace.jsonl (frontend dev)
-│  └─ api/messages/route.ts          # POST: regenerate messages for one path
-├─ lib/
-│  ├─ llm.ts                         # OpenRouter client, JSON mode, retries, model tiers
-│  ├─ search.ts                      # search provider(s), dedupe, cached
-│  ├─ fetchPage.ts                   # fetch + Readability, size cap, cached
-│  ├─ verify.ts                      # text normalisation, verifyQuote, nameOnPage
-│  ├─ cache.ts                       # SQLite key-value store, run snapshots, run events
-│  ├─ registry.ts                    # live runs, event bus
-│  ├─ runner.ts                      # runs steps in order, emits events, pause/resume
-│  ├─ replay.ts                      # re-emits stored runs
-│  ├─ sse.ts                         # server-side SSE response helper
-│  ├─ limits.ts                      # shared concurrency pools
-│  ├─ events.ts                      # SSE event types + emit helper
-│  ├─ types.ts                       # Person, Edge, Path, Run, ...
-│  ├─ resolve.ts                     # entity resolution (same person, many names)
-│  ├─ graph.ts                       # meet-in-the-middle + company fallback
-│  ├─ score.ts                       # fit, link strength, path score
-│  ├─ env.ts                         # zod-validated process.env
-│  ├─ client/sse.ts                  # browser-side stream reader
-│  ├─ prompts/                       # one .ts per prompt: { build(input), schema }
-│  └─ steps/
-│     ├─ 1-profile.ts                # normalise goal + A's links
-│     ├─ 2-spec.ts                   # target spec
-│     ├─ 3-candidates.ts             # find + score Ds
-│     ├─ 4-circles.ts                # A's circle + each D's circle
-│     ├─ 5-paths.ts                  # resolve + meet in the middle
-│     ├─ 6-confirm.ts                # build cards, pause for the user, parse notes
-│     ├─ 7-rank.ts                   # score + explain
-│     └─ 8-messages.ts               # message chain for the top paths
-├─ components/                       # GoalInput, VoiceButton, ResearchFeed, ConfirmCard, PathCard, ...
-├─ eval/                             # test goals, fixtures, hallucination checker, runner script
-└─ data/bridge.db                    # SQLite cache (gitignored)
+app/
+├─ page.tsx                         # the app: input → orbit → results
+├─ state.ts                         # UI reducer (06-frontend.md)
+├─ c/[id]/page.tsx                  # Path Card: bridge view (?k=) or target view
+└─ api/
+   ├─ run/route.ts                  # POST: start or replay; SSE phase 1
+   ├─ run/[id]/route.ts             # GET: snapshot
+   ├─ run/[id]/events/route.ts      # GET: re-attach (SSE)
+   ├─ run/[id]/know/route.ts        # POST: tap / untap / dismiss
+   ├─ run/[id]/paths/route.ts       # POST: phase 2 (SSE)
+   ├─ run/[id]/pin/route.ts         # POST: pin as a demo
+   ├─ demo/[label]/route.ts         # GET: profile + goal of a pinned run
+   ├─ messages/route.ts             # POST: regenerate / paths 4–5
+   ├─ cards/route.ts                # POST: create · GET ?runId&pathId: lookup
+   ├─ cards/[id]/route.ts           # GET: public card
+   ├─ cards/[id]/vouch/route.ts     # POST: multipart vouch
+   ├─ cards/[id]/audio/route.ts     # GET: audio with Range
+   ├─ cards/[id]/accept/route.ts    # POST: target booked
+   ├─ health/route.ts               # GET
+   └─ mock-run/route.ts             # GET ?phase=1|2 (dev)
+lib/
+├─ env.ts            # zod-validated env (lazy, so mock mode runs without keys)
+├─ db.ts             # SQLite connection + migrations (all tables)
+├─ cache.ts          # kv get/put, run snapshots, run events
+├─ limits.ts         # shared concurrency pools
+├─ llm.ts            # OpenRouter, JSON mode, retries, tiers
+├─ search.ts         # providers, site: handling, canonical URLs, snippet-only domains
+├─ linkedin.ts       # parseLinkedInTitle (search results only)
+├─ fetchPage.ts      # fetch + Readability + Jina + snippet fallback, links, dates
+├─ verify.ts         # norm, verifyQuote, findName, acceptEdge
+├─ people.ts         # PeopleIndex (incremental resolution), applyMerge
+├─ graph.ts          # findPaths from taps
+├─ score.ts          # weights, strengths, scorePath, pickTop
+├─ hooks.ts          # gatherHooks (D's recent activity)
+├─ cards.ts          # card create/load, rung logic, token check
+├─ registry.ts · runner.ts · replay.ts · sse.ts · events.ts · types.ts
+├─ prompts/          # profile, spec, people, fit, orbit, leads, hooks, note, why, messages, fallback
+├─ steps/            # 1-profile … 8-fallback, index.ts (PHASE1 / PHASE2)
+└─ client/           # sse.ts, api.ts, receipt.ts (text-fragment links)
+components/          # GoalInput, VoiceButton, TargetTabs, OrbitView, OrbitChip, KnowPopover,
+                     # ResearchFeed, HonestyCounter, PathItem, SourceChip, MessagePanel,
+                     # TalkingPoints, CardPanel, Ladder, VouchRecorder, AudioPlayer, FallbackPlan
+scripts/             # llm-smoke.ts, search-smoke.ts, run-cli.ts
+spike/               # throwaway recognition-yield script (#2); not imported by the app
+eval/                # goals.json, run.ts, fixtures/, reports/ (gitignored)
+data/                # local only (gitignored): bridge.db, audio/
 ```
 
 ### Module ownership
@@ -218,29 +238,34 @@ bridge/
 | Module | Owns | Depends on |
 |---|---|---|
 | `llm.ts` | All model calls, JSON parsing, retries, token logging | OpenRouter, `cache.ts`, `limits.ts` |
-| `search.ts` / `fetchPage.ts` | All network reads of the public web | Search API, Jina, `cache.ts` |
+| `search.ts` / `fetchPage.ts` / `linkedin.ts` | All reads of the public web | Search API, Jina, `cache.ts` |
 | `verify.ts` | Whether a quote and names are really on a page | nothing (pure) |
-| `registry.ts` / `runner.ts` | Step order, event emission, pausing at step 6, resuming, budgets | `steps/*`, `events.ts`, `cache.ts` |
-| `steps/*` | One transformation each: typed input → typed output | `llm`, `search`, `fetchPage`, `verify`, `graph`, `score`, `resolve` |
-| `graph.ts` / `score.ts` / `resolve.ts` | Pure functions, no network, unit-testable | `verify.ts` (normalisation) |
-| `types.ts` / `events.ts` | API and event contracts | — |
+| `people.ts` / `graph.ts` / `score.ts` | Resolution, paths, scores | pure (`verify.ts` for `norm`) |
+| `registry.ts` / `runner.ts` / `replay.ts` | Phases, events, taps, re-attach | `steps/*`, `cache.ts` |
+| `steps/*` | One transformation each | the helpers above |
+| `cards.ts` + card routes | Path Cards, vouches, audio | `db.ts`, run snapshots |
+| `types.ts` / `events.ts` | The contracts | — |
+
+**Contracts rule:** `lib/types.ts` and `lib/events.ts` are written complete in the scaffold issue (#1). Later changes must be additive (new optional fields), and the PR must say so.
+
+**Stub rule:** the runner issue (#6) creates every step as a stub that emits a progress line, so the whole flow runs end to end from day one. Each step issue replaces exactly its own stub file.
 
 ## Design decisions log
 
-The original tech design contradicted itself or left gaps in these places. Each has been resolved as below, and the rest of these docs follow these answers.
+**D1–D13** were made writing v2. **D14 onwards** (the v3 recognition flow) are in [../DECISIONS.md](../DECISIONS.md). Where a later decision replaces an earlier one, it's marked here.
 
-| # | Issue | Decision |
+| # | Decision | Status |
 |---|---|---|
-| D1 | The plan said link strength was "confirmed + note = 3, confirmed = 2, public = 1" and company paths ×0.6. The tech design set strength from the buttons and gave company links a fixed 0.35. | **The tech design wins.** The buttons set closeness and the voice note adjusts it. Company link = 0.35, no extra ×0.6. The plan has been updated. |
-| D2 | "The client re-attaches with `GET /api/run/:id`", but that route returns a JSON snapshot, not a stream. | Added **`GET /api/run/:id/events?after=<seq>`**, which replays stored events after `seq` and then follows live ones. |
-| D3 | The run pauses between two HTTP requests, but nothing said where it lives meanwhile. | An in-memory **run registry** (on `globalThis`) holds live runs. Events and the snapshot are also written to SQLite, so phase 2 can resume after a server restart. |
-| D4 | Vercel was listed as the backup host, but a local SQLite file doesn't work on serverless, and a paused run needs one long-lived process. | **Vercel is not a real backup.** Backups are a second laptop running `npm start` with a copy of `bridge.db`, and the recorded video. If a hosted URL is ever needed, use one always-on VM (Railway or Fly) with a volume. |
-| D5 | `findPaths` can return `[A, D]` (A is already publicly connected to D), but the message chain assumes a B. | New path kind **`"known"`**. Messages: only `toD`, written as a re-connection. |
-| D6 | "Full names only; skip handles", but creators are often known by their handle. | **A and each D also match on their aliases** (@handles, channel names). Everyone else still needs a full name. |
-| D7 | `Edge.side: "A" \| "D"`, but one page can count for both sides. | Removed `side`. Edges record **`foundVia: string[]`** (query ids that surfaced the page), for debugging only. The graph doesn't care which side an edge came from. |
-| D8 | `Person.id = slug(name@org)`, but resolution merges people, and org is often unknown at first sight. | Every sighting gets a temporary **mention id**. After resolution, each cluster gets a stable id and every edge is remapped. |
-| D9 | The page date was fed to the extractor without saying where it comes from. | Order: search API's published date → `article:published_time` meta → JSON-LD `datePublished` → `<time datetime>` → `"unknown"`. |
-| D10 | Hold-to-talk with `continuous: false` stops at the first pause. | **`continuous: true`**, and `stop()` when the button is released. |
-| D11 | Editing a spec chip re-runs step 3 while phase 1 may still be streaming. | Editing a chip **aborts** the current phase 1 and calls `POST /api/run/:id/rerun { fromStep: "candidates", spec }`, which streams a new phase 1 starting at step 3. |
-| D12 | Search results will include LinkedIn, Instagram and TikTok pages, which return login walls. | `fetchPage` **skips linkedin.com** (a policy choice, see judge Q&A) and uses **Jina Reader** for x.com, instagram.com, tiktok.com and youtube.com. If that fails too, the search snippet stands in as the page text (and is still quote-checked). |
-| D13 | Nothing happens if the user never confirms. | The run stays in `awaiting_confirm` for 30 minutes, then becomes `expired`. It can still be confirmed later from the snapshot. |
+| D1 | Ranking uses the tech-tab rules: buttons set closeness, company link = 0.35, no ×0.6 | Current |
+| D2 | `GET /api/run/:id/events?after=N` for reconnecting | Current |
+| D3 | In-memory run registry + SQLite snapshot per step | Current |
+| D4 | Local laptop only, no Vercel | **Replaced by D18** (one hosted instance + local replay copy) |
+| D5 | Path kind `"known"` when A already knows D | Current (now: A taps D) |
+| D6 | A and Ds match on aliases and handles | Current |
+| D7 | No `Edge.side`; `foundVia` for debugging | Current |
+| D8 | Mention ids before resolution, stable ids after | **Replaced by D21** (incremental index assigns stable ids immediately) |
+| D9 | Page date order: search API → meta → JSON-LD → `<time>` → unknown | Current |
+| D10 | Speech recognition `continuous: true`, stop on release | Current |
+| D11 | Editing spec chips aborts phase 1 and reruns step 3 | **Cut by D21** |
+| D12 | Skip linkedin.com; Jina for social sites; snippet last resort | **Changed by D17** (LinkedIn search results used as snippets, pages never fetched) |
+| D13 | `awaiting_confirm` expires after 30 min | **Cut by D15** (no pause; taps stream during research) |
