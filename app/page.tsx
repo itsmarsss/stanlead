@@ -2,7 +2,7 @@
 // The app: one page, three screens (input → orbit → results) plus Error, chosen by the reducer
 // in app/state.ts. Every side effect from dev/docs/06-frontend.md § Side effects lives here.
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { initial, msgKey, reducer } from "./state";
+import { cardToLookUp, initial, msgKey, reducer } from "./state";
 import type { MessageField } from "./state";
 import { makeApi, knowBody } from "@/lib/client/api";
 import type { Api, OnEvent } from "@/lib/client/api";
@@ -59,6 +59,7 @@ export default function Home() {
   const seq = useRef(-1);                        // latest seq seen, for re-attaching
   const runId = useRef<string | undefined>(undefined);
   const stream = useRef<AbortController | null>(null);
+  const cardLookups = useRef(new Set<string>());  // paths whose existing card was already looked up
   const latest = useRef(s);
   latest.current = s;
 
@@ -186,6 +187,7 @@ export default function Home() {
     syncUrl();
     setRegen({});
     setCardError(undefined);
+    cardLookups.current.clear();
     dispatch({ type: "reset" });
   };
 
@@ -250,6 +252,17 @@ export default function Home() {
     setCardError(undefined);
     dispatch({ type: "cardCreated", pathId, card: links });
   };
+  // A reloaded Results screen: show the selected path's existing card and resume polling it.
+  const lookUp = runId.current ? cardToLookUp(s, cardLookups.current) : undefined;
+  useEffect(() => {
+    const run = runId.current;
+    if (!api || !lookUp || !run) return;
+    cardLookups.current.add(lookUp);
+    api.findCard(run, lookUp)
+      .then(links => { if (links && runId.current === run) dispatch({ type: "cardCreated", pathId: lookUp, card: links }); })
+      .catch(() => {});   // no card shown is the same as before the lookup; Create still works
+  }, [api, lookUp]);
+
   const onTryTarget = (dId: string) => { dispatch({ type: "focusTarget", dId }); dispatch({ type: "backToOrbit" }); };
 
   // Poll the selected path's card every 2 s while Results shows it, until it's accepted.
