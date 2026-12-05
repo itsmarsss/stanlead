@@ -15,6 +15,15 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sat Dec 5, 8:45 PM — Tim: Path Cards (#21 #22)
+**Did:** `lib/cards.ts` and the card routes: create (frozen from the snapshot, D25 via the source run), owner lookup, the public card (the token never, `toB` only with it), the multipart vouch with audio (2 MB, webm / mp4 / mpeg / ogg, saved under `DATA_DIR/audio`), Range audio, and accept. `/c/[id]`: the bridge view (ask, path with receipts, Intro · Mention me · Advice only · Not now, the 15 s recorder, then "Now send Maya this link") and the target view (ladder stepper, path, Jordan's voice, the opener, things to talk about, Book a call), polling every 3 s until accepted.
+**Numbers:** 320 unit tests (+24). In the browser on the synthetic demo replay: Create Path Card → bridge vouch at 390 px → the panel's ladder hit Vouched on its next 2 s poll; Book a call → Accepted in both tabs and both stopped polling.
+**Broke / learned:** Next's route handlers drop `Content-Length` (it sends 206 with chunked encoding); the `Content-Range` header is intact. Whether iOS Safari plays that still needs a real phone. The 4-chip ladder overflows at 390 px, so the card uses a 4-column stepper variant. A card made from a replay is stored against its source run, so the live run and all its replays share one card and one vouch.
+**Next:** host it (HTTPS) and record a real vouch on an iPhone and an Android phone.
+📸 the bridge's phone: tap Intro, record, then the share step; the laptop's ladder climbs to Vouched.
+
+---
+
 ## Sat Dec 5, 6:30 PM — paths, writing and replay (#15 #16 #17 #23)
 **Did:** voice notes parsed in the background on tap, ranking with the late initials merge, a why per path (template on failure), hooks prefetched inside the orbit queue and quote-checked, messages and things to talk about per path with the proper-noun check and `POST /api/messages`, the earn-a-link plan, and replay: `auto` replays the newest completed live run for the same profile and goal (pinned first), phase 2 replays when the taps match, `POST /api/run/:id/pin`, `GET /api/demo/:label`. `scripts/record-demo.ts` records a **synthetic** run from the fake world and pins it as `demo`, so `/?demo=demo` replays offline.
 **Numbers:** 296 unit tests, all on fakes. The worked example reproduces 0.86 / 0.62 / 0.33. The synthetic recording takes ~18 s with simulated network delays; its replay streamed phase 1 in about 5 s in the browser. Nothing was measured live: no keys on this machine.
