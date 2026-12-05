@@ -15,6 +15,7 @@ Every event carries `seq` (global across phases) and `t` (milliseconds since the
 | `POST /api/run/:id/know` | tap / untap / dismiss (see below) | `{ ok: true }` | Allowed while `researching`, `ready` or `completed` |
 | `POST /api/run/:id/know-name` | `{ dId, name }` (name 3–80 characters) | `{ ok: true, person, near, know, events } \| { ok: false, reason }` | #29 "Know anyone at {org}?". 2 searches (`"{name}" "{org}"`, `site:linkedin.com/in "{name}" "{org}"`, 7 s budget); the person is added to D's org ring and tapped (closeness 2) **only** if a LinkedIn title (name + org match) or a snippet sentence passes `orgEvidenceOk`. `events` are `person.near` / `people.merged` without `seq`, applied by the client (the phase-1 stream may be closed). 404 unknown run or target, 409 while ranking, 503 without a search key |
 | `POST /api/run/:id/connections` | `{ connections: { name, company?, position?, connectedOn?, url? }[] }` (≤ 30,000, strict: any other field, e.g. an email, is a 400) | `{ ok: true, events, matched, added }` | #31. The browser parses `Connections.csv` (skipping the "Notes:" lines) and sends only these fields. Stored in `snap.connections`. Orbit people matching a connection (name + org) glow (`person.suggested`, A-side edge `evidenceVia: "import"`); connections at a target's org (≤ 15 per target) join its org ring with `orgEvidence.via: "import"` (D29). 409 while ranking |
+| `POST /api/run/:id/mutuals` | `{ dId, image }` (a base64 PNG / JPEG / WebP / GIF data URL, ≤ 4 MB of image) | `{ ok: true, platform, names, events, matched, added }` | #30. One vision call (`llm({ images })`, `MODEL_VISION`, never cached) reads `{ platform, people: { name, handle? }[] }`; the image is never written to disk and is dropped after extraction. Each name is resolved against the people index: matches glow, the rest are added; everyone gets a B–D edge `{ relation: "other", evidenceVia: "screenshot", confidence: 0.5, evidenceQuote: "Shown as a mutual connection of {D} on {platform} (your screenshot)" }` in D's linked ring and an A–B screenshot edge for the glow (D29). 404 unknown run or target, 409 while ranking, 502 unreadable, 503 without `MODEL_VISION` |
 | `POST /api/run/:id/paths` | `{ focusD?: string }` | SSE · phase 2 | Stops research if it's still running. Allowed in `researching`, `ready`, `completed` |
 | `GET /api/run/:id/events?after=N` | — | SSE | Re-attach after a dropped connection |
 | `GET /api/run/:id` | — | `RunSnapshot` JSON | Reload, debugging |
@@ -73,7 +74,7 @@ type Edge = {
   id: string; from: string; to: string;          // Person ids
   relation: Relation;
   evidenceUrl: string; evidenceQuote: string;    // the quote passed verifyQuote on that page
-  evidenceVia: "page" | "snippet" | "import";    // snippet = search result only (e.g. LinkedIn); import = A's LinkedIn export (D29)
+  evidenceVia: "page" | "snippet" | "import" | "screenshot";   // snippet = search result only (e.g. LinkedIn); import / screenshot = A's own data (D29)
   pageDate: string | "unknown";
   confidence: number;                            // RELATION_WEIGHT × recency
   foundVia: string[];                            // query ids that surfaced the page (debug)

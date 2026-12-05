@@ -16,6 +16,7 @@ export type KnowNameReply =
   | { ok: true; person: Person; near: Near; know: Know; events: BoostEvent[] }
   | { ok: false; reason: string };
 export type ConnectionsReply = { ok: true; events: BoostEvent[]; matched: number; added: number };
+export type MutualsReply = { ok: true; platform: string; names: number; events: BoostEvent[]; matched: number; added: number };
 
 // Picks the allowed fields by name, so nothing else a caller's object carries (an email) is sent.
 export const connectionPayload = (c: Connection): Connection => {
@@ -74,6 +75,12 @@ export function makeApi(opts: ApiOptions) {
     async connections(runId: string, list: Connection[]): Promise<ConnectionsReply> {
       if (opts.mock) throw httpError(404, "Connections aren't available in mock mode");
       return json(await post(`${run(runId)}/connections`, { connections: list.map(connectionPayload) }));
+    },
+
+    // A screenshot of D's mutuals (#30), as a data URL. The server reads it once and drops it.
+    async mutuals(runId: string, dId: string, image: string): Promise<MutualsReply> {
+      if (opts.mock) throw httpError(404, "Screenshots aren't available in mock mode");
+      return json(await post(`${run(runId)}/mutuals`, { dId, image }));
     },
 
     findPaths(runId: string, focusD: string | undefined, onEvent: OnEvent, signal: AbortSignal) {

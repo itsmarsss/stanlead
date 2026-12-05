@@ -22,7 +22,7 @@ export type Edge = {
   id: string; from: string; to: string;          // Person ids
   relation: Relation;
   evidenceUrl: string; evidenceQuote: string;    // the quote passed verifyQuote on that page
-  evidenceVia: "page" | "snippet" | "import";    // snippet = search result only (e.g. LinkedIn); import = A's LinkedIn export (D29)
+  evidenceVia: "page" | "snippet" | "import" | "screenshot";   // snippet = search result only (e.g. LinkedIn); import / screenshot = A's own data (D29)
   pageDate: string | "unknown";
   confidence: number;                            // RELATION_WEIGHT × recency
   foundVia: string[];                            // query ids that surfaced the page (debug)

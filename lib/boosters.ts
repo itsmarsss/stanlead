@@ -1,18 +1,20 @@
 // Boosters: ways for the user to add people public research missed, without ever inventing a
 // link. #29 "Know anyone at {org}?" only adds a person when a search result proves they work
-// there (the org-ring rule, 05 § Step 4); #31 (LinkedIn connections) adds A's own data, always
-// labelled as such (D29). The results go back to the client as events, since the phase-1 stream
-// may already be closed.
+// there (the org-ring rule, 05 § Step 4); #31 (LinkedIn connections) and #30 (a mutuals
+// screenshot) add A's own data, always labelled as such (D29). The results go back to the
+// client as events, since the phase-1 stream may already be closed.
 import { saveSnapshot } from "./db";
 import { requireEnv } from "./env";
 import type { DistributiveOmit, RunEvent } from "./events";
 import { linkedInEvidenceText, parseLinkedInTitle } from "./linkedin";
-import { applyMerge, indexFor, normName, normOrg } from "./people";
+import { isFatal, llm } from "./llm";
+import { applyMerge, indexFor, normHandle, normName, normOrg } from "./people";
+import { mutualsPrompt, type MutualsOut } from "./prompts/mutuals";
 import type { RunHandle } from "./registry";
 import { applyKnow, tapsClosedReason, tapsOpen } from "./runner";
-import type { ConnectionsBody, KnowNameBody } from "./schemas";
+import type { ConnectionsBody, KnowNameBody, MutualsBody } from "./schemas";
 import { search, toIsoDate, type SearchResult } from "./search";
-import { edgeId, newMid } from "./steps/shared";
+import { edgeId, hasFullName, newMid } from "./steps/shared";
 import type { Connection, Edge, Near, Person } from "./types";
 import { norm, orgEvidenceOk } from "./verify";
 
@@ -226,4 +228,94 @@ export function connectionsRoute(h: RunHandle, body: ConnectionsBody): RouteResu
   const r = applyConnections(h, body.connections);
   saveSnapshot(h.snap);
   return { status: 200, body: { ok: true, ...r } };
+}
+
+// ---- #30 mutuals screenshot ----
+
+const PLATFORM: Record<string, string> = {
+  instagram: "Instagram", linkedin: "LinkedIn", x: "X", twitter: "X", tiktok: "TikTok", other: "social media",
+};
+
+const isAName = (h: RunHandle, name: string, handle?: string) => {
+  const a = h.snap.people.a;
+  if (!a) return false;
+  const nn = normName(name);
+  const hs = a.handles.map(normHandle);
+  return (!!nn && [a.name, ...a.aliases].some(x => normName(x) === nn)) || (!!handle && hs.includes(normHandle(handle)));
+};
+
+function screenshotEdge(h: RunHandle, from: string, to: string, quote: string): Edge {
+  const id = edgeId(from, to, "screenshot", quote);
+  let e = h.snap.edges.find(x => x.id === id);
+  if (!e) {
+    e = { id, from, to, relation: "other", evidenceUrl: "", evidenceQuote: quote, evidenceVia: "screenshot",
+      pageDate: "unknown", confidence: 0.5, foundVia: ["screenshot"] };
+    h.snap.edges.push(e);
+  }
+  return e;
+}
+
+export type MutualsResult = { platform: string; events: BoostEvent[]; matched: number; added: number };
+
+/**
+ * Applies the names read off a screenshot of D's mutuals (D29). Everyone named is, by the
+ * screenshot, connected to both A and D: they get a B–D edge ("mutual connection (your
+ * screenshot)") in D's linked ring and an A–B edge that makes them glow. People already in the
+ * index are matched (handle, then name), so a known orbit chip glows instead of a duplicate.
+ */
+export function applyMutuals(h: RunHandle, dId: string, out: MutualsOut): MutualsResult {
+  const d = h.snap.people[dId];
+  const where = PLATFORM[out.platform.trim().toLowerCase()] ?? PLATFORM.other;
+  const events: BoostEvent[] = [];
+  const seen = new Set<string>();
+  let matched = 0, added = 0;
+  for (const m of out.people) {
+    const name = m.name.trim();
+    const handle = m.handle?.trim() ? "@" + normHandle(m.handle) : undefined;
+    if (!name || (!hasFullName(name) && !handle) || isAName(h, name, handle)) continue;
+    if (normName(name) === normName(d.name)) continue;
+    const r = indexFor(h).add({ mid: newMid(), name, ...(handle ? { handle } : {}), url: "", quote: "" });
+    if (r.merged) {
+      applyMerge(h.snap, r.merged.into, r.merged.from);
+      events.push({ type: "people.merged", into: r.merged.into, from: r.merged.from });
+    }
+    const pid = r.id;
+    if (pid === "a" || pid === dId || seen.has(pid)) continue;
+    seen.add(pid);
+    if (r.isNew) added++; else matched++;
+    const bd = screenshotEdge(h, dId, pid, `Shown as a mutual connection of ${d.name} on ${where} (your screenshot)`);
+    const list = (h.snap.near[dId] ??= []);
+    const near = list.find(n => n.personId === pid);
+    if (!near) list.push({ personId: pid, ring: "linked" });
+    else near.ring = "linked";
+    events.push({ type: "person.near", dId, ring: "linked", person: structuredClone(h.snap.people[pid]), edge: bd });
+    const ab = screenshotEdge(h, "a", pid, `Shown as your mutual with ${d.name} on ${where} (your screenshot)`);
+    h.snap.aLinked[pid] ??= ab.id;
+    suggest(h, pid, dId, ab, events);
+  }
+  return { platform: out.platform, events, matched, added };
+}
+
+/**
+ * POST /api/run/:id/mutuals, minus the HTTP plumbing. The image is only passed to the vision
+ * call (which is never cached) and is not kept anywhere once this returns.
+ */
+export async function mutualsRoute(h: RunHandle, body: MutualsBody, signal?: AbortSignal): Promise<RouteResult> {
+  if (!isTarget(h, body.dId)) return { status: 404, body: { error: `Unknown target: ${body.dId}` } };
+  if (!tapsOpen(h)) return { status: 409, body: { error: tapsClosedReason(h) } };
+  try { requireEnv("OPENROUTER_API_KEY"); requireEnv("MODEL_VISION"); } catch (e) { return { status: 503, body: { error: (e as Error).message } }; }
+  let out: MutualsOut | null;
+  try {
+    out = await llm({
+      tier: "strong", prompt: mutualsPrompt.build({ targetName: h.snap.people[body.dId].name }), schema: mutualsPrompt.schema,
+      images: [body.image], signal, tag: "mutuals",
+    }, h);
+  } catch (e) {
+    if (isFatal(e)) return { status: 503, body: { error: (e as Error).message } };
+    throw e;
+  }
+  if (!out) return { status: 502, body: { error: "Couldn't read names from that screenshot" } };
+  const r = applyMutuals(h, body.dId, out);
+  saveSnapshot(h.snap);
+  return { status: 200, body: { ok: true, ...r, names: out.people.length } };
 }

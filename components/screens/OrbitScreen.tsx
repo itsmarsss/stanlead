@@ -11,7 +11,7 @@ import { TargetTabs } from "../TargetTabs";
 import { HonestyCounter } from "../HonestyCounter";
 import { ResearchFeed } from "../ResearchFeed";
 import { KnowPopover } from "../KnowPopover";
-import { ConnectionsUpload, KnowAnyone } from "../Boosters";
+import { ConnectionsUpload, KnowAnyone, MutualsPaste } from "../Boosters";
 
 export type OrbitHandlers = {
   onKnow: (personId: string, closeness: 1 | 2 | 3, voiceNote?: string) => void;
@@ -24,6 +24,7 @@ export type OrbitHandlers = {
   onNewGoal: () => void;
   onKnowName?: (dId: string, name: string) => Promise<string | null>;   // #29; resolves to an error or null
   onConnections?: (list: Connection[]) => Promise<string>;              // #31; resolves to a summary line
+  onMutuals?: (dId: string, image: string) => Promise<string>;            // #30; resolves to a summary line
 };
 
 const STEP_LABEL: Record<StepId, string> = {
@@ -155,6 +156,9 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
 
           {dId && target.person.org && s.researchDone && !byD[dId] && !s.ranking && h.onKnowName && (
             <KnowAnyone key={dId} org={target.person.org} onSubmit={name => h.onKnowName!(dId, name)} />
+          )}
+          {dId && !s.ranking && h.onMutuals && (
+            <MutualsPaste key={dId} targetName={target.person.name} onSubmit={image => h.onMutuals!(dId, image)} />
           )}
           {s.targets.length > 0 && !s.ranking && h.onConnections && <ConnectionsUpload onUpload={h.onConnections} />}
 

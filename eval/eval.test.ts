@@ -83,10 +83,12 @@ describe("output checks catch what got through", () => {
       orgEvidence: { url: "https://www.linkedin.com/in/sam-ortiz-example", quote: "Brand Manager at Glow Recipe (your LinkedIn connection)", via: "import" } };
     snap.edges.push({ id: "e_import", from: "a", to: "sam", relation: "other", evidenceUrl: "https://www.linkedin.com/in/sam-ortiz-example",
       evidenceQuote: "Brand Manager at Glow Recipe (your LinkedIn connection)", evidenceVia: "import", pageDate: "unknown", confidence: 0.5, foundVia: ["import"] });
+    snap.edges.push({ id: "e_shot", from: snap.targets[0].person.id, to: "sam", relation: "other", evidenceUrl: "",
+      evidenceQuote: "Shown as a mutual connection of Maya Lee on Instagram (your screenshot)", evidenceVia: "screenshot", pageDate: "unknown", confidence: 0.5, foundVia: ["screenshot"] });
     const after = checkEdges(snap, cachedPageText);
     expect(after.failures).toEqual([]);
     expect(after.checked).toBe(before.checked);
-    expect(after.skipped).toBe(before.skipped! + 1);
+    expect(after.skipped).toBe(before.skipped! + 2);
     expect(blockingFailures(outputChecks(snap, cachedPageText))).toBe(0);
   });
 
