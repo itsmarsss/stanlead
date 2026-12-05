@@ -1,0 +1,120 @@
+// The eval harness (#25) on the fake world: it passes with 0 blocking failures, its model audit
+// catches every deliberate bad output in eval/fixtures/research/world.ts, a corrupted cached page
+// fails the edge check (exit 1), leaks planted in a finished run are caught, and live mode refuses
+// without keys.
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { db } from "../lib/db";
+import { registry } from "../lib/registry";
+import { fakeNet, resetNet, stubKeys } from "../lib/testing/fakeNet";
+import type { RunSnapshot } from "../lib/types";
+import { URL as U } from "./fixtures/research/world";
+import {
+  blockingFailures, checkCards, checkEdges, checkFallback, checkTalkingPoints, checkTargetView, outputChecks,
+} from "./checks";
+import { format, liveGoals, parseArgs, Refused } from "./cli";
+import { cachedPageText, evalOffline, OFFLINE_GOALS, recordingWorld, runGoal } from "./harness";
+import { world } from "./fixtures/research/world";
+
+beforeEach(() => stubKeys());
+afterEach(() => {
+  resetNet();
+  registry.clear();
+  db().exec("DELETE FROM runs; DELETE FROM run_events; DELETE FROM cards; DELETE FROM vouches;");
+});
+
+describe("npm run eval, offline", () => {
+  it("passes with 0 blocking failures and catches every deliberate bad model output", async () => {
+    const r = await evalOffline();
+    expect(r.synthetic).toBe(true);
+    expect(r.goals.map(g => g.status)).toEqual(["completed", "completed"]);
+    expect(r.summary.blockingFailures).toBe(0);
+    expect(r.summary.edgesChecked).toBeGreaterThan(0);
+    expect(r.summary.recognitionYield).toEqual({ goals: 1, withRecognised: 1 });
+    expect(r.summary.demoPathTop3).toBe(true);
+    for (const g of r.goals) for (const c of g.checks) expect(c.failures, c.name).toEqual([]);
+
+    const caught = r.goals.flatMap(g => g.caught.map(c => `${c.where} | ${c.kind} | ${c.detail}`));
+    // The orbit link the panel page doesn't support, and the team member it never names.
+    expect(caught.some(c => c.startsWith("orbit | quote not on its page | Lena Ortiz"))).toBe(true);
+    expect(caught.some(c => c.startsWith("people | quote not on its page | Nina Volkova"))).toBe(true);
+    // The made-up hook quote, the non-hook talking-point link and the non-hook fallback step.
+    expect(caught.some(c => c.startsWith("hooks | quote not on its page") && c.includes("Milan"))).toBe(true);
+    expect(caught.filter(c => c === "messages | link not in the prompt | https://made-up.example/not-a-hook")).toHaveLength(3);
+    expect(caught).toContain("fallback | link not in the prompt | https://made-up.example/team");
+    expect(caught).toHaveLength(7);
+
+    const text = format(r);
+    expect(text).toContain("OFFLINE · SYNTHETIC");
+    expect(text).toContain("no number below is a live measurement");
+    expect(text).toContain("PASS");
+  });
+
+  it("--corrupt overwrites a cached page and the hallucination check fails", async () => {
+    const r = await evalOffline({ corrupt: true });
+    expect(r.goals[0].corrupted).toMatch(/^https:\/\//);
+    const edges = r.goals[0].checks.find(c => c.name.startsWith("Edges"))!;
+    expect(edges.failures.length).toBeGreaterThan(0);
+    expect(edges.failures[0]).toContain("quote_not_found");
+    expect(r.summary.blockingFailures).toBeGreaterThan(0);
+    expect(format(r)).toContain("FAIL:");
+  });
+});
+
+// A finished fake-world run with paths, messages and hooks, to plant leaks in.
+async function finished(): Promise<RunSnapshot> {
+  fakeNet(recordingWorld(world, []));
+  const { snap } = await runGoal(OFFLINE_GOALS[0], 60_000);
+  expect(snap.status).toBe("completed");
+  expect(blockingFailures(outputChecks(snap, cachedPageText))).toBe(0);
+  return structuredClone(snap);
+}
+
+describe("output checks catch what got through", () => {
+  it("an edge whose quote isn't on its page", async () => {
+    const snap = await finished();
+    snap.edges[0] = { ...snap.edges[0], evidenceQuote: "They co-founded a skincare company together in 2019, says the page." };
+    expect(checkEdges(snap, cachedPageText).failures).toHaveLength(1);
+  });
+
+  it("a talking-point link and an earn-a-link step that aren't hooks", async () => {
+    const snap = await finished();
+    const p = snap.paths![0];
+    snap.messages[p.id].talkingPoints.withD[1].url = "https://made-up.example/not-a-hook";
+    expect(checkTalkingPoints(snap).failures).toEqual([expect.stringContaining("made-up.example")]);
+    snap.fallback = { dId: p.nodes.at(-1)!, steps: [{ action: "Email the team", where: "x", url: U.team, why: "y" }] };
+    expect(checkFallback(snap).failures).toHaveLength(1);
+  });
+
+  it("a card receipt that isn't a verified edge, and a target view carrying the token or toB", async () => {
+    const snap = await finished();
+    snap.paths![0].edges[0] = { ...snap.paths![0].edges[0], evidenceQuote: "A quote nobody verified, long enough to pass." };
+    expect(checkCards(snap).failures).toEqual([expect.stringContaining("isn't a verified edge")]);
+    const v = checkTargetView([
+      { id: "c1", token: "tok123", json: '{"id":"c1"}' },
+      { id: "c2", token: "tok456", json: '{"id":"c2","bridgeUrl":"/c/c2?k=tok456"}' },
+      { id: "c3", token: "tok789", toB: "Hey Jordan", json: '{"id":"c3","toB":"Hey Jordan"}' },
+    ]);
+    expect(v.checked).toBe(3);
+    expect(v.failures.map(f => f.slice(0, 2))).toEqual(["c2", "c3", "c3"]);
+  });
+});
+
+describe("live mode", () => {
+  const args = parseArgs(["--live"]);
+
+  it("refuses cleanly without keys, naming them and running nothing", () => {
+    expect(() => liveGoals(args, {})).toThrow(Refused);
+    expect(() => liveGoals(args, {})).toThrow(/OPENROUTER_API_KEY, MODEL_FAST, MODEL_STRONG, SEARCH_API_KEY are not set.*Nothing was run/s);
+    expect(() => liveGoals(args, { OPENROUTER_API_KEY: "k", MODEL_FAST: "f", MODEL_STRONG: "s" })).toThrow(/SEARCH_API_KEY is not set/);
+  });
+
+  it("refuses a goals file that's missing or still has TODOs", () => {
+    const keys = { OPENROUTER_API_KEY: "k", MODEL_FAST: "f", MODEL_STRONG: "s", SEARCH_API_KEY: "e" };
+    expect(() => liveGoals({ ...args, goals: "eval/no-such-goals.json" }, keys)).toThrow(/doesn't exist/);
+    expect(() => liveGoals({ ...args, goals: "eval/goals.example.json" }, keys)).toThrow(/TODO/);
+  });
+
+  it("--corrupt is offline only", () => {
+    expect(() => parseArgs(["--live", "--corrupt"])).toThrow(Refused);
+  });
+});
