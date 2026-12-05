@@ -4,9 +4,10 @@
 // line layer. Purely presentational: props in, onChip / onCentre out.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Edge, Know, Near, Person, Ring, Target } from "@/lib/types";
-import { CHIP, initials, orbitGeometry, place, tabOrder } from "@/lib/client/orbit";
+import { CHIP, orbitGeometry, place, tabOrder } from "@/lib/client/orbit";
 import type { Geometry, Placement } from "@/lib/client/orbit";
 import { chipLabel, firstName, pct } from "@/lib/client/labels";
+import { Avatar } from "./Avatar";
 import { OrbitChip } from "./OrbitChip";
 import type { ChipState } from "./OrbitChip";
 
@@ -190,10 +191,9 @@ function CentreNode({ g, target, known, onCentre }: { g: Geometry; target: Targe
   const role = [p.headline, p.org].filter(Boolean).join(" · ");
   return (
     <div className="absolute flex flex-col items-center text-center" style={{ left: g.cx - g.centre.w / 2, top: g.cy - 100, width: g.centre.w }}>
-      <div className={`flex h-[120px] w-[120px] items-center justify-center rounded-full border-4 bg-surface text-4xl font-semibold shadow-[0_8px_30px_rgb(0_0_0/.08)] ${known
-        ? "border-accent text-accent" : "border-ink/85 text-ink"}`} aria-hidden>
-        {initials(p.name)}
-      </div>
+      <Avatar name={p.name} photoUrl={p.photoUrl}
+        className={`h-[120px] w-[120px] rounded-full border-4 bg-surface text-4xl font-semibold shadow-[0_8px_30px_rgb(0_0_0/.08)] ${known
+          ? "border-accent text-accent" : "border-ink/85 text-ink"}`} />
       {/* A backing so the ring-1 spokes pass behind the name, not through it. */}
       <div className="mt-2 flex w-full flex-col items-center rounded-xl bg-bg/95 px-2 pb-1">
       <h2 className="w-full truncate text-[22px] font-semibold leading-tight">{p.name}</h2>
@@ -220,9 +220,8 @@ function OrbitList(props: OrbitViewProps) {
   return (
     <div className="flex flex-col gap-4" data-orbit-list={p.id}>
       <div className="flex items-center gap-3 rounded-card border border-line bg-surface p-3 shadow-card">
-        <div className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-[3px] text-lg font-semibold ${knows[p.id] ? "border-accent text-accent" : "border-ink/85"}`} aria-hidden>
-          {initials(p.name)}
-        </div>
+        <Avatar name={p.name} photoUrl={p.photoUrl}
+          className={`h-14 w-14 rounded-full border-[3px] text-lg font-semibold ${knows[p.id] ? "border-accent text-accent" : "border-ink/85"}`} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-xl font-semibold">{p.name}</p>
           <p className="truncate text-sm text-muted">{[p.headline, p.org].filter(Boolean).join(" · ")}</p>

@@ -116,4 +116,34 @@ describe("step 4 · orbit", () => {
     expect(ctx.snap.near[maya].find(n => n.personId === chris.id)).toEqual({ personId: chris.id, ring: "linked" });
     expect(chris.orgEvidence).toMatchObject({ url: URL.team });
   });
+
+  it("attaches photos from a team page that names the person, before person.near goes out (#27)", async () => {
+    const card = (img: string, text: string) => `<div class="card">${img}<p>${text}</p></div>`;
+    const filler = "<p>This page is part of a hand-written test fixture. It has enough ordinary text for the page reader to keep it.</p>".repeat(3);
+    const team = `<!doctype html><html><head><title>Our team | Glow Recipe</title></head><body><article><h1>Our team</h1>
+${card(`<img src="https://cdn.glowrecipe.example/priya.jpg" alt="Priya Shah">`, "Priya Shah, Brand Marketing Lead, joined Glow Recipe in 2023 after six years in beauty retail.")}
+${card(`<img src="https://cdn.glowrecipe.example/chris.jpg" alt="Chris">`, "Chris Tan, Social Lead at Glow Recipe, runs the brand's TikTok and creator seeding.")}
+${card(`<img src="https://cdn.glowrecipe.example/kay.jpg" alt="Kay Brooks">`, "Kay Brooks reviewed our watermelon toner last spring.")}
+${filler}</article></body></html>`;
+    // The panel page's only image is a group shot: Jordan Park must not get it.
+    const panels = PAGES[URL.panels].replace("<article>", `<article><img src="https://cdn.creatorweek.example/panel.jpg" alt="Maya Lee and Jordan Park on stage">`);
+    const { ctx, orbitEvents } = await research({ ...world, pages: { ...PAGES, [URL.team]: team, [URL.panels]: panels } });
+    const photo = (name: string) => Object.values(ctx.snap.people).find(p => p.name === name)?.photoUrl;
+    expect(photo("Priya Shah")).toBe("https://cdn.glowrecipe.example/priya.jpg");
+    expect(photo("Chris Tan")).toBe("https://cdn.glowrecipe.example/chris.jpg");
+    expect(photo("Jordan Park")).toBeUndefined();
+    // The chip arrives with its photo: no second event needed.
+    const priyaNear = near(orbitEvents).find(e => e.person.name === "Priya Shah");
+    expect(priyaNear?.person.photoUrl).toBe("https://cdn.glowrecipe.example/priya.jpg");
+  });
+
+  it("step 3 attaches a photo to candidates it reads from a page (the centre node's source, #27)", async () => {
+    const team = PAGES[URL.team].replace("<article>", `<article><div><img src="https://cdn.glowrecipe.example/priya.jpg" alt="Priya Shah"></div>`);
+    fakeNet({ ...world, pages: { ...PAGES, [URL.team]: team } });
+    const { ctx } = makeTestCtx({ profile: PROFILE, goal: GOAL }, { step: "targets" });
+    for (const s of [profile, spec, targets]) await s.run(ctx);
+    const priya = Object.values(ctx.snap.people).find(p => p.name === "Priya Shah");
+    expect(priya?.photoUrl).toBe("https://cdn.glowrecipe.example/priya.jpg");
+    for (const t of ctx.snap.targets) expect(t.person.photoUrl).toBeUndefined();   // no target is named next to an image
+  });
 });
