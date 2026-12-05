@@ -1,13 +1,9 @@
-// Cache interface for search results, pages and LLM responses. This is the in-memory
-// store; #3 swaps it for SQLite (the kv table) without changing these signatures.
+// Cache for search results, pages and LLM responses, stored in the SQLite kv table
+// (dev/docs/07-cache-ops-testing.md § Database, § Keys). Same interface as #1's in-memory store.
 import { createHash } from "node:crypto";
+import { db } from "./db";
 
 export type CacheKind = "search" | "page" | "llm";
-
-type Entry = { kind: CacheKind; value: unknown; createdAt: number; expiresAt: number | null };
-
-const g = globalThis as { __bridgeCache?: Map<string, Entry> };
-const store: Map<string, Entry> = (g.__bridgeCache ??= new Map());
 
 // JSON.stringify with object keys sorted (recursively), so key order never changes a hash.
 export function canonicalJson(x: unknown): string {
@@ -28,20 +24,27 @@ export function cacheKey(kind: string, input: unknown): string {
 }
 
 export function get<T>(key: string): T | undefined {
-  const e = store.get(key);
-  if (!e) return undefined;
-  if (e.expiresAt !== null && e.expiresAt <= Date.now()) {
-    store.delete(key);
+  const row = db().prepare("SELECT value, expires_at FROM kv WHERE key = ?").get(key) as
+    { value: string; expires_at: number | null } | undefined;
+  if (!row) return undefined;
+  if (row.expires_at !== null && row.expires_at <= Date.now()) {
+    db().prepare("DELETE FROM kv WHERE key = ?").run(key);
     return undefined;
   }
-  return e.value as T;
+  return JSON.parse(row.value) as T;
 }
 
 // ttlMs omitted = keep forever. Failures must pass a ttl (pages: 1 h) or not be cached at all.
 export function put(key: string, kind: CacheKind, value: unknown, ttlMs?: number): void {
   const now = Date.now();
-  store.set(key, { kind, value, createdAt: now, expiresAt: ttlMs === undefined ? null : now + ttlMs });
+  db().prepare("INSERT OR REPLACE INTO kv (key, kind, value, created_at, expires_at) VALUES (?, ?, ?, ?, ?)")
+    .run(key, kind, JSON.stringify(value), now, ttlMs === undefined ? null : now + ttlMs);
 }
 
 // Tests only.
-export function clearCacheForTests() { store.clear(); }
+export function clearCacheForTests() { db().prepare("DELETE FROM kv").run(); }
+
+// Tests and scripts: how many rows of a kind are stored.
+export function countCached(kind: CacheKind): number {
+  return (db().prepare("SELECT COUNT(*) AS n FROM kv WHERE kind = ?").get(kind) as { n: number }).n;
+}
