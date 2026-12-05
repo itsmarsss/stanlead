@@ -62,7 +62,9 @@ export type Action =
   // Added in #10 for side effects the spec describes but the reducer table doesn't list.
   | { type: "setMock"; mock: boolean }
   | { type: "fail"; message: string }                // a request failed before any run event arrived
-  | { type: "connectionLost"; lost: boolean };
+  | { type: "connectionLost"; lost: boolean }
+  // Added in #20: back to Results without a new stream (mock mode replays one recorded phase 2).
+  | { type: "showResults" };
 
 export const FEED_CAP = 200;
 
@@ -235,7 +237,8 @@ export function reducer(s: UIState, a: Action): UIState {
                                           people: { ...n.people, [e.target.person.id]: e.target.person },
                                           focusD: n.focusD ?? e.target.person.id };
         case "person.near":      return addNear(n, e);
-        case "person.suggested": return { ...n, suggested: addSuggestion(n.suggested, e) };
+        case "person.suggested": return { ...n, suggested: addSuggestion(n.suggested, e),
+                                          edges: e.edge ? { ...n.edges, [e.edge.id]: e.edge } : n.edges };
         case "people.merged":    return applyMergeUI(n, e);
         case "stats":
         case "research.done":    return { ...n, stats: e.stats, researchDone: n.researchDone || e.type === "research.done" };
@@ -267,6 +270,7 @@ export function reducer(s: UIState, a: Action): UIState {
     case "reset":          return { ...initial, mock: s.mock };
     case "setMock":        return { ...s, mock: a.mock };
     case "fail":           return { ...s, fatal: a.message, ranking: false, screen: "error" };
+    case "showResults":    return s.paths.length || s.fallback ? { ...s, screen: "results", ranking: false } : s;
     case "connectionLost": return { ...s, connectionLost: a.lost, ranking: a.lost ? false : s.ranking };
   }
 }
