@@ -142,6 +142,36 @@ describe("reducer", () => {
   });
 });
 
+describe("reducer additions (#19, #20)", () => {
+  const aEdge = { id: "e_a1", from: "a", to: "jordan", relation: "collaborated" as const, evidenceUrl: "https://a.example/p",
+    evidenceQuote: "Kay Brooks and Jordan Park filmed a collab", evidenceVia: "page" as const, pageDate: "2025-01-01", confidence: 0.8, foundVia: [] };
+
+  it("person.suggested stores the A-side receipt edge when it comes with one", () => {
+    const s = run(orbit(), ev(started()), ev(target),
+      ev({ seq: 2, t: 2, type: "person.suggested", personId: "jordan", dId: "maya", edgeId: "e_a1", edge: aEdge }));
+    expect(s.suggested.jordan).toEqual([{ dId: "maya", edgeId: "e_a1" }]);
+    expect(s.edges.e_a1).toEqual(aEdge);
+  });
+
+  it("person.suggested without an edge leaves edges alone", () => {
+    const s0 = run(orbit(), ev(started()), ev(target));
+    const s = run(s0, ev({ seq: 2, t: 2, type: "person.suggested", personId: "jordan", dId: "maya", edgeId: "e_a1" }));
+    expect(s.edges).toBe(s0.edges);
+  });
+
+  it("know keeps the voice note", () => {
+    const s = run(orbit(), { type: "know", know: { personId: "jordan", closeness: 3, voiceNote: "two collabs", at: 1 } });
+    expect(s.knows.jordan.voiceNote).toBe("two collabs");
+  });
+
+  it("showResults returns to Results only when there is something to show", () => {
+    const s0 = orbit();
+    expect(run(s0, { type: "showResults" })).toBe(s0);
+    const withFallback = { ...s0, ranking: true, fallback: { dId: "maya", steps: [] } };
+    expect(run(withFallback, { type: "showResults" })).toMatchObject({ screen: "results", ranking: false });
+  });
+});
+
 describe("fromSnapshot", () => {
   it("restores the orbit for a run that's still researching", () => {
     const snap = { ...emptySnapshot({ name: "Kay", links: [] }, "get a brand deal"), id: "r_9", status: "researching" as const,
