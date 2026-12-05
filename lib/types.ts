@@ -1,0 +1,130 @@
+// The contracts. Copied exactly from dev/docs/04-api-and-events.md § Core types and
+// dev/docs/03-architecture.md § Run snapshot. Changes must be additive (new optional fields).
+
+export type Profile = { name: string; about?: string; links: string[] };
+
+export type Goal = { intent: string; domain: string; constraints: string[] };
+
+export type Person = {
+  id: string;              // stable id, e.g. "maya-lee@glow-recipe"
+  name: string; aliases: string[]; handles: string[];   // handles like "@jordanpark"
+  headline?: string; org?: string; urls: string[];
+  orgEvidence?: { url: string; quote: string };          // proof they work at org (company paths, org ring)
+  photoUrl?: string;                                      // P1
+};
+
+export type Mention = { mid: string; name: string; handle?: string; org?: string; role?: string; url: string; quote: string };
+
+export type Relation = "cofounded" | "worked_with" | "same_team" | "hosted" | "guest_of"
+  | "coauthored" | "sponsored" | "collaborated" | "invested_in" | "mentored" | "other";
+
+export type Edge = {
+  id: string; from: string; to: string;          // Person ids
+  relation: Relation;
+  evidenceUrl: string; evidenceQuote: string;    // the quote passed verifyQuote on that page
+  evidenceVia: "page" | "snippet";               // snippet = search result only (e.g. LinkedIn)
+  pageDate: string | "unknown";
+  confidence: number;                            // RELATION_WEIGHT × recency
+  foundVia: string[];                            // query ids that surfaced the page (debug)
+};
+
+export type TargetSpec = {
+  namedTargets: { name: string; org?: string; why: string }[];
+  roles: string[]; orgTypes: string[]; exampleOrgs: string[];
+  queries: string[]; mustHave: string[]; why: string;
+};
+
+export type Target = { person: Person; fit: number; fitReason: string; sourceUrl: string; sourceQuote: string; named: boolean };
+
+export type Ring = "linked" | "org";
+export type Near = { personId: string; ring: Ring };
+
+export type Know = { personId: string; closeness: 1 | 2 | 3; voiceNote?: string; at: number };
+
+export type ParsedNote = {
+  closenessAdjust: -1 | 0 | 1;
+  sharedContext: string;     // <= 12 words
+  lastContact: "recent" | "this_year" | "years_ago" | "unknown";
+  willingToAsk: boolean;
+  hash: string;              // of the voice note it was parsed from
+};
+
+export type Path = {
+  id: string;
+  kind: "known" | "direct" | "company";
+  nodes: string[];           // [A, D] | [A, B, D]
+  edges: Edge[];             // B–D edges (direct) or A–D edges (known); public A–B edges as receipts
+  orgEvidence?: { url: string; quote: string };   // company paths
+  fit: number; linkStrengths: number[]; score: number;
+  weakest: { index: number; label: string };      // "Jordan → Maya: panel at Creator Week (creatorweek.com)"
+  flags: ("unsure" | "dormant")[];
+  why: string;
+};
+
+export type Hook = { hook: string; url: string; date: string | "unknown" };
+
+export type TalkingPoints = { withB: string[]; withD: { point: string; url: string | null }[] };
+
+export type Messages = {
+  toB?: string; forwardable?: string; toD: string; subjectLine?: string;
+  talkingPoints: TalkingPoints;
+  style: "mine" | "generic";
+};
+
+export type Fallback = { dId: string; steps: { action: string; where: string; url: string; why: string }[] };
+
+export type RunStats = { pagesRead: number; edgesVerified: number; edgesRejected: number; people: number; ms: number };
+
+export type StepId = "profile" | "spec" | "targets" | "orbit" | "notes" | "rank" | "messages" | "fallback";
+
+export type RejectedEdge = {
+  url: string; from: string; to: string; quote: string;
+  reason: "quote_not_found" | "name_missing" | "names_far_from_quote" | "self_edge" | "quote_too_short";
+};
+
+// Path Cards
+export type Rung = "found" | "confirmed" | "vouched" | "accepted";
+export type VouchLevel = "intro" | "mention" | "advice" | "not_now";
+
+export type PublicCard = {
+  id: string; rung: Rung; createdAt: number;
+  a: { name: string; about: string; bookingUrl?: string };
+  goal: string;
+  people: Record<string, Person>;      // only the people on the path
+  path: Path;
+  forwardable?: string; toD: string; talkingPointsWithD: TalkingPoints["withD"];
+  toB?: string;                        // only with a valid bridge token
+  bridge: boolean;                     // true when the request had a valid token
+  vouch?: { level: VouchLevel; hasAudio: boolean; at: number };
+  acceptedAt?: number;
+};
+
+// Run snapshot (03-architecture.md § Run snapshot)
+export type RunStatus = "created" | "researching" | "ready" | "ranking" | "completed" | "failed";
+
+export type RunSnapshot = {
+  id: string; runKey: string; status: RunStatus; sourceRunId?: string;   // set on replays
+  createdAt: number;
+  profile: Profile; goal: string;
+  normalized?: { aboutA: string; goal: Goal; aliases: string[]; handles: string[]; orgs: string[];
+                 isCreator: boolean; styleSamples: string[]; bookingUrl?: string };
+  spec?: TargetSpec;
+  targets: Target[];                                   // top 3
+  people: Record<string, Person>;
+  edges: Edge[];                                       // verified only
+  near: Record<string, Near[]>;                        // dId -> people around them
+  aLinked: Record<string, string>;                     // personId -> A–person edge id (A-side)
+  suggested: Record<string, { dId: string; edgeId: string }[]>;
+  knows: Record<string, Know>;
+  dismissed: string[];
+  parsedNotes: Record<string, ParsedNote>;
+  hooks: Record<string, Hook[]>;                       // dId -> hooks
+  focusD?: string;
+  paths?: Path[];
+  messages: Record<string, Messages>;                  // pathId, or pathId + "#generic"
+  fallback?: Fallback;
+  stats: RunStats;
+  stepTimings: Partial<Record<StepId, number>>;
+  rejected: RejectedEdge[];
+  retriedTargets?: boolean;
+};
