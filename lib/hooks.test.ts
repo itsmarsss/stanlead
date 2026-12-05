@@ -12,7 +12,7 @@ afterEach(() => resetNet());
 
 describe("hooks", () => {
   it("queries name the person, and the org when known", () => {
-    expect(hookQueries({ name: "Maya Lee", org: "Glow Recipe" }, 2026)).toEqual(['"Maya Lee" interview OR podcast OR post 2026', '"Glow Recipe" campaign OR launch']);
+    expect(hookQueries({ name: "Maya Lee", org: "Glow Recipe" }, 2026)).toEqual(['"Maya Lee" "Glow Recipe" interview OR podcast OR post 2026', '"Glow Recipe" campaign OR launch']);
     expect(hookQueries({ name: "Maya Lee" }, 2026)).toHaveLength(1);
   });
 
@@ -30,7 +30,7 @@ describe("hooks", () => {
     const urls = ["https://n.example/1", "https://n.example/2", "https://n.example/3", "https://n.example/4"];
     const net = fakeNet({
       search: () => urls.map(url => ({ url, title: "news" })),
-      pages: Object.fromEntries(urls.map((u, i) => [u, htmlPage("News", [`Maya Lee shipped release number ${i + 1} of the creator toolkit this spring.`])])),
+      pages: Object.fromEntries(urls.map((u, i) => [u, htmlPage("News", [`Maya Lee shipped release number ${i + 1} of the creator toolkit this spring.`, "She leads creator partnerships at Glow Recipe."])])),
       llm: () => ({ hooks: [{ hook: "Shipped a release", quote: "Maya Lee shipped release number 1 of the creator toolkit", url: urls[0], date: "2026-04-01" }] }),
     });
     const { ctx } = makeTestCtx({});

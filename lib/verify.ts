@@ -86,6 +86,21 @@ export function orgEvidenceOk(quote: string, person: NameRef, orgName: string, p
   return po >= 0 && Math.abs(po - v.at!) <= MAX_DISTANCE;
 }
 
+// Identity check for a target's pages (D30): a page about "Rachel Aaron" counts as being about
+// Rachel Aaron of BYOMA only if it names BYOMA (every org word of 3+ letters, as whole words,
+// in the text, the title or the host name). Same-name pages pass acceptEdge on their own, so
+// without this a namesake's co-panellist becomes a verified link to the wrong person.
+export function pageNamesOrg(page: { text: string; title?: string; url?: string }, orgName: string): boolean {
+  const words = tok(normOrg(orgName));
+  const need = words.filter(t => t.length >= 3).length ? words.filter(t => t.length >= 3) : words;
+  if (!need.length) return false;
+  const hay = norm(`${page.title ?? ""}\n${page.text}`);
+  if (need.every(t => new RegExp(`(^|[^a-z0-9])${escapeRe(t)}([^a-z0-9]|$)`).test(hay))) return true;
+  let host = "";
+  try { host = page.url ? new URL(page.url).hostname.toLowerCase().replace(/[^a-z0-9]/g, "") : ""; } catch { host = ""; }
+  return !!host && host.includes(need.join(""));
+}
+
 function nearest(tokens: string[], p: string, near: number): number {
   let best = -1;
   for (const t of tokens) {

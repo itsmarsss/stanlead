@@ -8,18 +8,46 @@
 // Deviation from the 05 code: a bare "Name | LinkedIn" title can't be told apart from a company
 // page ("Glow Recipe | LinkedIn" must be null), so it's accepted only when the optional result
 // URL shows a profile (/in/). Any URL that isn't a profile returns null.
-export function parseLinkedInTitle(title: string, url?: string): { name: string; headline?: string; org?: string } | null {
+//
+// Real titles also carry headlines with no org ("Name - Influencer Marketing Coordinator | Prev.
+// poppi"), truncations ("Manager at ..."), a "- LinkedIn" suffix and "Prev." chains. A wrong org
+// becomes a wrong target and wrong org-ring evidence, so anything that looks like a job title,
+// is cut off, or is LinkedIn itself is never returned as the org.
+type Parsed = { name: string; headline?: string; org?: string };
+
+export function parseLinkedInTitle(title: string, url?: string): Parsed | null {
   if (url !== undefined && !/linkedin\.com\/in\//i.test(url)) return null;
-  const t = title.replace(/\s*\|\s*LinkedIn.*$/i, "").trim();
+  const t = title.replace(/\s*[|·\-–—]\s*LinkedIn\b.*$/i, "").trim();
   const parts = t.split(/\s+[-–—]\s+/);
   const name = parts[0]?.trim() ?? "";
   if (!/^\S+\s+\S+/.test(name) || name.length > 60) return null;      // need at least first + last name
   if (parts.length === 1) return url !== undefined ? { name } : null;
   if (parts.length === 2) {
-    const m = parts[1].match(/^(.*)\s+at\s+(.*)$/i);
-    return m ? { name, headline: m[1].trim(), org: m[2].trim() } : { name, org: parts[1].trim() };
+    const m = parts[1].match(/^(.*?)\s+at\s+(.*)$/i);
+    if (m) return result(name, m[1], cleanOrg(m[2]));
+    const org = looksLikeRole(parts[1]) ? undefined : cleanOrg(parts[1]);
+    return org ? { name, org } : result(name, parts[1], undefined);
   }
-  return { name, headline: parts.slice(1, -1).join(" - ").trim(), org: parts.at(-1)!.trim() };
+  const org = cleanOrg(parts.at(-1)!);
+  return result(name, (org ? parts.slice(1, -1) : parts.slice(1)).join(" - "), org);
+}
+
+const ROLE = /\b(manager|lead|head|director|vp|president|chief|officer|founder|co-?founder|ceo|cmo|coo|cto|coordinator|associate|specialist|consultant|strategist|analyst|editor|producer|engineer|designer|marketing|partnerships?|influencer|creator|content|social|communications|intern|assistant|senior|junior|executive|advisor|freelancer?|self-employed|student)\b/i;
+const TRUNCATED = /(\.\.\.|…)$/;
+
+const looksLikeRole = (s: string) => ROLE.test(s) || /[|·•]/.test(s) || TRUNCATED.test(s.trim());
+
+function cleanOrg(raw: string): string | undefined {
+  const s = raw.split(/\s*[|·•]\s*/)[0]
+    .replace(/[,;]?\s*\bprev(?:ious(?:ly)?)?\b\.?.*$/i, "")
+    .trim().replace(/[,;:]+$/, "").trim();
+  if (!s || TRUNCATED.test(s) || /^linkedin$/i.test(s) || ROLE.test(s)) return undefined;
+  return s;
+}
+
+function result(name: string, headline: string, org: string | undefined): Parsed {
+  const h = headline.split(/\s*[|·•]\s*/)[0].replace(TRUNCATED, "").trim();
+  return { name, ...(h ? { headline: h } : {}), ...(org ? { org } : {}) };
 }
 
 // The text a LinkedIn mention's quote (its title) is verified against.

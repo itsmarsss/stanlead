@@ -15,6 +15,14 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sat Dec 5, 11:55 PM — Tim: first live runs, namesakes and data brokers (D30, D31)
+**Did:** wired keys locally (OpenRouter, Tavily as the search provider) and ran the same goal live 6 times ("Get my first paid brand deal with an indie skincare brand", Haiku 5.5 fast, Sonnet 5.5 strong). Fixed what the runs showed: org in every name query, a target's pages must name its org, leads must name the org / a linked person / a verified page, LinkedIn title parsing, no-org unnamed targets, LinkedIn colleague titles into the org ring, people-data brokers blocked, the CLI no longer searches its placeholder name.
+**Numbers (live):** run 1: 64 s, 99k tokens, **$0.036**, 30 searches; 2 targets, 5 people all around one target, 1 "verified" link that was a namesake's, 5 of 6 leads about other people, empty earn-a-link plan. Run 6 (mostly cached): 2 targets (Rachel Aaron @ BYOMA fit 0.95, Kathy Yang @ Cocokind fit 0.65), 7 people (1 + 6), 0 namesake links, 0 broker pages, 3-step earn-a-link plan. Fresh runs cost $0.025–0.036, far under the 280k-token estimate.
+**Broke / learned:** a namesake's page passes `acceptEdge` (the name really is next to the quote): only the org tells them apart. People-data brokers (rocketreach, wiza) made the biggest org rings, with emails and phone numbers in the quotes. Fit scores move when the candidate list changes (Claudia Teng: 0.50, then 0.25). Tavily returns few `site:linkedin.com/in` results. On Windows, `tsx` can exit 127 with a libuv assertion after `run.completed`; the run is fine.
+**Next:** the spike (#2) on 10 real goals; nobody was tappable here, so paths are still unmeasured live.
+
+---
+
 ## Sat Dec 5, ~6 PM — Mars + Claude: live keys, models, Exa search (#3, #4)
 **Did:** first live calls. Models chosen: `MODEL_FAST=anthropic/claude-haiku-5.5` ($0.10 / $0.50 per M tokens), `MODEL_STRONG=anthropic/claude-sonnet-5.5` ($2 / $10), `MODEL_VISION=anthropic/claude-haiku-5.5`: cheap enough for ~$0.20–0.30 per live run. Exa search now follows Exa's build-with-exa guidance: an `objective` on every pipeline search (`lib/objectives.ts`), `contents: { highlights: true }` instead of truncated text, and `EXA_API_KEY` accepted when `SEARCH_API_KEY` is empty.
 **Numbers (LIVE):** `llm-smoke`: haiku 1.1 s, sonnet 0.5 s, valid JSON; second run all cache hits. `search-smoke`: 10/10 pages ≥ 300 chars in 9.0 s; LinkedIn results stayed snippet-only. One live Exa call with an objective: 4 results in 2.0 s with highlights. 395 unit tests.
