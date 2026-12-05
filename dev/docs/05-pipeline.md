@@ -213,7 +213,7 @@ export async function search(q: string, n = 5, signal?: AbortSignal): Promise<Se
 - **`site:` operators:** queries may contain `site:linkedin.com/in`. Brave understands `site:` natively. For Exa and Tavily, strip the token from the query, pass the domain as `includeDomains` / `include_domains`, and filter results to URLs that contain the path part (`/in/`).
 - **Cache key:** `search:{provider}:{q}:{n}`, with the query lowercased and whitespace collapsed.
 - **Fallback:** on 429, 402 or 5xx from the primary (after 2 retries with 0.5 s then 1.5 s backoff), switch to `SEARCH_FALLBACK` for the rest of the process (a sticky flag), and log it as a `debug` event.
-- **Blocked domains** (`BLOCK_DOMAINS`): pinterest.*, quora.com, and search engines' own pages are dropped.
+- **Blocked domains** (`BLOCK_DOMAINS`): pinterest.*, quora.com, and search engines' own pages are dropped. People-data brokers (RocketReach, ZoomInfo, Spokeo …; `DATA_BROKERS` in `lib/search.ts`) are always dropped, including from cached results (D31).
 - **Snippet-only domains** (`SNIPPET_ONLY_DOMAINS`, default `linkedin.com`): kept, marked `snippetOnly: true`, and **never fetched** (D17).
 - **URL canonicalisation:** strip `utm_*`, `ref`, `fbclid` and the `#fragment`; force https; remove a trailing slash. The canonical URL is the key for de-duplication and for the page cache.
 
@@ -495,9 +495,12 @@ A URL is fetched once. If two focal people need the same page, it's extracted on
 | D has an org | D has no org (e.g. a named creator) |
 |---|---|
 | `"{D}" "{org}"` | `"{D}"` |
-| `"{D}" podcast OR interview OR panel` | `"{D}" podcast OR interview` |
-| `"{D}" partnered OR collaborated OR campaign` | `"{D}" collab OR "worked with" OR featuring` |
+| `site:linkedin.com/in "{org}"` (titles and snippets only, D17) | — |
+| `"{D}" "{org}" podcast OR interview OR panel` | `"{D}" podcast OR interview` |
+| `"{D}" "{org}" partnered OR collaborated OR campaign` | `"{D}" collab OR "worked with" OR featuring` |
 | `"{org}" team OR about` | `"{D}" team OR manager OR agency` |
+
+When D has an org, every query names it: a name alone finds namesakes (D30). A candidate the goal doesn't name becomes a target only if they have an org (D30).
 
 ### Orbit extraction prompt (`prompts/orbit.ts`, fast, one call per page per focal person)
 
@@ -815,7 +818,7 @@ Check: Jordan → Maya = 1 − (1 − 0.80)(1 − 0.56) = 0.912. The older campa
 A hook is a recent, specific thing D said or did: `{ hook, url, date }`. Hooks make the opener and the talking points personal.
 
 - **Prefetch:** during phase 1, step 4 queues hooks work for each D at priority 10 (it runs when the queue is otherwise idle). Phase 2 reuses `snap.hooks[dId]`, or gathers hooks now if they're missing.
-- **Gather:** 2 searches (`"{D}" interview OR podcast OR post 2026`, `"{org}" campaign OR launch`), read up to 3 pages, one fast-model call. **The same quote check applies.** At most 3 hooks per D.
+- **Gather:** 2 searches (`"{D}" "{org}" interview OR podcast OR post 2026`, or `"{D}" …` when D has no org; `"{org}" campaign OR launch`), read up to 3 pages, one fast-model call. **The same quote check applies**, and when D has an org, a page that never names it is dropped (D30). At most 3 hooks per D.
 
 ```
 From these pages, list up to 3 recent, specific things {D.name} ({D.headline}) said or did.

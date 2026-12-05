@@ -9,7 +9,7 @@ import type { RunHandle } from "./registry";
 import { canonicalUrl, search, type SearchResult } from "./search";
 import { soft } from "./steps/shared";
 import type { Hook, Page, Person } from "./types";
-import { verifyQuote } from "./verify";
+import { pageNamesOrg, verifyQuote } from "./verify";
 
 export const HOOK_PAGES = 3;
 const MAX_HOOKS = 3;
@@ -17,7 +17,10 @@ const TOP_N = 4;
 const PAGE_CHARS = 4_000;
 
 export function hookQueries(d: Pick<Person, "name" | "org">, year = new Date().getFullYear()): string[] {
-  const out = [`"${d.name}" interview OR podcast OR post ${year}`];
+  // The org is in the name query and every hook page must name it (D30): hooks become talking
+  // points and the earn-a-link plan, so a namesake's podcast must never become one.
+  const who = d.org ? `"${d.name}" "${d.org}"` : `"${d.name}"`;
+  const out = [`${who} interview OR podcast OR post ${year}`];
   if (d.org) out.push(`"${d.org}" campaign OR launch`);
   return out;
 }
@@ -45,7 +48,7 @@ export async function gatherHooks(h: RunHandle, dId: string, signal?: AbortSigna
     () => fetchPage(r.url, r.snippet, { signal, focal: [d.name, ...d.aliases], publishedDate: r.publishedDate, title: r.title, h }),
     null,
   )));
-  const pages = read.filter((p): p is Page => !!p);
+  const pages = read.filter((p): p is Page => !!p && (!d.org || pageNamesOrg(p, d.org)));
   pages.forEach(() => o.onPage?.());
   if (!pages.length || signal?.aborted) return signal?.aborted ? null : [];
 

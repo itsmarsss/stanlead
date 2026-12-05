@@ -3,6 +3,7 @@
 // links through (05 § Step 4 → Per extracted person). Every edge passes acceptEdge and every
 // org-ring entry passes orgEvidenceOk before it's stored or emitted.
 import { fetchPage } from "../fetchPage";
+import { linkedInEvidenceText, parseLinkedInTitle } from "../linkedin";
 import { llm } from "../llm";
 import { attachPhoto } from "../photos";
 import { normName } from "../people";
@@ -12,7 +13,7 @@ import type { RunHandle } from "../registry";
 import { edgeConfidence } from "../score";
 import { canonicalUrl } from "../search";
 import type { Edge, Page, Person, Ring } from "../types";
-import { acceptEdge, findName, orgEvidenceOk, verifyQuote, type NameRef } from "../verify";
+import { acceptEdge, findName, orgEvidenceOk, pageNamesOrg, verifyQuote, type NameRef } from "../verify";
 import { addMention, edgeId, hasFullName, isA, reject, soft } from "./shared";
 import type { StepCtx } from "./types";
 
@@ -66,11 +67,39 @@ export async function processResult(ctx: StepCtx, st: OrbitState, focal: Focal, 
   st.extracted.add(key);
   const page = await readOnce(ctx, st, url, r, [focal.name, ...focal.aliases]);
   if (!page || ctx.signal.aborted) return true;
+  // A target with a known org: a page that never names it may be about a namesake (D30). It
+  // still used up a page of the cap, but nothing is extracted and it can't seed leads.
+  if (focal.id !== "a" && focal.org && !pageNamesOrg(page, focal.org)) return true;
   const titles = st.titles.get(o.capKey) ?? [];
   titles.push({ title: page.title || r.title || "", url: page.url });
   st.titles.set(o.capKey, titles);
+  if (o.allowOrgRing && focal.id !== "a" && focal.org) {
+    const title = r.title || page.title;
+    const c = linkedInColleague(title, page.url, r.snippet ?? "", focal.org);
+    if (c && !isFocal(focal, c.name)) {
+      const evidencePage = { ...page, text: linkedInEvidenceText(title, r.snippet ?? "") };
+      onOrg(ctx, focal, evidencePage, { name: c.name, handle: null, role: c.headline ?? null, org: focal.org, ring: "org", relation: "other", quote: c.quote });
+      return true;
+    }
+  }
   await extractPage(ctx, focal, page, o);
   return true;
+}
+
+/**
+ * A LinkedIn profile result that shows someone works at the target's org (D30, D17). The title
+ * settles it ("Marc Elwick - CEO & Founder BYOMA"), so it's checked in code, not by the model,
+ * which returns nobody from a page that never mentions the target. Only the title's current
+ * part counts ("| Prev. BYOMA" doesn't), and the title must pass orgEvidenceOk against the
+ * title and snippet. Titles and snippets only: the profile is never fetched.
+ */
+export function linkedInColleague(title: string, url: string, snippet: string, org: string): { name: string; headline?: string; quote: string } | null {
+  const li = parseLinkedInTitle(title, url);
+  if (!li) return null;
+  const current = title.replace(/\s*[|·,]?\s*\bprev(?:ious(?:ly)?)?\b.*$/i, "");
+  if (!pageNamesOrg({ text: current }, org)) return null;
+  if (!orgEvidenceOk(title, { name: li.name, aliases: [] }, org, linkedInEvidenceText(title, snippet))) return null;
+  return { name: li.name, ...(li.headline ? { headline: li.headline } : {}), quote: title.trim() };
 }
 
 function readOnce(ctx: StepCtx, st: OrbitState, url: string, r: Result, focal: string[]): Promise<Page | null> {

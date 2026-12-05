@@ -10,6 +10,7 @@ import { leadsPrompt } from "../prompts/leads";
 import { createQueue, orbitRegistrars, type OrbitWork } from "../queue";
 import { search } from "../search";
 import type { Person } from "../types";
+import { norm, pageNamesOrg, tok } from "../verify";
 import { focalOf, processResult, startOrbitState, type OrbitState } from "./extract";
 import { soft } from "./shared";
 import type { Step, StepCtx } from "./types";
@@ -40,7 +41,12 @@ export function waveQueries(d: Pick<Person, "name" | "org">): string[] {
   const n = `"${d.name}"`;
   if (d.org) {
     const o = `"${d.org}"`;
-    return [`${n} ${o}`, `${n} podcast OR interview OR panel`, `${n} partnered OR collaborated OR campaign`, `${o} team OR about`];
+    // The org goes in every name query: a name alone finds namesakes (live run, Dec 5: "Rachel
+    // Aaron" found a novelist, an "Aaron's" campaign and "Ms. Rachel", and nothing about BYOMA).
+    // The second finds colleagues from LinkedIn result titles ("Name - Role at Org"), read as
+    // snippets only, never fetched (D17). It runs early: a company site often lists nobody below
+    // the founders, and namesake pages from the name queries can use up the page cap first.
+    return [`${n} ${o}`, `site:linkedin.com/in ${o}`, `${n} ${o} podcast OR interview OR panel`, `${n} ${o} partnered OR collaborated OR campaign`, `${o} team OR about`];
   }
   return [n, `${n} podcast OR interview`, `${n} collab OR "worked with" OR featuring`, `${n} team OR manager OR agency`];
 }
@@ -125,6 +131,33 @@ async function abortedThenGrace(signal: AbortSignal): Promise<void> {
   await sleep(ABORT_GRACE_MS);
 }
 
+/**
+ * What a lead query must name to be about this target, not a namesake (D30): the target's org,
+ * someone already verified as linked to them, or the title of a page where such a link was
+ * verified ("Creator Week 2025 panel speakers" follows the panel page Maya was verified on).
+ * With nothing to check against, every lead runs; the extraction checks still apply.
+ */
+export type LeadAnchors = { names: string[]; titles: string[] };
+
+export function leadAnchors(ctx: Pick<StepCtx, "snap">, d: Pick<Person, "id" | "org">, titleOf: (url: string) => string): LeadAnchors {
+  const edges = ctx.snap.edges.filter(e => e.from === d.id || e.to === d.id);
+  const linked = edges.map(e => ctx.snap.people[e.from === d.id ? e.to : e.from]?.name).filter((n): n is string => !!n);
+  return {
+    names: [...(d.org ? [d.org] : []), ...linked],
+    titles: edges.map(e => titleOf(e.evidenceUrl)).filter(Boolean),
+  };
+}
+
+const LEAD_STOP = new Set(["with", "from", "about", "this", "that", "their", "episode", "podcast", "interview", "panel", "guests", "team", "page"]);
+const titleWords = (s: string) => tok(norm(s)).filter(w => (w.length >= 4 || /^\d{4}$/.test(w)) && !LEAD_STOP.has(w));
+
+export function leadOnTarget(q: string, a: LeadAnchors): boolean {
+  if (!a.names.length && !a.titles.length) return true;
+  if (a.names.some(n => pageNamesOrg({ text: q }, n))) return true;
+  const qw = new Set(titleWords(q));
+  return a.titles.some(t => titleWords(t).filter(w => qw.has(w)).length >= 2);
+}
+
 /** One lead-following round for a target (05 § Step 4 → Lead-following round, D24). */
 async function followLeads(ctx: StepCtx, st: OrbitState, dId: string, i: number) {
   const d = ctx.snap.people[dId];
@@ -138,10 +171,12 @@ async function followLeads(ctx: StepCtx, st: OrbitState, dId: string, i: number)
 
   const out = await llm({
     tier: "fast", tag: "leads", signal: ctx.signal, schema: leadsPrompt.schema,
-    prompt: leadsPrompt.build({ name: d.name, headline: d.headline, found, titles: titles.filter(t => t.title), read: titles.map(t => t.url) }),
+    prompt: leadsPrompt.build({ name: d.name, headline: d.headline, org: d.org, found, titles: titles.filter(t => t.title), read: titles.map(t => t.url) }),
   }, ctx.run);
   const priority = LEAD_PRIORITY - Math.max(0, i);
-  for (const [k, lead] of (out?.queries ?? []).slice(0, MAX_LEADS).entries()) {
+  const anchors = leadAnchors(ctx, d, titleOf);
+  const leads = (out?.queries ?? []).filter(l => leadOnTarget(l.q, anchors));
+  for (const [k, lead] of leads.slice(0, MAX_LEADS).entries()) {
     if (!lead.q.trim() || ctx.signal.aborted || st.q.stopped()) break;
     ctx.progress(`Following lead: ${lead.lead.trim() || lead.q.trim()}`);
     st.q.push({
