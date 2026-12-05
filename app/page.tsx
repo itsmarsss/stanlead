@@ -12,6 +12,7 @@ import { InputScreen } from "@/components/screens/InputScreen";
 import { OrbitScreen } from "@/components/screens/OrbitScreen";
 import { ResultsScreen } from "@/components/screens/ResultsScreen";
 import { ErrorScreen } from "@/components/screens/ErrorScreen";
+import { DebugOverlay } from "@/components/DebugOverlay";
 import type { RegenStatus } from "@/components/MessagePanel";
 
 type UrlOpts = { mock: boolean; live: boolean; run?: string; demo?: string; speed?: number };
@@ -311,6 +312,7 @@ export default function Home() {
   return (
     <>
       {screen}
+      <DebugOverlay state={s} />
       {toast && (
         <div role="status" className="fixed inset-x-4 bottom-4 mx-auto max-w-md rounded-card bg-ink px-4 py-3 text-sm text-white shadow-card">
           {toast}
