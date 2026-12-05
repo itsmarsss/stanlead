@@ -1,0 +1,240 @@
+// Orbit extraction shared by step 4 (focal = a target, #13) and the A side (focal = A, #14):
+// read a page once, run the orbit prompt once per (page, focal person), and let only checked
+// links through (05 § Step 4 → Per extracted person). Every edge passes acceptEdge and every
+// org-ring entry passes orgEvidenceOk before it's stored or emitted.
+import { fetchPage } from "../fetchPage";
+import { llm } from "../llm";
+import { normName } from "../people";
+import { orbitPrompt, toRelation, type OrbitOut } from "../prompts/orbit";
+import type { Queue } from "../queue";
+import type { RunHandle } from "../registry";
+import { edgeConfidence } from "../score";
+import { canonicalUrl } from "../search";
+import type { Edge, Page, Person, Ring } from "../types";
+import { acceptEdge, findName, orgEvidenceOk, verifyQuote, type NameRef } from "../verify";
+import { addMention, edgeId, hasFullName, isA, reject, soft } from "./shared";
+import type { StepCtx } from "./types";
+
+export const MAX_ORG_PER_PAGE = 12;
+const NEAR = 600;
+// Roles worth keeping when a team page lists more people than the org-ring cap.
+const GOAL_ROLES = /partner|marketing|creator|talent|influenc|brand|community|social|collab|booking|producer|content|pr\b|communications/i;
+
+export type Focal = { id: string; name: string; headline?: string; org?: string; aliases: string[]; handles: string[] };
+
+export type Result = { url: string; snippet?: string; title?: string; publishedDate?: string };
+
+export type OrbitState = {
+  q: Queue;
+  pages: Map<string, Promise<Page | null>>;   // canonical url -> one read per run
+  extracted: Set<string>;                     // url|focal id
+  titles: Map<string, { title: string; url: string }[]>;   // cap key -> pages read for it
+  inOrbit: Set<string>;                       // people counted in stats.people
+};
+
+const states = new WeakMap<RunHandle, OrbitState>();
+
+export function startOrbitState(ctx: StepCtx, q: Queue): OrbitState {
+  const st: OrbitState = { q, pages: new Map(), extracted: new Set(), titles: new Map(), inOrbit: new Set() };
+  for (const list of Object.values(ctx.snap.near)) for (const n of list) st.inOrbit.add(n.personId);
+  states.set(ctx.run, st);
+  return st;
+}
+
+export function orbitState(ctx: StepCtx): OrbitState | undefined {
+  return states.get(ctx.run);
+}
+
+export function focalOf(p: Person): Focal {
+  return { id: p.id, name: p.name, headline: p.headline, org: p.org, aliases: [...p.aliases], handles: [...p.handles] };
+}
+
+const refOf = (f: { name: string; aliases: string[]; handles: string[] }): NameRef => ({ name: f.name, aliases: [...f.aliases, ...f.handles] });
+
+export type PageOpts = { capKey: string; reserve?: number; allowOrgRing: boolean; foundVia: string[] };
+
+/**
+ * One search result for one focal person: dedupe on (url, focal), take a page from the cap,
+ * read the page (once per run), extract and check. Returns false if the cap or dedupe skipped it.
+ */
+export async function processResult(ctx: StepCtx, st: OrbitState, focal: Focal, r: Result, o: PageOpts): Promise<boolean> {
+  const url = canonicalUrl(r.url);
+  const key = `${url}|${focal.id}`;
+  if (st.extracted.has(key) || ctx.signal.aborted) return false;
+  if (!st.q.takePage(o.capKey, o.reserve ?? 0)) return false;
+  st.extracted.add(key);
+  const page = await readOnce(ctx, st, url, r, [focal.name, ...focal.aliases]);
+  if (!page || ctx.signal.aborted) return true;
+  const titles = st.titles.get(o.capKey) ?? [];
+  titles.push({ title: page.title || r.title || "", url: page.url });
+  st.titles.set(o.capKey, titles);
+  await extractPage(ctx, focal, page, o);
+  return true;
+}
+
+function readOnce(ctx: StepCtx, st: OrbitState, url: string, r: Result, focal: string[]): Promise<Page | null> {
+  let p = st.pages.get(url);
+  if (!p) {
+    p = soft(() => fetchPage(url, r.snippet, { signal: ctx.signal, focal, publishedDate: r.publishedDate, title: r.title, h: ctx.run }), null)
+      .then(page => { if (page) ctx.bumpStats({ pagesRead: 1 }); return page; });
+    st.pages.set(url, p);
+  }
+  return p;
+}
+
+export async function extractPage(ctx: StepCtx, focal: Focal, page: Page, o: PageOpts) {
+  const out = await llm({
+    tier: "fast", tag: focal.id === "a" ? "orbit:a" : "orbit", signal: ctx.signal, schema: orbitPrompt.schema,
+    prompt: orbitPrompt.build({ focal, allowOrgRing: o.allowOrgRing, url: page.url, date: page.date, text: page.text }),
+  }, ctx.run);
+  if (!out || ctx.signal.aborted) return;
+  const people = out.people.filter(p => p.name.trim() && p.quote.trim());
+  const linked = people.filter(p => p.ring === "linked");
+  const org = o.allowOrgRing && focal.org ? capOrg(people.filter(p => p.ring === "org")) : [];
+  for (const p of linked) onLinked(ctx, focal, page, p, o.foundVia);
+  for (const p of org) onOrg(ctx, focal, page, p);
+}
+
+type Extracted = OrbitOut["people"][number];
+
+// Team pages can list 50+ people: keep 12, preferring roles related to the goal.
+export function capOrg(list: Extracted[]): Extracted[] {
+  if (list.length <= MAX_ORG_PER_PAGE) return list;
+  const score = (p: Extracted) => (p.role && GOAL_ROLES.test(p.role) ? 1 : 0);
+  return list.map((p, i) => ({ p, i })).sort((a, b) => score(b.p) - score(a.p) || a.i - b.i).slice(0, MAX_ORG_PER_PAGE).map(x => x.p);
+}
+
+const isFocal = (f: Focal, name: string) => [f.name, ...f.aliases].some(n => normName(n) === normName(name));
+
+function onLinked(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, foundVia: string[]) {
+  const name = p.name.trim();
+  const handle = p.handle?.trim() || undefined;
+  if (isFocal(focal, name) || (!hasFullName(name) && !handle)) return;
+  const fRef = refOf(focal);
+
+  // A on a target's page: an A–D link, shown as "We think you know them" on D itself.
+  if (focal.id !== "a" && isA(ctx, name, handle)) {
+    const a = ctx.snap.people.a;
+    const ok = acceptEdge(p.quote, fRef, refOf(a), page.text);
+    if (!ok.ok) { reject(ctx, { url: page.url, from: focal.id, to: "a", quote: p.quote, reason: ok.reason }); return; }
+    const edge = storeEdge(ctx, focal.id, "a", p.relation, page, p.quote, foundVia);
+    if (edge) { ctx.snap.aLinked[focal.id] ??= edge.id; suggestFor(ctx, focal.id); }
+    return;
+  }
+  if (focal.id === "a" && isA(ctx, name, handle)) return;
+
+  const pRef: NameRef = { name, aliases: handle ? [handle] : [] };
+  const ok = acceptEdge(p.quote, fRef, pRef, page.text);
+  if (!ok.ok) { reject(ctx, { url: page.url, from: focal.id, to: name, quote: p.quote, reason: ok.reason }); return; }
+  const { id: pid } = addMention(ctx, {
+    name, ...(handle ? { handle } : {}), ...(p.role ? { role: p.role } : {}), ...(p.org ? { org: p.org } : {}),
+    url: page.url, quote: p.quote,
+  });
+  if (pid === focal.id) return;
+  if (pid === "a") { if (focal.id !== "a") onLinked(ctx, focal, page, { ...p, name: ctx.snap.people.a.name }, foundVia); return; }
+  const edge = storeEdge(ctx, focal.id, pid, p.relation, page, p.quote, foundVia);
+  if (!edge) return;
+  if (focal.id === "a") {
+    ctx.snap.aLinked[pid] ??= edge.id;
+    suggestFor(ctx, pid);
+    return;
+  }
+  addNear(ctx, focal.id, pid, "linked", { edge, check: () => acceptEdge(edge.evidenceQuote, refOf(focal), refOfPerson(ctx, pid, pRef), page.text).ok });
+}
+
+function onOrg(ctx: StepCtx, focal: Focal, page: Page, p: Extracted) {
+  const name = p.name.trim();
+  const handle = p.handle?.trim() || undefined;
+  const org = focal.org!;
+  if (isFocal(focal, name) || isA(ctx, name, handle) || (!hasFullName(name) && !handle)) return;
+  const pRef: NameRef = { name, aliases: handle ? [handle] : [] };
+  if (!orgEvidenceOk(p.quote, pRef, org, page.text)) {
+    reject(ctx, { url: page.url, from: focal.id, to: name, quote: p.quote, reason: orgRejectReason(p.quote, pRef, page.text) });
+    return;
+  }
+  const { id: pid } = addMention(ctx, {
+    name, ...(handle ? { handle } : {}), ...(p.role ? { role: p.role } : {}), org, url: page.url, quote: p.quote,
+  });
+  if (pid === focal.id || pid === "a") return;
+  const person = ctx.snap.people[pid];
+  const evidence = { url: page.url, quote: p.quote };
+  person.orgEvidence ??= evidence;
+  person.org ??= org;
+  addNear(ctx, focal.id, pid, "org", { orgEvidence: evidence, check: () => orgEvidenceOk(evidence.quote, refOfPerson(ctx, pid, pRef), org, page.text) });
+}
+
+function orgRejectReason(quote: string, who: NameRef, text: string) {
+  const v = verifyQuote(quote, text);
+  if (!v.ok) return quote.trim().length < 20 ? "quote_too_short" as const : "quote_not_found" as const;
+  return findName(who.name, who.aliases, text, v.at) < 0 ? "name_missing" as const : "names_far_from_quote" as const;
+}
+
+// A merge can rename the person; the page still names them as the mention did, so check both.
+function refOfPerson(ctx: StepCtx, pid: string, mention: NameRef): NameRef {
+  const p = ctx.snap.people[pid];
+  return p ? { name: mention.name, aliases: [...mention.aliases, p.name, ...p.aliases, ...p.handles] } : mention;
+}
+
+function storeEdge(ctx: StepCtx, from: string, to: string, relation: string, page: Page, quote: string, foundVia: string[]): Edge | undefined {
+  const id = edgeId(from, to, page.url, quote);
+  if (ctx.snap.edges.some(e => e.id === id)) return undefined;
+  const rel = toRelation(relation);
+  const edge: Edge = {
+    id, from, to, relation: rel,
+    evidenceUrl: page.url, evidenceQuote: quote.trim(),
+    evidenceVia: page.via === "snippet" ? "snippet" : "page",
+    pageDate: page.date,
+    confidence: Math.round(edgeConfidence(rel, page.date) * 1000) / 1000,
+    foundVia: [...foundVia],
+  };
+  ctx.snap.edges.push(edge);
+  ctx.bumpStats({ edgesVerified: 1 });
+  return edge;
+}
+
+type NearExtra = { edge?: Edge; orgEvidence?: { url: string; quote: string }; check: () => boolean };
+
+/**
+ * Puts a person in D's orbit and emits person.near. An org entry that becomes linked moves
+ * inward (person.near again with the edge); someone already linked never drops to org.
+ */
+function addNear(ctx: StepCtx, dId: string, pid: string, ring: Ring, x: NearExtra) {
+  const list = (ctx.snap.near[dId] ??= []);
+  const have = list.find(n => n.personId === pid);
+  if (have && (ring === "org" || (have.ring === "linked" && !x.edge))) return;
+
+  // Dev-mode assertion (#13): re-check what's about to be shown. It never fires unless a
+  // code change lets an unchecked link through; then the person is held back and the feed says so.
+  if (process.env.NODE_ENV !== "production" && !x.check()) {
+    ctx.run.emit({ type: "error", step: "orbit", message: `Dev check: an unverified ${ring} link to ${pid} was blocked`, recoverable: true });
+    return;
+  }
+  if (!have) list.push({ personId: pid, ring });
+  else have.ring = "linked";
+
+  const st = states.get(ctx.run);
+  if (st && !st.inOrbit.has(pid)) { st.inOrbit.add(pid); ctx.bumpStats({ people: 1 }); }
+  ctx.run.emit({
+    type: "person.near", dId, ring: have ? "linked" : ring, person: structuredClone(ctx.snap.people[pid]),
+    ...(x.edge ? { edge: x.edge } : {}), ...(x.orgEvidence ? { orgEvidence: x.orgEvidence } : {}),
+  });
+  suggestFor(ctx, pid);
+}
+
+/**
+ * "We think you know them" (05 § A-side suggestions, D19): a person A is publicly linked to
+ * (aLinked) who is also in some target's orbit, or who is a target, gets person.suggested once
+ * per (person, D), whichever was found first. Suggestions never create a path on their own.
+ */
+export function suggestFor(ctx: StepCtx, pid: string) {
+  const edgeIdForA = ctx.snap.aLinked[pid];
+  if (!edgeIdForA || ctx.snap.dismissed.includes(pid)) return;
+  const edge = ctx.snap.edges.find(e => e.id === edgeIdForA);
+  const dIds = ctx.snap.targets.map(t => t.person.id).filter(d => d === pid || ctx.snap.near[d]?.some(n => n.personId === pid));
+  for (const dId of dIds) {
+    const list = (ctx.snap.suggested[pid] ??= []);
+    if (list.some(s => s.dId === dId)) continue;
+    list.push({ dId, edgeId: edgeIdForA });
+    ctx.run.emit({ type: "person.suggested", personId: pid, dId, edgeId: edgeIdForA, ...(edge ? { edge } : {}) });
+  }
+}

@@ -1,0 +1,196 @@
+// zod schemas for every request body (04 § Routes, § Input validation) and for RunEvent,
+// so fixtures and tests can validate events. The type checks at the bottom keep these in
+// lockstep with lib/types.ts and lib/events.ts: change one, the compiler makes you change the other.
+import { z } from "zod";
+import type * as T from "./types";
+import type { DebugInfo, RunEvent } from "./events";
+
+const url = z.string().url().refine(u => /^https?:\/\//i.test(u), "must be an http(s) URL");
+const evidence = z.object({ url: z.string(), quote: z.string() }).strict();
+
+// ---- Request bodies ----
+
+export const ProfileSchema = z.object({
+  name: z.string().trim().min(1).max(100),
+  about: z.string().trim().max(200).optional(),
+  links: z.array(url).max(5).default([]),
+}).strict();
+
+export const RunRequest = z.object({
+  profile: ProfileSchema,
+  goal: z.string().trim().min(5).max(500),
+  mode: z.enum(["auto", "live", "replay"]).optional(),
+}).strict();
+
+export const KnowBody = z.union([
+  z.object({ personId: z.string().min(1), closeness: z.union([z.literal(1), z.literal(2), z.literal(3)]), voiceNote: z.string().max(1000).optional() }).strict(),
+  z.object({ personId: z.string().min(1), remove: z.literal(true) }).strict(),
+  z.object({ personId: z.string().min(1), dismiss: z.literal(true) }).strict(),
+]);
+
+export const PathsBody = z.object({ focusD: z.string().min(1).optional() }).strict();
+
+export const MessagesBody = z.object({
+  runId: z.string().min(1),
+  pathId: z.string().min(1),
+  tone: z.enum(["casual", "formal"]).optional(),
+  style: z.enum(["mine", "generic"]).optional(),
+}).strict();
+
+// A demo label goes in a URL (/?demo=<label>): short, lowercase, url-safe. Added in #23.
+export const DemoLabel = z.string().trim().min(1).max(40).regex(/^[a-z0-9][a-z0-9_-]*$/, "use a-z, 0-9, - or _");
+export const PinBody = z.object({ label: DemoLabel }).strict();
+
+export const CardCreateBody = z.object({ runId: z.string().min(1), pathId: z.string().min(1) }).strict();
+
+export const VouchLevelSchema = z.enum(["intro", "mention", "advice", "not_now"]);
+
+// The text fields of the multipart vouch form; the audio part is checked separately.
+export const VouchFields = z.object({ k: z.string().min(1), level: VouchLevelSchema });
+
+export const VOUCH_AUDIO_TYPES = ["audio/webm", "audio/mp4", "audio/mpeg", "audio/ogg"] as const;
+export const VOUCH_AUDIO_MAX_BYTES = 2 * 1024 * 1024;
+
+export type RunRequest = z.infer<typeof RunRequest>;
+export type KnowBody = z.infer<typeof KnowBody>;
+export type PathsBody = z.infer<typeof PathsBody>;
+export type MessagesBody = z.infer<typeof MessagesBody>;
+export type CardCreateBody = z.infer<typeof CardCreateBody>;
+export type PinBody = z.infer<typeof PinBody>;
+export type VouchFields = z.infer<typeof VouchFields>;
+
+// ---- Core types ----
+
+export const StepIdSchema = z.enum(["profile", "spec", "targets", "orbit", "notes", "rank", "messages", "fallback"]);
+export const RingSchema = z.enum(["linked", "org"]);
+export const RelationSchema = z.enum([
+  "cofounded", "worked_with", "same_team", "hosted", "guest_of",
+  "coauthored", "sponsored", "collaborated", "invested_in", "mentored", "other",
+]);
+
+export const PersonSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1), aliases: z.array(z.string()), handles: z.array(z.string()),
+  headline: z.string().optional(), org: z.string().optional(), urls: z.array(z.string()),
+  orgEvidence: evidence.optional(),
+  photoUrl: z.string().optional(),
+}).strict();
+
+export const EdgeSchema = z.object({
+  id: z.string().min(1), from: z.string().min(1), to: z.string().min(1),
+  relation: RelationSchema,
+  evidenceUrl: z.string(), evidenceQuote: z.string(),
+  evidenceVia: z.enum(["page", "snippet"]),
+  pageDate: z.string(),
+  confidence: z.number().min(0).max(1),
+  foundVia: z.array(z.string()),
+}).strict();
+
+export const TargetSpecSchema = z.object({
+  namedTargets: z.array(z.object({ name: z.string(), org: z.string().optional(), why: z.string() }).strict()),
+  roles: z.array(z.string()), orgTypes: z.array(z.string()), exampleOrgs: z.array(z.string()),
+  queries: z.array(z.string()), mustHave: z.array(z.string()), why: z.string(),
+}).strict();
+
+export const TargetSchema = z.object({
+  person: PersonSchema, fit: z.number().min(0).max(1), fitReason: z.string(),
+  sourceUrl: z.string(), sourceQuote: z.string(), named: z.boolean(),
+}).strict();
+
+export const PathSchema = z.object({
+  id: z.string().min(1),
+  kind: z.enum(["known", "direct", "company"]),
+  nodes: z.array(z.string()).min(2).max(3),
+  edges: z.array(EdgeSchema),
+  orgEvidence: evidence.optional(),
+  fit: z.number(), linkStrengths: z.array(z.number()), score: z.number(),
+  weakest: z.object({ index: z.number().int(), label: z.string() }).strict(),
+  flags: z.array(z.enum(["unsure", "dormant"])),
+  why: z.string(),
+}).strict();
+
+export const TalkingPointsSchema = z.object({
+  withB: z.array(z.string()),
+  withD: z.array(z.object({ point: z.string(), url: z.string().nullable() }).strict()),
+}).strict();
+
+export const MessagesSchema = z.object({
+  toB: z.string().optional(), forwardable: z.string().optional(), toD: z.string(), subjectLine: z.string().optional(),
+  talkingPoints: TalkingPointsSchema,
+  style: z.enum(["mine", "generic"]),
+}).strict();
+
+export const FallbackSchema = z.object({
+  dId: z.string(),
+  steps: z.array(z.object({ action: z.string(), where: z.string(), url: z.string(), why: z.string() }).strict()),
+}).strict();
+
+export const RunStatsSchema = z.object({
+  pagesRead: z.number().int().min(0), edgesVerified: z.number().int().min(0), edgesRejected: z.number().int().min(0),
+  people: z.number().int().min(0), ms: z.number().min(0),
+}).strict();
+
+export const PublicCardSchema = z.object({
+  id: z.string().min(1), rung: z.enum(["found", "confirmed", "vouched", "accepted"]), createdAt: z.number(),
+  a: z.object({ name: z.string(), about: z.string(), bookingUrl: z.string().optional() }).strict(),
+  goal: z.string(),
+  people: z.record(PersonSchema),
+  path: PathSchema,
+  forwardable: z.string().optional(), toD: z.string(), talkingPointsWithD: TalkingPointsSchema.shape.withD,
+  toB: z.string().optional(),
+  bridge: z.boolean(),
+  vouch: z.object({ level: VouchLevelSchema, hasAudio: z.boolean(), at: z.number() }).strict().optional(),
+  acceptedAt: z.number().optional(),
+}).strict();
+
+// ---- Events ----
+
+export const DebugInfoSchema = z.object({
+  tag: z.string(), cache: z.boolean(), ms: z.number().optional(), model: z.string().optional(),
+  inTok: z.number().optional(), outTok: z.number().optional(), url: z.string().optional(), query: z.string().optional(),
+}).strict();
+
+const ev = <S extends z.ZodRawShape>(shape: S) =>
+  z.object({ seq: z.number().int().min(0), t: z.number().min(0), ...shape }).strict();
+
+export const RunEventSchema = z.discriminatedUnion("type", [
+  ev({ type: z.literal("run.started"), runId: z.string(), replay: z.boolean(), phase: z.union([z.literal(1), z.literal(2)]) }),
+  ev({ type: z.literal("step.started"), step: StepIdSchema, label: z.string() }),
+  ev({ type: z.literal("step.progress"), step: StepIdSchema, message: z.string(), url: z.string().optional() }),
+  ev({ type: z.literal("step.completed"), step: StepIdSchema, summary: z.string(), ms: z.number(), partial: z.boolean().optional() }),
+  ev({ type: z.literal("spec.ready"), spec: TargetSpecSchema }),
+  ev({ type: z.literal("target.found"), target: TargetSchema }),
+  ev({ type: z.literal("person.near"), dId: z.string(), ring: RingSchema, person: PersonSchema, edge: EdgeSchema.optional(), orgEvidence: evidence.optional() }),
+  ev({ type: z.literal("person.suggested"), personId: z.string(), dId: z.string(), edgeId: z.string(), edge: EdgeSchema.optional() }),
+  ev({ type: z.literal("people.merged"), into: z.string(), from: z.array(z.string()) }),
+  ev({ type: z.literal("stats"), stats: RunStatsSchema }),
+  ev({ type: z.literal("research.done"), stats: RunStatsSchema }),
+  ev({ type: z.literal("path.ranked"), paths: z.array(PathSchema), people: z.record(PersonSchema) }),
+  ev({ type: z.literal("messages.ready"), pathId: z.string(), messages: MessagesSchema, flagged: z.array(z.string()).optional() }),
+  ev({ type: z.literal("fallback.ready"), fallback: FallbackSchema }),
+  ev({ type: z.literal("debug"), kind: z.enum(["llm", "search", "page"]), detail: DebugInfoSchema }),
+  ev({ type: z.literal("run.completed") }),
+  ev({ type: z.literal("error"), step: StepIdSchema.optional(), message: z.string(), recoverable: z.boolean() }),
+]);
+
+// ---- Compile-time lockstep with the contracts ----
+
+type Equals<A, B> = (<X>() => X extends A ? 1 : 2) extends (<X>() => X extends B ? 1 : 2) ? true : false;
+type Assert<_ extends true> = never;
+// RunEvent is written as an intersection, which the strict check can't see through.
+type Mutual<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+
+export type _ContractChecks = [
+  Assert<Equals<z.infer<typeof PersonSchema>, T.Person>>,
+  Assert<Equals<z.infer<typeof EdgeSchema>, T.Edge>>,
+  Assert<Equals<z.infer<typeof TargetSpecSchema>, T.TargetSpec>>,
+  Assert<Equals<z.infer<typeof TargetSchema>, T.Target>>,
+  Assert<Equals<z.infer<typeof PathSchema>, T.Path>>,
+  Assert<Equals<z.infer<typeof MessagesSchema>, T.Messages>>,
+  Assert<Equals<z.infer<typeof FallbackSchema>, T.Fallback>>,
+  Assert<Equals<z.infer<typeof RunStatsSchema>, T.RunStats>>,
+  Assert<Equals<z.infer<typeof PublicCardSchema>, T.PublicCard>>,
+  Assert<Equals<z.infer<typeof DebugInfoSchema>, DebugInfo>>,
+  Assert<Mutual<z.infer<typeof RunEventSchema>, RunEvent>>,
+  Assert<Equals<z.infer<typeof ProfileSchema>, T.Profile>>,
+];

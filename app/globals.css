@@ -1,0 +1,53 @@
+@import "tailwindcss";
+
+/* Tokens from dev/docs/06-frontend.md § Visual design. One accent colour, used only for the
+   chosen path, known chips, the ladder's current rung and the primary button. */
+:root {
+  --bg: #FAFAF7;  --surface: #FFFFFF;  --ink: #16181D;  --muted: #6B7280;  --line: #E5E7EB;
+  --accent: #4F46E5;  --accent-soft: #EEF0FF;
+  --ok: #16A34A;  --warn: #D97706;
+  --radius: 12px;  --shadow: 0 1px 2px rgb(0 0 0 / .06);
+  --font: Inter, system-ui, sans-serif;  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --radius-card: var(--radius);
+  --shadow-card: var(--shadow);
+  --font-sans: var(--font);
+  --font-mono: var(--mono);
+}
+
+html, body { background: var(--bg); color: var(--ink); font-family: var(--font); }
+/* Projector sizes: body text at least 16 px. */
+body { font-size: 16px; line-height: 1.5; }
+
+/* Motion (06 § Orbit view): only where it carries meaning, and off under reduced motion. */
+@keyframes chip-in { from { opacity: 0; transform: scale(.8); } to { opacity: 1; transform: scale(1); } }
+@keyframes fade-out { to { opacity: 0; transform: scale(.85); } }
+@keyframes draw { from { stroke-dashoffset: var(--len); } to { stroke-dashoffset: 0; } }
+@keyframes soft-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgb(79 70 229 / .45); } 60% { box-shadow: 0 0 0 10px rgb(79 70 229 / 0); } }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes shimmer { 0% { opacity: .45; } 50% { opacity: 1; } 100% { opacity: .45; } }
+
+.chip-in { animation: chip-in 250ms cubic-bezier(.2,.8,.2,1) both; }
+.chip-out { animation: fade-out 300ms ease-in forwards; pointer-events: none; }
+.slot { transition: transform 600ms cubic-bezier(.2,.8,.2,1), opacity 300ms; }
+.draw { stroke-dasharray: var(--len); animation: draw 600ms ease-out both; }
+.pulse { animation: soft-pulse 1.6s ease-out infinite; }
+.rise { animation: rise 250ms ease-out both; }
+.shimmer { animation: shimmer 1.6s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .chip-in, .chip-out, .draw, .pulse, .rise, .shimmer { animation: none !important; }
+  .chip-out { opacity: 0; }
+  .slot { transition: none !important; }
+}

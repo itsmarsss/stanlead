@@ -1,0 +1,321 @@
+"use client";
+// The app: one page, three screens (input → orbit → results) plus Error, chosen by the reducer
+// in app/state.ts. Every side effect from dev/docs/06-frontend.md § Side effects lives here.
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { cardToLookUp, initial, msgKey, reducer } from "./state";
+import type { MessageField } from "./state";
+import { makeApi, knowBody } from "@/lib/client/api";
+import type { Api, OnEvent } from "@/lib/client/api";
+import type { RunEventType } from "@/lib/events";
+import type { Know, Profile } from "@/lib/types";
+import { InputScreen } from "@/components/screens/InputScreen";
+import { OrbitScreen } from "@/components/screens/OrbitScreen";
+import { ResultsScreen } from "@/components/screens/ResultsScreen";
+import { ErrorScreen } from "@/components/screens/ErrorScreen";
+import type { RegenStatus } from "@/components/MessagePanel";
+
+type UrlOpts = { mock: boolean; live: boolean; run?: string; demo?: string; speed?: number };
+
+// The label "Use cached demo" opens until /api/demo can list pinned runs (#23).
+const DEMO_LABEL = "demo";
+// Mock streams default to the replay pace (07 § Replay, REPLAY_SPEED), so a 61 s fixture plays in ~20 s.
+const MOCK_SPEED = 0.35;
+const RECONNECT_TRIES = 3;
+const TERMINAL: RunEventType[] = ["research.done", "run.completed"];
+
+function readUrl(): UrlOpts {
+  const q = new URLSearchParams(window.location.search);
+  const speed = q.get("speed");
+  return {
+    mock: q.get("mock") === "1", live: q.get("live") === "1",
+    run: q.get("run") ?? undefined, demo: q.get("demo") ?? undefined,
+    speed: speed !== null && Number.isFinite(Number(speed)) ? Number(speed) : undefined,
+  };
+}
+
+// Keeps mock / live / speed in the URL; sets or clears ?run=.
+function syncUrl(runId?: string) {
+  const q = new URLSearchParams(window.location.search);
+  q.delete("demo");
+  if (runId) q.set("run", runId); else q.delete("run");
+  const qs = q.toString();
+  window.history.replaceState(null, "", qs ? `/?${qs}` : "/");
+}
+
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+const errMessage = (e: unknown) => e instanceof Error ? e.message : String(e);
+const hasStatus = (e: unknown): e is Error & { status: number } => e instanceof Error && typeof (e as { status?: unknown }).status === "number";
+
+export default function Home() {
+  const [s, dispatch] = useReducer(reducer, initial);
+  const [opts, setOpts] = useState<UrlOpts | null>(null);     // null until mounted: the URL is client-only
+  const [prefill, setPrefill] = useState<{ profile?: Profile; goal?: string }>();
+  const [loading, setLoading] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const [regen, setRegen] = useState<Record<string, RegenStatus>>({});
+  const [cardError, setCardError] = useState<string>();
+  const api = useMemo(() => opts && makeApi({ mock: opts.mock, speed: opts.speed ?? (opts.mock ? MOCK_SPEED : undefined) }), [opts]);
+
+  const seq = useRef(-1);                        // latest seq seen, for re-attaching
+  const runId = useRef<string | undefined>(undefined);
+  const stream = useRef<AbortController | null>(null);
+  const cardLookups = useRef(new Set<string>());  // paths whose existing card was already looked up
+  const latest = useRef(s);
+  latest.current = s;
+
+  useEffect(() => {
+    if (!toast) return;
+    const id = setTimeout(() => setToast(null), 4000);
+    return () => clearTimeout(id);
+  }, [toast]);
+
+  const newStream = () => {
+    stream.current?.abort();
+    const ctl = new AbortController();
+    stream.current = ctl;
+    return ctl.signal;
+  };
+
+  // Runs one stream to its end; if it drops before a terminal event, re-attaches up to 3 times
+  // from the last seq (the reducer ignores replayed events).
+  async function follow(a: Api, open: (on: OnEvent, signal: AbortSignal) => Promise<void>, signal: AbortSignal, reconnect = true) {
+    let ended = false;
+    const on: OnEvent = e => {
+      if (e.seq > seq.current) seq.current = e.seq;
+      if (e.type === "run.started") { runId.current = e.runId; syncUrl(e.runId); }
+      if (TERMINAL.includes(e.type) || (e.type === "error" && !e.recoverable)) ended = true;
+      dispatch({ type: "event", event: e });
+    };
+    try {
+      await open(on, signal);
+    } catch (err) {
+      if (signal.aborted) return;
+      if (!runId.current) return dispatch({ type: "fail", message: errMessage(err) });
+      if (hasStatus(err)) { setToast(errMessage(err)); return dispatch({ type: "connectionLost", lost: true }); }
+    }
+    if (ended || signal.aborted || !reconnect || a.mock) return;
+    dispatch({ type: "connectionLost", lost: false });
+    for (let i = 0; i < RECONNECT_TRIES && !ended; i++) {
+      await sleep(1000);
+      if (signal.aborted) return;
+      try { await a.attach(runId.current!, seq.current, on, signal); } catch {}
+      if (signal.aborted) return;
+    }
+    if (!ended) dispatch({ type: "connectionLost", lost: true });
+  }
+
+  // Load: ?mock=1, ?run= (hydrate + re-read the stored events), ?demo= (prefill).
+  useEffect(() => {
+    const o = readUrl();
+    setOpts(o);
+    dispatch({ type: "setMock", mock: o.mock });
+    if (o.run) restore(o, o.run);
+    else if (o.demo) prefillDemo(o);
+    return () => stream.current?.abort();
+    // Runs once on mount; everything it needs comes from the URL.
+  }, []);
+
+  async function restore(o: UrlOpts, id: string) {
+    setLoading(true);
+    const signal = newStream();
+    seq.current = -1;
+    runId.current = id;
+    if (o.mock) {
+      // A recorded run has no snapshot: replay the phase-1 fixture instantly instead.
+      dispatch({ type: "submit", profile: { name: "", links: [] }, goal: "" });
+      setLoading(false);
+      const fast = makeApi({ mock: true, speed: 0 });
+      return follow(fast, (on, sg) => fast.startRun({ name: "", links: [] }, "", "auto", on, sg), signal, false);
+    }
+    const a = makeApi({ mock: false });
+    try {
+      const snap = await a.getRun(id);
+      dispatch({ type: "hydrate", snapshot: snap });
+      setLoading(false);
+      const active = snap.status === "researching" || snap.status === "ranking" || snap.status === "created";
+      await follow(a, (on, sg) => a.attach(id, -1, on, sg), signal, active);
+    } catch (err) {
+      setLoading(false);
+      runId.current = undefined;
+      syncUrl();
+      setToast(`Couldn't reopen that run: ${errMessage(err)}`);
+    }
+  }
+
+  async function prefillDemo(o: UrlOpts) {
+    try {
+      const d = await makeApi({ mock: o.mock }).demo(o.demo!);
+      setPrefill({ profile: d.profile, goal: d.goal });
+    } catch {
+      setToast(`No pinned demo called "${o.demo}"`);
+    }
+  }
+
+  const submit = (profile: Profile, goal: string) => {
+    if (!api || !opts) return;
+    const signal = newStream();
+    seq.current = -1;
+    runId.current = undefined;
+    dispatch({ type: "submit", profile, goal });
+    void follow(api, (on, sg) => api.startRun(profile, goal, opts.live ? "live" : "auto", on, sg), signal);
+  };
+
+  const findPaths = () => {
+    if (!api || !runId.current) return;
+    const id = runId.current;
+    // Phase 2 stops research on the server, and its stream carries research.done, so the
+    // phase-1 stream can be dropped here.
+    // The mock has one recorded phase 2; once it has played, its seqs are already seen.
+    if (api.mock && latest.current.lastSeq >= 0 && (latest.current.paths.length || latest.current.fallback)) return dispatch({ type: "showResults" });
+    const signal = newStream();
+    dispatch({ type: "findPaths" });
+    void follow(api, (on, sg) => api.findPaths(id, latest.current.focusD, on, sg), signal);
+  };
+
+  const retry = () => {
+    if (!api || !runId.current) return;
+    const id = runId.current;
+    const signal = newStream();
+    dispatch({ type: "connectionLost", lost: false });
+    void follow(api, (on, sg) => api.attach(id, seq.current, on, sg), signal);
+  };
+
+  const newGoal = () => {
+    stream.current?.abort();
+    runId.current = undefined;
+    seq.current = -1;
+    syncUrl();
+    setRegen({});
+    setCardError(undefined);
+    cardLookups.current.clear();
+    dispatch({ type: "reset" });
+  };
+
+  const sendKnow = (body: Parameters<Api["know"]>[1], rollback: () => void) => {
+    if (!api || !runId.current) return;
+    api.know(runId.current, body).catch(err => { rollback(); setToast(`Couldn't save that: ${errMessage(err)}`); });
+  };
+
+  // voiceNote: undefined keeps the saved note; "" clears it.
+  const onKnow = (personId: string, closeness: 1 | 2 | 3, voiceNote?: string) => {
+    const prev = latest.current.knows[personId];
+    const note = voiceNote === undefined ? prev?.voiceNote : voiceNote || undefined;
+    const know: Know = { personId, closeness, voiceNote: note, at: Date.now() };
+    dispatch({ type: "know", know });
+    sendKnow(knowBody(know), () => dispatch(prev ? { type: "know", know: prev } : { type: "unknow", personId }));
+  };
+  const onUnknow = (personId: string) => {
+    const prev = latest.current.knows[personId];
+    dispatch({ type: "unknow", personId });
+    sendKnow({ personId, remove: true }, () => { if (prev) dispatch({ type: "know", know: prev }); });
+  };
+  const onDismiss = (personId: string) => {
+    dispatch({ type: "dismiss", personId });
+    sendKnow({ personId, dismiss: true }, () => {});
+  };
+
+  const loadRejected = async () => {
+    if (!api || !runId.current) throw new Error("no run yet");
+    if (api.mock) throw new Error("not recorded in mock mode");
+    return (await api.getRun(runId.current)).rejected;
+  };
+
+  const regenerate = (pathId: string, style: "mine" | "generic", tone?: "casual" | "formal") => {
+    if (!api || !runId.current) return;
+    const k = msgKey(pathId, style);
+    setRegen(r => ({ ...r, [k]: "loading" }));
+    api.regenerate(runId.current, pathId, { style, ...(tone ? { tone } : {}) })
+      .then(m => { dispatch({ type: "messages", pathId, messages: m }); setRegen(({ [k]: _done, ...r }) => r); })
+      .catch(err => { setRegen(r => ({ ...r, [k]: "error" })); setToast(errMessage(err)); });
+  };
+  const onStyle = (style: "mine" | "generic") => {
+    dispatch({ type: "setStyle", style });
+    const id = latest.current.selectedPathId;
+    if (style === "generic" && id && !latest.current.messages[msgKey(id, "generic")]) regenerate(id, "generic");
+  };
+  const onSelect = (id: string) => {
+    dispatch({ type: "selectPath", id });
+    const st = latest.current;
+    const index = st.paths.findIndex(p => p.id === id);
+    // Messages are written for the top 3 only; paths 4–5 get theirs on first open.
+    if (index >= 3 && !st.ranking && !st.messages[msgKey(id, st.style)]) regenerate(id, st.style);
+  };
+  const onEdit = (pathId: string, field: MessageField, value: string) =>
+    dispatch({ type: "editMessage", pathId, style: latest.current.style, field, value });
+
+  const onRegenerate = (pathId: string, tone: "casual" | "formal") => regenerate(pathId, latest.current.style, tone);
+
+  // Path Cards (#21) may not exist on the server yet: a failure is shown in the panel, not thrown.
+  const onCreateCard = async (pathId: string) => {
+    if (!api || !runId.current) throw new Error("no run yet");
+    const links = await api.createCard(runId.current, pathId);
+    setCardError(undefined);
+    dispatch({ type: "cardCreated", pathId, card: links });
+  };
+  // A reloaded Results screen: show the selected path's existing card and resume polling it.
+  const lookUp = runId.current ? cardToLookUp(s, cardLookups.current) : undefined;
+  useEffect(() => {
+    const run = runId.current;
+    if (!api || !lookUp || !run) return;
+    cardLookups.current.add(lookUp);
+    api.findCard(run, lookUp)
+      .then(links => { if (links && runId.current === run) dispatch({ type: "cardCreated", pathId: lookUp, card: links }); })
+      .catch(() => {});   // no card shown is the same as before the lookup; Create still works
+  }, [api, lookUp]);
+
+  const onTryTarget = (dId: string) => { dispatch({ type: "focusTarget", dId }); dispatch({ type: "backToOrbit" }); };
+
+  // Poll the selected path's card every 2 s while Results shows it, until it's accepted.
+  // Three failures in a row stop the polling and say so in the panel.
+  const selCard = s.selectedPathId ? s.cards[s.selectedPathId] : undefined;
+  const cardDone = selCard?.card?.rung === "accepted";
+  useEffect(() => {
+    const pathId = latest.current.selectedPathId;
+    if (s.screen !== "results" || !api || !selCard || cardDone || !pathId) return;
+    let fails = 0, stopped = false;
+    const tick = async () => {
+      try {
+        const card = await api.getCard(selCard.id);
+        if (stopped) return;
+        fails = 0;
+        setCardError(undefined);
+        dispatch({ type: "cardStatus", pathId, card });
+        if (card.rung === "accepted") stop();
+      } catch (err) {
+        if (stopped || ++fails < 3) return;
+        setCardError(errMessage(err));
+        stop();
+      }
+    };
+    const id = setInterval(tick, 2000);
+    const stop = () => { stopped = true; clearInterval(id); };
+    void tick();
+    return stop;
+    // Re-run only when the card, the screen or "accepted" changes, not on every status.
+  }, [s.screen, api, selCard?.id, cardDone]);
+
+  const useDemo = () => { window.location.href = opts?.mock ? "/?mock=1" : `/?demo=${DEMO_LABEL}`; };
+
+  let screen: React.ReactNode = null;
+  if (!opts || loading) screen = <main className="p-6 text-muted">{loading ? "Reopening your run…" : null}</main>;
+  else if (s.screen === "input") screen = <InputScreen onSubmit={submit} initial={prefill} mock={opts.mock} />;
+  else if (s.screen === "orbit") screen = (
+    <OrbitScreen s={s} h={{ onKnow, onUnknow, onDismiss, onFocus: dId => dispatch({ type: "focusTarget", dId }), onFindPaths: findPaths, onRetry: retry, onLoadRejected: loadRejected, onNewGoal: newGoal }} />
+  );
+  else if (s.screen === "results") screen = (
+    <ResultsScreen s={s} regen={regen} cardError={cardError}
+      h={{ onSelect, onStyle, onEdit, onBack: () => dispatch({ type: "backToOrbit" }), onNewGoal: newGoal, onRegenerate, onCreateCard, onTryTarget }} />
+  );
+  else screen = <ErrorScreen message={s.fatal} onUseDemo={useDemo} onRetry={newGoal} />;
+
+  return (
+    <>
+      {screen}
+      {toast && (
+        <div role="status" className="fixed inset-x-4 bottom-4 mx-auto max-w-md rounded-card bg-ink px-4 py-3 text-sm text-white shadow-card">
+          {toast}
+        </div>
+      )}
+    </>
+  );
+}

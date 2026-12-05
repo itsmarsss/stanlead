@@ -1,0 +1,275 @@
+// The eval's checks (dev/docs/07-cache-ops-testing.md § Checks, #25). Pure over a finished run:
+// the snapshot, its events, the model calls it made and a page-text lookup (the cache). Two kinds:
+//  - output checks: everything the run stores or shows is re-checked (edges and org evidence
+//    against the cached page, links only from hooks, frozen Path Cards). Any failure blocks the demo.
+//  - model audit: the raw model replies, checked the same way, to count bad outputs the
+//    pipeline's guards caught (a made-up quote, a link the prompt never gave). Caught is fine;
+//    an output check failing means one got through.
+import { freezePayload, isCardError } from "../lib/cards";
+import type { RunEvent } from "../lib/events";
+import { messagesInput, msgKey, unknownProperNouns } from "../lib/messages";
+import { messagesPrompt } from "../lib/prompts/messages";
+import { canonicalUrl } from "../lib/search";
+import { orbitKey, peopleUrl } from "../lib/testing/fakeFetch";
+import type { Person, RunSnapshot } from "../lib/types";
+import { acceptEdge, orgEvidenceOk, verifyQuote, type NameRef } from "../lib/verify";
+
+export type PageText = (url: string) => string | undefined;
+
+export type CheckResult = {
+  name: string;
+  checked: number;
+  failures: string[];
+  skipped?: number;          // items with nothing to check against (e.g. a LinkedIn snippet, never cached)
+  blocking: boolean;         // a failure here fails the eval (exit 1)
+};
+
+export type ModelCall = { prompt: string; reply: unknown };
+export type Caught = { kind: "quote not on its page" | "link not in the prompt"; where: string; detail: string };
+
+const refOf = (p: Pick<Person, "name" | "aliases" | "handles">): NameRef => ({ name: p.name, aliases: [...p.aliases, ...p.handles] });
+const short = (s: string, n = 70) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+function result(name: string, blocking: boolean): CheckResult {
+  return { name, checked: 0, failures: [], blocking };
+}
+
+// ---- Output checks ----
+
+/** Every stored edge passes acceptEdge again on the cached page it cites. */
+export function checkEdges(snap: RunSnapshot, pageText: PageText): CheckResult {
+  const r = result("Edges re-verified (acceptEdge)", true);
+  r.skipped = 0;
+  for (const e of snap.edges) {
+    const from = snap.people[e.from], to = snap.people[e.to];
+    if (!from || !to) { r.checked++; r.failures.push(`${e.id}: a person on the edge is missing from the run`); continue; }
+    const text = pageText(e.evidenceUrl);
+    if (text === undefined) {
+      if (e.evidenceVia === "snippet") { r.skipped++; continue; }
+      r.checked++; r.failures.push(`${from.name} – ${to.name}: page not in the cache (${e.evidenceUrl})`); continue;
+    }
+    r.checked++;
+    const ok = acceptEdge(e.evidenceQuote, refOf(from), refOf(to), text);
+    if (!ok.ok) r.failures.push(`${from.name} – ${to.name}: ${ok.reason} on ${e.evidenceUrl} ("${short(e.evidenceQuote)}")`);
+  }
+  return r;
+}
+
+/** Every org-ring person and every company path passes the org-evidence check again. */
+export function checkOrgEvidence(snap: RunSnapshot, pageText: PageText): CheckResult {
+  const r = result("Org evidence re-verified", true);
+  r.skipped = 0;
+  const one = (label: string, person: Person, org: string | undefined, ev: { url: string; quote: string }) => {
+    const text = pageText(ev.url);
+    if (text === undefined) { r.skipped!++; return; }
+    r.checked++;
+    if (!org) r.failures.push(`${label}: org evidence with no org`);
+    else if (!orgEvidenceOk(ev.quote, refOf(person), org, text)) r.failures.push(`${label} @ ${org}: not supported by ${ev.url} ("${short(ev.quote)}")`);
+  };
+  for (const p of Object.values(snap.people)) if (p.orgEvidence) one(p.name, p, p.org, p.orgEvidence);
+  for (const path of snap.paths ?? []) {
+    if (path.kind !== "company") continue;
+    const b = snap.people[path.nodes[1]], d = snap.people[path.nodes.at(-1)!];
+    if (!path.orgEvidence || !b) { r.checked++; r.failures.push(`company path ${path.id}: no org evidence`); continue; }
+    one(`company path via ${b.name}`, b, b.org ?? d?.org, path.orgEvidence);
+  }
+  return r;
+}
+
+/** Each target's source quote is on its source page. */
+export function checkTargets(snap: RunSnapshot, pageText: PageText): CheckResult {
+  const r = result("Target sources re-verified", true);
+  r.skipped = 0;
+  for (const t of snap.targets) {
+    const text = pageText(t.sourceUrl);
+    if (text === undefined) { r.skipped++; continue; }
+    r.checked++;
+    if (!verifyQuote(t.sourceQuote, text).ok) r.failures.push(`${t.person.name}: quote not on ${t.sourceUrl}`);
+  }
+  return r;
+}
+
+const hookUrls = (snap: RunSnapshot, dId: string) => new Set((snap.hooks[dId] ?? []).map(h => canonicalUrl(h.url)));
+
+/** Hooks cite a page the run actually read (their quotes were checked when they were made; only the url is stored). */
+export function checkHooks(snap: RunSnapshot, pageText: PageText): CheckResult {
+  const r = result("Hook pages were read", true);
+  for (const [dId, hooks] of Object.entries(snap.hooks)) {
+    for (const h of hooks) {
+      r.checked++;
+      if (pageText(h.url) === undefined) r.failures.push(`${snap.people[dId]?.name ?? dId}: "${short(h.hook)}" cites a page that was never read (${h.url})`);
+    }
+  }
+  return r;
+}
+
+/** Talking-point links are hook links of the path's target, or null. */
+export function checkTalkingPoints(snap: RunSnapshot): CheckResult {
+  const r = result("Talking-point links are hooks", true);
+  for (const path of snap.paths ?? []) {
+    const ok = hookUrls(snap, path.nodes.at(-1)!);
+    for (const style of ["mine", "generic"] as const) {
+      for (const tp of snap.messages[msgKey(path.id, style)]?.talkingPoints.withD ?? []) {
+        r.checked++;
+        if (tp.url && !ok.has(canonicalUrl(tp.url))) r.failures.push(`${path.id} (${style}): "${short(tp.point, 40)}" links ${tp.url}`);
+      }
+    }
+  }
+  return r;
+}
+
+/** Earn-a-link steps each point at one of the focused target's hooks. */
+export function checkFallback(snap: RunSnapshot): CheckResult {
+  const r = result("Earn-a-link steps are hooks", true);
+  if (!snap.fallback) return r;
+  const ok = hookUrls(snap, snap.fallback.dId);
+  for (const s of snap.fallback.steps) {
+    r.checked++;
+    if (!ok.has(canonicalUrl(s.url))) r.failures.push(`"${short(s.action, 40)}" links ${s.url}`);
+  }
+  return r;
+}
+
+/** Every Path Card the run could freeze: people = path.nodes, receipts are stored (verified) edges, links are hooks. */
+export function checkCards(snap: RunSnapshot): CheckResult {
+  const r = result("Path Cards (frozen payload)", true);
+  const stored = new Map(snap.edges.map(e => [e.id, e]));
+  for (const path of snap.paths ?? []) {
+    const p = freezePayload(snap, path.id);
+    if (isCardError(p)) continue;                    // no messages yet: no card can be made from it
+    r.checked++;
+    const keys = Object.keys(p.people).sort(), nodes = [...p.path.nodes].sort();
+    if (keys.join() !== nodes.join()) r.failures.push(`${path.id}: card people [${keys}] ≠ path nodes [${nodes}]`);
+    for (const e of p.path.edges) {
+      const s = stored.get(e.id);
+      if (!s || s.evidenceQuote !== e.evidenceQuote || s.evidenceUrl !== e.evidenceUrl) r.failures.push(`${path.id}: receipt ${e.id} isn't a verified edge`);
+    }
+    const ok = hookUrls(snap, path.nodes.at(-1)!);
+    for (const tp of p.talkingPointsWithD) if (tp.url && !ok.has(canonicalUrl(tp.url))) r.failures.push(`${path.id}: card talking point links ${tp.url}`);
+  }
+  return r;
+}
+
+/** The target's view of a card (no `k`) never carries the bridge token or toB. `json` is GET /api/cards/:id's body. */
+export function checkTargetView(cards: { id: string; token: string; toB?: string; json: string }[]): CheckResult {
+  const r = result("Target view hides token and toB", true);
+  for (const c of cards) {
+    r.checked++;
+    if (c.json.includes(c.token)) r.failures.push(`${c.id}: the target view contains the bridge token`);
+    if (c.toB && c.json.includes(c.toB)) r.failures.push(`${c.id}: the target view contains toB`);
+    if (/"toB"\s*:/.test(c.json)) r.failures.push(`${c.id}: the target view has a toB field`);
+  }
+  return r;
+}
+
+/** Proper nouns in the messages that aren't in the prompt's inputs (the step-7 check). Reported, not blocking: it's a heuristic. */
+export function checkMessageNames(snap: RunSnapshot): CheckResult {
+  const r = result("Message names in the inputs", false);
+  for (const path of snap.paths ?? []) {
+    for (const style of ["mine", "generic"] as const) {
+      const m = snap.messages[msgKey(path.id, style)];
+      if (!m) continue;
+      r.checked++;
+      const unknown = unknownProperNouns(m, messagesPrompt.build(messagesInput(snap, path, style)));
+      if (unknown.length) r.failures.push(`${path.id} (${style}): ${unknown.join(", ")}`);
+    }
+  }
+  return r;
+}
+
+export function outputChecks(snap: RunSnapshot, pageText: PageText): CheckResult[] {
+  return [
+    checkEdges(snap, pageText), checkOrgEvidence(snap, pageText), checkTargets(snap, pageText),
+    checkHooks(snap, pageText), checkTalkingPoints(snap), checkFallback(snap), checkCards(snap),
+    checkMessageNames(snap),
+  ];
+}
+
+export const blockingFailures = (rs: CheckResult[]) => rs.filter(r => r.blocking).reduce((n, r) => n + r.failures.length, 0);
+
+// ---- Model audit ----
+
+const URL_RE = /https?:\/\/[^\s"'<>)\]},]+/g;
+
+/** Bad outputs in the raw model replies: quotes that aren't on their page, links the prompt never gave. */
+export function auditReplies(calls: ModelCall[], pageText: PageText): Caught[] {
+  const out: Caught[] = [];
+  for (const { prompt, reply } of calls) {
+    if (!reply || typeof reply !== "object") continue;
+    const where = promptKind(prompt);
+    const quoteOn = (quote: string, url: string | undefined, who: string) => {
+      const text = url ? pageText(url) : undefined;
+      if (text !== undefined && !verifyQuote(quote, text).ok) out.push({ kind: "quote not on its page", where, detail: `${who}: "${short(quote)}" (${url})` });
+    };
+    if (where === "orbit" || where === "people") {
+      const url = where === "orbit" ? orbitKey(prompt)?.url : peopleUrl(prompt);
+      for (const p of (reply as { people?: { name?: string; quote?: string }[] }).people ?? []) {
+        if (p.quote) quoteOn(p.quote, url, p.name ?? "?");
+      }
+    }
+    if (where === "hooks") {
+      for (const h of (reply as { hooks?: { hook?: string; quote?: string; url?: string }[] }).hooks ?? []) {
+        if (h.quote) quoteOn(h.quote, h.url, `hook "${short(h.hook ?? "", 40)}"`);
+      }
+    }
+    const given = new Set((prompt.match(URL_RE) ?? []).map(canonicalUrl));
+    for (const u of new Set(JSON.stringify(reply).match(URL_RE) ?? [])) {
+      if (!given.has(canonicalUrl(u))) out.push({ kind: "link not in the prompt", where, detail: u });
+    }
+  }
+  return out;
+}
+
+export function promptKind(prompt: string): string {
+  const kinds: [string, string][] = [
+    ["You find people connected to", "orbit"], ["From this page, list real people", "people"],
+    ["From these pages, list up to 3 recent", "hooks"], ["You write warm-introduction messages", "messages"],
+    ["You summarise who the user is", "profile"], ["About the user:", "spec"],
+    ["You are researching people connected to", "leads"], ["For each path, write one sentence", "why"],
+    ["The user described their relationship", "notes"],
+  ];
+  if (prompt.includes("There is no warm path yet.")) return "fallback";
+  if (prompt.startsWith("User:") && prompt.includes("Score each person")) return "fit";
+  return kinds.find(([p]) => prompt.startsWith(p))?.[1] ?? "other";
+}
+
+// ---- Recognition, timings, demo path ----
+
+/** Which of the user's `knows` names appear in the orbit (the people shown around the targets, or a target). */
+export function recognised(snap: RunSnapshot, knows: string[]): string[] {
+  const shown = new Set<string>();
+  for (const list of Object.values(snap.near)) for (const n of list) shown.add(snap.people[n.personId]?.name.trim().toLowerCase() ?? "");
+  for (const t of snap.targets) shown.add(t.person.name.trim().toLowerCase());
+  return knows.filter(k => shown.has(k.trim().toLowerCase()));
+}
+
+export type Timings = { firstPersonMs: number | null; phase1Ms: number | null; phase2Ms: number | null };
+
+export function timings(events: RunEvent[]): Timings {
+  const first = events.find(e => e.type === "person.near");
+  const done = events.find(e => e.type === "research.done");
+  const p2 = events.find(e => e.type === "run.started" && e.phase === 2);
+  const end = events.find(e => e.type === "run.completed");
+  return {
+    firstPersonMs: first?.t ?? null,
+    phase1Ms: done?.t ?? null,
+    phase2Ms: p2 && end ? end.t - p2.t : null,
+  };
+}
+
+/** A path in the top 3 whose nodes include every expected name; null when the goal expects none. */
+export function demoPathInTop3(snap: RunSnapshot, names: string[] | undefined): boolean | null {
+  if (!names?.length) return null;
+  const want = names.map(n => n.trim().toLowerCase());
+  return (snap.paths ?? []).slice(0, 3).some(p => {
+    const onPath = new Set(p.nodes.map(id => snap.people[id]?.name.trim().toLowerCase()));
+    return want.every(n => onPath.has(n));
+  });
+}
+
+export const median = (xs: (number | null)[]): number | null => {
+  const v = xs.filter((x): x is number => x !== null).sort((a, b) => a - b);
+  if (!v.length) return null;
+  const m = Math.floor(v.length / 2);
+  return v.length % 2 ? v[m] : Math.round((v[m - 1] + v[m]) / 2);
+};
