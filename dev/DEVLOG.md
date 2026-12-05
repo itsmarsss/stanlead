@@ -15,6 +15,14 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sat Dec 5, 2:30 PM — Tim: scoring, deploy config, app shell (#8 #9 #10)
+**Did:** `lib/graph.ts` + `lib/score.ts` (paths from taps, scoring, `pickTop`, weakest-link labels, `ratePath`) (#8). `Dockerfile`, `railway.json`, `/dev/mic`, and the Railway steps in SETUP.md (#9). The app shell: `app/state.ts` reducer, `lib/client/api.ts` with mock mode, input screen with hold-to-talk voice, placeholder Orbit / Results, Error screen (#10).
+**Numbers:** 151 unit tests. Rebuilding the worked example from the mock fixture's people and edges gives 0.857 / 0.616 / 0.329, the fixture's exact scores. On this laptop's Chromium, `/dev/mic` reports webm;codecs=opus yes, mp4 yes, ogg no (no phone tested yet).
+**Broke / learned:** better-sqlite3 13 needs **Node ≥ 22**, so the Dockerfile uses `node:22-bookworm-slim`, not 20. On Windows without the VC++ toolset, `npm install` fails at better-sqlite3's node-gyp step; `npm ci --ignore-scripts` works because the package ships prebuilt binaries. `npm start`'s `${PORT:-3000}` only works in a POSIX shell (fine on Railway); on Windows run `npx next start -p <port>`. **Not deployed:** the Railway project, volume and URL still need a person with the account (SETUP.md § Hosting).
+**Next:** someone with Railway access deploys and checks `/dev/mic` on two phones; #15 wires `findPaths` + `ratePath` + `pickTop` into the rank step; #18–#20 replace the placeholder screens.
+
+---
+
 ## Sat Dec 5, 2:10 PM — backend core (#3 #4 #5 #6 #7)
 **Did:** SQLite (all 5 tables, WAL) behind the kv cache, `llm()` on OpenRouter, search (Exa / Tavily / Brave) + LinkedIn titles + page reading, quote verification, the runner with stub steps and the real `/api/run*` routes, the CLI, and the people index.
 **Numbers:** 119 unit tests. Stub flow: phase 1 ≈ 4 s, phase 2 ≈ 1 s; `/paths` during research stopped it at once (stream closed ~1 s after the request).
