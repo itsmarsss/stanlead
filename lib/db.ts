@@ -8,7 +8,7 @@ import { setEventSink } from "./registry";
 import type { RunEvent } from "./events";
 import type { RunSnapshot } from "./types";
 
-const MIGRATIONS = `
+export const MIGRATIONS = `
 CREATE TABLE IF NOT EXISTS kv (
   key TEXT PRIMARY KEY,
   kind TEXT,
@@ -112,10 +112,11 @@ export function events(runId: string, phase?: 1 | 2): RunEvent[] {
   return rows.map(r => JSON.parse(r.event) as RunEvent);
 }
 
-// The newest completed run for this key, a pinned one first (07 § Replay).
+// The newest completed live run for this key, a pinned one first (07 § Replay). Replays are
+// skipped: replaying a replay would compress its timing twice.
 export function findLatestCompleted(runKey: string): { id: string; pinned: boolean } | undefined {
   const row = db().prepare(`
-    SELECT id, pinned_label FROM runs WHERE run_key = ? AND status = 'completed'
+    SELECT id, pinned_label FROM runs WHERE run_key = ? AND status = 'completed' AND source_run_id IS NULL
     ORDER BY (pinned_label IS NOT NULL) DESC, created_at DESC LIMIT 1
   `).get(runKey) as { id: string; pinned_label: string | null } | undefined;
   return row ? { id: row.id, pinned: row.pinned_label !== null } : undefined;
