@@ -275,6 +275,14 @@ export function reducer(s: UIState, a: Action): UIState {
   }
 }
 
+// After a reload, Results only knows the cards made in this tab: the selected path's existing card
+// (if any) has to be looked up once, by GET /api/cards?runId&pathId, so the panel shows it and polls.
+export function cardToLookUp(s: UIState, tried: ReadonlySet<string>): string | undefined {
+  const id = s.selectedPathId;
+  if (s.mock || s.screen !== "results" || !id || s.cards[id] || tried.has(id)) return undefined;
+  return id;
+}
+
 // Who the user has tapped near each target (for tab dots and "You know: …").
 export function knownNames(s: UIState): string[] {
   return Object.keys(s.knows).map(id => s.people[id]?.name ?? id);
