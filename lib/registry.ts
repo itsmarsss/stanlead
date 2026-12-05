@@ -1,5 +1,5 @@
 // Run registry and event bus (dev/docs/03-architecture.md § Run registry).
-// Event persistence is injected: no-op here, #3/#6 wire it to the run_events table.
+// Event persistence is injected: no-op by default; lib/db.ts wires it to the run_events table.
 import type { RunSnapshot } from "./types";
 import type { DistributiveOmit, RunEvent } from "./events";
 
