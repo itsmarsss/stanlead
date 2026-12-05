@@ -1,0 +1,31 @@
+// SSE event contract, exactly as in dev/docs/04-api-and-events.md § SSE events. Additive changes only.
+import type {
+  Edge, Fallback, Messages, Path, Person, Ring, RunStats, StepId, Target, TargetSpec,
+} from "./types";
+
+export type RunEvent = { seq: number; t: number } & (
+  | { type: "run.started"; runId: string; replay: boolean; phase: 1 | 2 }
+  | { type: "step.started"; step: StepId; label: string }
+  | { type: "step.progress"; step: StepId; message: string; url?: string }
+  | { type: "step.completed"; step: StepId; summary: string; ms: number; partial?: boolean }
+  | { type: "spec.ready"; spec: TargetSpec }
+  | { type: "target.found"; target: Target }
+  | { type: "person.near"; dId: string; ring: Ring; person: Person; edge?: Edge; orgEvidence?: { url: string; quote: string } }
+  | { type: "person.suggested"; personId: string; dId: string; edgeId: string }   // "we think you know them"
+  | { type: "people.merged"; into: string; from: string[] }
+  | { type: "stats"; stats: RunStats }                                             // honesty counter, ≤ 2/s
+  | { type: "research.done"; stats: RunStats }                                     // ends phase 1
+  | { type: "path.ranked"; paths: Path[]; people: Record<string, Person> }
+  | { type: "messages.ready"; pathId: string; messages: Messages; flagged?: string[] }
+  | { type: "fallback.ready"; fallback: Fallback }
+  | { type: "debug"; kind: "llm" | "search" | "page"; detail: DebugInfo }         // debug overlay only
+  | { type: "run.completed" }                                                      // ends phase 2
+  | { type: "error"; step?: StepId; message: string; recoverable: boolean }
+);
+
+export type DebugInfo = { tag: string; cache: boolean; ms?: number; model?: string; inTok?: number; outTok?: number; url?: string; query?: string };
+
+export type RunEventType = RunEvent["type"];
+
+// Omit that distributes over a union, so emit() can take any event without seq/t.
+export type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
