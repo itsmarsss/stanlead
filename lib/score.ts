@@ -81,6 +81,7 @@ export function weakestLabel(path: Path, people: Record<string, Person>, knows: 
   if (path.kind === "company") return `${firstName(people[B])} works at ${people[D]?.org ?? people[B]?.org ?? "the same org"}`;
   const best = [...linkEdges(path)].sort((a, b) => b.confidence - a.confidence)[0];
   if (!best) return `${firstName(people[B])} → ${firstName(people[D])}`;
+  if (best.evidenceVia === "screenshot") return `${firstName(people[B])} → ${firstName(people[D])}: mutual connection (your screenshot)`;   // D29
   return `${firstName(people[B])} → ${firstName(people[D])}: ${RELATION_PHRASE[best.relation]} (${domainOf(best.evidenceUrl)})`;
 }
 

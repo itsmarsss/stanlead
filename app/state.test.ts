@@ -192,3 +192,18 @@ describe("fromSnapshot", () => {
     expect(reducer({ ...initial, mock: true }, { type: "hydrate", snapshot: { ...base, status: "ranking" } })).toMatchObject({ mock: true, ranking: true });
   });
 });
+
+describe("boost (#29 #31 #30)", () => {
+  it("applies a booster reply's people and tap without moving lastSeq", () => {
+    const s1 = run(orbit(), ev(started()), ev(target));
+    const sam = person("sam-ortiz@glow-recipe", "Sam Ortiz", { org: "Glow Recipe", orgEvidence: { url: "https://www.linkedin.com/in/sam", quote: "Sam Ortiz - Glow Recipe | LinkedIn" } });
+    const s2 = reducer(s1, { type: "boost", events: [{ type: "person.near", dId: "maya", ring: "org", person: sam, orgEvidence: sam.orgEvidence }],
+      know: { personId: sam.id, closeness: 2, at: 1 } });
+    expect(s2.lastSeq).toBe(s1.lastSeq);
+    expect(s2.near.maya).toEqual([{ personId: sam.id, ring: "org" }]);
+    expect(s2.people[sam.id].orgEvidence).toEqual(sam.orgEvidence);
+    expect(s2.knows[sam.id].closeness).toBe(2);
+    // The stream's next event still applies.
+    expect(run(s2, ev({ seq: 2, t: 2, type: "step.progress", step: "orbit", message: "next" })).lastSeq).toBe(2);
+  });
+});

@@ -43,6 +43,8 @@ export function checkEdges(snap: RunSnapshot, pageText: PageText): CheckResult {
   for (const e of snap.edges) {
     const from = snap.people[e.from], to = snap.people[e.to];
     if (!from || !to) { r.checked++; r.failures.push(`${e.id}: a person on the edge is missing from the run`); continue; }
+    // A's own data (D29) has no public page to re-check; it is labelled as theirs, never as evidence.
+    if (e.evidenceVia === "import" || e.evidenceVia === "screenshot") { r.skipped++; continue; }
     const text = pageText(e.evidenceUrl);
     if (text === undefined) {
       if (e.evidenceVia === "snippet") { r.skipped++; continue; }
@@ -59,7 +61,8 @@ export function checkEdges(snap: RunSnapshot, pageText: PageText): CheckResult {
 export function checkOrgEvidence(snap: RunSnapshot, pageText: PageText): CheckResult {
   const r = result("Org evidence re-verified", true);
   r.skipped = 0;
-  const one = (label: string, person: Person, org: string | undefined, ev: { url: string; quote: string }) => {
+  const one = (label: string, person: Person, org: string | undefined, ev: { url: string; quote: string; via?: "import" }) => {
+    if (ev.via === "import") { r.skipped!++; return; }   // A's LinkedIn export (D29)
     const text = pageText(ev.url);
     if (text === undefined) { r.skipped!++; return; }
     r.checked++;

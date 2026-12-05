@@ -15,6 +15,14 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sat Dec 5, 11:30 PM — Tim: boosters (#29, #31, #30)
+**Did:** "Know anyone at {org}?" (#29): a typed or spoken name is checked with 2 searches and only added (org ring, tapped at closeness 2) when a LinkedIn title with matching name + org, or a snippet sentence naming them, the org and a job word, passes `orgEvidenceOk`. LinkedIn `Connections.csv` (#31) is parsed in the browser (Notes preamble skipped); only name, company, position, connected-on and profile URL go up, and the strict schema 400s an email. Mutuals screenshot (#30): paste or upload, one vision call (`llm({ images })`, `MODEL_VISION`, never cached), names resolved against the index, B–D edges that read "mutual connection (your screenshot)". D29 makes import / screenshot evidence a labelled exception; the eval skips it instead of failing it.
+**Numbers (SYNTHETIC):** 390 unit tests after merging main (+11 for the boosters). On a production build with the recorded demo run: `POST /connections` put Sam Ortiz in Maya's org ring with a "your LinkedIn connections" receipt and a glow; an email field got a 400; know-name and mutuals answered 503 (no keys on this machine).
+**Broke / learned:** nothing measured live: no real export, no real screenshots, no search key, so recall, the ≥ 90% name accuracy and the ≤ 8 s know-name latency are unverified. A big employer can hold hundreds of connections; the org ring takes 15 per target.
+**Next:** someone with keys runs know-name on a real colleague, and the vision prompt on 3 real screenshots.
+
+---
+
 ## Sat Dec 5, 11:15 PM — Tim: link previews and the debug overlay (#28, #32)
 **Did:** `app/c/[id]/opengraph-image.tsx` (next/og): A → B → D, the ladder's rung, "Vouched by {B}", "Bridge". Built from the target view only (`lib/og.ts`), so the token and `toB` can't reach it; `generateMetadata` adds og/twitter tags and a `metadataBase` from `PUBLIC_BASE_URL` or the request host. `components/DebugOverlay.tsx`, mounted once in `app/page.tsx`: `d` (not in a field) shows run id, `replay:`, step timings (stream vs `GET /api/run/:id`), stats, tokens per model, cache-hit rate, rejected edges.
 **Numbers (synthetic demo run, `next start`, busy laptop):** OG image 1200×630 PNG ~52 kB; first request after start 1.23 s, then 0.46–0.48 s. Token absent from every meta/title for the bridge and target URLs with browser, Slackbot, Facebot/Twitterbot and Discordbot user agents. 348 unit tests (+17).

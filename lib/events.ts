@@ -10,7 +10,7 @@ export type RunEvent = { seq: number; t: number } & (
   | { type: "step.completed"; step: StepId; summary: string; ms: number; partial?: boolean }
   | { type: "spec.ready"; spec: TargetSpec }
   | { type: "target.found"; target: Target }
-  | { type: "person.near"; dId: string; ring: Ring; person: Person; edge?: Edge; orgEvidence?: { url: string; quote: string } }
+  | { type: "person.near"; dId: string; ring: Ring; person: Person; edge?: Edge; orgEvidence?: { url: string; quote: string; via?: "import" } }
   | { type: "person.suggested"; personId: string; dId: string; edgeId: string; edge?: Edge }   // "we think you know them"; edge = the A-side receipt (added in #14)
   | { type: "people.merged"; into: string; from: string[] }
   | { type: "stats"; stats: RunStats }                                             // honesty counter, ≤ 2/s
