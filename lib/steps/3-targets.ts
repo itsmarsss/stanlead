@@ -1,4 +1,179 @@
-// Stub (#6): #12 replaces this file.
-import { stubStep } from "./_stub";
+// Step 3 · Targets (dev/docs/05-pipeline.md § Step 3, #12, D16, D17, D23). Turns the spec into
+// 3 real, named targets: search, LinkedIn titles (never fetched), up to 12 pages through the
+// people prompt, a quote check on every mention, filters, one fit call, then pick 3.
+// Targets are emitted only after scoring, so a target never appears and then disappears.
+import { getEnv } from "../env";
+import { fetchPage } from "../fetchPage";
+import { anySignal } from "../http";
+import { linkedInEvidenceText, parseLinkedInTitle } from "../linkedin";
+import { llm } from "../llm";
+import { indexFor, normName, normOrg } from "../people";
+import { fitPrompt, type FitPerson } from "../prompts/fit";
+import { peoplePrompt } from "../prompts/people";
+import { search, type SearchResult } from "../search";
+import type { Target, TargetSpec } from "../types";
+import { findName, verifyQuote } from "../verify";
+import { inputs, templateSpec } from "./2-spec";
+import { addMention, hasFullName, isA, sentencesWith, soft } from "./shared";
+import type { Step, StepCtx } from "./types";
 
-export const targets = stubStep("targets", "Finding who can say yes", 20_000, 12);
+const TOP_N = 5;
+const MAX_PAGES = 12;
+const MAX_FIT = 25;
+const MIN_FIT = 0.5;
+const NEAR = 600;
+// Extraction stops here so the fit call still fits in the 20 s step ("score whoever has been extracted").
+const EXTRACT_MS = 13_000;
+const SKIP_PAGE = /\/(contact|contact-us|directory|search)(\/|$)/i;
+
+export const targets: Step = {
+  id: "targets",
+  label: "Finding who can say yes",
+  timeoutMs: 20_000,
+  run,
+};
+
+type Cand = { pid: string; name: string; role?: string; org?: string; url: string; quote: string; named: number };   // named: index in spec.namedTargets, or -1
+type Hit = SearchResult & { foundVia: string[] };
+
+async function run(ctx: StepCtx) {
+  const spec = ctx.snap.spec ?? templateSpec(inputs(ctx.snap).goal);
+  const cands = new Map<string, Cand>();
+  await discover(ctx, spec, queriesFor(spec), cands, anySignal(ctx.signal, AbortSignal.timeout(EXTRACT_MS)));
+  let picked = await pick(ctx, spec, cands);
+
+  if (!picked.length && !ctx.snap.retriedTargets && !ctx.signal.aborted && spec.exampleOrgs.length) {
+    ctx.snap.retriedTargets = true;
+    ctx.progress("No clear target yet: searching the example organisations");
+    await discover(ctx, spec, retryQueries(spec), cands, ctx.signal);
+    picked = await pick(ctx, spec, cands);
+  }
+
+  for (const t of picked) {
+    const p = ctx.snap.people[t.person.id];
+    indexFor(ctx.run).seed({ id: p.id, name: p.name, aliases: p.aliases, handles: p.handles, ...(p.org ? { org: p.org } : {}) });
+    const target: Target = { ...t, person: structuredClone(ctx.snap.people[p.id]) };
+    ctx.snap.targets.push(target);
+    ctx.run.emit({ type: "target.found", target });
+  }
+}
+
+/** spec.queries, plus "{name}" and "{name}" "{org}" (or interview OR podcast) per named target, named first. */
+export function queriesFor(spec: TargetSpec): string[] {
+  const named = spec.namedTargets.flatMap(t => [`"${t.name}"`, t.org ? `"${t.name}" "${t.org}"` : `"${t.name}" interview OR podcast`]);
+  return dedupe([...named, ...spec.queries]);
+}
+
+/** The second try when nothing qualified: 4 queries from the example orgs (05 § Step 3, item 11). */
+export function retryQueries(spec: TargetSpec): string[] {
+  const role = spec.roles[0] ?? "partnerships";
+  return dedupe(spec.exampleOrgs.slice(0, 2).flatMap(org => [`"${org}" partnerships team`, `site:linkedin.com/in "${role}" "${org}"`]));
+}
+
+async function discover(ctx: StepCtx, spec: TargetSpec, queries: string[], cands: Map<string, Cand>, signal: AbortSignal) {
+  const lists = await Promise.all(queries.map(q => soft(() => search(q, TOP_N, signal, ctx.run), []).then(rs => rs.map(r => ({ ...r, q })))));
+  const hits = new Map<string, Hit>();
+  for (const r of lists.flat()) {
+    const have = hits.get(r.url);
+    if (have) { if (!have.foundVia.includes(r.q)) have.foundVia.push(r.q); continue; }
+    const { q, ...rest } = r;
+    hits.set(r.url, { ...rest, foundVia: [q] });
+  }
+  const all = [...hits.values()];
+
+  // LinkedIn results: the title is the evidence, checked against title + snippet. No fetch, no LLM.
+  for (const r of all.filter(r => r.snippetOnly)) {
+    const li = parseLinkedInTitle(r.title, r.url);
+    if (!li) continue;
+    consider(ctx, spec, cands, { name: li.name, role: li.headline, org: li.org, url: r.url, quote: r.title }, linkedInEvidenceText(r.title, r.snippet));
+  }
+
+  const pages = all.filter(r => !r.snippetOnly && !SKIP_PAGE.test(new URL(r.url).pathname)).slice(0, MAX_PAGES);
+  await Promise.all(pages.map(r => readPage(ctx, spec, cands, r, signal)));
+
+  addNamedFromResults(ctx, spec, cands, all);
+}
+
+async function readPage(ctx: StepCtx, spec: TargetSpec, cands: Map<string, Cand>, r: Hit, signal: AbortSignal) {
+  const page = await soft(() => fetchPage(r.url, r.snippet, { signal, publishedDate: r.publishedDate, title: r.title, h: ctx.run }), null);
+  if (!page || signal.aborted) return;
+  ctx.bumpStats({ pagesRead: 1 });
+  const out = await llm({
+    tier: "fast", tag: "people", signal, schema: peoplePrompt.schema,
+    prompt: peoplePrompt.build({ roles: spec.roles, orgTypes: spec.orgTypes, url: page.url, text: page.text }),
+  }, ctx.run);
+  for (const p of out?.people ?? []) {
+    consider(ctx, spec, cands, { name: p.name, role: p.role ?? undefined, org: p.org ?? undefined, url: page.url, quote: p.quote }, page.text);
+  }
+}
+
+// 05 § Step 3, item 6: a named target with no verified mention takes the best search result whose
+// title or snippet names them; the quote is the sentence that contains the name.
+function addNamedFromResults(ctx: StepCtx, spec: TargetSpec, cands: Map<string, Cand>, results: Hit[]) {
+  spec.namedTargets.forEach((t, i) => {
+    if ([...cands.values()].some(c => c.named === i)) return;
+    for (const r of results) {
+      const text = linkedInEvidenceText(r.title, r.snippet);
+      for (const quote of sentencesWith(text, t.name)) {
+        if (consider(ctx, spec, cands, { name: t.name, org: t.org, url: r.url, quote }, text)) return;
+      }
+    }
+  });
+}
+
+type Found = { name: string; role?: string; org?: string; url: string; quote: string };
+
+/** Checks one mention (quote on the page, name near it, filters) and adds it. True if kept. */
+function consider(ctx: StepCtx, spec: TargetSpec, cands: Map<string, Cand>, m: Found, text: string): boolean {
+  const name = m.name.trim();
+  if (!hasFullName(name) || isA(ctx, name)) return false;
+  const aOrgs = (ctx.snap.normalized?.orgs ?? []).map(normOrg).filter(Boolean);
+  if (m.org && aOrgs.includes(normOrg(m.org))) return false;
+  const v = verifyQuote(m.quote, text);
+  if (!v.ok) return false;
+  const at = findName(name, [], text, v.at);
+  if (at < 0 || Math.abs(at - v.at!) > NEAR) return false;
+
+  const { id } = addMention(ctx, { name, role: m.role || undefined, org: m.org || undefined, url: m.url, quote: m.quote });
+  const named = spec.namedTargets.findIndex(t => normName(t.name) === normName(name));
+  const have = cands.get(id);
+  if (!have || (!have.role && m.role) || (have.named < 0 && named >= 0)) {
+    cands.set(id, { pid: id, name, role: m.role || have?.role, org: m.org || have?.org, url: m.url, quote: m.quote, named: Math.max(named, have?.named ?? -1) });
+  }
+  if (!have) ctx.progress(`Found ${name}${m.role ? `, ${m.role}` : ""}${m.org ? ` at ${m.org}` : ""}`, m.url);
+  return true;
+}
+
+/** One strong-model fit call (at most 25 people), then named targets first and the best fit ≥ 0.5. */
+async function pick(ctx: StepCtx, spec: TargetSpec, cands: Map<string, Cand>): Promise<Target[]> {
+  // Merges can retire ids; follow them to the surviving person.
+  const live = [...cands.values()].filter(c => ctx.snap.people[c.pid]);
+  if (!live.length) return [];
+  // A stable order (not arrival order), so a re-run sends the same prompt and hits the cache.
+  const ordered = [...live].sort((a, b) => rank(b) - rank(a) || a.pid.localeCompare(b.pid));
+  const scored = ordered.slice(0, MAX_FIT);
+  const people: FitPerson[] = scored.map(c => ({ id: c.pid, name: c.name, role: c.role ?? null, org: c.org ?? null, quote: c.quote, named: c.named >= 0 }));
+  const { aboutA, goal } = inputs(ctx.snap);
+  const out = ctx.signal.aborted ? null : await llm({
+    tier: "strong", tag: "fit", signal: ctx.signal, schema: fitPrompt.schema,
+    prompt: fitPrompt.build({ aboutA, intent: goal.intent, people }),
+  }, ctx.run);
+  const fit = new Map((out?.scores ?? []).map(s => [s.id, s]));
+  const fitOf = (c: Cand) => fit.get(c.pid)?.fit ?? (out ? 0 : MIN_FIT);
+  const reasonOf = (c: Cand) => fit.get(c.pid)?.reason ?? (c.role ? `${c.role}${c.org ? ` at ${c.org}` : ""}` : "Not scored");
+
+  const named = scored.filter(c => c.named >= 0).sort((a, b) => a.named - b.named);
+  const rest = scored.filter(c => c.named < 0 && fitOf(c) >= MIN_FIT).sort((a, b) => fitOf(b) - fitOf(a));
+  return [...named, ...rest].slice(0, getEnv().TARGETS).map(c => ({
+    person: ctx.snap.people[c.pid], fit: round(fitOf(c)), fitReason: reasonOf(c),
+    sourceUrl: c.url, sourceQuote: c.quote, named: c.named >= 0,
+  }));
+}
+
+const rank = (c: Cand) => (c.named >= 0 ? 2 : 0) + (c.role ? 1 : 0);
+const round = (x: number) => Math.round(x * 100) / 100;
+
+function dedupe(qs: string[]): string[] {
+  const seen = new Set<string>();
+  return qs.filter(q => { const k = q.trim().toLowerCase(); return k && !seen.has(k) && seen.add(k); });
+}

@@ -1,4 +1,99 @@
-// Stub (#6): #12 replaces this file.
-import { stubStep } from "./_stub";
+// Step 2 · Target spec (dev/docs/05-pipeline.md § Step 2, #12). One strong-model call that
+// picks reachable decision-makers, cleaned up in code. If it fails: the fast model, then a
+// template built from the goal. A fatal error (bad key, no credits) still ends the run.
+import { llm } from "../llm";
+import { specPrompt, type SpecOut } from "../prompts/spec";
+import type { Goal, RunSnapshot, TargetSpec } from "../types";
+import type { Step, StepCtx } from "./types";
 
-export const spec = stubStep("spec", "Working out who can say yes", 12_000, 12);
+const MAX_QUERIES = 10;
+const MAX_LINKEDIN = 2;
+const MIN_ORG_QUERIES = 3;
+
+export const spec: Step = {
+  id: "spec",
+  label: "Working out who can say yes",
+  timeoutMs: 12_000,
+  run,
+};
+
+async function run(ctx: StepCtx) {
+  const { aboutA, goal } = inputs(ctx.snap);
+  const ask = (tier: "strong" | "fast") => llm({
+    tier, tag: "spec", signal: ctx.signal,
+    system: specPrompt.system, prompt: specPrompt.build({ aboutA, goal }), schema: specPrompt.schema,
+  }, ctx.run);
+  const out = (await ask("strong")) ?? (await ask("fast"));
+  ctx.snap.spec = out ? cleanSpec(out) : templateSpec(goal);
+  ctx.run.emit({ type: "spec.ready", spec: ctx.snap.spec });
+}
+
+export function inputs(snap: RunSnapshot): { aboutA: string; goal: Goal } {
+  return {
+    aboutA: snap.normalized?.aboutA ?? snap.profile.about ?? "",
+    goal: snap.normalized?.goal ?? { intent: snap.goal, domain: "", constraints: [] },
+  };
+}
+
+const qkey = (q: string) => q.trim().replace(/\s+/g, " ").toLowerCase();
+const isLinkedIn = (q: string) => /site:(https?:\/\/)?(www\.)?linkedin\.com/i.test(q);
+
+/**
+ * Code clean-up of the model's spec: duplicate queries removed, at most 2 site:linkedin.com
+ * queries, at least 3 queries naming an org from exampleOrgs (added from the roles if needed),
+ * and at most 10 queries, dropping queries that name no org first.
+ */
+export function cleanSpec(s: SpecOut): TargetSpec {
+  const exampleOrgs = uniq(s.exampleOrgs);
+  const roles = uniq(s.roles);
+  const namesOrg = (q: string) => exampleOrgs.some(o => q.toLowerCase().includes(o.toLowerCase()));
+
+  const seen = new Set<string>();
+  let linkedin = 0;
+  const queries: string[] = [];
+  for (const raw of s.queries) {
+    const q = raw.trim().replace(/\s+/g, " ");
+    if (!q || seen.has(qkey(q))) continue;
+    if (isLinkedIn(q) && ++linkedin > MAX_LINKEDIN) continue;
+    seen.add(qkey(q));
+    queries.push(q);
+  }
+
+  const unnamed = exampleOrgs.filter(o => !queries.some(q => q.toLowerCase().includes(o.toLowerCase())));
+  for (const org of unnamed) {
+    if (queries.filter(namesOrg).length >= MIN_ORG_QUERIES) break;
+    const q = `"${org}" ${roles[0] ?? "partnerships"}`;
+    if (!seen.has(qkey(q))) { seen.add(qkey(q)); queries.push(q); }
+  }
+
+  while (queries.length > MAX_QUERIES) {
+    let drop = -1;
+    for (let i = queries.length - 1; i >= 0; i--) if (!namesOrg(queries[i])) { drop = i; break; }
+    queries.splice(drop >= 0 ? drop : queries.length - 1, 1);
+  }
+
+  return {
+    namedTargets: s.namedTargets
+      .filter(t => t.name.trim())
+      .map(t => ({ name: t.name.trim(), ...(t.org?.trim() ? { org: t.org.trim() } : {}), why: t.why })),
+    roles, orgTypes: uniq(s.orgTypes), exampleOrgs, queries,
+    mustHave: uniq(s.mustHave), why: s.why,
+  };
+}
+
+/** The last resort when both model calls fail (05 § Step 2). */
+export function templateSpec(goal: Goal): TargetSpec {
+  const domain = goal.domain.trim() || goal.intent.trim();
+  return {
+    namedTargets: [],
+    roles: ["partnerships manager", `head of ${domain}`],
+    orgTypes: [], exampleOrgs: [],
+    queries: [`${goal.intent} partnerships manager`, `${goal.intent} team`],
+    mustHave: [], why: "Built from your goal because the planner didn't answer.",
+  };
+}
+
+function uniq(xs: string[]): string[] {
+  const seen = new Set<string>();
+  return xs.map(x => x.trim()).filter(x => x && !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase()));
+}
