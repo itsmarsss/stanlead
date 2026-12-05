@@ -1,0 +1,119 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { GOAL, PAGES, PROFILE, URL, llmReply, world } from "../../eval/fixtures/research/world";
+import type { RunEvent } from "../events";
+import { isFatal } from "../llm";
+import { makeTestCtx } from "../testing/ctx";
+import { fakeNet, htmlPage, orbitKey, resetNet, stubKeys, type FakeWorld } from "../testing/fakeNet";
+import { profile } from "./1-profile";
+import { spec } from "./2-spec";
+import { targets } from "./3-targets";
+import { orbit, waveQueries } from "./4-orbit";
+import { MAX_ORG_PER_PAGE } from "./extract";
+
+beforeEach(() => stubKeys());
+afterEach(() => resetNet());
+
+const hang = (signal?: AbortSignal | null) => new Promise<Response>((_r, reject) =>
+  signal?.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "AbortError" }))));
+const near = (evs: RunEvent[]) => evs.flatMap(e => (e.type === "person.near" ? [e] : []));
+
+// Steps 1-3 on the same world, then the orbit step.
+async function research(w: FakeWorld) {
+  const net = fakeNet(w);
+  const { ctx, events } = makeTestCtx({ profile: PROFILE, goal: GOAL }, { step: "orbit" });
+  for (const s of [profile, spec, targets]) await s.run(ctx);
+  const from = events.length;
+  await orbit.run(ctx);
+  return { net, ctx, events, orbitEvents: events.slice(from) };
+}
+
+describe("waveQueries", () => {
+  it("has with-org and no-org variants", () => {
+    expect(waveQueries({ name: "Maya Lee", org: "Glow Recipe" })).toEqual([
+      '"Maya Lee" "Glow Recipe"', '"Maya Lee" podcast OR interview OR panel', '"Maya Lee" partnered OR collaborated OR campaign', '"Glow Recipe" team OR about',
+    ]);
+    expect(waveQueries({ name: "Ali Abdaal" })).toEqual([
+      '"Ali Abdaal"', '"Ali Abdaal" podcast OR interview', '"Ali Abdaal" collab OR "worked with" OR featuring', '"Ali Abdaal" team OR manager OR agency',
+    ]);
+  });
+});
+
+describe("step 4 · orbit", () => {
+  it("caps pages per target at 10 (7 for the wave, the rest for leads) and reads each URL once", async () => {
+    let n = 0;
+    const many: FakeWorld = {
+      ...world,
+      search: (q, d) => (/^"(Maya Lee|Glow Recipe)"/.test(q) ? Array.from({ length: 4 }, () => ({ url: `https://many.example/p${n++}`, title: "p" })) : world.search!(q, d)),
+      pages: new Proxy(PAGES, { get: (t, k: string) => t[k] ?? (k.startsWith("https://many.example/") ? htmlPage("p", ["Nothing about anyone here, just a long paragraph of text."]) : undefined) }),
+    };
+    const { net } = await research(many);
+    const extractedForMaya = net.llm.filter(c => orbitKey(c.prompt)?.focal === "Maya Lee").map(c => orbitKey(c.prompt)!.url);
+    expect(extractedForMaya.length).toBeLessThanOrEqual(10);
+    expect(extractedForMaya.filter(u => u.startsWith("https://many.example/")).length).toBeLessThanOrEqual(7);
+    expect(new Set(extractedForMaya).size).toBe(extractedForMaya.length);
+    expect(new Set(net.pages).size).toBe(net.pages.length);
+    expect(extractedForMaya.length).toBeGreaterThanOrEqual(7);
+  });
+
+  it("caps org-ring entries at 12 per page, preferring goal-related roles", async () => {
+    const staff = Array.from({ length: 20 }, (_, i) => ({ name: `Person Number${i}`, role: i >= 14 ? "Creator Partnerships" : "Accountant" }));
+    const team = htmlPage("Our team | Glow Recipe", staff.map(s => `${s.name}, ${s.role} at Glow Recipe, based in Toronto.`));
+    const w: FakeWorld = {
+      ...world,
+      pages: { ...PAGES, [URL.team]: team },
+      llm: p => {
+        const k = orbitKey(p);
+        if (k?.url === URL.team && k.focal === "Maya Lee") {
+          return { people: staff.map(s => ({ name: s.name, handle: null, role: s.role, org: "Glow Recipe", ring: "org", relation: "other", quote: `${s.name}, ${s.role} at Glow Recipe, based in Toronto.` })) };
+        }
+        return llmReply(p);
+      },
+    };
+    const { orbitEvents } = await research(w);
+    const org = near(orbitEvents).filter(e => e.ring === "org" && /^Person Number/.test(e.person.name));
+    expect(org).toHaveLength(MAX_ORG_PER_PAGE);
+    expect(org.filter(e => e.person.headline === "Creator Partnerships")).toHaveLength(6);
+    for (const e of org) expect(e.orgEvidence?.url).toBe(URL.team);
+  });
+
+  it("Find my path (abort) stops new work at once; in-flight calls end within about a second", async () => {
+    const ctl = new AbortController();
+    const w: FakeWorld = { ...world, pages: { ...PAGES, [URL.panels]: hang, [URL.podcast]: hang, [URL.collab]: hang } };
+    const net = fakeNet(w);
+    const { ctx } = makeTestCtx({ profile: PROFILE, goal: GOAL }, { step: "orbit", signal: ctl.signal });
+    for (const s of [profile, spec, targets]) await s.run(ctx);
+    const p = orbit.run(ctx);
+    await new Promise(r => setTimeout(r, 150));
+    const before = net.all.length;
+    const t0 = Date.now();
+    ctl.abort();
+    await p;
+    expect(Date.now() - t0).toBeLessThan(1500);
+    await new Promise(r => setTimeout(r, 100));
+    expect(net.all.length).toBe(before);              // nothing new started after the abort
+  });
+
+  it("a fatal model error (bad key) ends the step with that error", async () => {
+    const w: FakeWorld = { ...world, llm: p => (orbitKey(p) ? undefined : llmReply(p)) };
+    fakeNet(w);
+    const { ctx } = makeTestCtx({ profile: PROFILE, goal: GOAL }, { step: "orbit" });
+    for (const s of [profile, spec, targets]) await s.run(ctx);
+    // From here on OpenRouter answers 401.
+    const { setFetchForTests } = await import("../http");
+    setFetchForTests(async input => (String(input).startsWith("https://openrouter.ai/")
+      ? Response.json({ error: { message: "No auth credentials found" } }, { status: 401 })
+      : Response.json({ results: [] })));
+    const err = await orbit.run(ctx).then(() => null, e => e);
+    expect(isFatal(err)).toBe(true);
+  });
+
+  it("someone found in both rings shows once, as linked; a target can be near another target", async () => {
+    const { ctx } = await research(world);
+    const maya = ctx.snap.targets[0].person.id;
+    const ids = ctx.snap.near[maya].map(n => n.personId);
+    expect(new Set(ids).size).toBe(ids.length);
+    const chris = Object.values(ctx.snap.people).find(p => p.name === "Chris Tan")!;
+    expect(ctx.snap.near[maya].find(n => n.personId === chris.id)).toEqual({ personId: chris.id, ring: "linked" });
+    expect(chris.orgEvidence).toMatchObject({ url: URL.team });
+  });
+});
