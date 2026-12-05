@@ -1,4 +1,39 @@
-// Stub (#6): #16 replaces this file.
-import { stubStep } from "./_stub";
+// Step 7 · Messages and things to talk about (dev/docs/05-pipeline.md § Step 7, D27, #16).
+// The top 3 paths in parallel, each with its own 25 s budget: hooks (prefetched, or gathered
+// now), then the writing prompt. messages.ready is emitted as each path finishes. Paths 4–5 are
+// written when the user opens them (POST /api/messages). Skipped when there are no paths.
+import { hooksFor } from "../hooks";
+import { msgKey, writeMessages } from "../messages";
+import type { Path } from "../types";
+import type { Step, StepCtx } from "./types";
 
-export const messages = stubStep("messages", "Writing your messages", 30_000, 16);
+const WRITE_NOW = 3;
+const PER_PATH_MS = 25_000;
+
+export const messages: Step = {
+  id: "messages",
+  label: "Writing your messages",
+  timeoutMs: 30_000,
+  async run(ctx) {
+    const paths = (ctx.snap.paths ?? []).slice(0, WRITE_NOW);
+    if (!paths.length) return;
+    ctx.progress(`Writing messages for ${paths.length === 1 ? "your path" : `your top ${paths.length} paths`}`);
+    await Promise.all(paths.map(p => onePath(ctx, p)));
+  },
+};
+
+// Your voice when there are writing samples; with none, "mine" is the same prompt without them,
+// so the Results screen's default tab always has messages (the Generic tab adds the neutral line).
+async function onePath(ctx: StepCtx, path: Path) {
+  const signal = AbortSignal.any([ctx.signal, AbortSignal.timeout(PER_PATH_MS)]);
+  const dId = path.nodes.at(-1)!;
+  await hooksFor(ctx.run, dId, signal);
+  const out = await writeMessages(ctx.run, ctx.snap, path, { style: "mine", signal });
+  if (!out) {
+    const who = ctx.snap.people[path.kind === "known" ? dId : path.nodes[1]]?.name ?? "this path";
+    ctx.run.emit({ type: "error", step: "messages", message: `Couldn't write the messages for ${who}`, recoverable: true });
+    return;
+  }
+  ctx.snap.messages[msgKey(path.id, out.messages.style)] = out.messages;
+  ctx.run.emit({ type: "messages.ready", pathId: path.id, messages: out.messages, ...(out.flagged ? { flagged: out.flagged } : {}) });
+}

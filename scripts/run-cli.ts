@@ -1,12 +1,15 @@
-// npm run cli -- --goal "…" --about "…" [--name "…"] [--link url]… [--know "Name"]… [--live]
+// npm run cli -- --goal "…" --about "…" [--name "…"] [--link url]… [--know "Name[:3|:2]"]… [--live] [--pin label]
 // Runs a whole run in-process: phase 1 streams, people matching --know are tapped as their
-// person.near arrives, then phase 2 runs and prints the paths and messages.
+// person.near arrives (closeness 2 unless ":3"), then phase 2 runs and prints the paths and
+// messages. --pin pins the completed run as a demo (/?demo=label replays it); a replay can't be
+// pinned, so pin with --live.
 import { loadDotEnv } from "./load-env";
 import type { RunEvent } from "../lib/events";
+import { pinRun } from "../lib/db";
 import { applyKnow, phase2, startOrReplay } from "../lib/runner";
-import { ProfileSchema, type RunRequest } from "../lib/schemas";
+import { DemoLabel, ProfileSchema, type RunRequest } from "../lib/schemas";
 
-type Args = { goal?: string; about?: string; name: string; links: string[]; know: string[]; live: boolean };
+type Args = { goal?: string; about?: string; name: string; links: string[]; know: string[]; live: boolean; pin?: string };
 
 function parseArgs(argv: string[]): Args {
   const a: Args = { name: "CLI User", links: [], know: [], live: false };
@@ -23,6 +26,7 @@ function parseArgs(argv: string[]): Args {
     else if (flag === "--link") a.links.push(val());
     else if (flag === "--know") a.know.push(val());
     else if (flag === "--live") a.live = true;
+    else if (flag === "--pin") a.pin = DemoLabel.parse(val());
     else throw new Error(`Unknown argument: ${flag}`);
   }
   return a;
@@ -65,14 +69,18 @@ async function main() {
   const h = await startOrReplay(req);
   if (!h) throw new Error("Nothing cached to replay");
 
-  const want = args.know.map(n => n.trim().toLowerCase());
+  const want = new Map(args.know.map(k => {
+    const m = k.match(/^(.*?)(?::([23]))?$/)!;
+    return [m[1].trim().toLowerCase(), (m[2] === "3" ? 3 : 2) as 2 | 3];
+  }));
   const tapped = new Set<string>();
   const done = new Promise<void>((resolve, reject) => {
     h.subscribe(-1, e => {
       console.log(line(e));
-      if (e.type === "person.near" && want.includes(e.person.name.trim().toLowerCase()) && !tapped.has(e.person.id)) {
+      const closeness = e.type === "person.near" ? want.get(e.person.name.trim().toLowerCase()) : undefined;
+      if (e.type === "person.near" && closeness && !tapped.has(e.person.id)) {
         tapped.add(e.person.id);
-        const r = applyKnow(h, { personId: e.person.id, closeness: 2 });
+        const r = applyKnow(h, { personId: e.person.id, closeness });
         console.log(`    tapped ${e.person.name}: ${r.ok ? "ok" : r.error}`);
       }
       if (e.type === "research.done") void phase2(h);
@@ -81,9 +89,14 @@ async function main() {
     });
   });
   await done;
-  const missed = args.know.filter(n => ![...tapped].some(id => h.snap.people[id]?.name.toLowerCase() === n.toLowerCase()));
+  const missed = [...want.keys()].filter(n => ![...tapped].some(id => h.snap.people[id]?.name.toLowerCase() === n));
   if (missed.length) console.log(`Not found in the orbit: ${missed.join(", ")}`);
-  console.log(`\nRun ${h.snap.id}: ${h.snap.status}, ${h.events.length} events`);
+  console.log(`\nRun ${h.snap.id}: ${h.snap.status}, ${h.events.length} events${h.snap.sourceRunId ? ` (a replay of ${h.snap.sourceRunId})` : ""}`);
+  if (args.pin) {
+    if (h.snap.status !== "completed" || h.snap.sourceRunId) throw new Error("Only a completed live run can be pinned: run again with --live");
+    pinRun(h.snap.id, args.pin);
+    console.log(`Pinned as "${args.pin}": open /?demo=${args.pin}`);
+  }
 }
 
 main().then(() => process.exit(0), e => { console.error(String(e instanceof Error ? e.message : e)); process.exit(1); });
