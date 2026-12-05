@@ -24,23 +24,27 @@ const SEARCH_ENGINE_HOSTS = ["google.com", "bing.com", "duckduckgo.com", "search
 // Set after the primary provider keeps failing with 402/429/5xx: used for the rest of the process.
 let sticky = false;
 
-export async function search(q: string, n = 5, signal?: AbortSignal, h?: RunHandle): Promise<SearchResult[]> {
+// `objective` is the goal this search serves (which pages should rank first, what to pull from
+// them). Exa uses it to rank; every pipeline call passes one (dev/docs/05-pipeline.md § Web search).
+export async function search(q: string, n = 5, signal?: AbortSignal, h?: RunHandle, objective?: string): Promise<SearchResult[]> {
   const env = getEnv();
   const query = q.trim().replace(/\s+/g, " ");
   const fallback = env.SEARCH_FALLBACK && env.SEARCH_FALLBACK !== env.SEARCH_PROVIDER ? env.SEARCH_FALLBACK : undefined;
-  if (sticky && fallback) return searchWith(fallback, query, n, signal, h);
+  if (sticky && fallback) return searchWith(fallback, query, n, signal, h, objective);
   try {
-    return await searchWith(env.SEARCH_PROVIDER, query, n, signal, h);
+    return await searchWith(env.SEARCH_PROVIDER, query, n, signal, h, objective);
   } catch (err) {
     if (!fallback || !switchesProvider(err) || signal?.aborted) throw err;
     sticky = true;
     h?.emit({ type: "debug", kind: "search", detail: { tag: `fallback:${env.SEARCH_PROVIDER}->${fallback}`, cache: false, query } });
-    return searchWith(fallback, query, n, signal, h);
+    return searchWith(fallback, query, n, signal, h, objective);
   }
 }
 
-async function searchWith(provider: Provider, query: string, n: number, signal?: AbortSignal, h?: RunHandle): Promise<SearchResult[]> {
-  const key = cacheKey("search", `${provider}:${query.toLowerCase()}:${n}`);
+async function searchWith(provider: Provider, query: string, n: number, signal?: AbortSignal, h?: RunHandle, objective?: string): Promise<SearchResult[]> {
+  // Only Exa reads the objective, so it's part of Exa's cache key only.
+  const obj = provider === "exa" && objective ? `:${objective.trim()}` : "";
+  const key = cacheKey("search", `${provider}:${query.toLowerCase()}:${n}${obj}`);
   const hit = get<SearchResult[]>(key);
   if (hit) {
     h?.emit({ type: "debug", kind: "search", detail: { tag: provider, cache: true, query } });
@@ -51,7 +55,7 @@ async function searchWith(provider: Provider, query: string, n: number, signal?:
   let raw: Raw[] | undefined;
   for (let attempt = 0; ; attempt++) {
     try {
-      raw = await pools.search(() => callProvider(provider, provider === "brave" ? query : q, n, site, anySignal(signal, AbortSignal.timeout(TIMEOUT_MS))));
+      raw = await pools.search(() => callProvider(provider, provider === "brave" ? query : q, n, site, anySignal(signal, AbortSignal.timeout(TIMEOUT_MS)), objective));
       break;
     } catch (err) {
       if (signal?.aborted || attempt >= BACKOFF_MS.length || !isRetryable(err)) throw err;
@@ -99,15 +103,22 @@ function matchesSite(url: string, site: Site): boolean {
 
 // ---- Providers ----
 
-async function callProvider(provider: Provider, q: string, n: number, site: Site | undefined, signal: AbortSignal): Promise<Raw[]> {
+async function callProvider(provider: Provider, q: string, n: number, site: Site | undefined, signal: AbortSignal, objective?: string): Promise<Raw[]> {
   const key = providerKey(provider);
   if (provider === "exa") {
+    // Exa's recommended request: query + highlights. numResults (page caps) and includeDomains
+    // (only for explicit site: queries, e.g. LinkedIn profiles) are deliberate product choices.
     const json = await postJson("https://api.exa.ai/search", { "x-api-key": key }, {
-      query: q, numResults: n, type: "auto",
+      query: q, type: "auto", numResults: n,
+      ...(objective?.trim() ? { objective: objective.trim().slice(0, 4096) } : {}),
       ...(site ? { includeDomains: [site.domain] } : {}),
-      contents: { text: { maxCharacters: 1500 } },
-    }, signal, provider) as { results?: { url: string; title?: string | null; text?: string; publishedDate?: string | null }[] };
-    return (json.results ?? []).map(r => ({ url: r.url, title: r.title ?? "", snippet: r.text ?? "", publishedDate: r.publishedDate ?? undefined }));
+      contents: { highlights: true },
+    }, signal, provider) as { results?: { url: string; title?: string | null; highlights?: string[]; text?: string; publishedDate?: string | null }[] };
+    return (json.results ?? []).map(r => ({
+      url: r.url, title: r.title ?? "",
+      snippet: r.highlights?.length ? r.highlights.join(" … ") : r.text ?? "",
+      publishedDate: r.publishedDate ?? undefined,
+    }));
   }
   if (provider === "tavily") {
     const json = await postJson("https://api.tavily.com/search", { Authorization: `Bearer ${key}` }, {
@@ -136,7 +147,13 @@ async function postJson(url: string, headers: Record<string, string>, body: unkn
 
 function providerKey(provider: Provider): string {
   const env = getEnv();
-  return provider === env.SEARCH_PROVIDER ? requireEnv("SEARCH_API_KEY") : requireEnv("SEARCH_FALLBACK_KEY");
+  if (provider === env.SEARCH_PROVIDER) {
+    // EXA_API_KEY (Exa's own name for it) works in place of SEARCH_API_KEY when Exa is primary.
+    if (provider === "exa" && !env.SEARCH_API_KEY && env.EXA_API_KEY) return env.EXA_API_KEY;
+    return requireEnv("SEARCH_API_KEY");
+  }
+  if (provider === "exa" && !env.SEARCH_FALLBACK_KEY && env.EXA_API_KEY) return env.EXA_API_KEY;
+  return requireEnv("SEARCH_FALLBACK_KEY");
 }
 
 const httpError = (provider: string, status: number) =>

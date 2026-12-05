@@ -16,6 +16,7 @@ import { soft } from "./shared";
 import type { Step, StepCtx } from "./types";
 import "./aside";
 import "./hooks-prefetch";
+import { leadObjective, orbitObjective } from "../objectives";
 
 export { registerOrbitWork } from "../queue";
 
@@ -82,7 +83,7 @@ async function run(ctx: StepCtx) {
   targets.forEach((t, i) => {
     const priority = WAVE_PRIORITY[i] ?? WAVE_PRIORITY.at(-1)! - i;
     waveQueries(t.person).forEach((query, k) => q.push(wave(t.person.id, priority, async () => {
-      const results = await soft(() => search(query, TOP_N, ctx.signal, ctx.run), []);
+      const results = await soft(() => search(query, TOP_N, ctx.signal, ctx.run, orbitObjective(t.person)), []);
       for (const r of results) {
         q.push(wave(t.person.id, priority, async () => {
           await processResult(ctx, st, focal(ctx, t.person.id), r, {
@@ -182,7 +183,7 @@ async function followLeads(ctx: StepCtx, st: OrbitState, dId: string, i: number)
     st.q.push({
       priority, kind: "lead", dId,
       run: async () => {
-        const results = await soft(() => search(lead.q, TOP_N, ctx.signal, ctx.run), []);
+        const results = await soft(() => search(lead.q, TOP_N, ctx.signal, ctx.run, leadObjective(d, lead.lead.trim() || lead.q.trim())), []);
         for (const r of results) {
           st.q.push({
             priority, kind: "lead", dId,

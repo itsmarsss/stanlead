@@ -17,6 +17,7 @@ import { findName, verifyQuote } from "../verify";
 import { inputs, templateSpec } from "./2-spec";
 import { addMention, hasFullName, isA, sentencesWith, soft } from "./shared";
 import type { Step, StepCtx } from "./types";
+import { targetsObjective } from "../objectives";
 
 const TOP_N = 5;
 const MAX_PAGES = 12;
@@ -72,7 +73,7 @@ export function retryQueries(spec: TargetSpec): string[] {
 }
 
 async function discover(ctx: StepCtx, spec: TargetSpec, queries: string[], cands: Map<string, Cand>, signal: AbortSignal) {
-  const lists = await Promise.all(queries.map(q => soft(() => search(q, TOP_N, signal, ctx.run), []).then(rs => rs.map(r => ({ ...r, q })))));
+  const lists = await Promise.all(queries.map(q => soft(() => search(q, TOP_N, signal, ctx.run, targetsObjective(spec, ctx.snap.normalized?.goal.intent ?? ctx.snap.goal)), []).then(rs => rs.map(r => ({ ...r, q })))));
   const hits = new Map<string, Hit>();
   for (const r of lists.flat()) {
     const have = hits.get(r.url);
