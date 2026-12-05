@@ -15,6 +15,14 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sat Dec 5, 6:30 PM — paths, writing and replay (#15 #16 #17 #23)
+**Did:** voice notes parsed in the background on tap, ranking with the late initials merge, a why per path (template on failure), hooks prefetched inside the orbit queue and quote-checked, messages and things to talk about per path with the proper-noun check and `POST /api/messages`, the earn-a-link plan, and replay: `auto` replays the newest completed live run for the same profile and goal (pinned first), phase 2 replays when the taps match, `POST /api/run/:id/pin`, `GET /api/demo/:label`. `scripts/record-demo.ts` records a **synthetic** run from the fake world and pins it as `demo`, so `/?demo=demo` replays offline.
+**Numbers:** 296 unit tests, all on fakes. The worked example reproduces 0.86 / 0.62 / 0.33. The synthetic recording takes ~18 s with simulated network delays; its replay streamed phase 1 in about 5 s in the browser. Nothing was measured live: no keys on this machine.
+**Broke / learned:** a replay of a replay would compress timing twice, so `findLatestCompleted` skips replays. Taps during a replay are checked against `snap.people`, so a replay seeds every person its source named before re-emitting. Without keys, `llm()` fails before it reads the cache, so a replay whose taps differ from the recording ends on the Error screen.
+**Next:** record and pin a real demo run once keys exist (`npm run cli -- … --live --pin demo`).
+
+---
+
 ## Sat Dec 5, 4:30 PM — Tim: orbit and results UI (#18 #19 #20)
 **Did:** the orbit view (golden-angle slots on two ellipses, stable placement, org → linked moves, merge fade-out, accent path You → chip → target, grouped list under 900 px) and `/dev/orbit` (#18). The orbit screen: target tabs with tap dots, honesty counter with the rejected list, research feed with favicons, the know popover (Know well / a bit on keys 1 / 2, voice note, receipts, Remove / Dismiss), `SourceChip` + `lib/client/receipt.ts` (#19). The results screen: path items with a receipt per hop, the message panel (Things to talk about first, editable tabs, copy, Your voice / Generic, regenerate by tone, flagged words underlined), card panel with the live ladder and 2 s polling, and the earn-a-link plan (#20).
 **Numbers:** 265 unit tests (+42). The orbit fits 22 chips (12 + 10) without overlap in the orbit area at 1440 × 900 at 110%; extra people go to "+N more". The pooled fixture (22 people) placed 20 with 0 overlapping boxes.
