@@ -3,6 +3,7 @@
 // queue runs each target's first wave, one lead-following round per target, and whatever other
 // issues register (A side #14 at 90, hooks #16 at 10). Pages are capped per target.
 import { getEnv } from "../env";
+import { HOOK_PAGES } from "../hooks";
 import { sleep } from "../http";
 import { isFatal, llm } from "../llm";
 import { leadsPrompt } from "../prompts/leads";
@@ -13,6 +14,7 @@ import { focalOf, processResult, startOrbitState, type OrbitState } from "./extr
 import { soft } from "./shared";
 import type { Step, StepCtx } from "./types";
 import "./aside";
+import "./hooks-prefetch";
 
 export { registerOrbitWork } from "../queue";
 
@@ -48,7 +50,10 @@ async function run(ctx: StepCtx) {
   if (!targets.length) return;
   const env = getEnv();
   const caps: Record<string, number> = { aside: env.MAX_PAGES_ASIDE };
-  for (const t of targets) caps[t.person.id] = env.MAX_PAGES_PER_TARGET;
+  for (const t of targets) {
+    caps[t.person.id] = env.MAX_PAGES_PER_TARGET;
+    caps[`hooks:${t.person.id}`] = HOOK_PAGES;     // the hooks prefetch (#16) has its own budget
+  }
 
   const waveLeft = new Map<string, number>();
   const leadsQueued = new Set<string>();
