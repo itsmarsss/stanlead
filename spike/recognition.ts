@@ -28,28 +28,28 @@ function loadEnv() {
   }
 }
 
-type Env = { orKey: string; fast: string; strong: string; exaKey: string; jinaKey?: string };
+type Env = { orKey: string; fast: string; strong: string; provider: "exa" | "tavily"; searchKey: string; jinaKey?: string };
 
 function readEnv(): Env {
-  if (DRY) return { orKey: "dry", fast: "dry-fast", strong: "dry-strong", exaKey: "dry" };
+  if (DRY) return { orKey: "dry", fast: "dry-fast", strong: "dry-strong", provider: "exa", searchKey: "dry" };
   loadEnv();
   process.env.SEARCH_API_KEY ||= process.env.EXA_API_KEY;   // Exa's own variable name works too
   const need = ["OPENROUTER_API_KEY", "MODEL_FAST", "MODEL_STRONG", "SEARCH_API_KEY"];
   const missing = need.filter((k) => !process.env[k]);
   if (missing.length) {
     console.error(`Missing env vars: ${missing.join(", ")}.`);
-    console.error(`Copy dev/env.example to .env.local at the repo root and fill them in (SEARCH_API_KEY must be an Exa key).`);
+    console.error(`Copy dev/env.example to .env.local at the repo root and fill them in (SEARCH_API_KEY is an Exa or Tavily key, matching SEARCH_PROVIDER).`);
     console.error(`Or run with --dry-run to smoke-test the harness offline.`);
     process.exit(1);
   }
   const provider = process.env.SEARCH_PROVIDER ?? "exa";
-  if (provider !== "exa") {
-    console.error(`The spike only supports Exa search (SEARCH_PROVIDER=${provider}). Set SEARCH_PROVIDER=exa.`);
+  if (provider !== "exa" && provider !== "tavily") {
+    console.error(`The spike supports Exa or Tavily search (SEARCH_PROVIDER=${provider}). Set SEARCH_PROVIDER=exa or tavily.`);
     process.exit(1);
   }
   return {
     orKey: process.env.OPENROUTER_API_KEY!, fast: process.env.MODEL_FAST!, strong: process.env.MODEL_STRONG!,
-    exaKey: process.env.SEARCH_API_KEY!, jinaKey: process.env.JINA_API_KEY || undefined,
+    provider, searchKey: process.env.SEARCH_API_KEY!, jinaKey: process.env.JINA_API_KEY || undefined,
   };
 }
 
@@ -183,27 +183,37 @@ async function llm(tier: "fast" | "strong", tag: string, system: string | undefi
   return null;
 }
 
-// ---------- search (Exa) ----------
+// ---------- search (Exa or Tavily) ----------
 
 type Result = { url: string; title: string; text: string; publishedDate?: string; snippetOnly: boolean };
 
 async function search(q: string, n: number): Promise<Result[]> {
   const li = /site:linkedin\.com(\/in)?/i.test(q);
   const query = q.replace(/site:linkedin\.com(\/in)?\/?/gi, "").replace(/\s+/g, " ").trim();
-  const body: any = { query, numResults: n, type: "auto" };
-  if (li) body.includeDomains = ["linkedin.com"];          // titles only: no contents requested
-  else body.contents = { text: { maxCharacters: 12000 } };
-  const r = await searchPool(() => cachedJson("search", "https://api.exa.ai/search", {
-    method: "POST", headers: { "x-api-key": ENV.exaKey, "Content-Type": "application/json" }, body,
-  }, () => fakeSearch(q, n)));
+  const tavily = ENV.provider === "tavily";
+  let url: string, headers: Record<string, string>, body: any;
+  if (tavily) {
+    // Tavily: raw page text comes back with the result (no Jina needed); LinkedIn gets titles only.
+    url = "https://api.tavily.com/search";
+    headers = { Authorization: `Bearer ${ENV.searchKey}`, "Content-Type": "application/json" };
+    body = { query, max_results: n, search_depth: "basic", ...(li ? { include_domains: ["linkedin.com"] } : { include_raw_content: true }) };
+  } else {
+    url = "https://api.exa.ai/search";
+    headers = { "x-api-key": ENV.searchKey, "Content-Type": "application/json" };
+    body = { query, numResults: n, type: "auto" };
+    if (li) body.includeDomains = ["linkedin.com"];          // titles only: no contents requested
+    else body.contents = { text: { maxCharacters: 12000 } };
+  }
+  const r = await searchPool(() => cachedJson("search", url, { method: "POST", headers, body }, () => fakeSearch(q, n)));
   stats.searchCalls++;
   if (!r) return [];
   if (r.cached) stats.searchCacheHits++;
   return (r.data?.results ?? [])
     .map((x: any) => ({
-      url: String(x.url ?? ""), title: String(x.title ?? ""), publishedDate: x.publishedDate ?? undefined,
+      url: String(x.url ?? ""), title: String(x.title ?? ""), publishedDate: x.publishedDate ?? x.published_date ?? undefined,
       snippetOnly: isLinkedIn(String(x.url ?? "")),
-      text: isLinkedIn(String(x.url ?? "")) ? "" : String(x.text ?? ""),   // never use LinkedIn page text
+      // never use LinkedIn page text
+      text: isLinkedIn(String(x.url ?? "")) ? "" : String((tavily ? x.raw_content || x.content : x.text) ?? ""),
     }))
     .filter((x: Result) => x.url && !BLOCKED.test(hostOf(x.url)) && (!li || x.url.includes("/in/")));
 }
