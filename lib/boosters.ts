@@ -1,17 +1,19 @@
 // Boosters: ways for the user to add people public research missed, without ever inventing a
 // link. #29 "Know anyone at {org}?" only adds a person when a search result proves they work
-// there (the org-ring rule, 05 § Step 4). The results go back to the client as events, since
-// the phase-1 stream may already be closed.
+// there (the org-ring rule, 05 § Step 4); #31 (LinkedIn connections) adds A's own data, always
+// labelled as such (D29). The results go back to the client as events, since the phase-1 stream
+// may already be closed.
+import { saveSnapshot } from "./db";
 import { requireEnv } from "./env";
 import type { DistributiveOmit, RunEvent } from "./events";
 import { linkedInEvidenceText, parseLinkedInTitle } from "./linkedin";
 import { applyMerge, indexFor, normName, normOrg } from "./people";
 import type { RunHandle } from "./registry";
 import { applyKnow, tapsClosedReason, tapsOpen } from "./runner";
-import type { KnowNameBody } from "./schemas";
-import { search, type SearchResult } from "./search";
-import { newMid } from "./steps/shared";
-import type { Near, Person } from "./types";
+import type { ConnectionsBody, KnowNameBody } from "./schemas";
+import { search, toIsoDate, type SearchResult } from "./search";
+import { edgeId, newMid } from "./steps/shared";
+import type { Connection, Edge, Near, Person } from "./types";
 import { norm, orgEvidenceOk } from "./verify";
 
 export type BoostEvent = DistributiveOmit<Extract<RunEvent, { type: "person.near" | "person.suggested" | "people.merged" }>, "seq" | "t">;
@@ -121,4 +123,107 @@ function addToOrgRing(h: RunHandle, dId: string, org: string, proof: OrgProof): 
   if (!near) { near = { personId: pid, ring: "org" }; list.push(near); }
   events.push({ type: "person.near", dId, ring: near.ring, person: structuredClone(person), orgEvidence: person.orgEvidence });
   return { ok: true, person: structuredClone(person), near: { ...near }, orgEvidence: person.orgEvidence, events };
+}
+
+// ---- #31 LinkedIn connections ----
+
+// A big employer can hold hundreds of A's connections; the org ring stays readable.
+export const MAX_CONNECTIONS_PER_TARGET = 15;
+
+const connectionQuote = (c: Connection) =>
+  `${c.position ? `${c.position} at` : "Works at"} ${c.company} (your LinkedIn connection)`;
+
+/**
+ * The A–person edge behind a "LinkedIn connection" glow (D29): A's own export, never public
+ * evidence. Stored once; aLinked points at it so later orbit matches glow too.
+ */
+function importEdge(h: RunHandle, pid: string, c: Connection): Edge {
+  const quote = connectionQuote(c);
+  const url = c.url ?? "";
+  const id = edgeId("a", pid, url || "import", quote);
+  let e = h.snap.edges.find(x => x.id === id);
+  if (!e) {
+    e = { id, from: "a", to: pid, relation: "other", evidenceUrl: url, evidenceQuote: quote, evidenceVia: "import",
+      pageDate: toIsoDate(c.connectedOn) ?? "unknown", confidence: 0.5, foundVia: ["import"] };
+    h.snap.edges.push(e);
+  }
+  h.snap.aLinked[pid] ??= id;
+  return e;
+}
+
+function suggest(h: RunHandle, pid: string, dId: string, edge: Edge, events: BoostEvent[]) {
+  if (h.snap.dismissed.includes(pid)) return;
+  const list = (h.snap.suggested[pid] ??= []);
+  if (list.some(s => s.dId === dId)) return;
+  list.push({ dId, edgeId: edge.id });
+  events.push({ type: "person.suggested", personId: pid, dId, edgeId: edge.id, edge });
+}
+
+export type ConnectionsResult = { events: BoostEvent[]; matched: number; added: number };
+
+/**
+ * Stores A's connections and applies them (#31): orbit people whose name and org match a
+ * connection glow as suggestions, and connections at a target's org join that target's org ring
+ * with `orgEvidence.via = "import"`. A connection who *is* the target glows on the target.
+ */
+export function applyConnections(h: RunHandle, connections: Connection[]): ConnectionsResult {
+  h.snap.connections = connections;
+  const events: BoostEvent[] = [];
+  const byName = new Map<string, Connection[]>();
+  for (const c of connections) {
+    const k = normName(c.name);
+    if (k.split(" ").length < 2) continue;
+    byName.set(k, [...(byName.get(k) ?? []), c]);
+  }
+  const atOrg = (p: Person) => !p.org ? undefined
+    : [p.name, ...p.aliases].flatMap(n => byName.get(normName(n)) ?? []).find(c => c.company && orgMatches(c.company, p.org!));
+
+  let matched = 0, added = 0;
+  const targets = h.snap.targets.map(t => t.person.id);
+  // Orbit people (and targets) already found.
+  for (const dId of targets) {
+    for (const pid of [dId, ...(h.snap.near[dId] ?? []).map(n => n.personId)]) {
+      const p = h.snap.people[pid];
+      const c = p && pid !== "a" ? atOrg(p) : undefined;
+      if (!c) continue;
+      matched++;
+      suggest(h, pid, dId, importEdge(h, pid, c), events);
+    }
+  }
+  // Connections at a target's org join its org ring.
+  for (const dId of targets) {
+    const d = h.snap.people[dId];
+    if (!d?.org) continue;
+    const here = connections.filter(c => c.company && orgMatches(c.company, d.org!) && normName(c.name).split(" ").length >= 2);
+    for (const c of here.slice(0, MAX_CONNECTIONS_PER_TARGET)) {
+      if (normName(c.name) === normName(d.name)) continue;            // the target: handled above
+      const r = indexFor(h).add({ mid: newMid(), name: c.name, org: d.org, url: c.url ?? "", quote: connectionQuote(c), ...(c.position ? { role: c.position } : {}) });
+      if (r.merged) {
+        applyMerge(h.snap, r.merged.into, r.merged.from);
+        events.push({ type: "people.merged", into: r.merged.into, from: r.merged.from });
+      }
+      const pid = r.id;
+      if (pid === "a" || targets.includes(pid)) continue;
+      const p = h.snap.people[pid];
+      p.org ??= d.org;
+      if (!orgMatches(p.org, d.org)) continue;
+      const list = (h.snap.near[dId] ??= []);
+      if (!list.some(n => n.personId === pid)) {
+        p.orgEvidence ??= { url: c.url ?? "", quote: connectionQuote(c), via: "import" };
+        list.push({ personId: pid, ring: "org" });
+        added++;
+        events.push({ type: "person.near", dId, ring: "org", person: structuredClone(p), orgEvidence: p.orgEvidence });
+      }
+      suggest(h, pid, dId, importEdge(h, pid, c), events);
+    }
+  }
+  return { events, matched, added };
+}
+
+/** POST /api/run/:id/connections, minus the HTTP plumbing. Saves the snapshot. */
+export function connectionsRoute(h: RunHandle, body: ConnectionsBody): RouteResult {
+  if (!tapsOpen(h)) return { status: 409, body: { error: tapsClosedReason(h) } };
+  const r = applyConnections(h, body.connections);
+  saveSnapshot(h.snap);
+  return { status: 200, body: { ok: true, ...r } };
 }

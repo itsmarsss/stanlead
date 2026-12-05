@@ -7,7 +7,7 @@ import type { MessageField } from "./state";
 import { makeApi, knowBody } from "@/lib/client/api";
 import type { Api, OnEvent } from "@/lib/client/api";
 import type { RunEventType } from "@/lib/events";
-import type { Know, Profile } from "@/lib/types";
+import type { Connection, Know, Profile } from "@/lib/types";
 import { InputScreen } from "@/components/screens/InputScreen";
 import { OrbitScreen } from "@/components/screens/OrbitScreen";
 import { ResultsScreen } from "@/components/screens/ResultsScreen";
@@ -223,6 +223,14 @@ export default function Home() {
     return null;
   };
 
+  // #31: the CSV was parsed in the browser; only names, companies and positions go up.
+  const onConnections = async (list: Connection[]): Promise<string> => {
+    if (!api || !runId.current) throw new Error("No run yet");
+    const r = await api.connections(runId.current, list);
+    dispatch({ type: "boost", events: r.events });
+    return `Read ${list.length} connections: ${r.matched} already around your targets, ${r.added} added at their companies.`;
+  };
+
   const loadRejected = async () => {
     if (!api || !runId.current) throw new Error("no run yet");
     if (api.mock) throw new Error("not recorded in mock mode");
@@ -309,7 +317,7 @@ export default function Home() {
   if (!opts || loading) screen = <main className="p-6 text-muted">{loading ? "Reopening your run…" : null}</main>;
   else if (s.screen === "input") screen = <InputScreen onSubmit={submit} initial={prefill} mock={opts.mock} />;
   else if (s.screen === "orbit") screen = (
-    <OrbitScreen s={s} h={{ onKnow, onUnknow, onDismiss, onFocus: dId => dispatch({ type: "focusTarget", dId }), onFindPaths: findPaths, onRetry: retry, onLoadRejected: loadRejected, onNewGoal: newGoal, onKnowName }} />
+    <OrbitScreen s={s} h={{ onKnow, onUnknow, onDismiss, onFocus: dId => dispatch({ type: "focusTarget", dId }), onFindPaths: findPaths, onRetry: retry, onLoadRejected: loadRejected, onNewGoal: newGoal, onKnowName, onConnections }} />
   );
   else if (s.screen === "results") screen = (
     <ResultsScreen s={s} regen={regen} cardError={cardError}

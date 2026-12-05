@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { knowNameRoute, orgMatches, proveAtOrg } from "./boosters";
+import { MAX_CONNECTIONS_PER_TARGET, connectionsRoute, knowNameRoute, orgMatches, proveAtOrg } from "./boosters";
 import { buildGraph, findPaths } from "./graph";
 import { RunHandle } from "./registry";
 import type { SearchResult } from "./search";
 import { emptySnapshot } from "./testing/ctx";
 import { fakeNet, resetNet, stubKeys, type ExaResult } from "./testing/fakeNet";
-import type { RunSnapshot, Target } from "./types";
+import type { Connection, RunSnapshot, Target } from "./types";
 
 beforeEach(() => stubKeys());
 afterEach(() => resetNet());
@@ -49,6 +49,55 @@ describe("proveAtOrg (#29)", () => {
   it("rejects a sentence that only puts them near the org", () => {
     expect(proveAtOrg("Sam Ortiz", "Glow Recipe", [web("https://x.example", "Sam Ortiz spoke at a Glow Recipe launch party in May.")])).toBeNull();
     expect(proveAtOrg("Sam Ortiz", "Glow Recipe", [web("https://x.example", "Ortiz joined Glow Recipe as brand manager in 2024.")])).toBeNull();
+  });
+});
+
+describe("POST /api/run/:id/connections (#31)", () => {
+  const SAM: Connection = { name: "Sam Ortiz", company: "Glow Recipe Inc.", position: "Brand Manager", connectedOn: "15 Mar 2023", url: "https://www.linkedin.com/in/sam-ortiz-example" };
+  const JO: Connection = { name: "Jo Park", company: "Glow Recipe", url: "https://www.linkedin.com/in/jo-park-example" };
+  const ELSEWHERE: Connection = { name: "Ana Diaz", company: "Topicals", position: "PM" };
+  const JORDAN = { id: "jordan-park@x", name: "Jordan Park", aliases: [], handles: [], urls: [] };
+
+  it("adds connections at a target's org to its org ring (via import), glows them, and a tap makes a company path", () => {
+    const h = handle();
+    const r = connectionsRoute(h, { connections: [SAM, ELSEWHERE] });
+    expect(r.status).toBe(200);
+    const body = r.body as { ok: true; matched: number; added: number; events: { type: string }[] };
+    expect(body).toMatchObject({ ok: true, matched: 0, added: 1 });
+    expect(h.snap.connections).toHaveLength(2);
+    const pid = h.snap.near[MAYA.id]![0].personId;
+    const sam = h.snap.people[pid];
+    expect(sam).toMatchObject({ name: "Sam Ortiz", org: "Glow Recipe", headline: "Brand Manager" });
+    expect(sam.orgEvidence).toEqual({ url: SAM.url, quote: "Brand Manager at Glow Recipe Inc. (your LinkedIn connection)", via: "import" });
+    expect(body.events.map(e => e.type)).toEqual(["person.near", "person.suggested"]);
+    const edge = h.snap.edges.find(e => e.id === h.snap.suggested[pid][0].edgeId)!;
+    expect(edge).toMatchObject({ from: "a", to: pid, evidenceVia: "import", relation: "other", pageDate: "2023-03-15" });
+    expect(h.snap.aLinked[pid]).toBe(edge.id);
+    // A suggestion alone makes no path; a tap does.
+    expect(findPaths(buildGraph(h.snap.people, h.snap.edges), "a", [MAYA.id], h.snap.knows)).toEqual([]);
+    h.snap.knows[pid] = { personId: pid, closeness: 2, at: 1 };
+    const [path] = findPaths(buildGraph(h.snap.people, h.snap.edges), "a", [MAYA.id], h.snap.knows);
+    expect(path).toMatchObject({ kind: "company", nodes: ["a", pid, MAYA.id], orgEvidence: sam.orgEvidence });
+  });
+
+  it("glows orbit people whose name and org match, and no one else", () => {
+    const h = handle();
+    const jo = { id: "jo-park@glow-recipe", name: "Jo Park", aliases: [], handles: [], urls: [], org: "Glow Recipe" };
+    h.snap.people[jo.id] = jo;
+    h.snap.people[JORDAN.id] = JORDAN;
+    h.snap.near[MAYA.id] = [{ personId: jo.id, ring: "linked" }, { personId: JORDAN.id, ring: "linked" }];
+    const r = connectionsRoute(h, { connections: [JO, { name: "Jordan Park", company: "Elsewhere" }] });
+    expect(r.body).toMatchObject({ matched: 1, added: 0 });
+    expect(Object.keys(h.snap.suggested)).toEqual([jo.id]);
+    expect(h.snap.near[MAYA.id]).toHaveLength(2);
+  });
+
+  it("caps the org ring additions per target and 409s while ranking", () => {
+    const many = Array.from({ length: 30 }, (_, i) => ({ name: `Person Number${String.fromCharCode(97 + (i % 26))}${i}`, company: "Glow Recipe" }));
+    const h = handle();
+    connectionsRoute(h, { connections: many });
+    expect(h.snap.near[MAYA.id]).toHaveLength(MAX_CONNECTIONS_PER_TARGET);
+    expect(connectionsRoute(handle({ status: "ranking" }), { connections: many }).status).toBe(409);
   });
 });
 

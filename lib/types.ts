@@ -9,7 +9,7 @@ export type Person = {
   id: string;              // stable id, e.g. "maya-lee@glow-recipe"
   name: string; aliases: string[]; handles: string[];   // handles like "@jordanpark"
   headline?: string; org?: string; urls: string[];
-  orgEvidence?: { url: string; quote: string };          // proof they work at org (company paths, org ring)
+  orgEvidence?: { url: string; quote: string; via?: "import" };   // proof they work at org (company paths, org ring); via "import" = A's LinkedIn export (D29)
   photoUrl?: string;                                      // P1
 };
 
@@ -22,7 +22,7 @@ export type Edge = {
   id: string; from: string; to: string;          // Person ids
   relation: Relation;
   evidenceUrl: string; evidenceQuote: string;    // the quote passed verifyQuote on that page
-  evidenceVia: "page" | "snippet";               // snippet = search result only (e.g. LinkedIn)
+  evidenceVia: "page" | "snippet" | "import";    // snippet = search result only (e.g. LinkedIn); import = A's LinkedIn export (D29)
   pageDate: string | "unknown";
   confidence: number;                            // RELATION_WEIGHT × recency
   foundVia: string[];                            // query ids that surfaced the page (debug)
@@ -54,7 +54,7 @@ export type Path = {
   kind: "known" | "direct" | "company";
   nodes: string[];           // [A, D] | [A, B, D]
   edges: Edge[];             // B–D edges (direct) or A–D edges (known); public A–B edges as receipts
-  orgEvidence?: { url: string; quote: string };   // company paths
+  orgEvidence?: { url: string; quote: string; via?: "import" };   // company paths
   fit: number; linkStrengths: number[]; score: number;
   weakest: { index: number; label: string };      // "Jordan → Maya: panel at Creator Week (creatorweek.com)"
   flags: ("unsure" | "dormant")[];
@@ -106,6 +106,10 @@ export type PublicCard = {
   acceptedAt?: number;
 };
 
+// One row of A's LinkedIn Connections.csv, parsed in the browser (#31). The email column never
+// leaves the browser, so it isn't here.
+export type Connection = { name: string; company?: string; position?: string; connectedOn?: string; url?: string };
+
 // Run snapshot (03-architecture.md § Run snapshot)
 export type RunStatus = "created" | "researching" | "ready" | "ranking" | "completed" | "failed";
 
@@ -134,4 +138,5 @@ export type RunSnapshot = {
   stepTimings: Partial<Record<StepId, number>>;
   rejected: RejectedEdge[];
   retriedTargets?: boolean;
+  connections?: Connection[];                          // A's LinkedIn connections (#31), never emails
 };

@@ -8,15 +8,18 @@ import { RELATION_LABEL, domainOf } from "@/lib/client/labels";
 
 type Props =
   | { edge: Edge; orgEvidence?: undefined; org?: undefined; size?: "sm" | "md" }
-  | { edge?: undefined; orgEvidence: { url: string; quote: string }; org?: string; size?: "sm" | "md" };
+  | { edge?: undefined; orgEvidence: { url: string; quote: string; via?: "import" }; org?: string; size?: "sm" | "md" };
 
 export function sourceOf(p: Props): { href: string; label: string; quote: string } {
   if (p.edge) {
     const e = p.edge;
     if (e.evidenceVia === "snippet") return { href: e.evidenceUrl, label: "LinkedIn · search result", quote: e.evidenceQuote };
+    if (e.evidenceVia === "import") return { href: e.evidenceUrl, label: "your LinkedIn connections", quote: e.evidenceQuote };
     return { href: receiptUrl(e.evidenceUrl, e.evidenceQuote), label: `${domainOf(e.evidenceUrl) ?? "source"} · ${RELATION_LABEL[e.relation]}`, quote: e.evidenceQuote };
   }
   const o = p.orgEvidence!;
+  // A's own export (D29): labelled as theirs, never as a public source.
+  if (o.via === "import") return { href: o.url, label: `your LinkedIn connections · ${p.org ? `at ${p.org}` : "works there"}`, quote: o.quote };
   return { href: receiptUrl(o.url, o.quote), label: `${domainOf(o.url) ?? "source"} · ${p.org ? `works at ${p.org}` : "works there"}`, quote: o.quote };
 }
 
@@ -25,7 +28,7 @@ export function SourceChip(props: Props) {
   const sm = props.size === "sm";
   return (
     <span className="group relative inline-flex max-w-full">
-      <a href={href} target="_blank" rel="noopener noreferrer" data-receipt
+      <a href={href || undefined} target="_blank" rel="noopener noreferrer" data-receipt tabIndex={href ? undefined : 0}
         aria-label={`${label}. Quote: “${quote}”. Opens the source.`}
         onClick={e => e.stopPropagation()}
         className={`inline-flex max-w-full items-center gap-1.5 rounded-full border border-line bg-surface font-medium text-ink/80 transition-colors hover:border-ink/40 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent ${sm ? "px-2 py-0.5 text-[13px]" : "px-2.5 py-1 text-sm"}`}>
