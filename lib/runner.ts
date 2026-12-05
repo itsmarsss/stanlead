@@ -6,6 +6,7 @@ import * as store from "./db";
 import { isFatal } from "./llm";
 import { onVoiceNote } from "./notes";
 import { RunHandle, registry, setRunLoader } from "./registry";
+import { findSource, phase2Source, replayPhase1, replayPhase2 } from "./replay";
 import type { KnowBody, RunRequest } from "./schemas";
 import { canonicalUrl } from "./search";
 import { PHASE1, PHASE2 } from "./steps";
@@ -49,8 +50,26 @@ export function createRun(profile: Profile, goal: string, steps: Step[] = PHASE1
   return h;
 }
 
-// `replay` returns null (the route answers 404) until replay lands in #23; `auto` runs live.
+// A replay of a completed run with the same key (07 § Replay): a new run id whose phase 1
+// re-emits the source's events. The source is never changed.
+export function createReplay(profile: Profile, goal: string, sourceId: string): RunHandle {
+  sweepRegistry();
+  const snap: RunSnapshot = { ...newSnapshot(`r_${randomBytes(6).toString("hex")}`, profile, goal), sourceRunId: sourceId };
+  const h = new RunHandle(snap);
+  h.startedAt = snap.createdAt;
+  registry.set(snap.id, h);
+  store.saveSnapshot(snap);
+  h.phase1Done = replayPhase1(h, sourceId);
+  return h;
+}
+
+// `auto` (the default) replays the newest completed run for this (profile, goal), a pinned one
+// first, else runs live. `live` always runs live. `replay` returns null (404) if nothing is cached.
 export async function startOrReplay(body: RunRequest): Promise<RunHandle | null> {
+  if (body.mode !== "live") {
+    const source = findSource(runKey(body.profile, body.goal));
+    if (source) return createReplay(body.profile, body.goal, source);
+  }
   if (body.mode === "replay") return null;
   return createRun(body.profile, body.goal);
 }
@@ -88,6 +107,9 @@ export async function phase2(h: RunHandle, opts: { focusD?: string } = {}, steps
     h.phase = 2;
     h.snap.status = "ranking";
     h.snap.focusD = opts.focusD ?? h.snap.focusD;
+    // A replay run with the source's taps replays phase 2 too; other taps run it live (cache-warm).
+    const source = phase2Source(h);
+    if (source) return await replayPhase2(h, source);
     h.emit({ type: "run.started", runId: h.snap.id, replay: false, phase: 2 });
     const never = new AbortController().signal;       // phase 2 isn't cancellable from the UI
     for (const step of steps) { await runStep(h, step, never); store.saveSnapshot(h.snap); }
