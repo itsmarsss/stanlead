@@ -13,7 +13,7 @@ import { ClosenessDots } from "./OrbitChip";
 export type KnowPopoverProps = {
   person: Person;
   evidence: Edge[];                                   // this person's links to the targets
-  orgEvidence?: { url: string; quote: string };
+  orgEvidence?: { url: string; quote: string; via?: "import" };
   know?: Know;
   suggestion?: { edge?: Edge; dismissed: boolean };   // "we think you know them", with the A-side receipt
   isTarget?: boolean;

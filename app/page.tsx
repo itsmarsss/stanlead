@@ -7,7 +7,7 @@ import type { MessageField } from "./state";
 import { makeApi, knowBody } from "@/lib/client/api";
 import type { Api, OnEvent } from "@/lib/client/api";
 import type { RunEventType } from "@/lib/events";
-import type { Know, Profile } from "@/lib/types";
+import type { Connection, Know, Profile } from "@/lib/types";
 import { InputScreen } from "@/components/screens/InputScreen";
 import { OrbitScreen } from "@/components/screens/OrbitScreen";
 import { ResultsScreen } from "@/components/screens/ResultsScreen";
@@ -215,6 +215,33 @@ export default function Home() {
     sendKnow({ personId, dismiss: true }, () => {});
   };
 
+  // #29: the server proves the name works at D's org, adds them to the org ring and taps them.
+  const onKnowName = async (dId: string, name: string): Promise<string | null> => {
+    if (!api || !runId.current) return "No run yet";
+    const r = await api.knowName(runId.current, dId, name);
+    if (!r.ok) return r.reason;
+    dispatch({ type: "boost", events: r.events, know: r.know });
+    return null;
+  };
+
+  // #31: the CSV was parsed in the browser; only names, companies and positions go up.
+  const onConnections = async (list: Connection[]): Promise<string> => {
+    if (!api || !runId.current) throw new Error("No run yet");
+    const r = await api.connections(runId.current, list);
+    dispatch({ type: "boost", events: r.events });
+    return `Read ${list.length} connections: ${r.matched} already around your targets, ${r.added} added at their companies.`;
+  };
+
+  // #30: the server reads the names off the screenshot and drops it.
+  const onMutuals = async (dId: string, image: string): Promise<string> => {
+    if (!api || !runId.current) throw new Error("No run yet");
+    const r = await api.mutuals(runId.current, dId, image);
+    dispatch({ type: "boost", events: r.events });
+    return r.names
+      ? `Read ${r.names} names: ${r.matched} already found, ${r.added} added. Tap the ones you know.`
+      : "No names found in that screenshot.";
+  };
+
   const loadRejected = async () => {
     if (!api || !runId.current) throw new Error("no run yet");
     if (api.mock) throw new Error("not recorded in mock mode");
@@ -301,7 +328,7 @@ export default function Home() {
   if (!opts || loading) screen = <main className="p-6 text-muted">{loading ? "Reopening your run…" : null}</main>;
   else if (s.screen === "input") screen = <InputScreen onSubmit={submit} initial={prefill} mock={opts.mock} />;
   else if (s.screen === "orbit") screen = (
-    <OrbitScreen s={s} h={{ onKnow, onUnknow, onDismiss, onFocus: dId => dispatch({ type: "focusTarget", dId }), onFindPaths: findPaths, onRetry: retry, onLoadRejected: loadRejected, onNewGoal: newGoal }} />
+    <OrbitScreen s={s} h={{ onKnow, onUnknow, onDismiss, onFocus: dId => dispatch({ type: "focusTarget", dId }), onFindPaths: findPaths, onRetry: retry, onLoadRejected: loadRejected, onNewGoal: newGoal, onKnowName, onConnections, onMutuals }} />
   );
   else if (s.screen === "results") screen = (
     <ResultsScreen s={s} regen={regen} cardError={cardError}

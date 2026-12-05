@@ -223,14 +223,19 @@ export function summarize(id: StepId, s: RunSnapshot): string {
 
 export type KnowResult = { ok: true } | { ok: false; status: 404 | 409; error: string };
 
+// Taps (and boosters, which add people to tap) are open while researching, ready or completed.
+export function tapsOpen(h: RunHandle): boolean {
+  const s = h.snap.status;
+  return !ranking.has(h) && (s === "researching" || s === "ready" || s === "completed");
+}
+
+export const tapsClosedReason = (h: RunHandle) => `Taps are closed while the run is ${ranking.has(h) ? "ranking" : h.snap.status}`;
+
 // Tap, untap or dismiss (05 § Know taps and voice notes). Saved to the snapshot every time.
 export function applyKnow(h: RunHandle, body: KnowBody): KnowResult {
   const pid = body.personId;
   if (!h.snap.people[pid]) return { ok: false, status: 404, error: `Unknown personId: ${pid}` };
-  const s = h.snap.status;
-  if (ranking.has(h) || (s !== "researching" && s !== "ready" && s !== "completed")) {
-    return { ok: false, status: 409, error: `Taps are closed while the run is ${ranking.has(h) ? "ranking" : s}` };
-  }
+  if (!tapsOpen(h)) return { ok: false, status: 409, error: tapsClosedReason(h) };
   if ("remove" in body) delete h.snap.knows[pid];
   else if ("dismiss" in body) { if (!h.snap.dismissed.includes(pid)) h.snap.dismissed.push(pid); }
   else h.snap.knows[pid] = { personId: pid, closeness: body.closeness, ...(body.voiceNote ? { voiceNote: body.voiceNote } : {}), at: Date.now() };
