@@ -7,7 +7,7 @@ import { anySignal, httpFetch } from "./http";
 import { pools } from "./limits";
 import type { RunHandle } from "./registry";
 import { canonicalUrl, domainOf, hostMatches, hostOf, isSnippetOnly, toIsoDate } from "./search";
-import type { Page } from "./types";
+import type { Page, PageImage } from "./types";
 
 export type FetchPageOpts = {
   signal?: AbortSignal;
@@ -26,7 +26,7 @@ const FAILURE_TTL_MS = 60 * 60 * 1000;
 const MAX_REDIRECTS = 5;
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
-type Parsed = { title: string; text: string; links: string[]; date: string | "unknown" };
+type Parsed = { title: string; text: string; links: string[]; date: string | "unknown"; images?: PageImage[] };
 
 export async function fetchPage(url: string, fallbackSnippet?: string, opts: FetchPageOpts = {}): Promise<Page | null> {
   const canon = canonicalUrl(url);
@@ -66,7 +66,7 @@ async function readPage(url: string, domain: string, fallbackSnippet: string | u
   const host = hostOf(url);
   const jinaFirst = getEnv().JINA_DOMAINS.some(d => hostMatches(host, d.toLowerCase()));
   const make = (p: Parsed, via: Page["via"]): Page => ({
-    url, domain, via, title: p.title, links: p.links,
+    url, domain, via, title: p.title, links: p.links, ...(p.images?.length ? { images: p.images } : {}),
     date: toIsoDate(opts.publishedDate) ?? p.date,
     text: cleanText(p.text, opts.focal),
   });
@@ -162,12 +162,13 @@ export async function parseHtml(html: string, url: string): Promise<Parsed> {
   const doc = dom.window.document;
   try {
     const links = extractLinks(doc);
+    const images = extractImages(doc);
     const date = extractDate(doc);
     doc.querySelectorAll("script:not([type='application/ld+json']), style, noscript, template").forEach(el => el.remove());
     const bodyText = doc.body?.textContent ?? "";
     const article = new Readability(doc).parse();
     const text = article?.textContent && article.textContent.trim().length >= MIN_TEXT ? article.textContent : bodyText;
-    return { title: (article?.title || doc.title || "").trim(), text, links, date };
+    return { title: (article?.title || doc.title || "").trim(), text, links, date, images };
   } finally {
     dom.window.close();
   }
@@ -181,6 +182,66 @@ export function extractLinks(doc: Document): string[] {
     if (out.size >= 200) break;
   }
   return [...out];
+}
+
+const MAX_IMAGES = 100;
+const MAX_NEARBY = 160;
+// Elements that usually hold a name in a team card or figure.
+const NAME_LIKE = "h1, h2, h3, h4, h5, h6, figcaption, strong, b, [itemprop='name'], [class*='name']";
+
+/**
+ * The first 100 <img>s as { src (absolute), alt, nearbyText } (#27). Hidden and presentational
+ * images are skipped. nearbyText is the figcaption, else the name-like text of the smallest
+ * container that holds only this image, else that container's text if it is short; "" when the
+ * nearest text also covers other images (a group or a gallery), so it can't name this one.
+ */
+export function extractImages(doc: Document): PageImage[] {
+  const out: PageImage[] = [];
+  for (const el of Array.from(doc.querySelectorAll("img")).slice(0, MAX_IMAGES)) {
+    const img = el as HTMLImageElement;
+    if (img.getAttribute("role") === "presentation" || img.getAttribute("aria-hidden") === "true" || isTiny(img)) continue;
+    const src = imageSrc(img, doc.baseURI);
+    if (!src) continue;
+    out.push({ src, alt: squash(img.getAttribute("alt") ?? ""), nearbyText: nearbyText(img, doc) });
+  }
+  return out;
+}
+
+const squash = (s: string) => s.replace(/\s+/g, " ").trim();
+
+function isTiny(img: Element): boolean {
+  const w = Number(img.getAttribute("width")), h = Number(img.getAttribute("height"));
+  return (w > 0 && w < 40) || (h > 0 && h < 40);
+}
+
+// Lazy loaders keep the real URL in data-src / srcset and a placeholder in src.
+function imageSrc(img: Element, base: string): string | undefined {
+  const firstSrcset = (img.getAttribute("srcset") ?? img.getAttribute("data-srcset") ?? "").split(",")[0]?.trim().split(/\s+/)[0];
+  for (const raw of [img.getAttribute("src"), img.getAttribute("data-src"), img.getAttribute("data-lazy-src"), firstSrcset]) {
+    if (!raw || raw.startsWith("data:")) continue;
+    try {
+      const u = new URL(raw, base);
+      if (u.protocol === "http:" || u.protocol === "https:") return u.toString();
+    } catch { /* not a URL */ }
+  }
+  return undefined;
+}
+
+function nearbyText(img: Element, doc: Document): string {
+  const fig = img.closest("figure");
+  if (fig && fig.querySelectorAll("img").length === 1) {
+    const cap = squash(fig.querySelector("figcaption")?.textContent ?? "");
+    if (cap) return cap.slice(0, MAX_NEARBY);
+  }
+  for (let el = img.parentElement, depth = 0; el && el !== doc.body && depth < 4; el = el.parentElement, depth++) {
+    if (el.querySelectorAll("img").length > 1) return "";
+    const text = squash(el.textContent ?? "");
+    if (!text) continue;
+    const names = Array.from(el.querySelectorAll(NAME_LIKE)).map(n => squash(n.textContent ?? "")).filter(Boolean);
+    if (names.length) return names.join(" · ").slice(0, MAX_NEARBY);
+    return text.length <= MAX_NEARBY ? text : "";
+  }
+  return "";
 }
 
 // article:published_time -> JSON-LD datePublished -> <time datetime> -> "unknown" (D9).
