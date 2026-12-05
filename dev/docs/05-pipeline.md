@@ -823,6 +823,7 @@ A hook is a recent, specific thing D said or did: `{ hook, url, date }`. Hooks m
 
 ```
 From these pages, list up to 3 recent, specific things {D.name} ({D.headline}) said or did.
+[when D has an org] They work at {org} now. If something happened at an earlier job, name that company in the hook ("at Acme, before {org}").
 Return JSON {"hooks":[{"hook":"<= 20 words","quote":"verbatim sentence","url","date"}]}
 Only things the pages state. Return {"hooks":[]} if none.
 PAGES: ...
@@ -908,6 +909,7 @@ export function unknownProperNouns(m: Messages, inputs: string): string[] {
 ```
 {A.name} wants to reach {D.name} ({D.headline}) for this goal: {goal.intent}.
 There is no warm path yet.
+[when D has an org] {D.name} works at {org} now. Keep every step about {D.name} and {org}: a hook from an earlier job may be the topic of a comment, but never suggest promoting, reviewing or tagging another company's product.
 What {D.name} has done recently (with sources): {hooks}
 Write 3 specific public steps {A.name} can take this week to become known to
 {D.name} before asking for anything: a thoughtful comment on a specific post, a

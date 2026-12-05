@@ -2,7 +2,7 @@
 import { z } from "zod";
 import type { Hook } from "../types";
 
-export type FallbackInput = { aName: string; d: { name: string; headline?: string }; intent: string; hooks: Hook[] };
+export type FallbackInput = { aName: string; d: { name: string; headline?: string; org?: string }; intent: string; hooks: Hook[] };
 
 export const schema = z.object({
   steps: z.array(z.object({ action: z.string(), where: z.string(), url: z.string(), why: z.string() })),
@@ -12,8 +12,12 @@ export type FallbackOut = z.infer<typeof schema>;
 
 export function build(i: FallbackInput): string {
   const hooks = i.hooks.map(h => `- ${h.hook} (${h.url}, ${h.date})`).join("\n");
+  // Run 6 (Dec 5): without the org, the plan told the user to review a product from the
+  // target's previous employer and tag the current one. Every step stays on the current org.
+  const org = i.d.org ? `
+${i.d.name} works at ${i.d.org} now. Keep every step about ${i.d.name} and ${i.d.org}: a hook from an earlier job may be the topic of a comment, but never suggest promoting, reviewing or tagging another company's product.` : "";
   return `${i.aName} wants to reach ${i.d.name} (${i.d.headline || "no headline"}) for this goal: ${i.intent}.
-There is no warm path yet.
+There is no warm path yet.${org}
 What ${i.d.name} has done recently (with sources):
 ${hooks}
 Write 3 specific public steps ${i.aName} can take this week to become known to
