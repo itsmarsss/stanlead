@@ -1,5 +1,6 @@
 // Streams a run's events as SSE (dev/docs/04-api-and-events.md § Server: streaming a run).
 import type { RunHandle } from "./registry";
+import type { RunEvent } from "./events";
 
 export const SSE_HEADERS = {
   "Content-Type": "text/event-stream; charset=utf-8",
@@ -32,4 +33,10 @@ export function sseFrom(h: RunHandle, after: number, signal: AbortSignal, endOn:
     },
   });
   return new Response(stream, { headers: SSE_HEADERS });
+}
+
+// A finished run re-attached with GET …/events: the stored events after the cursor, then close.
+export function sseList(events: RunEvent[]) {
+  const body = events.map(ev => `id: ${ev.seq}\ndata: ${JSON.stringify(ev)}\n\n`).join("");
+  return new Response(body, { headers: SSE_HEADERS });
 }
