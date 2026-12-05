@@ -3,9 +3,12 @@
 // handed to the client when it's valid, and the page sends no Referer, so the bridge's link
 // never leaks to a source it opens.
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { PathCardView } from "@/components/PathCardView";
 import { DEMO_CARD_ID, demoCard, getPublicCard } from "@/lib/cards";
+import { getEnv } from "@/lib/env";
+import { ogSummary } from "@/lib/og";
 import type { PublicCard } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -20,17 +23,32 @@ async function load({ params, searchParams }: Props): Promise<{ card?: PublicCar
   return { card, k: card?.bridge ? k : undefined };
 }
 
+// Titles and the preview (opengraph-image.tsx) come from the target view's facts, and URLs are
+// built from the request's origin, never its query, so the bridge token can't reach a meta tag.
 export async function generateMetadata(props: Props): Promise<Metadata> {
   const { card } = await load(props);
-  const base: Metadata = { robots: { index: false, follow: false }, referrer: "no-referrer" };
+  const base: Metadata = { robots: { index: false, follow: false }, referrer: "no-referrer", metadataBase: await origin() };
   if (!card) return { ...base, title: "Path Card · Bridge" };
-  const a = card.people[card.path.nodes[0]]?.name ?? card.a.name;
-  const d = card.people[card.path.nodes.at(-1)!]?.name;
+  const og = ogSummary(card);
   return {
     ...base,
-    title: card.bridge ? `${a} is asking for an intro · Bridge` : `${a} would like to talk · Bridge`,
-    description: d ? `A Path Card from ${a} to ${d}, with a source for every link.` : undefined,
+    title: card.bridge ? `${og.chain[0]} is asking for an intro · Bridge` : og.title,
+    description: og.description,
+    openGraph: { title: og.title, description: og.description, siteName: "Bridge", type: "website" },
+    twitter: { card: "summary_large_image", title: og.title, description: og.description },
   };
+}
+
+// The preview image needs an absolute URL a chat app can fetch: PUBLIC_BASE_URL when set, else
+// the host the link was opened on (as card links do, lib/cards.ts publicBase).
+async function origin(): Promise<URL | undefined> {
+  if (process.env.PUBLIC_BASE_URL?.trim()) return new URL(getEnv().PUBLIC_BASE_URL);
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host");
+  if (!host) return undefined;
+  const local = /^(localhost|127\.|\[::1\])/.test(host);
+  const proto = h.get("x-forwarded-proto")?.split(",")[0].trim() ?? (local ? "http" : "https");
+  try { return new URL(`${proto}://${host}`); } catch { return undefined; }
 }
 
 export default async function PathCardPage(props: Props) {
