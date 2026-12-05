@@ -161,6 +161,8 @@ export default function Home() {
     const id = runId.current;
     // Phase 2 stops research on the server, and its stream carries research.done, so the
     // phase-1 stream can be dropped here.
+    // The mock has one recorded phase 2; once it has played, its seqs are already seen.
+    if (api.mock && latest.current.lastSeq >= 0 && (latest.current.paths.length || latest.current.fallback)) return dispatch({ type: "showResults" });
     const signal = newStream();
     dispatch({ type: "findPaths" });
     void follow(api, (on, sg) => api.findPaths(id, latest.current.focusD, on, sg), signal);
@@ -187,9 +189,11 @@ export default function Home() {
     api.know(runId.current, body).catch(err => { rollback(); setToast(`Couldn't save that: ${errMessage(err)}`); });
   };
 
-  const onKnow = (personId: string, closeness: 1 | 2 | 3) => {
+  // voiceNote: undefined keeps the saved note; "" clears it.
+  const onKnow = (personId: string, closeness: 1 | 2 | 3, voiceNote?: string) => {
     const prev = latest.current.knows[personId];
-    const know: Know = { personId, closeness, voiceNote: prev?.voiceNote, at: Date.now() };
+    const note = voiceNote === undefined ? prev?.voiceNote : voiceNote || undefined;
+    const know: Know = { personId, closeness, voiceNote: note, at: Date.now() };
     dispatch({ type: "know", know });
     sendKnow(knowBody(know), () => dispatch(prev ? { type: "know", know: prev } : { type: "unknow", personId }));
   };
@@ -201,6 +205,12 @@ export default function Home() {
   const onDismiss = (personId: string) => {
     dispatch({ type: "dismiss", personId });
     sendKnow({ personId, dismiss: true }, () => {});
+  };
+
+  const loadRejected = async () => {
+    if (!api || !runId.current) throw new Error("no run yet");
+    if (api.mock) throw new Error("not recorded in mock mode");
+    return (await api.getRun(runId.current)).rejected;
   };
 
   const regenerate = (pathId: string, style: "mine" | "generic") => {
@@ -230,7 +240,7 @@ export default function Home() {
   if (!opts || loading) screen = <main className="p-6 text-muted">{loading ? "Reopening your run…" : null}</main>;
   else if (s.screen === "input") screen = <InputScreen onSubmit={submit} initial={prefill} mock={opts.mock} />;
   else if (s.screen === "orbit") screen = (
-    <OrbitScreen s={s} h={{ onKnow, onUnknow, onDismiss, onFocus: dId => dispatch({ type: "focusTarget", dId }), onFindPaths: findPaths, onRetry: retry }} />
+    <OrbitScreen s={s} h={{ onKnow, onUnknow, onDismiss, onFocus: dId => dispatch({ type: "focusTarget", dId }), onFindPaths: findPaths, onRetry: retry, onLoadRejected: loadRejected, onNewGoal: newGoal }} />
   );
   else if (s.screen === "results") screen = (
     <ResultsScreen s={s} h={{ onSelect, onStyle, onEdit, onBack: () => dispatch({ type: "backToOrbit" }), onNewGoal: newGoal }} />
