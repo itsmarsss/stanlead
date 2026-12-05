@@ -48,7 +48,7 @@ No keys yet? Frontend work only needs the mock streams: open **http://localhost:
 |---|---|
 | `/` | The app |
 | `/?mock=1` | The app against recorded event streams (no keys) |
-| `/?demo=<label>` | Pre-fills a pinned demo run's profile and goal |
+| `/?demo=<label>` | Pre-fills a pinned demo run's profile and goal; submitting it replays that run (`npx tsx scripts/record-demo.ts` pins a synthetic `demo` offline; `npm run cli -- --goal … --live --know "Name:3" --pin demo` pins a real one) |
 | `/?run=<id>` | Reopens a run (also what the page uses after a reload) |
 | `/?live=1` | Forces a live run even if the goal is cached |
 | `/c/<id>` · `/c/<id>?k=<token>` | A Path Card: target view · bridge view |
