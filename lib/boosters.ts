@@ -17,6 +17,7 @@ import { search, toIsoDate, type SearchResult } from "./search";
 import { edgeId, hasFullName, newMid } from "./steps/shared";
 import type { Connection, Edge, Near, Person } from "./types";
 import { norm, orgEvidenceOk } from "./verify";
+import { knowNameObjective } from "./objectives";
 
 export type BoostEvent = DistributiveOmit<Extract<RunEvent, { type: "person.near" | "person.suggested" | "people.merged" }>, "seq" | "t">;
 
@@ -83,7 +84,7 @@ export async function knowName(h: RunHandle, dId: string, name: string, signal?:
   const sig = AbortSignal.any([AbortSignal.timeout(KNOW_NAME_MS), ...(signal ? [signal] : [])]);
   const queries = [`"${name}" "${org}"`, `site:linkedin.com/in "${name}" "${org}"`];
   // Two calls; search() itself queues them on the shared search pool.
-  const lists = await Promise.all(queries.map(q => search(q, 5, sig, h).catch(() => [] as SearchResult[])));
+  const lists = await Promise.all(queries.map(q => search(q, 5, sig, h, knowNameObjective(name, org)).catch(() => [] as SearchResult[])));
   const proof = proveAtOrg(name, org, lists.flat());
   if (!proof) return fail;
   return addToOrgRing(h, dId, org, proof);

@@ -10,6 +10,7 @@ import type { RunSnapshot } from "../types";
 import { focalOf, orbitState, processResult } from "./extract";
 import { soft } from "./shared";
 import type { StepCtx } from "./types";
+import { asideObjective } from "../objectives";
 
 export const ASIDE_PRIORITY = 90;
 const TOP_N = 4;
@@ -44,7 +45,7 @@ export function asideWork(q: OrbitQueue, ctx: StepCtx) {
     priority: ASIDE_PRIORITY, kind: "aside",
     run: async () => {
       if (q.pagesLeft("aside") <= 0) return;
-      const results = await soft(() => search(query, TOP_N, ctx.signal, ctx.run), []);
+      const results = await soft(() => search(query, TOP_N, ctx.signal, ctx.run, asideObjective(ctx.snap.people.a ?? a)), []);
       for (const r of results) q.push(page(r, `A:q${i + 1}`));
     },
   }));
