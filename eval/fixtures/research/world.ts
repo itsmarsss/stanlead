@@ -1,7 +1,8 @@
-// A hand-written research world for the phase-1 tests (#11-#14): pages, search results and
-// model replies for one goal. Names and URLs are placeholders, like the mock streams in
+// A hand-written research world for the pipeline tests (#11-#17, #23): pages, search results and
+// model replies for one goal, phase 1 and phase 2. scripts/record-demo.ts also records the
+// synthetic cached demo from it. Names and URLs are placeholders, like the mock streams in
 // eval/fixtures/*.jsonl; nothing here is a real person or a recorded live run. Used only by tests.
-import { htmlPage, orbitKey, peopleUrl, type ExaResult, type FakeWorld } from "../../../lib/testing/fakeNet";
+import { htmlPage, orbitKey, peopleUrl, type ExaResult, type FakeWorld } from "../../../lib/testing/fakeFetch";
 
 export const PROFILE = { name: "Kay Brooks", about: "beauty creator, 40k on YouTube", links: ["https://linktr.ee/kaybeauty"] };
 export const GOAL = "get a skincare brand deal";
@@ -15,6 +16,16 @@ export const URL = {
   collab: "https://youtube.example/kay-jordan-collab",
   mayaLi: "https://www.linkedin.com/in/example-maya",
   devLi: "https://www.linkedin.com/in/example-dev",
+  mayaFund: "https://glowrecipe.example/blog/creator-fund",
+  mayaPodcast: "https://podcast.example/ep20",
+  devBlog: "https://topicals.example/news/creator-budget",
+};
+
+// The taps the e2e test and the recorded demo make (by name): the worked example's three paths.
+export const DEMO_TAPS: Record<string, { closeness: 1 | 2 | 3; voiceNote?: string }> = {
+  "Jordan Park": { closeness: 3, voiceNote: "We filmed a night routine collab together last summer" },
+  "Sam Okafor": { closeness: 2 },
+  "Priya Shah": { closeness: 3 },
 };
 
 export const SAMPLE_REAL = "Every Sunday I test one new serum on my oily skin and tell you the truth, even when the brand sent it for free.";
@@ -48,6 +59,17 @@ export const PAGES: Record<string, string> = {
   [URL.collab]: htmlPage("Night routine collab", [
     "Kay Brooks and Jordan Park filmed a nighttime skincare routine together for both channels.",
   ], [], "2025-08-15"),
+  // Hook pages (#16): recent things the targets said or did.
+  [URL.mayaFund]: htmlPage("Introducing the creator fund | Glow Recipe", [
+    "Maya Lee announced a new creator fund for mid-size skincare creators in January.",
+    "The fund pays creators for honest long-term reviews rather than one-off posts, Maya Lee said.",
+  ], [], "2026-01-20"),
+  [URL.mayaPodcast]: htmlPage("Glow Talk episode 20", [
+    "On episode 20, Maya Lee explained that she reads every creator pitch that includes real skin results.",
+  ], [], "2026-02-11"),
+  [URL.devBlog]: htmlPage("Our creator budget | Topicals", [
+    "Dev Rao wrote that the brand will double its creator budget this year, with a focus on acne-prone skin.",
+  ], [], "2026-03-02"),
 };
 
 const SEARCH: { match: (q: string, domains: string[]) => boolean; results: ExaResult[] }[] = [
@@ -63,6 +85,13 @@ const SEARCH: { match: (q: string, domains: string[]) => boolean; results: ExaRe
   { match: q => /creator week 2025 panel speakers/i.test(q), results: [{ url: URL.speakers, title: "Creator Week 2025 speakers" }] },
   { match: q => /"Dev Rao" podcast OR interview OR panel/i.test(q), results: [{ url: URL.podcast, title: "Glow Talk episode 12" }] },
   { match: q => /"Kay Brooks" collab/i.test(q), results: [{ url: URL.collab, title: "Night routine collab" }] },
+  // Hooks searches (05 § Step 7 → Hooks).
+  { match: q => /"Maya Lee" interview OR podcast OR post/i.test(q), results: [
+    { url: URL.mayaFund, title: "Introducing the creator fund | Glow Recipe", publishedDate: "2026-01-20" },
+    { url: URL.mayaPodcast, title: "Glow Talk episode 20", publishedDate: "2026-02-11" },
+  ] },
+  { match: q => /"Glow Recipe" campaign OR launch/i.test(q), results: [{ url: URL.mayaFund, title: "Introducing the creator fund | Glow Recipe" }] },
+  { match: q => /"Dev Rao" interview OR podcast OR post/i.test(q), results: [{ url: URL.devBlog, title: "Our creator budget | Topicals" }] },
 ];
 
 const people = (list: object[]) => ({ people: list });
@@ -114,7 +143,87 @@ export const SPEC_REPLY = {
   why: "Mid-size brands run creator deals in-house",
 };
 
+// Phase-2 replies (#15-#17). Every name, org and link they use comes from the prompt.
+const HOOKS: Record<string, object[]> = {
+  "Maya Lee": [
+    { hook: "Launched a creator fund for mid-size skincare creators", quote: "Maya Lee announced a new creator fund for mid-size skincare creators in January.", url: URL.mayaFund, date: "2026-01-20" },
+    { hook: "Reads every pitch that shows real skin results", quote: "she reads every creator pitch that includes real skin results", url: URL.mayaPodcast, date: "2026-02-11" },
+    { hook: "Spoke at a summit in Milan", quote: "Maya Lee gave the keynote at the Milan beauty summit.", url: URL.mayaPodcast, date: "2026-02-11" },
+  ],
+  "Dev Rao": [
+    { hook: "Doubling the Topicals creator budget this year", quote: "Dev Rao wrote that the brand will double its creator budget this year", url: URL.devBlog, date: "2026-03-02" },
+  ],
+};
+
+function noteReply(prompt: string) {
+  const said = prompt.match(/Transcript: "([\s\S]*?)"\nReturn JSON/)?.[1] ?? "";
+  const words = said.split(/\s+/).slice(0, 8).join(" ");
+  if (/haven't talked in years/i.test(said)) return { closenessAdjust: 0, sharedContext: "did two collabs", lastContact: "years_ago", willingToAsk: true };
+  if (/don't really want to ask/i.test(said)) return { closenessAdjust: 0, sharedContext: words, lastContact: "unknown", willingToAsk: false };
+  return { closenessAdjust: 0, sharedContext: words, lastContact: "recent", willingToAsk: true };
+}
+
+function whyReply(prompt: string) {
+  const paths = JSON.parse(prompt.match(/PATHS: (\[[\s\S]*\])/)![1]) as { pathId: string; kind: string; nodes: { name: string }[]; edges: { relation: string }[] }[];
+  return { why: paths.map(p => {
+    const [b, d] = [p.nodes[1]?.name, p.nodes.at(-1)?.name];
+    const text = p.kind === "known" ? `You already know ${d}, and a public page links you two.`
+      : p.kind === "company" ? `${b} works at the same company as ${d}, so an internal intro is easy to ask for.`
+      : `${b} and ${d} have ${p.edges.length} public ${p.edges[0]?.relation ?? "link"} record${p.edges.length === 1 ? "" : "s"} together.`;
+    return { pathId: p.pathId, text };
+  }) };
+}
+
+const first = (name: string) => name.trim().split(/\s+/)[0];
+
+function messagesReply(prompt: string) {
+  const a = first(prompt.match(/^You write warm-introduction messages for (.+?)\./)?.[1] ?? "Me");
+  const hops = (prompt.match(/\nPATH: (.+)\n/)?.[1] ?? "").split(" -> ").map(x => first(x.replace(/ \(.*$/, "")));
+  const hookUrl = prompt.match(/HOOKS ABOUT D: [^\n]*?\((https?:\/\/[^,]+),/)?.[1] ?? null;
+  const generic = prompt.includes("Write in a clear, friendly, neutral tone.");
+  const d = hops.at(-1)!;
+  const toD = generic
+    ? `Hello ${d}, my name is ${a}. I review skincare for oily skin and would like to discuss a paid review series. Would a 15-minute call next week work?`
+    : `Hi ${d}! Your creator fund caught my eye. I test one serum every week on oily skin and tell people the truth. Want to do a 15-minute call next week?`;
+  const withD = [
+    { point: "Why honest long-term reviews fit the creator fund", url: hookUrl },
+    { point: "What a paid review series could look like", url: null },
+    { point: "Audience: oily and acne-prone skin", url: "https://made-up.example/not-a-hook" },
+  ];
+  if (hops.length === 2) return { toD, subjectLine: "Paid review series idea", talkingPoints: { withB: [], withD } };
+  const b = hops[1];
+  return {
+    toB: generic
+      ? `Hello ${b}, I hope you are well. Would you be willing to introduce me to ${d}? I would like to pitch a paid review series. It is fine to say no.`
+      : `Hey ${b}! Still smiling about our collab. Could you intro me to ${d}? I want to pitch a paid review series, and I can shout out your channel in return. Totally fine to say no. The card link is below.`,
+    forwardable: `${a} reviews skincare for oily skin and would love 15 minutes with ${d} about a paid review series.`,
+    toD,
+    subjectLine: "Paid review series idea",
+    talkingPoints: { withB: ["Our collab", `The intro to ${d}`, "A shout-out in return"], withD },
+  };
+}
+
+function fallbackReply(prompt: string) {
+  const urls = [...prompt.matchAll(/^- .+ \((https?:\/\/[^,]+), /gm)].map(m => m[1]);
+  if (!urls.length) return { steps: [] };
+  const at = (i: number) => urls[i % urls.length];
+  return { steps: [
+    { action: "Leave a thoughtful comment on the creator fund post", where: "the creator fund announcement", url: at(0), why: "Shows you follow their work" },
+    { action: "Share a routine that builds on their advice", where: "your channel, linking their post", url: at(1), why: "Builds on what they care about" },
+    { action: "Reply with real skin results", where: "the podcast episode thread", url: at(2), why: "They read pitches with results" },
+    { action: "Email the whole team", where: "a made-up page", url: "https://made-up.example/team", why: "Not a hook" },
+  ] };
+}
+
 export function llmReply(prompt: string): unknown {
+  if (prompt.startsWith("The user described their relationship with")) return noteReply(prompt);
+  if (prompt.startsWith("For each path, write one sentence")) return whyReply(prompt);
+  if (prompt.startsWith("From these pages, list up to 3 recent")) {
+    const name = prompt.match(/specific things (.+?) \(/)?.[1] ?? "";
+    return { hooks: HOOKS[name] ?? [] };
+  }
+  if (prompt.startsWith("You write warm-introduction messages for")) return messagesReply(prompt);
+  if (prompt.includes("There is no warm path yet.")) return fallbackReply(prompt);
   if (prompt.startsWith("You summarise who the user is")) {
     return {
       aboutA: "Kay Brooks is a beauty creator with 40k YouTube subscribers who reviews skincare for oily skin.",

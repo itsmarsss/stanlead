@@ -1,0 +1,98 @@
+// Hooks: recent, specific things a target said or did (dev/docs/05-pipeline.md § Step 7 → Hooks,
+// #16). 2 searches, up to 3 pages, one fast-model call, and the same quote check as edges: a hook
+// is kept only if its quote is on the page it cites. At most 3 per target, in snap.hooks[dId].
+// Prefetched during phase 1 (lib/steps/hooks-prefetch.ts); phase 2 reuses them or gathers now.
+import { fetchPage } from "./fetchPage";
+import { llm } from "./llm";
+import { hooksPrompt } from "./prompts/hooks";
+import type { RunHandle } from "./registry";
+import { canonicalUrl, search, type SearchResult } from "./search";
+import { soft } from "./steps/shared";
+import type { Hook, Page, Person } from "./types";
+import { verifyQuote } from "./verify";
+
+export const HOOK_PAGES = 3;
+const MAX_HOOKS = 3;
+const TOP_N = 4;
+const PAGE_CHARS = 4_000;
+
+export function hookQueries(d: Pick<Person, "name" | "org">, year = new Date().getFullYear()): string[] {
+  const out = [`"${d.name}" interview OR podcast OR post ${year}`];
+  if (d.org) out.push(`"${d.org}" campaign OR launch`);
+  return out;
+}
+
+export type GatherOpts = {
+  take?: () => boolean;        // reserves one page of a cap (the orbit's hooks:<dId>); false = stop
+  onPage?: () => void;         // a page was read (the honesty counter)
+};
+
+/** Searches, reads and extracts hooks for one target. null when the model call failed (never stored). */
+export async function gatherHooks(h: RunHandle, dId: string, signal?: AbortSignal, o: GatherOpts = {}): Promise<Hook[] | null> {
+  const d = h.snap.people[dId];
+  if (!d) return [];
+  const lists = await Promise.all(hookQueries(d).map(q => soft(() => search(q, TOP_N, signal, h), [] as SearchResult[])));
+  const seen = new Set<string>();
+  const picks: SearchResult[] = [];
+  for (const r of lists.flat()) {
+    const url = canonicalUrl(r.url);
+    if (seen.has(url)) continue;
+    seen.add(url);
+    if (picks.length >= HOOK_PAGES || (o.take && !o.take())) break;
+    picks.push(r);
+  }
+  const read = await Promise.all(picks.map(r => soft(
+    () => fetchPage(r.url, r.snippet, { signal, focal: [d.name, ...d.aliases], publishedDate: r.publishedDate, title: r.title, h }),
+    null,
+  )));
+  const pages = read.filter((p): p is Page => !!p);
+  pages.forEach(() => o.onPage?.());
+  if (!pages.length || signal?.aborted) return signal?.aborted ? null : [];
+
+  const out = await llm({
+    tier: "fast", tag: "hooks", signal, schema: hooksPrompt.schema,
+    prompt: hooksPrompt.build({
+      name: d.name, headline: d.headline,
+      pages: pages.map(p => ({ url: p.url, date: p.date, text: p.text.slice(0, PAGE_CHARS) })),
+    }),
+  }, h);
+  if (!out) return null;
+  return checkHooks(out.hooks, pages);
+}
+
+/** Keeps hooks whose url is a page we read and whose quote is on that page (max 3). */
+export function checkHooks(raw: { hook: string; quote: string; url: string; date?: string | null }[], pages: Page[]): Hook[] {
+  const byUrl = new Map(pages.map(p => [canonicalUrl(p.url), p]));
+  const out: Hook[] = [];
+  for (const x of raw) {
+    const page = byUrl.get(canonicalUrl(x.url));
+    const hook = x.hook.trim();
+    if (!page || !hook || !verifyQuote(x.quote, page.text).ok) continue;
+    if (out.some(o => o.url === page.url && o.hook === hook)) continue;
+    const date = x.date && !Number.isNaN(new Date(x.date).getTime()) ? x.date : page.date;
+    out.push({ hook, url: page.url, date });
+    if (out.length === MAX_HOOKS) break;
+  }
+  return out;
+}
+
+// One gather per (run, target) at a time: the prefetch, the messages step and the fallback share it.
+const inflight = new WeakMap<RunHandle, Map<string, Promise<Hook[]>>>();
+
+/** snap.hooks[dId] if already gathered (even if empty), else gathers now and stores the result. */
+export function hooksFor(h: RunHandle, dId: string, signal?: AbortSignal, o: GatherOpts = {}): Promise<Hook[]> {
+  const have = h.snap.hooks[dId];
+  if (have) return Promise.resolve(have);
+  let runs = inflight.get(h);
+  if (!runs) { runs = new Map(); inflight.set(h, runs); }
+  const running = runs.get(dId);
+  if (running) return running;
+  const p = gatherHooks(h, dId, signal, o)
+    .then(hooks => {
+      if (hooks) h.snap.hooks[dId] = hooks;
+      return hooks ?? [];
+    })
+    .finally(() => runs!.delete(dId));
+  runs.set(dId, p);
+  return p;
+}

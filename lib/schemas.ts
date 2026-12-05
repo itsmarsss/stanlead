@@ -37,6 +37,10 @@ export const MessagesBody = z.object({
   style: z.enum(["mine", "generic"]).optional(),
 }).strict();
 
+// A demo label goes in a URL (/?demo=<label>): short, lowercase, url-safe. Added in #23.
+export const DemoLabel = z.string().trim().min(1).max(40).regex(/^[a-z0-9][a-z0-9_-]*$/, "use a-z, 0-9, - or _");
+export const PinBody = z.object({ label: DemoLabel }).strict();
+
 export const CardCreateBody = z.object({ runId: z.string().min(1), pathId: z.string().min(1) }).strict();
 
 export const VouchLevelSchema = z.enum(["intro", "mention", "advice", "not_now"]);
@@ -52,6 +56,7 @@ export type KnowBody = z.infer<typeof KnowBody>;
 export type PathsBody = z.infer<typeof PathsBody>;
 export type MessagesBody = z.infer<typeof MessagesBody>;
 export type CardCreateBody = z.infer<typeof CardCreateBody>;
+export type PinBody = z.infer<typeof PinBody>;
 export type VouchFields = z.infer<typeof VouchFields>;
 
 // ---- Core types ----
