@@ -56,11 +56,11 @@ export const OrbitChip = forwardRef<HTMLButtonElement, Props>(function OrbitChip
         ) : initials(person.name)}
       </span>
       <span className="flex min-w-0 flex-1 flex-col leading-tight">
-        <span className="flex items-center gap-1.5">
-          <span className="truncate text-[15px] font-semibold">{person.name}</span>
+        <span className="truncate text-[15px] font-semibold">{person.name}</span>
+        <span className="flex min-w-0 items-center gap-1.5">
           {known && closeness && <ClosenessDots closeness={closeness} light />}
+          <span className={`truncate text-[12px] ${known ? "text-white/80" : suggested ? "font-medium text-accent" : "text-muted"}`}>{sub}</span>
         </span>
-        <span className={`truncate text-[12px] ${known ? "text-white/80" : suggested ? "font-medium text-accent" : "text-muted"}`}>{sub}</span>
       </span>
     </button>
   );

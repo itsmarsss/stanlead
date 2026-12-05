@@ -65,7 +65,7 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
     setOpenId(null);
     const el = opener.current;
     // The chip may have re-rendered; find it again by person id.
-    requestAnimationFrame(() => (el?.isConnected ? el : document.querySelector<HTMLElement>(`[data-person="${openId}"]`))?.focus());
+    setTimeout(() => (el?.isConnected ? el : document.querySelector<HTMLElement>(`[data-person="${openId}"]`))?.focus(), 0);
   };
 
   const popover = openId && s.people[openId] ? (() => {
