@@ -1,0 +1,147 @@
+// SQLite connection and the whole schema (dev/docs/07-cache-ops-testing.md § Database).
+// Server only: never import this from a client component.
+import Database from "better-sqlite3";
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+import { getEnv } from "./env";
+import { setEventSink } from "./registry";
+import type { RunEvent } from "./events";
+import type { RunSnapshot } from "./types";
+
+const MIGRATIONS = `
+CREATE TABLE IF NOT EXISTS kv (
+  key TEXT PRIMARY KEY,
+  kind TEXT,
+  value TEXT,
+  created_at INTEGER,
+  expires_at INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS runs (
+  id TEXT PRIMARY KEY,
+  run_key TEXT,
+  source_run_id TEXT,
+  profile TEXT, goal TEXT,
+  status TEXT,
+  snapshot TEXT,
+  created_at INTEGER,
+  updated_at INTEGER,
+  pinned_label TEXT
+);
+CREATE INDEX IF NOT EXISTS runs_key ON runs(run_key, status, created_at);
+
+CREATE TABLE IF NOT EXISTS run_events (
+  run_id TEXT, seq INTEGER, phase INTEGER, t INTEGER, event TEXT,
+  PRIMARY KEY (run_id, seq)
+);
+
+CREATE TABLE IF NOT EXISTS cards (
+  id TEXT PRIMARY KEY,
+  run_id TEXT, path_id TEXT,
+  bridge_token TEXT,
+  rung TEXT,
+  payload TEXT,
+  created_at INTEGER, accepted_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS cards_run ON cards(run_id, path_id);
+
+CREATE TABLE IF NOT EXISTS vouches (
+  card_id TEXT PRIMARY KEY,
+  level TEXT,
+  audio_path TEXT, mime TEXT,
+  created_at INTEGER
+);
+`;
+
+export const TABLES = ["kv", "runs", "run_events", "cards", "vouches"] as const;
+
+// Next dev hot reload re-evaluates modules; keeping the connection on globalThis avoids
+// opening a new one (and re-running migrations) on every edit.
+const g = globalThis as { __bridgeDb?: Database.Database };
+
+export function db(): Database.Database {
+  if (g.__bridgeDb) return g.__bridgeDb;
+  const path = getEnv().CACHE_PATH;
+  if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
+  const conn = new Database(path);
+  conn.pragma("journal_mode = WAL");   // the server writes while scripts read
+  conn.exec(MIGRATIONS);
+  g.__bridgeDb = conn;
+  return conn;
+}
+
+export function dbOk(): boolean {
+  try {
+    return db().prepare("SELECT 1 AS ok").get() !== undefined;
+  } catch {
+    return false;
+  }
+}
+
+// ---- Runs ----
+
+export function saveSnapshot(s: RunSnapshot): void {
+  const now = Date.now();
+  db().prepare(`
+    INSERT INTO runs (id, run_key, source_run_id, profile, goal, status, snapshot, created_at, updated_at)
+    VALUES (@id, @runKey, @sourceRunId, @profile, @goal, @status, @snapshot, @createdAt, @now)
+    ON CONFLICT(id) DO UPDATE SET
+      status = excluded.status, snapshot = excluded.snapshot, updated_at = excluded.updated_at
+  `).run({
+    id: s.id, runKey: s.runKey, sourceRunId: s.sourceRunId ?? null,
+    profile: JSON.stringify(s.profile), goal: s.goal, status: s.status,
+    snapshot: JSON.stringify(s), createdAt: s.createdAt, now,
+  });
+}
+
+export function loadSnapshot(id: string): RunSnapshot | undefined {
+  const row = db().prepare("SELECT snapshot FROM runs WHERE id = ?").get(id) as { snapshot: string } | undefined;
+  return row ? (JSON.parse(row.snapshot) as RunSnapshot) : undefined;
+}
+
+export function insertEvent(runId: string, phase: 1 | 2, ev: RunEvent): void {
+  db().prepare("INSERT OR REPLACE INTO run_events (run_id, seq, phase, t, event) VALUES (?, ?, ?, ?, ?)")
+    .run(runId, ev.seq, phase, ev.t, JSON.stringify(ev));
+}
+
+export function events(runId: string, phase?: 1 | 2): RunEvent[] {
+  const rows = (phase === undefined
+    ? db().prepare("SELECT event FROM run_events WHERE run_id = ? ORDER BY seq").all(runId)
+    : db().prepare("SELECT event FROM run_events WHERE run_id = ? AND phase = ? ORDER BY seq").all(runId, phase)
+  ) as { event: string }[];
+  return rows.map(r => JSON.parse(r.event) as RunEvent);
+}
+
+// The newest completed run for this key, a pinned one first (07 § Replay).
+export function findLatestCompleted(runKey: string): { id: string; pinned: boolean } | undefined {
+  const row = db().prepare(`
+    SELECT id, pinned_label FROM runs WHERE run_key = ? AND status = 'completed'
+    ORDER BY (pinned_label IS NOT NULL) DESC, created_at DESC LIMIT 1
+  `).get(runKey) as { id: string; pinned_label: string | null } | undefined;
+  return row ? { id: row.id, pinned: row.pinned_label !== null } : undefined;
+}
+
+// A label names one run: pinning moves it off any run that had it before.
+export function pinRun(id: string, label: string): void {
+  const conn = db();
+  conn.transaction(() => {
+    conn.prepare("UPDATE runs SET pinned_label = NULL WHERE pinned_label = ?").run(label);
+    conn.prepare("UPDATE runs SET pinned_label = ? WHERE id = ?").run(label, id);
+  })();
+}
+
+export function findPinned(label: string): RunSnapshot | undefined {
+  const row = db().prepare("SELECT snapshot FROM runs WHERE pinned_label = ? ORDER BY updated_at DESC LIMIT 1")
+    .get(label) as { snapshot: string } | undefined;
+  return row ? (JSON.parse(row.snapshot) as RunSnapshot) : undefined;
+}
+
+// Every emitted event is persisted to run_events. Wired here (not in registry.ts) so the
+// registry stays free of SQLite for client-safe imports and unit tests.
+setEventSink(insertEvent);
+
+// Tests only.
+export function closeDbForTests() {
+  g.__bridgeDb?.close();
+  g.__bridgeDb = undefined;
+}
