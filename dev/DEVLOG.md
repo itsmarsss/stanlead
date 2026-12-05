@@ -15,6 +15,14 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sat Dec 5, 10:00 PM — Tim: eval harness and MVP check (#25, #43)
+**Did:** `npm run eval` (#25): offline by default on the fake world, `--live` for `eval/goals.json` (refuses without keys, D28). It re-runs `acceptEdge` / the org-evidence check on every stored edge against the cached page, checks hook pages, talking-point and earn-a-link links ⊆ hooks, every frozen Path Card (people = nodes, receipts are verified edges) and that the target view never carries the token or `toB`, then audits the raw model replies. Prints recognition yield, times and the demo-path check, writes `eval/reports/`. `--corrupt` overwrites a cached page and exits 1. Fixed: a reloaded Results screen now looks up the selected path's card (`GET /api/cards?runId&pathId`) and resumes polling.
+**Numbers (SYNTHETIC, fake world, not live):** 10 edges re-verified, 0 blocking failures; the audit caught all 7 deliberate bad outputs (Lena Ortiz's unsupported quote, Nina Volkova, the "Milan" hook, 3× the non-hook talking-point link, the non-hook fallback step). 331 unit tests (+11). MVP gate on a production build: mock run, recorded demo replay, card vouch → Vouched → Accepted, reload keeps the card, keyless run → Error → Use cached demo: all pass.
+**Broke / learned:** nothing live measured: still no keys on this machine. Hooks store no quote, so the eval can only check a hook's page was read; its quote is checked once, at extraction.
+**Next:** a person with keys fills `eval/goals.json` from the spike and runs `npm run eval -- --live --goal 1` (ask first: ~280k tokens).
+
+---
+
 ## Sat Dec 5, 8:45 PM — Tim: Path Cards (#21 #22)
 **Did:** `lib/cards.ts` and the card routes: create (frozen from the snapshot, D25 via the source run), owner lookup, the public card (the token never, `toB` only with it), the multipart vouch with audio (2 MB, webm / mp4 / mpeg / ogg, saved under `DATA_DIR/audio`), Range audio, and accept. `/c/[id]`: the bridge view (ask, path with receipts, Intro · Mention me · Advice only · Not now, the 15 s recorder, then "Now send Maya this link") and the target view (ladder stepper, path, Jordan's voice, the opener, things to talk about, Book a call), polling every 3 s until accepted.
 **Numbers:** 320 unit tests (+24). In the browser on the synthetic demo replay: Create Path Card → bridge vouch at 390 px → the panel's ladder hit Vouched on its next 2 s poll; Book a call → Accepted in both tabs and both stopped polling.
