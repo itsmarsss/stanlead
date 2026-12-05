@@ -6,7 +6,7 @@ import type * as T from "./types";
 import type { DebugInfo, RunEvent } from "./events";
 
 const url = z.string().url().refine(u => /^https?:\/\//i.test(u), "must be an http(s) URL");
-const evidence = z.object({ url: z.string(), quote: z.string() }).strict();
+const evidence = z.object({ url: z.string(), quote: z.string(), via: z.literal("import").optional() }).strict();
 
 // ---- Request bodies ----
 
@@ -30,6 +30,17 @@ export const KnowBody = z.union([
 
 // "Know anyone at {org}?" (#29): one typed or spoken name for one target.
 export const KnowNameBody = z.object({ dId: z.string().min(1), name: z.string().trim().min(3).max(80) }).strict();
+
+// LinkedIn connections (#31), parsed in the browser. Strict, so a row carrying an email (or any
+// other column) is rejected: emails never reach the server.
+export const ConnectionSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  company: z.string().trim().max(200).optional(),
+  position: z.string().trim().max(200).optional(),
+  connectedOn: z.string().trim().max(40).optional(),
+  url: z.string().trim().max(300).optional(),
+}).strict();
+export const ConnectionsBody = z.object({ connections: z.array(ConnectionSchema).max(30_000) }).strict();
 
 export const PathsBody = z.object({ focusD: z.string().min(1).optional() }).strict();
 
@@ -58,6 +69,7 @@ export type RunRequest = z.infer<typeof RunRequest>;
 export type KnowBody = z.infer<typeof KnowBody>;
 export type PathsBody = z.infer<typeof PathsBody>;
 export type KnowNameBody = z.infer<typeof KnowNameBody>;
+export type ConnectionsBody = z.infer<typeof ConnectionsBody>;
 export type MessagesBody = z.infer<typeof MessagesBody>;
 export type CardCreateBody = z.infer<typeof CardCreateBody>;
 export type PinBody = z.infer<typeof PinBody>;
@@ -84,7 +96,7 @@ export const EdgeSchema = z.object({
   id: z.string().min(1), from: z.string().min(1), to: z.string().min(1),
   relation: RelationSchema,
   evidenceUrl: z.string(), evidenceQuote: z.string(),
-  evidenceVia: z.enum(["page", "snippet"]),
+  evidenceVia: z.enum(["page", "snippet", "import"]),
   pageDate: z.string(),
   confidence: z.number().min(0).max(1),
   foundVia: z.array(z.string()),
@@ -197,4 +209,5 @@ export type _ContractChecks = [
   Assert<Equals<z.infer<typeof DebugInfoSchema>, DebugInfo>>,
   Assert<Mutual<z.infer<typeof RunEventSchema>, RunEvent>>,
   Assert<Equals<z.infer<typeof ProfileSchema>, T.Profile>>,
+  Assert<Equals<z.infer<typeof ConnectionSchema>, T.Connection>>,
 ];

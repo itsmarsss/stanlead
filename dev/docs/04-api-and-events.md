@@ -14,6 +14,7 @@ Every event carries `seq` (global across phases) and `t` (milliseconds since the
 | `POST /api/run` | `{ profile, goal, mode?: "auto" \| "live" \| "replay" }` | SSE · phase 1 | `auto` (the default) replays a cached run for the same (profile, goal), otherwise runs live. `replay` returns 404 if nothing is cached |
 | `POST /api/run/:id/know` | tap / untap / dismiss (see below) | `{ ok: true }` | Allowed while `researching`, `ready` or `completed` |
 | `POST /api/run/:id/know-name` | `{ dId, name }` (name 3–80 characters) | `{ ok: true, person, near, know, events } \| { ok: false, reason }` | #29 "Know anyone at {org}?". 2 searches (`"{name}" "{org}"`, `site:linkedin.com/in "{name}" "{org}"`, 7 s budget); the person is added to D's org ring and tapped (closeness 2) **only** if a LinkedIn title (name + org match) or a snippet sentence passes `orgEvidenceOk`. `events` are `person.near` / `people.merged` without `seq`, applied by the client (the phase-1 stream may be closed). 404 unknown run or target, 409 while ranking, 503 without a search key |
+| `POST /api/run/:id/connections` | `{ connections: { name, company?, position?, connectedOn?, url? }[] }` (≤ 30,000, strict: any other field, e.g. an email, is a 400) | `{ ok: true, events, matched, added }` | #31. The browser parses `Connections.csv` (skipping the "Notes:" lines) and sends only these fields. Stored in `snap.connections`. Orbit people matching a connection (name + org) glow (`person.suggested`, A-side edge `evidenceVia: "import"`); connections at a target's org (≤ 15 per target) join its org ring with `orgEvidence.via: "import"` (D29). 409 while ranking |
 | `POST /api/run/:id/paths` | `{ focusD?: string }` | SSE · phase 2 | Stops research if it's still running. Allowed in `researching`, `ready`, `completed` |
 | `GET /api/run/:id/events?after=N` | — | SSE | Re-attach after a dropped connection |
 | `GET /api/run/:id` | — | `RunSnapshot` JSON | Reload, debugging |
@@ -59,7 +60,7 @@ type Person = {
   id: string;              // stable id, e.g. "maya-lee@glow-recipe"
   name: string; aliases: string[]; handles: string[];   // handles like "@jordanpark"
   headline?: string; org?: string; urls: string[];
-  orgEvidence?: { url: string; quote: string };          // proof they work at org (company paths, org ring)
+  orgEvidence?: { url: string; quote: string; via?: "import" };   // proof they work at org (company paths, org ring); via "import" = A's LinkedIn export (D29)
   photoUrl?: string;                                      // P1
 };
 
@@ -72,7 +73,7 @@ type Edge = {
   id: string; from: string; to: string;          // Person ids
   relation: Relation;
   evidenceUrl: string; evidenceQuote: string;    // the quote passed verifyQuote on that page
-  evidenceVia: "page" | "snippet";               // snippet = search result only (e.g. LinkedIn)
+  evidenceVia: "page" | "snippet" | "import";    // snippet = search result only (e.g. LinkedIn); import = A's LinkedIn export (D29)
   pageDate: string | "unknown";
   confidence: number;                            // RELATION_WEIGHT × recency
   foundVia: string[];                            // query ids that surfaced the page (debug)
@@ -104,7 +105,7 @@ type Path = {
   kind: "known" | "direct" | "company";
   nodes: string[];           // [A, D] | [A, B, D]
   edges: Edge[];             // B–D edges (direct) or A–D edges (known); public A–B edges as receipts
-  orgEvidence?: { url: string; quote: string };   // company paths
+  orgEvidence?: { url: string; quote: string; via?: "import" };   // company paths
   fit: number; linkStrengths: number[]; score: number;
   weakest: { index: number; label: string };      // "Jordan → Maya: panel at Creator Week (creatorweek.com)"
   flags: ("unsure" | "dormant")[];
@@ -162,7 +163,7 @@ type RunEvent = { seq: number; t: number } & (
   | { type: "step.completed"; step: StepId; summary: string; ms: number; partial?: boolean }
   | { type: "spec.ready"; spec: TargetSpec }
   | { type: "target.found"; target: Target }
-  | { type: "person.near"; dId: string; ring: Ring; person: Person; edge?: Edge; orgEvidence?: { url: string; quote: string } }
+  | { type: "person.near"; dId: string; ring: Ring; person: Person; edge?: Edge; orgEvidence?: { url: string; quote: string; via?: "import" } }
   | { type: "person.suggested"; personId: string; dId: string; edgeId: string }   // "we think you know them"
   | { type: "people.merged"; into: string; from: string[] }
   | { type: "stats"; stats: RunStats }                                             // honesty counter, ≤ 2/s

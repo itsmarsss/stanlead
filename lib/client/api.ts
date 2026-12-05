@@ -2,7 +2,7 @@
 // Mock mode (`/?mock=1`) is a single switch: it streams the recorded fixtures instead.
 import type { RunEvent } from "../events";
 import type { BoostEvent } from "../boosters";
-import type { Know, Messages, Near, Person, Profile, PublicCard, RunSnapshot, VouchLevel } from "../types";
+import type { Connection, Know, Messages, Near, Person, Profile, PublicCard, RunSnapshot, VouchLevel } from "../types";
 import { streamEvents } from "./sse";
 
 export type RunMode = "auto" | "live" | "replay";
@@ -15,6 +15,14 @@ export type OnEvent = (e: RunEvent) => void;
 export type KnowNameReply =
   | { ok: true; person: Person; near: Near; know: Know; events: BoostEvent[] }
   | { ok: false; reason: string };
+export type ConnectionsReply = { ok: true; events: BoostEvent[]; matched: number; added: number };
+
+// Picks the allowed fields by name, so nothing else a caller's object carries (an email) is sent.
+export const connectionPayload = (c: Connection): Connection => {
+  const out: Connection = { name: c.name };
+  for (const k of ["company", "position", "connectedOn", "url"] as const) if (c[k]) out[k] = c[k];
+  return out;
+};
 
 export type ApiOptions = {
   mock: boolean;
@@ -60,6 +68,12 @@ export function makeApi(opts: ApiOptions) {
     async knowName(runId: string, dId: string, name: string): Promise<KnowNameReply> {
       if (opts.mock) return { ok: false, reason: "Name checks aren't available in mock mode" };
       return json(await post(`${run(runId)}/know-name`, { dId, name }));
+    },
+
+    // LinkedIn connections (#31), already parsed in the browser: only the fields in Connection.
+    async connections(runId: string, list: Connection[]): Promise<ConnectionsReply> {
+      if (opts.mock) throw httpError(404, "Connections aren't available in mock mode");
+      return json(await post(`${run(runId)}/connections`, { connections: list.map(connectionPayload) }));
     },
 
     findPaths(runId: string, focusD: string | undefined, onEvent: OnEvent, signal: AbortSignal) {
