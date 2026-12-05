@@ -11,6 +11,7 @@ import { TargetTabs } from "../TargetTabs";
 import { HonestyCounter } from "../HonestyCounter";
 import { ResearchFeed } from "../ResearchFeed";
 import { KnowPopover } from "../KnowPopover";
+import { KnowAnyone } from "../Boosters";
 
 export type OrbitHandlers = {
   onKnow: (personId: string, closeness: 1 | 2 | 3, voiceNote?: string) => void;
@@ -21,6 +22,7 @@ export type OrbitHandlers = {
   onRetry: () => void;
   onLoadRejected: () => Promise<RejectedEdge[]>;
   onNewGoal: () => void;
+  onKnowName?: (dId: string, name: string) => Promise<string | null>;   // #29; resolves to an error or null
 };
 
 const STEP_LABEL: Record<StepId, string> = {
@@ -149,6 +151,10 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
             </button>
             {!taps && !s.researchDone && <p className="mt-2 text-sm text-muted">Tap the people you know, then find your path.</p>}
           </section>
+
+          {dId && target.person.org && s.researchDone && !byD[dId] && !s.ranking && h.onKnowName && (
+            <KnowAnyone key={dId} org={target.person.org} onSubmit={name => h.onKnowName!(dId, name)} />
+          )}
 
           <div className="flex h-80 min-h-0 flex-col lg:h-auto lg:flex-1">
             <ResearchFeed lines={s.feed} done={s.researchDone} status={runningStep(s)} />

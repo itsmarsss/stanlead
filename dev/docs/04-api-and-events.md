@@ -13,6 +13,7 @@ Every event carries `seq` (global across phases) and `t` (milliseconds since the
 |---|---|---|---|
 | `POST /api/run` | `{ profile, goal, mode?: "auto" \| "live" \| "replay" }` | SSE · phase 1 | `auto` (the default) replays a cached run for the same (profile, goal), otherwise runs live. `replay` returns 404 if nothing is cached |
 | `POST /api/run/:id/know` | tap / untap / dismiss (see below) | `{ ok: true }` | Allowed while `researching`, `ready` or `completed` |
+| `POST /api/run/:id/know-name` | `{ dId, name }` (name 3–80 characters) | `{ ok: true, person, near, know, events } \| { ok: false, reason }` | #29 "Know anyone at {org}?". 2 searches (`"{name}" "{org}"`, `site:linkedin.com/in "{name}" "{org}"`, 7 s budget); the person is added to D's org ring and tapped (closeness 2) **only** if a LinkedIn title (name + org match) or a snippet sentence passes `orgEvidenceOk`. `events` are `person.near` / `people.merged` without `seq`, applied by the client (the phase-1 stream may be closed). 404 unknown run or target, 409 while ranking, 503 without a search key |
 | `POST /api/run/:id/paths` | `{ focusD?: string }` | SSE · phase 2 | Stops research if it's still running. Allowed in `researching`, `ready`, `completed` |
 | `GET /api/run/:id/events?after=N` | — | SSE | Re-attach after a dropped connection |
 | `GET /api/run/:id` | — | `RunSnapshot` JSON | Reload, debugging |

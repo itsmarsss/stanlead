@@ -1,5 +1,6 @@
 // UI state machine (dev/docs/06-frontend.md § State, § Reducer). One reducer drives every
 // screen from the event stream. Pure: side effects live in app/page.tsx.
+import type { BoostEvent } from "@/lib/boosters";
 import type { DebugInfo, RunEvent } from "@/lib/events";
 import type {
   Edge, Fallback, Know, Messages, Near, Path, Person, Profile, PublicCard, RunSnapshot, RunStats,
@@ -64,7 +65,10 @@ export type Action =
   | { type: "fail"; message: string }                // a request failed before any run event arrived
   | { type: "connectionLost"; lost: boolean }
   // Added in #20: back to Results without a new stream (mock mode replays one recorded phase 2).
-  | { type: "showResults" };
+  | { type: "showResults" }
+  // Added in #29/#31/#30: people a booster route added, applied like their events (the phase-1
+  // stream may be closed, so they arrive in the route's reply), plus the tap #29 makes.
+  | { type: "boost"; events: BoostEvent[]; know?: Know };
 
 export const FEED_CAP = 200;
 
@@ -220,6 +224,18 @@ export function fromSnapshot(snap: RunSnapshot, mock = false): UIState {
   };
 }
 
+// Booster replies carry events without a seq; they never move lastSeq.
+export function applyBoost(s: UIState, events: BoostEvent[], know?: Know): UIState {
+  let n = s;
+  for (const e of events) {
+    const ev = { ...e, seq: s.lastSeq, t: 0 } as RunEvent;
+    if (ev.type === "person.near") n = addNear(n, ev);
+    else if (ev.type === "person.suggested") n = { ...n, suggested: addSuggestion(n.suggested, ev), edges: ev.edge ? { ...n.edges, [ev.edge.id]: ev.edge } : n.edges };
+    else if (ev.type === "people.merged") n = applyMergeUI(n, ev);
+  }
+  return know ? { ...n, knows: { ...n.knows, [know.personId]: know } } : n;
+}
+
 export function reducer(s: UIState, a: Action): UIState {
   switch (a.type) {
     case "submit":   return { ...initial, mock: s.mock, profile: a.profile, goal: a.goal, screen: "orbit" };
@@ -270,6 +286,7 @@ export function reducer(s: UIState, a: Action): UIState {
     case "reset":          return { ...initial, mock: s.mock };
     case "setMock":        return { ...s, mock: a.mock };
     case "fail":           return { ...s, fatal: a.message, ranking: false, screen: "error" };
+    case "boost":          return applyBoost(s, a.events, a.know);
     case "showResults":    return s.paths.length || s.fallback ? { ...s, screen: "results", ranking: false } : s;
     case "connectionLost": return { ...s, connectionLost: a.lost, ranking: a.lost ? false : s.ranking };
   }

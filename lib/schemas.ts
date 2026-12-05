@@ -28,6 +28,9 @@ export const KnowBody = z.union([
   z.object({ personId: z.string().min(1), dismiss: z.literal(true) }).strict(),
 ]);
 
+// "Know anyone at {org}?" (#29): one typed or spoken name for one target.
+export const KnowNameBody = z.object({ dId: z.string().min(1), name: z.string().trim().min(3).max(80) }).strict();
+
 export const PathsBody = z.object({ focusD: z.string().min(1).optional() }).strict();
 
 export const MessagesBody = z.object({
@@ -54,6 +57,7 @@ export const VOUCH_AUDIO_MAX_BYTES = 2 * 1024 * 1024;
 export type RunRequest = z.infer<typeof RunRequest>;
 export type KnowBody = z.infer<typeof KnowBody>;
 export type PathsBody = z.infer<typeof PathsBody>;
+export type KnowNameBody = z.infer<typeof KnowNameBody>;
 export type MessagesBody = z.infer<typeof MessagesBody>;
 export type CardCreateBody = z.infer<typeof CardCreateBody>;
 export type PinBody = z.infer<typeof PinBody>;
