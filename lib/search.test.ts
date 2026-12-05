@@ -1,0 +1,141 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clearCacheForTests } from "./cache";
+import { resetEnvForTests } from "./env";
+import { setFetchForTests } from "./http";
+import { canonicalUrl, isBlocked, parseSite, resetSearchForTests, search } from "./search";
+
+type Seen = { url: string; method: string; headers: Headers; body?: Record<string, unknown> };
+
+// Recorded-shape responses for each provider; they include an off-path LinkedIn URL so the
+// /in/ filter is exercised on every provider.
+const URLS = [
+  "https://www.linkedin.com/in/example-maya/",
+  "https://www.linkedin.com/company/glow-recipe",
+  "https://ca.linkedin.com/in/example-dev?utm_source=x",
+];
+const exaBody = { results: URLS.map((url, i) => ({ url, title: `T${i}`, text: `S${i}`, publishedDate: "2025-06-02T00:00:00.000Z" })) };
+const tavilyBody = { results: URLS.map((url, i) => ({ url, title: `T${i}`, content: `S${i}` })) };
+const braveBody = { web: { results: URLS.map((url, i) => ({ url, title: `<strong>T${i}</strong>`, description: `S${i} &amp; more`, page_age: "2025-06-02T10:00:00" })) } };
+
+function fake(routes: (s: Seen) => Response) {
+  const seen: Seen[] = [];
+  setFetchForTests(async (input, init) => {
+    const s: Seen = { url: String(input), method: init?.method ?? "GET", headers: new Headers(init?.headers), body: init?.body ? JSON.parse(String(init.body)) : undefined };
+    seen.push(s);
+    return routes(s);
+  });
+  return seen;
+}
+
+function useProvider(p: string, fallback = "") {
+  vi.stubEnv("SEARCH_PROVIDER", p);
+  vi.stubEnv("SEARCH_API_KEY", "k-primary");
+  vi.stubEnv("SEARCH_FALLBACK", fallback);
+  vi.stubEnv("SEARCH_FALLBACK_KEY", fallback ? "k-fallback" : "");
+  resetEnvForTests();
+}
+
+beforeEach(() => { clearCacheForTests(); resetSearchForTests(); });
+afterEach(() => { setFetchForTests(undefined); vi.unstubAllEnvs(); resetEnvForTests(); });
+
+const SITE_Q = 'site:linkedin.com/in "Creator Partnerships" "Glow Recipe"';
+
+describe("search providers and site:", () => {
+  it("exa: strips site:, passes includeDomains, keeps only /in/ URLs, marks snippetOnly", async () => {
+    useProvider("exa");
+    const seen = fake(() => Response.json(exaBody));
+    const r = await search(SITE_Q, 5);
+    expect(seen[0].url).toBe("https://api.exa.ai/search");
+    expect(seen[0].headers.get("x-api-key")).toBe("k-primary");
+    expect(seen[0].body).toMatchObject({ query: '"Creator Partnerships" "Glow Recipe"', numResults: 5, type: "auto", includeDomains: ["linkedin.com"] });
+    expect(r.map(x => x.url)).toEqual(["https://www.linkedin.com/in/example-maya", "https://ca.linkedin.com/in/example-dev"]);
+    expect(r.every(x => x.snippetOnly && x.provider === "exa" && x.publishedDate === "2025-06-02")).toBe(true);
+  });
+
+  it("tavily: include_domains and the /in/ filter", async () => {
+    useProvider("tavily");
+    const seen = fake(() => Response.json(tavilyBody));
+    const r = await search(SITE_Q, 5);
+    expect(seen[0].url).toBe("https://api.tavily.com/search");
+    expect(seen[0].headers.get("authorization")).toBe("Bearer k-primary");
+    expect(seen[0].body).toMatchObject({ query: '"Creator Partnerships" "Glow Recipe"', max_results: 5, search_depth: "basic", include_domains: ["linkedin.com"] });
+    expect(r.map(x => x.url)).toEqual(["https://www.linkedin.com/in/example-maya", "https://ca.linkedin.com/in/example-dev"]);
+  });
+
+  it("brave: keeps site: in the query and still filters to /in/", async () => {
+    useProvider("brave");
+    const seen = fake(() => Response.json(braveBody));
+    const r = await search(SITE_Q, 5);
+    const u = new URL(seen[0].url);
+    expect(u.origin + u.pathname).toBe("https://api.search.brave.com/res/v1/web/search");
+    expect(u.searchParams.get("q")).toBe(SITE_Q);
+    expect(seen[0].headers.get("x-subscription-token")).toBe("k-primary");
+    expect(r.map(x => x.url)).toEqual(["https://www.linkedin.com/in/example-maya", "https://ca.linkedin.com/in/example-dev"]);
+    expect(r[0]).toMatchObject({ title: "T0", snippet: "S0 & more" });
+  });
+
+  it("caches by provider + query + n", async () => {
+    useProvider("exa");
+    const seen = fake(() => Response.json({ results: [{ url: "https://a.example/x", title: "A", text: "a" }] }));
+    await search("Glow Recipe team", 5);
+    await search("  glow recipe   TEAM ", 5);
+    expect(seen).toHaveLength(1);
+    await search("Glow Recipe team", 3);
+    expect(seen).toHaveLength(2);
+  });
+
+  it("drops blocked domains and de-duplicates canonical URLs", async () => {
+    useProvider("exa");
+    fake(() => Response.json({ results: [
+      { url: "https://www.pinterest.ca/pin/1", title: "p", text: "" },
+      { url: "https://www.quora.com/q", title: "q", text: "" },
+      { url: "http://a.example/x/?utm_source=t#frag", title: "A", text: "" },
+      { url: "https://a.example/x", title: "A again", text: "" },
+    ] }));
+    const r = await search("anything", 5);
+    expect(r.map(x => x.url)).toEqual(["https://a.example/x"]);
+    expect(r[0].snippetOnly).toBe(false);
+  });
+
+  it("retries 429 twice, then switches to the fallback for good", async () => {
+    useProvider("exa", "tavily");
+    const seen = fake(s => s.url.includes("exa.ai")
+      ? new Response("slow down", { status: 429 })
+      : Response.json({ results: [{ url: "https://b.example/y", title: "B", content: "b" }] }));
+    const r = await search("first query", 5);
+    expect(seen.filter(s => s.url.includes("exa.ai"))).toHaveLength(3);
+    expect(r[0]).toMatchObject({ url: "https://b.example/y", provider: "tavily" });
+    await search("second query", 5);
+    expect(seen.filter(s => s.url.includes("exa.ai"))).toHaveLength(3);   // sticky: exa not called again
+  });
+
+  it("throws a clear error without a key", async () => {
+    vi.stubEnv("SEARCH_API_KEY", "");
+    resetEnvForTests();
+    await expect(search("x y", 5)).rejects.toThrow(/SEARCH_API_KEY is not set/);
+  });
+});
+
+describe("helpers", () => {
+  it("canonicalUrl strips tracking, fragments, trailing slashes and forces https", () => {
+    expect(canonicalUrl("http://Example.com/a/b/?utm_source=x&utm_medium=y&id=3#top")).toBe("https://example.com/a/b?id=3");
+    expect(canonicalUrl("https://example.com/post?fbclid=abc&ref=tw")).toBe("https://example.com/post");
+    expect(canonicalUrl("https://example.com/")).toBe("https://example.com");
+    expect(canonicalUrl("https://example.com/x//")).toBe("https://example.com/x");
+    expect(canonicalUrl("not a url")).toBe("not a url");
+  });
+
+  it("parseSite splits domain and path", () => {
+    expect(parseSite('site:linkedin.com/in "Maya Lee"')).toEqual({ q: '"Maya Lee"', site: { domain: "linkedin.com", path: "/in" } });
+    expect(parseSite("glow recipe site:glowrecipe.com")).toEqual({ q: "glow recipe", site: { domain: "glowrecipe.com", path: "" } });
+    expect(parseSite("no operator")).toEqual({ q: "no operator" });
+  });
+
+  it("isBlocked covers pinterest.*, quora and search engine pages", () => {
+    expect(isBlocked("https://pinterest.com/x")).toBe(true);
+    expect(isBlocked("https://www.google.com/search?q=x")).toBe(true);
+    expect(isBlocked("https://www.bing.com/search?q=x")).toBe(true);
+    expect(isBlocked("https://blog.google.com/post")).toBe(false);
+    expect(isBlocked("https://glowrecipe.example/about")).toBe(false);
+  });
+});
