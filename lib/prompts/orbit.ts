@@ -1,0 +1,64 @@
+// Orbit extraction prompt (dev/docs/05-pipeline.md § Step 4 → Orbit extraction prompt), fast
+// model, one call per page per focal person. The A side (#14) uses it with allowOrgRing: false.
+import { z } from "zod";
+import type { Relation } from "../types";
+
+export const RELATIONS = ["cofounded", "worked_with", "same_team", "hosted", "guest_of", "coauthored",
+  "sponsored", "collaborated", "invested_in", "mentored", "other"] as const satisfies readonly Relation[];
+
+export type Focal = { name: string; headline?: string; org?: string; aliases: string[]; handles: string[] };
+export type OrbitInput = { focal: Focal; allowOrgRing: boolean; url: string; date: string; text: string };
+
+export const schema = z.object({
+  people: z.array(z.object({
+    name: z.string(),
+    handle: z.string().nullish(),
+    role: z.string().nullish(),
+    org: z.string().nullish(),
+    ring: z.enum(["linked", "org"]),
+    relation: z.string(),     // checked in code: an unknown word becomes "other" instead of failing the page
+    quote: z.string(),
+  })),
+});
+
+export type OrbitOut = z.infer<typeof schema>;
+
+export const toRelation = (r: string): Relation => ((RELATIONS as readonly string[]).includes(r) ? r as Relation : "other");
+
+export function orgRingRule(focal: Focal, allowOrgRing: boolean): string {
+  return allowOrgRing
+    ? `Use relation same_team only if the page says they work on the same team as ${focal.name}; otherwise other.`
+    : `Do not return any "org" entries.`;
+}
+
+export function build(i: OrbitInput): string {
+  const f = i.focal;
+  const also = [...f.aliases, ...f.handles].filter(Boolean);
+  return `You find people connected to ${f.name} (${f.headline || f.org || "no headline"}) on one web page.
+${f.name} may appear as: ${also.length ? also.join(", ") : "no other names"}.
+
+Return JSON:
+{"people":[{
+  "name": "Full Name",
+  "handle": "@handle if the page shows one, else null",
+  "role": "their role if stated, else null",
+  "org": "their organisation if stated, else null",
+  "ring": "linked" | "org",
+  "relation": "cofounded|worked_with|same_team|hosted|guest_of|coauthored|
+               sponsored|collaborated|invested_in|mentored|other",
+  "quote": "the exact sentence from the page that proves it, copied verbatim"
+}]}
+
+- "linked": the page states a direct relationship between this person and
+  ${f.name}: hosted, interviewed, co-authored, ran a campaign together, spoke
+  on the same panel, worked together.
+- "org": the page only shows this person works at ${f.org || "their organisation"} (e.g. a team page).
+  ${orgRingRule(f, i.allowOrgRing)}
+- Full names only. A first name plus a handle is fine for creators.
+- Never infer a relationship from two names appearing on the same page.
+- Return {"people": []} if nothing qualifies.
+PAGE (${i.url}, published ${i.date || "unknown"}):
+${i.text}`;
+}
+
+export const orbitPrompt = { build, schema };

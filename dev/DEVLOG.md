@@ -15,6 +15,72 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sat Dec 5, 10:00 PM — Tim: eval harness and MVP check (#25, #43)
+**Did:** `npm run eval` (#25): offline by default on the fake world, `--live` for `eval/goals.json` (refuses without keys, D28). It re-runs `acceptEdge` / the org-evidence check on every stored edge against the cached page, checks hook pages, talking-point and earn-a-link links ⊆ hooks, every frozen Path Card (people = nodes, receipts are verified edges) and that the target view never carries the token or `toB`, then audits the raw model replies. Prints recognition yield, times and the demo-path check, writes `eval/reports/`. `--corrupt` overwrites a cached page and exits 1. Fixed: a reloaded Results screen now looks up the selected path's card (`GET /api/cards?runId&pathId`) and resumes polling.
+**Numbers (SYNTHETIC, fake world, not live):** 10 edges re-verified, 0 blocking failures; the audit caught all 7 deliberate bad outputs (Lena Ortiz's unsupported quote, Nina Volkova, the "Milan" hook, 3× the non-hook talking-point link, the non-hook fallback step). 331 unit tests (+11). MVP gate on a production build: mock run, recorded demo replay, card vouch → Vouched → Accepted, reload keeps the card, keyless run → Error → Use cached demo: all pass.
+**Broke / learned:** nothing live measured: still no keys on this machine. Hooks store no quote, so the eval can only check a hook's page was read; its quote is checked once, at extraction.
+**Next:** a person with keys fills `eval/goals.json` from the spike and runs `npm run eval -- --live --goal 1` (ask first: ~280k tokens).
+
+---
+
+## Sat Dec 5, 8:45 PM — Tim: Path Cards (#21 #22)
+**Did:** `lib/cards.ts` and the card routes: create (frozen from the snapshot, D25 via the source run), owner lookup, the public card (the token never, `toB` only with it), the multipart vouch with audio (2 MB, webm / mp4 / mpeg / ogg, saved under `DATA_DIR/audio`), Range audio, and accept. `/c/[id]`: the bridge view (ask, path with receipts, Intro · Mention me · Advice only · Not now, the 15 s recorder, then "Now send Maya this link") and the target view (ladder stepper, path, Jordan's voice, the opener, things to talk about, Book a call), polling every 3 s until accepted.
+**Numbers:** 320 unit tests (+24). In the browser on the synthetic demo replay: Create Path Card → bridge vouch at 390 px → the panel's ladder hit Vouched on its next 2 s poll; Book a call → Accepted in both tabs and both stopped polling.
+**Broke / learned:** Next's route handlers drop `Content-Length` (it sends 206 with chunked encoding); the `Content-Range` header is intact. Whether iOS Safari plays that still needs a real phone. The 4-chip ladder overflows at 390 px, so the card uses a 4-column stepper variant. A card made from a replay is stored against its source run, so the live run and all its replays share one card and one vouch.
+**Next:** host it (HTTPS) and record a real vouch on an iPhone and an Android phone.
+📸 the bridge's phone: tap Intro, record, then the share step; the laptop's ladder climbs to Vouched.
+
+---
+
+## Sat Dec 5, 6:30 PM — paths, writing and replay (#15 #16 #17 #23)
+**Did:** voice notes parsed in the background on tap, ranking with the late initials merge, a why per path (template on failure), hooks prefetched inside the orbit queue and quote-checked, messages and things to talk about per path with the proper-noun check and `POST /api/messages`, the earn-a-link plan, and replay: `auto` replays the newest completed live run for the same profile and goal (pinned first), phase 2 replays when the taps match, `POST /api/run/:id/pin`, `GET /api/demo/:label`. `scripts/record-demo.ts` records a **synthetic** run from the fake world and pins it as `demo`, so `/?demo=demo` replays offline.
+**Numbers:** 296 unit tests, all on fakes. The worked example reproduces 0.86 / 0.62 / 0.33. The synthetic recording takes ~18 s with simulated network delays; its replay streamed phase 1 in about 5 s in the browser. Nothing was measured live: no keys on this machine.
+**Broke / learned:** a replay of a replay would compress timing twice, so `findLatestCompleted` skips replays. Taps during a replay are checked against `snap.people`, so a replay seeds every person its source named before re-emitting. Without keys, `llm()` fails before it reads the cache, so a replay whose taps differ from the recording ends on the Error screen.
+**Next:** record and pin a real demo run once keys exist (`npm run cli -- … --live --pin demo`).
+
+---
+
+## Sat Dec 5, 4:30 PM — Tim: orbit and results UI (#18 #19 #20)
+**Did:** the orbit view (golden-angle slots on two ellipses, stable placement, org → linked moves, merge fade-out, accent path You → chip → target, grouped list under 900 px) and `/dev/orbit` (#18). The orbit screen: target tabs with tap dots, honesty counter with the rejected list, research feed with favicons, the know popover (Know well / a bit on keys 1 / 2, voice note, receipts, Remove / Dismiss), `SourceChip` + `lib/client/receipt.ts` (#19). The results screen: path items with a receipt per hop, the message panel (Things to talk about first, editable tabs, copy, Your voice / Generic, regenerate by tone, flagged words underlined), card panel with the live ladder and 2 s polling, and the earn-a-link plan (#20).
+**Numbers:** 265 unit tests (+42). The orbit fits 22 chips (12 + 10) without overlap in the orbit area at 1440 × 900 at 110%; extra people go to "+N more". The pooled fixture (22 people) placed 20 with 0 overlapping boxes.
+**Broke / learned:** wide chips (168 × 44) can't be spaced by equal angles: at the top of an ellipse neighbours collide. Slots are spaced evenly in "chip units" (max of |dx| / width, |dy| / height) and the layout with the most chips wins. Vitest needs `oxc.jsx` to compile TSX for component tests, since tsconfig keeps JSX for Next. A browser in a background pane doesn't run `requestAnimationFrame`, so popover focus-restore uses `setTimeout`.
+**Next:** live run on the hosted URL once keys exist; #21 card API so the panel creates real cards.
+📸 the orbit filling, then Know well drawing the path from You to Maya.
+
+---
+
+## Sat Dec 5, 3:00 PM — research pipeline (#11 #12 #13 #14)
+**Did:** the real phase-1 steps: profile with the link-in-bio pivot and handles from URLs (#11), target spec and target discovery with LinkedIn titles and one fit call (#12), the orbit with a priority queue, page caps, org → linked upgrades and one lead round per target (#13), and "we think you know them" from A's footprint (#14). `scripts/orbit-fixtures.ts` measures the extractor on hand-labelled pages.
+**Numbers:** 223 unit tests, all on fakes. A whole phase 1 over a hand-written world (6 pages) runs through the runner in about 1 s with fakes; re-running it makes 0 network calls. Nothing was measured live: no keys on this machine.
+**Broke / learned:** an aborted page read (Find my path, step timeout) was cached as a 1-hour failure; fixed. The lead prompt and the fit prompt now list things in a stable order, so a re-run hits the LLM cache even when pages arrive in a different order. `eval/fixtures/pages/` only has 2 hand-written smoke pages: the 10 real pages still need picking from the spike's goals and labelling by a person.
+**Next:** someone with keys runs 5 goals through `npm run cli`, then `npx tsx scripts/orbit-fixtures.ts` once real pages are labelled.
+
+---
+
+## Sat Dec 5, 2:30 PM — Tim: scoring, deploy config, app shell (#8 #9 #10)
+**Did:** `lib/graph.ts` + `lib/score.ts` (paths from taps, scoring, `pickTop`, weakest-link labels, `ratePath`) (#8). `Dockerfile`, `railway.json`, `/dev/mic`, and the Railway steps in SETUP.md (#9). The app shell: `app/state.ts` reducer, `lib/client/api.ts` with mock mode, input screen with hold-to-talk voice, placeholder Orbit / Results, Error screen (#10).
+**Numbers:** 151 unit tests. Rebuilding the worked example from the mock fixture's people and edges gives 0.857 / 0.616 / 0.329, the fixture's exact scores. On this laptop's Chromium, `/dev/mic` reports webm;codecs=opus yes, mp4 yes, ogg no (no phone tested yet).
+**Broke / learned:** better-sqlite3 13 needs **Node ≥ 22**, so the Dockerfile uses `node:22-bookworm-slim`, not 20. On Windows without the VC++ toolset, `npm install` fails at better-sqlite3's node-gyp step; `npm ci --ignore-scripts` works because the package ships prebuilt binaries. `npm start`'s `${PORT:-3000}` only works in a POSIX shell (fine on Railway); on Windows run `npx next start -p <port>`. **Not deployed:** the Railway project, volume and URL still need a person with the account (SETUP.md § Hosting).
+**Next:** someone with Railway access deploys and checks `/dev/mic` on two phones; #15 wires `findPaths` + `ratePath` + `pickTop` into the rank step; #18–#20 replace the placeholder screens.
+
+---
+
+## Sat Dec 5, 2:10 PM — backend core (#3 #4 #5 #6 #7)
+**Did:** SQLite (all 5 tables, WAL) behind the kv cache, `llm()` on OpenRouter, search (Exa / Tavily / Brave) + LinkedIn titles + page reading, quote verification, the runner with stub steps and the real `/api/run*` routes, the CLI, and the people index.
+**Numbers:** 119 unit tests. Stub flow: phase 1 ≈ 4 s, phase 2 ≈ 1 s; `/paths` during research stopped it at once (stream closed ~1 s after the request).
+**Broke / learned:** no OpenRouter or search keys on this machine, so every live path is tested with injected fetch fakes only. **`MODEL_FAST` / `MODEL_STRONG` are still unchosen**: trying candidates on the step-2 prompt needs a key. The 05 `parseLinkedInTitle` code returns `{ name: "Glow Recipe" }` for a company title, so a bare "Name | LinkedIn" title is now accepted only with a `/in/` URL. The fuzzy quote rule tolerates one changed token in a 10+ token quote; `acceptEdge`'s name check is what rejects a changed name.
+**Next:** someone with keys runs `npx tsx scripts/llm-smoke.ts` (twice) and `npx tsx scripts/search-smoke.ts`, and picks the two models.
+
+---
+
+## Sat Dec 5, 1:10 PM — Tim: scaffold (#1)
+**Did:** Next.js 15 app at the repo root with the full contracts (`lib/types.ts`, `lib/events.ts`), zod schemas, lazy env, in-memory cache, registry, SSE helpers, step contract and test ctx, plus mock streams for phase 1, phase 2 and the demo card (#1).
+**Numbers:** 29 unit tests. Phase-1 fixture: 67 events, 25 `person.near` (7 org ring), `research.done` at 61 s. Phase 2 reproduces the 05 worked example (0.86 / 0.62 / 0.33).
+**Broke / learned:** `npm i -D typescript` now installs TypeScript 7; Next 15 expects 5, so it's pinned to `^5`. `lib/schemas.ts` fails to compile if a zod schema drifts from the TS contracts. `next dev` overwrites the `next build` output in `.next`, so build again before `npm start`.
+**Next:** #2 spike harness; #10 once this merges.
+
+---
+
 ## Sat Dec 5, 10:30 AM — spec v3 and issues
 
 **Did:**

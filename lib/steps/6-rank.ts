@@ -1,0 +1,103 @@
+// Step 6 · Rank (dev/docs/05-pipeline.md § Step 6, § Graph, § Scoring, D22, D26, #15).
+// Late merges, then paths through tapped people only, scored, the top 5 kept with variety, a
+// one-line reason each (template when the model fails), and path.ranked with only their people.
+import { buildGraph, findPaths } from "../graph";
+import { llm } from "../llm";
+import { applyMerge, indexFor } from "../people";
+import { whyPrompt, type WhyPath } from "../prompts/why";
+import { linkEdges, pickTop, ratePath, RELATION_PHRASE } from "../score";
+import { domainOf } from "../search";
+import type { Path, Person, RunSnapshot } from "../types";
+import { soft } from "./shared";
+import type { Step, StepCtx } from "./types";
+
+const TOP = 5;
+const WHY_WORDS = 30;
+
+export const rank: Step = {
+  id: "rank",
+  label: "Ranking your paths",
+  timeoutMs: 12_000,
+  run,
+};
+
+async function run(ctx: StepCtx) {
+  const snap = ctx.snap;
+  delete snap.fallback;                // from an earlier Find my path with no paths
+  for (const m of indexFor(ctx.run).finalPass()) {
+    applyMerge(snap, m.into, m.from);
+    ctx.run.emit({ type: "people.merged", into: m.into, from: m.from });
+  }
+
+  const top = rankPaths(snap);
+  if (!top.length) {
+    snap.paths = [];
+    ctx.run.emit({ type: "path.ranked", paths: [], people: {} });
+    return;
+  }
+  ctx.progress(`Explaining ${top.length === 1 ? "your path" : `your top ${top.length} paths`}`);
+  const why = await explain(ctx, top);
+  const paths = top.map(p => ({ ...p, why: why.get(p.id) ?? templateWhy(p, snap) }));
+  snap.paths = paths;
+  ctx.run.emit({ type: "path.ranked", paths, people: peopleOn(paths, snap.people) });
+}
+
+/** buildGraph → findPaths → ratePath → pickTop (pure; the why is filled in afterwards). */
+export function rankPaths(snap: RunSnapshot): Path[] {
+  const g = buildGraph(snap.people, snap.edges);
+  const fit = new Map(snap.targets.map(t => [t.person.id, t.fit]));
+  const raw = findPaths(g, "a", snap.targets.map(t => t.person.id), snap.knows);
+  const rated = raw.map(p => ratePath(p, {
+    fit: fit.get(p.nodes.at(-1)!) ?? 0, people: snap.people, knows: snap.knows, notes: snap.parsedNotes,
+  }));
+  return pickTop(rated.filter(p => p.score > 0), TOP);
+}
+
+export function peopleOn(paths: Path[], people: Record<string, Person>): Record<string, Person> {
+  const out: Record<string, Person> = {};
+  for (const p of paths) for (const id of p.nodes) if (people[id]) out[id] = people[id];
+  return out;
+}
+
+async function explain(ctx: StepCtx, paths: Path[]): Promise<Map<string, string>> {
+  const input = paths.map(p => whyInput(p, ctx.snap));
+  const out = await soft(() => llm({ tier: "strong", tag: "why", signal: ctx.signal, schema: whyPrompt.schema, prompt: whyPrompt.build(input) }, ctx.run), null);
+  const ids = new Set(paths.map(p => p.id));
+  const why = new Map<string, string>();
+  for (const w of out?.why ?? []) {
+    const text = w.text.trim();
+    if (ids.has(w.pathId) && text && text.split(/\s+/).length <= WHY_WORDS + 5) why.set(w.pathId, text);
+  }
+  return why;
+}
+
+export function whyInput(p: Path, snap: RunSnapshot): WhyPath {
+  const node = (id: string) => {
+    const x = id === "a" ? snap.people.a : snap.people[id];
+    return { name: id === "a" ? "You" : x?.name ?? id, role: x?.headline ?? null, org: x?.org ?? null };
+  };
+  return {
+    pathId: p.id, kind: p.kind,
+    nodes: p.nodes.map(node),
+    edges: p.edges.map(e => ({ relation: e.relation, quote: e.evidenceQuote })),
+    orgEvidence: p.orgEvidence?.quote ?? null,
+    sharedContext: snap.parsedNotes[p.nodes[1]]?.sharedContext ?? null,
+  };
+}
+
+const first = (p?: Person) => p?.name.split(/\s+/)[0] ?? "They";
+
+// "{B} {relation phrase A–B} and {relation phrase B–D} {D}." (05 § Step 6), built only from
+// the tap, the shared context and the strongest evidence.
+export function templateWhy(p: Path, snap: RunSnapshot): string {
+  const B = snap.people[p.nodes[1]], D = snap.people[p.nodes.at(-1)!];
+  const know = snap.knows[p.nodes[1]];
+  const shared = snap.parsedNotes[p.nodes[1]]?.sharedContext;
+  const how = shared ? `(${shared})` : know?.closeness === 3 ? "well" : "a bit";
+  if (p.kind === "known") return `You already know ${D?.name ?? "them"} ${how}.`;
+  const ab = `You know ${first(B)} ${how}`;
+  if (p.kind === "company") return `${ab}, and ${first(B)} works at ${D?.org ?? B?.org ?? "the same org"} with ${first(D)}.`;
+  const best = [...linkEdges(p)].sort((x, y) => y.confidence - x.confidence)[0];
+  if (!best) return `${ab}, and ${first(B)} is publicly linked to ${first(D)}.`;
+  return `${ab}, and ${first(B)} and ${first(D)}: ${RELATION_PHRASE[best.relation]} (${domainOf(best.evidenceUrl)}).`;
+}

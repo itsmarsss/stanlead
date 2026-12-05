@@ -1,0 +1,121 @@
+{
+  "id": "demo",
+  "rung": "vouched",
+  "createdAt": 1796482800000,
+  "a": {
+    "name": "Kay Brooks",
+    "about": "Beauty creator, 40k on YouTube",
+    "bookingUrl": "https://stan.example/kaybeauty/call"
+  },
+  "goal": "Get a skincare brand deal",
+  "people": {
+    "a": {
+      "id": "a",
+      "name": "Kay Brooks",
+      "aliases": [],
+      "handles": [
+        "@kaybeauty"
+      ],
+      "urls": [
+        "https://stan.example/kaybeauty"
+      ],
+      "headline": "Beauty creator"
+    },
+    "jordan-park@x": {
+      "id": "jordan-park@x",
+      "name": "Jordan Park",
+      "aliases": [],
+      "handles": [
+        "@jordanpark"
+      ],
+      "urls": [],
+      "headline": "Beauty creator"
+    },
+    "maya-lee@glow-recipe": {
+      "id": "maya-lee@glow-recipe",
+      "name": "Maya Lee",
+      "aliases": [
+        "Maya L."
+      ],
+      "handles": [],
+      "urls": [
+        "https://www.linkedin.com/in/example-maya"
+      ],
+      "org": "Glow Recipe",
+      "headline": "Creator Partnerships Manager"
+    }
+  },
+  "path": {
+    "id": "p_jordan_maya",
+    "kind": "direct",
+    "nodes": [
+      "a",
+      "jordan-park@x",
+      "maya-lee@glow-recipe"
+    ],
+    "edges": [
+      {
+        "id": "e1",
+        "from": "maya-lee@glow-recipe",
+        "to": "jordan-park@x",
+        "relation": "collaborated",
+        "evidenceUrl": "https://creatorweek.example/2025/panels",
+        "evidenceQuote": "Panel: Building brand-creator trust, with Maya Lee (Glow Recipe) and Jordan Park",
+        "evidenceVia": "page",
+        "pageDate": "2025-06-02",
+        "confidence": 0.8,
+        "foundVia": [
+          "D1:panel"
+        ]
+      },
+      {
+        "id": "e2",
+        "from": "maya-lee@glow-recipe",
+        "to": "jordan-park@x",
+        "relation": "sponsored",
+        "evidenceUrl": "https://glowrecipe.example/blog/dew-drops-creators",
+        "evidenceQuote": "Maya Lee brought Jordan Park on as one of the first creators for the Dew Drops launch campaign",
+        "evidenceVia": "page",
+        "pageDate": "2021-09-14",
+        "confidence": 0.56,
+        "foundVia": [
+          "D1:campaign"
+        ]
+      }
+    ],
+    "fit": 0.94,
+    "linkStrengths": [
+      1,
+      0.912
+    ],
+    "score": 0.857,
+    "weakest": {
+      "index": 1,
+      "label": "Jordan → Maya: panel at Creator Week (creatorweek.example)"
+    },
+    "flags": [],
+    "why": "You know Jordan well, and Jordan has worked with Maya twice: a Creator Week panel and the Dew Drops campaign."
+  },
+  "forwardable": "Kay Brooks is a beauty creator (40k on YouTube) who makes honest, routine-led skincare videos. Kay would love to talk with you about a creator partnership with Glow Recipe.",
+  "toD": "Hi Maya, Jordan Park suggested I reach out. I loved your Creator Week panel on brand-creator trust. I make routine-led skincare videos for 40k subscribers and would love to talk about a Glow Recipe series.",
+  "talkingPointsWithD": [
+    {
+      "point": "Her Creator Week 2025 panel on brand-creator trust",
+      "url": "https://creatorweek.example/2025/panels"
+    },
+    {
+      "point": "The Dew Drops creator launch she ran",
+      "url": "https://glowrecipe.example/blog/dew-drops-creators"
+    },
+    {
+      "point": "What your audience asks about Glow Recipe products",
+      "url": null
+    }
+  ],
+  "bridge": false,
+  "vouch": {
+    "level": "intro",
+    "hasAudio": false,
+    "at": 1796484000000
+  }
+}

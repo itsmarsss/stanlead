@@ -1,0 +1,199 @@
+{
+  "_comment": "Reproduces the worked example in dev/docs/05-pipeline.md \u00a7 Scoring (0.86, 0.62, 0.33). Placeholder names and URLs; tests only.",
+  "id": "r_rank_fixture",
+  "runKey": "fixture",
+  "status": "ranking",
+  "createdAt": 0,
+  "profile": {
+    "name": "Kay Brooks",
+    "about": "beauty creator",
+    "links": []
+  },
+  "goal": "get a skincare brand deal",
+  "targets": [
+    {
+      "person": {
+        "id": "maya-lee@glow-recipe",
+        "name": "Maya Lee",
+        "aliases": [],
+        "handles": [],
+        "urls": [],
+        "headline": "Creator Partnerships Manager",
+        "org": "Glow Recipe"
+      },
+      "fit": 0.94,
+      "fitReason": "Runs creator deals at a brand in your niche",
+      "sourceUrl": "https://www.linkedin.com/in/example-maya",
+      "sourceQuote": "Maya Lee - Creator Partnerships Manager - Glow Recipe | LinkedIn",
+      "named": false
+    },
+    {
+      "person": {
+        "id": "dev-rao@topicals",
+        "name": "Dev Rao",
+        "aliases": [],
+        "handles": [],
+        "urls": [],
+        "headline": "Influencer Marketing Lead",
+        "org": "Topicals"
+      },
+      "fit": 0.88,
+      "fitReason": "Leads influencer budgets at Topicals",
+      "sourceUrl": "https://www.linkedin.com/in/example-dev",
+      "sourceQuote": "Dev Rao - Influencer Marketing Lead - Topicals | LinkedIn",
+      "named": false
+    }
+  ],
+  "people": {
+    "a": {
+      "id": "a",
+      "name": "Kay Brooks",
+      "aliases": [],
+      "handles": [
+        "@kaybeauty"
+      ],
+      "urls": []
+    },
+    "maya-lee@glow-recipe": {
+      "id": "maya-lee@glow-recipe",
+      "name": "Maya Lee",
+      "aliases": [],
+      "handles": [],
+      "urls": [],
+      "headline": "Creator Partnerships Manager",
+      "org": "Glow Recipe"
+    },
+    "dev-rao@topicals": {
+      "id": "dev-rao@topicals",
+      "name": "Dev Rao",
+      "aliases": [],
+      "handles": [],
+      "urls": [],
+      "headline": "Influencer Marketing Lead",
+      "org": "Topicals"
+    },
+    "jordan-park@x": {
+      "id": "jordan-park@x",
+      "name": "Jordan Park",
+      "aliases": [],
+      "handles": [],
+      "urls": [],
+      "headline": "Beauty creator"
+    },
+    "sam-okafor@x": {
+      "id": "sam-okafor@x",
+      "name": "Sam Okafor",
+      "aliases": [],
+      "handles": [],
+      "urls": [],
+      "headline": "Podcast host"
+    },
+    "priya-shah@glow-recipe": {
+      "id": "priya-shah@glow-recipe",
+      "name": "Priya Shah",
+      "aliases": [],
+      "handles": [],
+      "urls": [],
+      "headline": "Brand Marketing Lead",
+      "org": "Glow Recipe",
+      "orgEvidence": {
+        "url": "https://glowrecipe.example/about",
+        "quote": "Priya Shah, Brand Marketing Lead, joined Glow Recipe in 2023"
+      }
+    }
+  },
+  "edges": [
+    {
+      "id": "e_panel",
+      "from": "maya-lee@glow-recipe",
+      "to": "jordan-park@x",
+      "relation": "collaborated",
+      "evidenceUrl": "https://creatorweek.example/2025/panels",
+      "evidenceQuote": "Panel: Building brand-creator trust, with Maya Lee (Glow Recipe) and Jordan Park",
+      "evidenceVia": "page",
+      "pageDate": "2025-06-02",
+      "confidence": 0.8,
+      "foundVia": [
+        "fixture"
+      ]
+    },
+    {
+      "id": "e_campaign",
+      "from": "jordan-park@x",
+      "to": "maya-lee@glow-recipe",
+      "relation": "sponsored",
+      "evidenceUrl": "https://glowrecipe.example/2022/campaign",
+      "evidenceQuote": "Jordan Park fronted the 2022 Glow Recipe dew drops campaign with Maya Lee's team",
+      "evidenceVia": "page",
+      "pageDate": "2022-05-10",
+      "confidence": 0.56,
+      "foundVia": [
+        "fixture"
+      ]
+    },
+    {
+      "id": "e_podcast",
+      "from": "dev-rao@topicals",
+      "to": "sam-okafor@x",
+      "relation": "guest_of",
+      "evidenceUrl": "https://podcast.example/ep12",
+      "evidenceQuote": "Dev Rao joined host Sam Okafor on episode 12 of Glow Talk to talk about influencer budgets.",
+      "evidenceVia": "page",
+      "pageDate": "2025-04-10",
+      "confidence": 0.8,
+      "foundVia": [
+        "fixture"
+      ]
+    }
+  ],
+  "near": {
+    "maya-lee@glow-recipe": [
+      {
+        "personId": "jordan-park@x",
+        "ring": "linked"
+      },
+      {
+        "personId": "priya-shah@glow-recipe",
+        "ring": "org"
+      }
+    ],
+    "dev-rao@topicals": [
+      {
+        "personId": "sam-okafor@x",
+        "ring": "linked"
+      }
+    ]
+  },
+  "aLinked": {},
+  "suggested": {},
+  "knows": {
+    "jordan-park@x": {
+      "personId": "jordan-park@x",
+      "closeness": 3,
+      "at": 1
+    },
+    "sam-okafor@x": {
+      "personId": "sam-okafor@x",
+      "closeness": 2,
+      "at": 2
+    },
+    "priya-shah@glow-recipe": {
+      "personId": "priya-shah@glow-recipe",
+      "closeness": 3,
+      "at": 3
+    }
+  },
+  "dismissed": [],
+  "parsedNotes": {},
+  "hooks": {},
+  "messages": {},
+  "stats": {
+    "pagesRead": 0,
+    "edgesVerified": 3,
+    "edgesRejected": 0,
+    "people": 3,
+    "ms": 0
+  },
+  "stepTimings": {},
+  "rejected": []
+}

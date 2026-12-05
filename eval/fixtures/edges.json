@@ -1,0 +1,23 @@
+[
+  {
+    "file": "synthetic-panel.txt",
+    "url": "https://creatorweek.example/2025/panels",
+    "date": "2025-06-02",
+    "synthetic": true,
+    "focal": { "name": "Maya Lee", "headline": "Creator Partnerships Manager", "org": "Glow Recipe" },
+    "truth": [
+      { "name": "Jordan Park", "ring": "linked" },
+      { "name": "Ana Cruz", "ring": "linked" }
+    ]
+  },
+  {
+    "file": "synthetic-team.txt",
+    "url": "https://glowrecipe.example/team",
+    "synthetic": true,
+    "focal": { "name": "Maya Lee", "headline": "Creator Partnerships Manager", "org": "Glow Recipe" },
+    "truth": [
+      { "name": "Priya Shah", "ring": "org" },
+      { "name": "Chris Tan", "ring": "org" }
+    ]
+  }
+]

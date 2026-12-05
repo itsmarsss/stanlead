@@ -40,7 +40,7 @@ No keys yet? Frontend work only needs the mock streams: open **http://localhost:
 | `npm test` | Unit tests |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run cli -- --goal "…" --about "…" --know "Name"` | A headless run in the terminal |
-| `npm run eval` | Live eval over `eval/goals.json` (~280k tokens per goal; ask before running) |
+| `npm run eval` | Offline eval on the fake world (free, synthetic). `-- --live` runs `eval/goals.json` (~280k tokens per goal; ask before running) |
 
 ## Useful URLs
 
@@ -48,22 +48,44 @@ No keys yet? Frontend work only needs the mock streams: open **http://localhost:
 |---|---|
 | `/` | The app |
 | `/?mock=1` | The app against recorded event streams (no keys) |
-| `/?demo=<label>` | Pre-fills a pinned demo run's profile and goal |
+| `/?demo=<label>` | Pre-fills a pinned demo run's profile and goal; submitting it replays that run (`npx tsx scripts/record-demo.ts` pins a synthetic `demo` offline; `npm run cli -- --goal … --live --know "Name:3" --pin demo` pins a real one) |
 | `/?run=<id>` | Reopens a run (also what the page uses after a reload) |
 | `/?live=1` | Forces a live run even if the goal is cached |
 | `/c/<id>` · `/c/<id>?k=<token>` | A Path Card: target view · bridge view |
 | `/c/demo` | The mock card (when `ALLOW_MOCK=1`) |
 | `/api/health` | Deploy check |
+| `/dev/mic` | Phone mic check: records 3 s and plays it back (when `ALLOW_MOCK=1`) |
 
 ## Hosting (Railway)
 
-Details and the reasons are in [docs/07 § Hosting](docs/07-cache-ops-testing.md#hosting). Set up in #9.
+Details and the reasons are in [docs/07 § Hosting](docs/07-cache-ops-testing.md#hosting). The repo side is done in #9: `Dockerfile`, `railway.json` and `.dockerignore` at the root. **The Railway project itself still has to be created by a person** (the steps below); nobody has deployed it yet, so there's no hosted URL to note here yet.
 
-1. Railway → New project → Deploy from GitHub → this repo, branch `main`.
-2. Add a **Volume** mounted at `/data`.
-3. Variables: everything in `env.example`, plus `DATA_DIR=/data`, `CACHE_PATH=/data/bridge.db`, and `PUBLIC_BASE_URL=https://<app>.up.railway.app`.
-4. Keep it at **one instance**.
-5. Check `https://<app>.up.railway.app/api/health`.
+**What the repo already sets**
+- `railway.json`: build with the `Dockerfile`, start with `npm start`, health check `GET /api/health`, **1 replica**, no sleeping, restart on failure.
+- `Dockerfile`: `node:22-bookworm-slim` (better-sqlite3 13 needs Node ≥ 22, not 20), with `python3 make g++` so `npm ci` can build better-sqlite3. `next build` runs at image build time and never touches `/data`; `DATA_DIR=/data` and `CACHE_PATH=/data/bridge.db` are set only for the running container.
+- `npm start` runs `next start -p ${PORT:-3000}`, so it binds Railway's `$PORT`.
+
+**Steps (once, by a person with the team's Railway account)**
+1. Railway → **New project** → **Deploy from GitHub repo** → this repo. In the service's **Settings → Source**, set the branch to `main` and keep "deploy on push" on. Railway picks up `railway.json` and builds with the Dockerfile.
+2. Service → **Volumes → New volume**, mount path **`/data`**. (Volumes can't be declared in `railway.json`.)
+3. Service → **Variables**: everything in `dev/env.example` with real values, plus:
+   - `DATA_DIR=/data`
+   - `CACHE_PATH=/data/bridge.db`
+   - `PUBLIC_BASE_URL=https://<app>.up.railway.app` (fill in after step 4)
+   - `ALLOW_MOCK=1` only while testing (`/dev/mic`, `/?mock=1`); set it to `0` for the demo if you don't want the mock routes public.
+   Secrets live only here, never in the repo.
+4. Service → **Settings → Networking → Generate domain**. Put that URL into `PUBLIC_BASE_URL` and redeploy.
+5. **Settings → Deploy:** check there's **1 replica** and no autoscaling, and that **serverless / app sleeping is off** (a sleeping instance breaks Path Cards opened at night). Use a plan that doesn't sleep.
+6. Check it:
+   - `curl https://<app>.up.railway.app/api/health` → `{"ok":true,"db":true,"version":"<commit sha>"}`
+   - Persistence: start a run (`/?mock=1` doesn't create one; use the real app or `curl -N -X POST …/api/run -H 'content-type: application/json' -d '{"profile":{"name":"Test","links":[]},"goal":"get a brand deal"}'`), note the `runId`, redeploy, then `curl …/api/run/<runId>` must still return it.
+   - Open `https://<app>.up.railway.app/dev/mic` on an iPhone (Safari) and an Android phone (Chrome): Record 3 seconds → it plays back. Write the supported MIME types into DEVLOG.
+7. Post the URL on the Stage 2 ticket (#37) and fill it in here.
+
+**Gotchas**
+- A service with a volume doesn't get overlapping (zero-downtime) deploys on Railway, so expect a few seconds of downtime per deploy; check this on the first redeploy. Don't add replicas: the run registry and SQLite are per process.
+- iOS Safari records `audio/mp4`, not webm; `/dev/mic` shows what each phone supports.
+- Fly.io works the same way: one machine, a volume mounted at `/data`, the same variables.
 
 **Testing the Path Card's mic on a phone against your laptop:** `cloudflared tunnel --url http://localhost:3000` gives you a temporary HTTPS URL. Phones refuse the mic over plain http.
 

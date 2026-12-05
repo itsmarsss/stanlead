@@ -77,3 +77,9 @@ Add one whenever the team changes how something works. If it changes the spec, u
 **Decision:** what we're doing
 **Spec:** docs/0X-....md § ...  (or "n/a")
 ```
+
+### D28 · The eval runs offline by default, in-process when live
+**Date / who:** Sat Dec 5, Tim
+**Context:** #25 described a live-only eval over HTTP. Nobody has keys yet, a live eval costs ~280k tokens per goal, and the hallucination check needs the cached page text, which only the process that ran the goal can read reliably.
+**Decision:** `npm run eval` runs offline on the fake world (free, every number labelled synthetic) and doubles as a regression test of the checks: its world has deliberate bad model outputs the audit must catch. `--live` runs `eval/goals.json` in-process like `npm run cli` and refuses without keys. No `--base` over HTTP for now.
+**Spec:** docs/07-cache-ops-testing.md § Checks

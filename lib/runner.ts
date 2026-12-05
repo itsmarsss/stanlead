@@ -1,0 +1,271 @@
+// The runner (dev/docs/05-pipeline.md § Runner; 03 § Run state machine, § Run registry):
+// creates runs, drives phase 1 (research) and phase 2 (paths), applies taps, and rebuilds
+// runs from SQLite after a restart.
+import { createHash, randomBytes } from "node:crypto";
+import * as store from "./db";
+import { isFatal } from "./llm";
+import { onVoiceNote } from "./notes";
+import { RunHandle, registry, setRunLoader } from "./registry";
+import { findSource, phase2Source, replayPhase1, replayPhase2 } from "./replay";
+import type { KnowBody, RunRequest } from "./schemas";
+import { canonicalUrl } from "./search";
+import { PHASE1, PHASE2 } from "./steps";
+import type { Step, StepCtx } from "./steps/types";
+import type { Profile, RunSnapshot, RunStats, StepId } from "./types";
+
+// ---- Keys and creation ----
+
+// sha256 of the lowercased name, the sorted canonical links and the normalised goal (07 § Keys).
+// The about line isn't part of the key.
+export const runKey = (p: Profile, goal: string) =>
+  createHash("sha256").update(JSON.stringify([
+    p.name.trim().toLowerCase(),
+    [...p.links].map(canonicalUrl).sort(),
+    goal.trim().replace(/\s+/g, " ").toLowerCase(),
+  ])).digest("hex");
+
+export function newSnapshot(id: string, profile: Profile, goal: string): RunSnapshot {
+  return {
+    id, runKey: runKey(profile, goal), status: "created", createdAt: Date.now(),
+    profile, goal,
+    targets: [],
+    // A's person id is always "a" (05 § People index).
+    people: { a: { id: "a", name: profile.name, aliases: [], handles: [], urls: [...profile.links] } },
+    edges: [], near: {}, aLinked: {}, suggested: {}, knows: {}, dismissed: [],
+    parsedNotes: {}, hooks: {}, messages: {},
+    stats: { pagesRead: 0, edgesVerified: 0, edgesRejected: 0, people: 0, ms: 0 },
+    stepTimings: {}, rejected: [],
+  };
+}
+
+// Creates a run and starts phase 1 without awaiting it. Callers subscribe afterwards; the
+// handle's catch-up replays anything emitted before they did.
+export function createRun(profile: Profile, goal: string, steps: Step[] = PHASE1): RunHandle {
+  sweepRegistry();
+  const h = new RunHandle(newSnapshot(`r_${randomBytes(6).toString("hex")}`, profile, goal));
+  h.startedAt = h.snap.createdAt;
+  registry.set(h.snap.id, h);
+  store.saveSnapshot(h.snap);
+  h.phase1Done = phase1(h, steps);
+  return h;
+}
+
+// A replay of a completed run with the same key (07 § Replay): a new run id whose phase 1
+// re-emits the source's events. The source is never changed.
+export function createReplay(profile: Profile, goal: string, sourceId: string): RunHandle {
+  sweepRegistry();
+  const snap: RunSnapshot = { ...newSnapshot(`r_${randomBytes(6).toString("hex")}`, profile, goal), sourceRunId: sourceId };
+  const h = new RunHandle(snap);
+  h.startedAt = snap.createdAt;
+  registry.set(snap.id, h);
+  store.saveSnapshot(snap);
+  h.phase1Done = replayPhase1(h, sourceId);
+  return h;
+}
+
+// `auto` (the default) replays the newest completed run for this (profile, goal), a pinned one
+// first, else runs live. `live` always runs live. `replay` returns null (404) if nothing is cached.
+export async function startOrReplay(body: RunRequest): Promise<RunHandle | null> {
+  if (body.mode !== "live") {
+    const source = findSource(runKey(body.profile, body.goal));
+    if (source) return createReplay(body.profile, body.goal, source);
+  }
+  if (body.mode === "replay") return null;
+  return createRun(body.profile, body.goal);
+}
+
+// ---- Phases ----
+
+// Runs whose phase 2 has been requested (it may still be waiting for research to stop).
+const ranking = new WeakSet<RunHandle>();
+
+export async function phase1(h: RunHandle, steps: Step[] = PHASE1): Promise<void> {
+  h.phase = 1;
+  h.snap.status = "researching";
+  h.emit({ type: "run.started", runId: h.snap.id, replay: false, phase: 1 });
+  try {
+    for (const step of steps) {
+      if (h.research.signal.aborted) break;           // the user pressed Find my path early
+      await runStep(h, step, h.research.signal);
+      store.saveSnapshot(h.snap);
+    }
+  } catch {
+    store.saveSnapshot(h.snap);                        // fatal: runStep already emitted the error
+    return;
+  }
+  h.snap.stats.ms = Date.now() - h.startedAt;
+  h.snap.status = "ready";
+  h.emit({ type: "research.done", stats: { ...h.snap.stats } });
+  store.saveSnapshot(h.snap);
+}
+
+export async function phase2(h: RunHandle, opts: { focusD?: string } = {}, steps: Step[] = PHASE2): Promise<void> {
+  ranking.add(h);
+  try {
+    if (h.snap.status === "researching" || h.snap.status === "created") { h.research.abort(); await h.phase1Done; }
+    if (h.snap.status === "failed") return;
+    h.phase = 2;
+    h.snap.status = "ranking";
+    h.snap.focusD = opts.focusD ?? h.snap.focusD;
+    // A replay run with the source's taps replays phase 2 too; other taps run it live (cache-warm).
+    const source = phase2Source(h);
+    if (source) return await replayPhase2(h, source);
+    h.emit({ type: "run.started", runId: h.snap.id, replay: false, phase: 2 });
+    const never = new AbortController().signal;       // phase 2 isn't cancellable from the UI
+    for (const step of steps) { await runStep(h, step, never); store.saveSnapshot(h.snap); }
+    h.snap.status = "completed";
+    h.emit({ type: "run.completed" });
+  } catch {
+    // fatal: runStep already emitted the error and marked the run failed
+  } finally {
+    ranking.delete(h);
+    store.saveSnapshot(h.snap);
+  }
+}
+
+// Phase 2 may start in researching (it stops research), ready or completed, once at a time.
+export function canStartPhase2(h: RunHandle): boolean {
+  return !ranking.has(h) && (h.snap.status === "researching" || h.snap.status === "ready" || h.snap.status === "completed");
+}
+
+// A phase is running (or about to): re-attaching clients should stream live, not a list.
+export function isActive(h: RunHandle): boolean {
+  return ranking.has(h) || h.snap.status === "created" || h.snap.status === "researching" || h.snap.status === "ranking";
+}
+
+export function endEventFor(h: RunHandle): "research.done" | "run.completed" {
+  return ranking.has(h) || h.phase === 2 ? "run.completed" : "research.done";
+}
+
+async function runStep(h: RunHandle, step: Step, phaseSignal: AbortSignal) {
+  const t0 = Date.now();
+  const signal = AbortSignal.any([phaseSignal, AbortSignal.timeout(step.timeoutMs)]);
+  h.emit({ type: "step.started", step: step.id, label: step.label });
+  const { ctx, flush } = makeCtx(h, step, signal);
+  let partial = false;
+  try {
+    await step.run(ctx);
+  } catch (err) {
+    if (signal.aborted) partial = true;                       // timeout or research stopped: keep what we have
+    else if (isFatal(err)) {
+      flush();
+      h.snap.status = "failed";
+      h.emit({ type: "error", step: step.id, message: errorMessage(err), recoverable: false });
+      throw err;
+    } else h.emit({ type: "error", step: step.id, message: errorMessage(err), recoverable: true });
+  }
+  if (signal.aborted) partial = true;
+  flush();
+  const ms = Date.now() - t0;
+  h.snap.stepTimings[step.id] = ms;
+  h.emit({ type: "step.completed", step: step.id, summary: summarize(step.id, h.snap), ms, ...(partial ? { partial } : {}) });
+}
+
+const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+// ---- Step context ----
+
+const STATS_EVERY_MS = 500;
+type Throttle = { last: number; timer?: ReturnType<typeof setTimeout> };
+const throttles = new WeakMap<RunHandle, Throttle>();
+
+// bumpStats adds to snap.stats at once but emits `stats` at most every 500 ms per run
+// (a trailing emit carries the latest numbers). flush() sends any pending update now.
+export function makeCtx(h: RunHandle, step: Step, signal: AbortSignal): { ctx: StepCtx; flush: () => void } {
+  let th = throttles.get(h);
+  if (!th) { th = { last: 0 }; throttles.set(h, th); }
+  const state = th;
+  const send = () => {
+    state.timer = undefined;
+    state.last = Date.now();
+    h.snap.stats.ms = state.last - h.startedAt;
+    h.emit({ type: "stats", stats: { ...h.snap.stats } });
+  };
+  const ctx: StepCtx = {
+    run: h,
+    snap: h.snap,
+    signal,
+    progress: (message, url) => {
+      h.emit(url ? { type: "step.progress", step: step.id, message, url } : { type: "step.progress", step: step.id, message });
+    },
+    bumpStats: (d: Partial<RunStats>) => {
+      const s = h.snap.stats;
+      for (const k of Object.keys(d) as (keyof RunStats)[]) s[k] += d[k] ?? 0;
+      if (state.timer) return;
+      const wait = state.last + STATS_EVERY_MS - Date.now();
+      if (wait <= 0) send();
+      else state.timer = setTimeout(send, wait);
+    },
+  };
+  const flush = () => { if (state.timer) { clearTimeout(state.timer); send(); } };
+  return { ctx, flush };
+}
+
+// One line for step.completed, from whatever the step left in the snapshot.
+export function summarize(id: StepId, s: RunSnapshot): string {
+  const n = (k: number, one: string, many = one + "s") => `${k} ${k === 1 ? one : many}`;
+  switch (id) {
+    case "profile": return s.normalized?.aboutA ? s.normalized.aboutA.slice(0, 80) : "Using your name and goal";
+    case "spec": return s.spec ? `${n(s.spec.roles.length, "role")}, ${n(s.spec.exampleOrgs.length, "org")}, ${n(s.spec.queries.length, "search", "searches")}` : "No target spec yet";
+    case "targets": return n(s.targets.length, "target");
+    case "orbit": {
+      const people = new Set(Object.values(s.near).flat().map(x => x.personId)).size;
+      return `${n(people, "person", "people")} around ${n(s.targets.length, "target")} (${s.stats.edgesRejected} rejected)`;
+    }
+    case "notes": return n(Object.keys(s.parsedNotes).length, "note") + " parsed";
+    case "rank": return n(s.paths?.length ?? 0, "path");
+    case "messages": return n(Object.keys(s.messages).length, "message set");
+    case "fallback": return s.fallback ? n(s.fallback.steps.length, "step") : "Not needed";
+  }
+}
+
+// ---- Taps ----
+
+export type KnowResult = { ok: true } | { ok: false; status: 404 | 409; error: string };
+
+// Tap, untap or dismiss (05 § Know taps and voice notes). Saved to the snapshot every time.
+export function applyKnow(h: RunHandle, body: KnowBody): KnowResult {
+  const pid = body.personId;
+  if (!h.snap.people[pid]) return { ok: false, status: 404, error: `Unknown personId: ${pid}` };
+  const s = h.snap.status;
+  if (ranking.has(h) || (s !== "researching" && s !== "ready" && s !== "completed")) {
+    return { ok: false, status: 409, error: `Taps are closed while the run is ${ranking.has(h) ? "ranking" : s}` };
+  }
+  if ("remove" in body) delete h.snap.knows[pid];
+  else if ("dismiss" in body) { if (!h.snap.dismissed.includes(pid)) h.snap.dismissed.push(pid); }
+  else h.snap.knows[pid] = { personId: pid, closeness: body.closeness, ...(body.voiceNote ? { voiceNote: body.voiceNote } : {}), at: Date.now() };
+  store.saveSnapshot(h.snap);
+  if ("closeness" in body && body.voiceNote) onVoiceNote(h, pid);
+  return { ok: true };
+}
+
+// ---- Registry: rebuild and eviction ----
+
+const IDLE_MS = 60 * 60 * 1000;
+
+// After a restart (or eviction) a run is rebuilt from its stored snapshot and events. A phase
+// that was running when the process stopped is lost (07 § Errors), so the run comes back as
+// ready (or completed, if it had ranked before) and can be tapped and ranked again.
+export function loadRun(id: string): RunHandle | undefined {
+  const snap = store.loadSnapshot(id);
+  if (!snap) return undefined;
+  const h = new RunHandle(snap);
+  h.events = store.events(id);
+  h.startedAt = snap.createdAt;
+  if (snap.status === "created" || snap.status === "researching" || snap.status === "ranking") {
+    snap.status = snap.paths ? "completed" : "ready";
+  }
+  h.phase = h.events.some(e => e.type === "run.started" && e.phase === 2) ? 2 : 1;
+  h.research.abort();                     // nothing to stop: research isn't running in this process
+  return h;
+}
+
+setRunLoader(loadRun);
+
+// A run leaves the registry 1 hour after its last activity; getRun rebuilds it on demand.
+export function sweepRegistry(now = Date.now()) {
+  for (const [id, h] of registry) {
+    const last = h.startedAt + (h.events.at(-1)?.t ?? 0);
+    if (now - last > IDLE_MS && h.subs.size === 0 && !isActive(h)) registry.delete(id);
+  }
+}
