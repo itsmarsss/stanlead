@@ -15,6 +15,14 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sat Dec 5, 2:10 PM — backend core (#3 #4 #5 #6 #7)
+**Did:** SQLite (all 5 tables, WAL) behind the kv cache, `llm()` on OpenRouter, search (Exa / Tavily / Brave) + LinkedIn titles + page reading, quote verification, the runner with stub steps and the real `/api/run*` routes, the CLI, and the people index.
+**Numbers:** 119 unit tests. Stub flow: phase 1 ≈ 4 s, phase 2 ≈ 1 s; `/paths` during research stopped it at once (stream closed ~1 s after the request).
+**Broke / learned:** no OpenRouter or search keys on this machine, so every live path is tested with injected fetch fakes only. **`MODEL_FAST` / `MODEL_STRONG` are still unchosen**: trying candidates on the step-2 prompt needs a key. The 05 `parseLinkedInTitle` code returns `{ name: "Glow Recipe" }` for a company title, so a bare "Name | LinkedIn" title is now accepted only with a `/in/` URL. The fuzzy quote rule tolerates one changed token in a 10+ token quote; `acceptEdge`'s name check is what rejects a changed name.
+**Next:** someone with keys runs `npx tsx scripts/llm-smoke.ts` (twice) and `npx tsx scripts/search-smoke.ts`, and picks the two models.
+
+---
+
 ## Sat Dec 5, 1:10 PM — Tim: scaffold (#1)
 **Did:** Next.js 15 app at the repo root with the full contracts (`lib/types.ts`, `lib/events.ts`), zod schemas, lazy env, in-memory cache, registry, SSE helpers, step contract and test ctx, plus mock streams for phase 1, phase 2 and the demo card (#1).
 **Numbers:** 29 unit tests. Phase-1 fixture: 67 events, 25 `person.near` (7 org ring), `research.done` at 61 s. Phase 2 reproduces the 05 worked example (0.86 / 0.62 / 0.33).
