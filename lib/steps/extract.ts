@@ -4,6 +4,7 @@
 // org-ring entry passes orgEvidenceOk before it's stored or emitted.
 import { fetchPage } from "../fetchPage";
 import { llm } from "../llm";
+import { attachPhoto } from "../photos";
 import { normName } from "../people";
 import { orbitPrompt, toRelation, type OrbitOut } from "../prompts/orbit";
 import type { Queue } from "../queue";
@@ -134,6 +135,8 @@ function onLinked(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, foundVia
   if (pid === "a") { if (focal.id !== "a") onLinked(ctx, focal, page, { ...p, name: ctx.snap.people.a.name }, foundVia); return; }
   const edge = storeEdge(ctx, focal.id, pid, p.relation, page, p.quote, foundVia);
   if (!edge) return;
+  // Before person.near goes out, so the chip arrives with its photo (#27).
+  attachPhoto(ctx.snap.people[pid], page, name);
   if (focal.id === "a") {
     ctx.snap.aLinked[pid] ??= edge.id;
     suggestFor(ctx, pid);
@@ -157,6 +160,7 @@ function onOrg(ctx: StepCtx, focal: Focal, page: Page, p: Extracted) {
   });
   if (pid === focal.id || pid === "a") return;
   const person = ctx.snap.people[pid];
+  attachPhoto(person, page, name);
   const evidence = { url: page.url, quote: p.quote };
   person.orgEvidence ??= evidence;
   person.org ??= org;

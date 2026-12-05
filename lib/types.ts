@@ -66,7 +66,12 @@ export type Page = {
   url: string; title: string; text: string; date: string | "unknown";
   domain: string; via: "direct" | "jina" | "snippet";
   links: string[];          // absolute hrefs from the raw DOM (first 200); used by the link-in-bio pivot
+  images?: PageImage[];     // raw-DOM <img>s (first 100), direct fetches only; orbit photos (#27)
 };
+
+// One <img> as read from the raw DOM (#27). nearbyText is the figcaption or the name-like text of
+// the smallest container that holds only this image; "" when that isn't clear.
+export type PageImage = { src: string; alt: string; nearbyText: string };
 
 export type Hook = { hook: string; url: string; date: string | "unknown" };
 
