@@ -1,35 +1,79 @@
 # Decisions
 
-Decisions **D1–D13** were made while writing the spec and are listed in [docs/03-architecture.md § Design decisions log](docs/03-architecture.md#design-decisions-log). Summary:
+**D1–D13** were made while writing the v2 spec. They're listed, with which ones were later replaced, in [docs/03-architecture.md § Design decisions log](docs/03-architecture.md#design-decisions-log).
 
-| # | Decision |
-|---|---|
-| D1 | Ranking uses the tech-tab rules: buttons set closeness, company link = 0.35, no ×0.6 |
-| D2 | `GET /api/run/:id/events?after=N` for reconnecting |
-| D3 | In-memory run registry + SQLite snapshot per step |
-| D4 | No Vercel backup; second laptop + recorded video instead |
-| D5 | Path kind `"known"` when A is already publicly connected to D |
-| D6 | A and Ds match on aliases (@handles) in the extractor |
-| D7 | `Edge.side` removed; `foundVia` for debugging |
-| D8 | Mention ids before resolution, stable ids after |
-| D9 | Page date source order: search API → meta → JSON-LD → `<time>` → unknown |
-| D10 | Speech recognition `continuous: true`, stop on release |
-| D11 | Editing spec chips aborts phase 1 and reruns from step 3 |
-| D12 | Skip linkedin.com; Jina Reader for social sites; snippet as last resort |
-| D13 | `awaiting_confirm` expires after 30 min, still resumable |
+**D14–D27** below make up the **v3 recognition flow**, approved Sat Dec 5, ~10:30 AM, after two critical review passes (see [plan-compare.html](plan-compare.html) for the earlier comparison of Bridge and Keystone).
 
 ---
 
-## New decisions (D14+)
+### D14 · Recognition, not recall or import
+**Context:** v2 found A's network by searching the public web for A, which is exactly where an ordinary user's relationships are thinnest. The overlap of A's circle with the target's was likely empty on a random goal.
+**Decision:** Research the **target's** side (where public evidence is rich) and show those people to the user, who taps the ones they know. A tap confirms A → B; the B → D link already has a source. Research on A's public footprint survives only as suggestions (D19).
+**Spec:** 05 § Step 4, § Know taps; 06 § Orbit view.
 
-Add one whenever the team changes how something works. If it changes the spec, update the spec file in the same commit.
+### D15 · One orbit screen; taps stream during research
+**Decision:** The research feed, confirmation cards and ranking screen merge into one **orbit** screen. People appear as they're verified, and the user taps while research continues, so the wait becomes the interaction. **Find my path** (`POST /api/run/:id/paths`) starts phase 2 and stops any research still running. There is no pause state (replaces D13).
+**Spec:** 03 § Run state machine; 04 § Routes; 06 § Screens.
 
-**Template**
+### D16 · Named targets
+**Decision:** If the goal names a person ("get on Ali Abdaal's podcast"), they become a target, plus 1–2 reachable people who decide for them (producer, booker, partnerships lead).
+**Spec:** 05 § Step 2, § Step 3.
+
+### D17 · LinkedIn search results as snippet evidence
+**Decision:** LinkedIn search results (title + snippet) are allowed as evidence for "who holds this role at this org", parsed by `lib/linkedin.ts`. **LinkedIn pages are never requested** (changes D12).
+**Spec:** 05 § Web search, § LinkedIn search results.
+
+### D18 · One hosted instance with a volume
+**Context:** The live pipeline needs the internet anyway; Path Cards must open on other people's phones at any hour; phones need HTTPS for the mic.
+**Decision:** Railway (or Fly), exactly one instance, a persistent volume at `/data`. A local copy is kept only for offline replay (replaces D4).
+**Spec:** 03 § Process model; 07 § Hosting.
+
+### D19 · "We think you know them" suggestions
+**Decision:** A's public footprint (own links, collab and podcast searches, handles) is extracted with the same prompt. People found both there and in an orbit glow as suggestions, with the receipt. Suggestions never create a path without a tap.
+**Spec:** 05 § A-side suggestions.
+
+### D20 · Path Card, consent ladder and voice vouch (from Keystone)
+**Decision:** The output travels as one card. The bridge view has 4 vouch options and a voice recording; the target view has the path, the vouch audio, the opener and **Book a call** (A's Stan Store). Ladder: Found → Confirmed → Vouched → Accepted. For the demo, the **real** bridge records the **real** vouch; a teammate plays the bridge only as a fallback.
+**Spec:** 04 § Routes (cards); 06 § Path Card pages; 07 § Database.
+
+### D21 · Scope cuts for speed
+**Decision:** Cut two-hop paths, the nickname map and LLM merge pass (resolution is incremental: handles, name + org, initials), spec-chip editing and the rerun route (replaces D11), the voice brain-dump, the separate ranking screen, the pause/expiry state, and the full budget-and-fallback machinery (steps just stop at their timeout). Mention ids are replaced by the incremental index (replaces D8).
+**Spec:** 05 § Runner, § People index.
+
+### D22 · Dormant ties
+**Decision:** A voice note never lowers closeness just because it's been a long time. `lastContact: years_ago` shows a "dormant tie" badge and **doesn't change the score**.
+**Spec:** 05 § Know taps and voice notes.
+
+### D23 · Three targets, page caps
+**Decision:** 3 targets (not 5), at most 10 pages per target (first wave + one lead round) and 8 for suggestions, so people appear within ~30 s live.
+**Spec:** 05 § Step 4; 07 § Page caps.
+
+### D24 · Lead-following round
+**Decision:** After each target's first wave, one fast-model call proposes up to 3 follow-up searches that name a specific event, episode, campaign or team ("Creator Week 2025 panel speakers"). One round only.
+**Spec:** 05 § Lead-following round.
+
+### D25 · Cards follow replays
+**Decision:** Card lookup and creation check the run **and its source run**, so a replayed demo shows the real card with the real vouch.
+**Spec:** 04 § Routes; 07 § Replay.
+
+### D26 · Taps only
+**Decision:** There's no "Don't know" or "skipped" state. Untapped people are simply not used. Tapping D itself creates a `known` path.
+**Spec:** 05 § Graph, § Know taps.
+
+### D27 · Things to talk about, as its own panel
+**Decision:** Requirement 3 is scored on its own, so the message call also returns `talkingPoints` (3 with B, 3 with D, tied to hooks), shown as the **first** tab of the message panel and on the target's card.
+**Spec:** 05 § Step 7; 06 § Components.
+
+---
+
+## New decisions (D28+)
+
+Add one whenever the team changes how something works. If it changes the spec, update the spec file in the same PR.
 
 ```
-### D14 · <short title>
+### D28 · <short title>
 **Date / who:** Sat 11 PM, <name>
 **Context:** what came up
 **Decision:** what we're doing
-**Spec updated:** docs/0X-....md § ...  (or "n/a")
+**Spec:** docs/0X-....md § ...  (or "n/a")
 ```

@@ -1,20 +1,21 @@
 # dev/
 
-Everything the team (and coding agents) need to build **Bridge** for HackAI 3.0. The app code will live at the repo root; this folder holds the plan, the spec, and the working logs.
+Everything the team (and coding agents) need to build **Bridge** for HackAI 3.0. The app code lives at the repo root; this folder holds the plan, the spec and the working logs. **The work itself is tracked in [GitHub issues](https://github.com/itsmarsss/hackaistan3.0/issues)**; start with the pinned tracker.
 
 | File | What it's for | Update it when |
 |---|---|---|
-| [AGENTS.md](AGENTS.md) | Instructions for any coding agent (Claude Code, Cursor, Codex…): rules, conventions, where things are | A convention changes |
+| [AGENTS.md](AGENTS.md) | Rules, conventions and workflow for any coding agent (Claude Code, Cursor, Codex…) | A convention changes |
 | [CLAUDE.md](CLAUDE.md) | Claude Code entry point; imports AGENTS.md | Rarely |
-| [BACKLOG.md](BACKLOG.md) | Every task, broken down, with owner and status | You start or finish a task |
-| [DEVLOG.md](DEVLOG.md) | Time-stamped log of what happened, what broke, what we learned | Every couple of hours, and after anything notable |
-| [DECISIONS.md](DECISIONS.md) | Design decisions after D13 | Whenever the team changes the spec |
-| [SETUP.md](SETUP.md) | Getting a dev machine running, keys, commands | Setup changes |
-| [env.example](env.example) | Every environment variable, copy to `.env.local` at the repo root | A variable is added |
-| [docs/](docs/README.md) | The full plan and technical spec (7 files + diagrams) | The spec changes (log it in DECISIONS.md too) |
+| [BACKLOG.md](BACKLOG.md) | Map of the GitHub issues (number, track, priority, milestone, dependencies) | Issues are added |
+| [DEVLOG.md](DEVLOG.md) | Time-stamped log of what happened, what broke, what we measured | Every couple of hours, and after anything notable |
+| [DECISIONS.md](DECISIONS.md) | Decisions D14+ (the v3 recognition flow and later) | Whenever the team changes the spec |
+| [SETUP.md](SETUP.md) | Dev machine setup, keys, commands, hosting, the database | Setup changes |
+| [env.example](env.example) | Every environment variable; copy to `.env.local` at the repo root | A variable is added |
+| [docs/](docs/README.md) | The spec, v3 (7 files) | The spec changes (log it in DECISIONS.md too) |
 | [hack-detail.md](hack-detail.md) | The challenge, judging, prizes, sponsor, logistics | — |
-| [tim-hackai-plan.md](tim-hackai-plan.md) | Tim's merged plan (Keystone) | — |
-| [plan-compare.html](plan-compare.html) | Bridge vs Keystone: diff, scorecard, what to take, go-wild ideas | Open in a browser |
+| [tim-hackai-plan.md](tim-hackai-plan.md) | Tim's merged plan (Keystone); its Path Card and vouch are in v3 | — |
+| [hackai-build-plan.docx](hackai-build-plan.docx) | The original v2 build plan export | — |
+| [plan-compare.html](plan-compare.html) | The first comparison of Bridge and Keystone (superseded by v3) | — |
 
 ## Start here
 
@@ -25,15 +26,17 @@ Everything the team (and coding agents) need to build **Bridge** for HackAI 3.0.
    - Prompts and infra → [docs/03-architecture.md](docs/03-architecture.md), [docs/04-api-and-events.md](docs/04-api-and-events.md), [docs/07-cache-ops-testing.md](docs/07-cache-ops-testing.md)
    - Story and demo → [docs/02-demo-and-story.md](docs/02-demo-and-story.md)
 3. Follow [SETUP.md](SETUP.md).
-4. Pick up a task in [BACKLOG.md](BACKLOG.md), put your name on it, and go.
+4. Take an issue: `gh issue list --label agent-ready --label P0`, assign yourself, branch, and go.
 
 ## Key times
 
 | When | What |
 |---|---|
-| Sun 2 AM | Integration checkpoint: demo goal works end to end once |
-| Sun 4 AM | Demo path found, or switch to the backup goal |
-| **Sun 10 AM** | **Feature freeze** |
+| Sat 1 PM | Spike go/no-go (#2) |
+| Sat 3 PM | M1 · Foundations + spike |
+| Sat ~11 PM | Real Path Card sent to the real bridge (#24) |
+| Sun 2 AM | M2 · End-to-end |
+| **Sun 10 AM** | **M3 · Feature freeze** |
 | Sun 3:30 PM | Final Build in Public post |
-| **Sun 4 PM** | **Submit** |
+| **Sun 4 PM** | **M4 · Submit** |
 | Sun 4:30 PM | Judging |

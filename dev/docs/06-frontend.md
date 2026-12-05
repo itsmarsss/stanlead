@@ -1,53 +1,61 @@
 # 06 · Frontend
 
-The whole app is a single page whose screen is chosen by one `useReducer` state machine fed by SSE events. Reloading the page restores the screen from `GET /api/run/:id`.
+Spec **v3 (recognition flow)**. The app is one page (`/`) with three screens (**Input → Orbit → Results**) chosen by a single `useReducer` state machine fed by SSE events. The Path Card is a separate, mobile-first page (`/c/[id]`). Reloading `/?run=<id>` restores the screen from `GET /api/run/:id`.
 
-## Screens and states
+## Screens
 
-![Frontend states · 5 screens, 2 side states](images/image4.png)
-
+```mermaid
+stateDiagram-v2
+  [*] --> Input
+  Input --> Orbit: submit goal
+  Orbit --> Orbit: person.near / tap / untap
+  Orbit --> Results: Find my path (path.ranked)
+  Results --> Orbit: "Tap more people"
+  Results --> Input: New goal
+  Orbit --> Error: fatal error
+  Results --> Error: fatal error
+  Error --> Input: Use cached demo / Retry
 ```
-Input ──▶ Researching ──▶ Confirming ──▶ Ranking ──▶ Results
-  ▲          │    ▲                         ┊              │
-  │   0 paths▼    │names given              ┊ fatal error  │
-  │       No paths (brain-dump)             ▼              │
-  │                                       Error (offer     │
-  │                                        cached demo)    │
-  └──────────────────── new goal ──────────────────────────┘
-```
 
-"Error" is only reached on a fatal failure (model access). Recoverable errors appear as a small note in the research feed and don't change the screen.
+| Screen | What's on it | Key interactions |
+|---|---|---|
+| **Input** | Big mic button; goal field (words appear as spoken); "About you, in one line"; optional links (collapsible); 3 example goals as chips | Hold to speak or type; Enter submits; `?demo=label` pre-fills |
+| **Orbit** | Top: goal + **target tabs** (name, org, fit %). Centre: **OrbitView** for the selected target. Right rail: **HonestyCounter**, **ResearchFeed**, "You know: Jordan, Sam", **Find my path** button. Hint line: "Tap anyone you know." | Tap a chip → KnowPopover (Know well / Know a bit / voice note / Remove); switch target tabs; dismiss a suggestion |
+| **Results** | Left 40%: top paths (**PathItem**). Right 60%: **MessagePanel** with tabs **Things to talk about · Ask {B} · Forward to {D} · Opener for {D}**, the Your voice / Generic toggle, and **CardPanel** (create and share the Path Card, live ladder) | Select a path; copy / edit / regenerate; create a card and copy the bridge link; "Tap more people" goes back to Orbit |
+| **Error** (side state) | "Model access failed" + "Use cached demo" | Loads `/?demo=<first pinned label>` |
+| **Path Card** `/c/[id]` | Bridge view (`?k=`): the ask, the path, 4 vouch options, voice recorder. Target view: who A is, the path with receipts, B's voice vouch, the opener, things to talk about, **Book a call** | See [Path Card pages](#path-card-pages-cid) |
 
-| Screen | What's on it | Key interactions | Entered on |
-|---|---|---|---|
-| **Input** | A large mic button, a goal field (shows words as they're spoken), a collapsible "About you" with name and links | Hold to speak or type; Enter starts the run | Load, "New goal" |
-| **Researching** | Left: target spec chips (editable). Right: a feed of `step.progress` lines with site icons and links. Below: candidate cards appearing as they're found. Top: a thin progress strip of the 8 steps | Edit a chip to re-run step 3; click a source to open it | Submit |
-| **No paths** (side state) | "No public bridge found yet. Name up to 10 people you know well." Mic + text list | Speak or type names, then Continue | `confirm.request` with `emptyState` |
-| **Confirming** | A stack of 3–8 confirmation cards | Know well / Know a bit / Don't know; hold to record a note; Continue | `confirm.request` |
-| **Ranking** | The path graph animates as edges join up: A on the left, Ds on the right, bridges in between | None (2–15 s, shown for at least 1.2 s) | Continue pressed |
-| **Results** | Top 5 path cards; selecting one opens the message panel on the right | Copy, regenerate, edit inline, send (P1) | `path.ranked` |
-| **Error** (side state) | "Model access failed", with a button that loads the cached demo | Use cached demo, Retry | Fatal `error` |
+When `path.ranked` arrives with `paths: []`, Results shows **FallbackPlan** (earn a link) instead of path items.
 
 ## State (`app/state.ts`)
 
 ```ts
-type Screen = "input" | "researching" | "nopaths" | "confirming" | "ranking" | "results" | "error";
+type Screen = "input" | "orbit" | "results" | "error";
 
-type FeedLine = { seq: number; step: StepId; message: string; url?: string; domain?: string; kind: "info" | "edge" | "warn" };
+type FeedLine = { seq: number; step: StepId; message: string; url?: string; domain?: string; kind: "info" | "edge" | "lead" | "warn" };
 
 type UIState = {
   screen: Screen;
+  mock: boolean;
   runId?: string; replay: boolean; lastSeq: number;
   profile: Profile; goal: string;
-  spec?: TargetSpec; specDirty: boolean;
-  feed: FeedLine[];                              // capped at 200
-  steps: Record<StepId, { status: "idle" | "running" | "done" | "partial"; ms?: number }>;
-  candidates: Candidate[];
-  people: Record<string, Person>; edges: Edge[];
-  cards: ConfirmCard[];
-  answers: Record<string, { knows?: boolean; closeness?: 1 | 2 | 3; voiceNote?: string }>;
+  spec?: TargetSpec;
+  targets: Target[]; focusD?: string;
+  people: Record<string, Person>;
+  edges: Record<string, Edge>;
+  near: Record<string, Near[]>;
+  suggested: Record<string, { dId: string; edgeId: string }[]>;
+  knows: Record<string, Know>;              // optimistic; mirrors the server
+  dismissed: Record<string, true>;
+  stats?: RunStats; researchDone: boolean;
+  feed: FeedLine[];                         // capped at 200
+  steps: Partial<Record<StepId, { status: "running" | "done" | "partial"; ms?: number }>>;
+  ranking: boolean;                         // phase 2 in flight
   paths: Path[]; selectedPathId?: string;
-  messages: Record<string, Messages & { flagged?: string[] }>;
+  messages: Record<string, Messages & { flagged?: string[] }>;   // pathId or pathId#generic
+  style: "mine" | "generic";
+  fallback?: Fallback;
+  cards: Record<string, { id: string; bridgeUrl: string; targetUrl: string; card?: PublicCard }>;  // by pathId
   errors: { step?: StepId; message: string }[];
   fatal?: string;
   debug: DebugInfo[];
@@ -59,43 +67,51 @@ type UIState = {
 ```ts
 function reducer(s: UIState, a: Action): UIState {
   switch (a.type) {
-    case "submit":
-      return { ...initial, profile: a.profile, goal: a.goal, screen: "researching" };
-
+    case "submit":   return { ...initial, mock: s.mock, profile: a.profile, goal: a.goal, screen: "orbit" };
     case "event": {
       const e = a.event;
-      if (e.seq <= s.lastSeq) return s;           // duplicate after a reconnect
+      if (e.seq <= s.lastSeq) return s;                       // duplicate after a reconnect
       const n = { ...s, lastSeq: e.seq };
       switch (e.type) {
-        case "run.started":       return { ...n, runId: e.runId, replay: e.replay };
-        case "spec.ready":        return { ...n, spec: e.spec, specDirty: false };
-        case "step.started":      return { ...n, steps: { ...n.steps, [e.step]: { status: "running" } } };
-        case "step.progress":     return { ...n, feed: [...n.feed, toLine(e)].slice(-200) };
-        case "step.completed":    return { ...n, steps: { ...n.steps, [e.step]: { status: e.partial ? "partial" : "done", ms: e.ms } } };
-        case "candidate.found":   return { ...n, candidates: upsertBy(n.candidates, e.candidate, c => c.person.id) };
-        case "candidate.removed": return { ...n, candidates: n.candidates.filter(c => c.person.id !== e.personId) };
-        case "edge.found":        return { ...n, edges: [...n.edges, e.edge], people: { ...n.people, ...byId(e.people) },
-                                           feed: [...n.feed, edgeLine(e)].slice(-200) };
-        case "people.merged":     return applyMerge(n, e);
-        case "confirm.request":   return { ...n, cards: e.cards, screen: e.emptyState ? "nopaths" : "confirming" };
-        case "path.ranked":       return { ...n, paths: e.paths, people: { ...n.people, ...e.people },
-                                           selectedPathId: e.paths[0]?.id, screen: "results" };
-        case "messages.ready":    return { ...n, messages: { ...n.messages, [e.pathId]: { ...e.messages, flagged: e.flagged } } };
-        case "debug":             return { ...n, debug: [...n.debug, e.detail].slice(-500) };
-        case "error":             return e.recoverable
-                                    ? { ...n, errors: [...n.errors, e], feed: [...n.feed, warnLine(e)].slice(-200) }
-                                    : { ...n, fatal: e.message, screen: "error" };
-        default:                  return n;
+        case "run.started":      return { ...n, runId: e.runId, replay: e.replay, ranking: e.phase === 2 };
+        case "spec.ready":       return { ...n, spec: e.spec };
+        case "step.started":     return { ...n, steps: { ...n.steps, [e.step]: { status: "running" } } };
+        case "step.progress":    return { ...n, feed: push(n.feed, toLine(e)) };
+        case "step.completed":   return { ...n, steps: { ...n.steps, [e.step]: { status: e.partial ? "partial" : "done", ms: e.ms } } };
+        case "target.found":     return { ...n, targets: upsertBy(n.targets, e.target, t => t.person.id),
+                                          people: { ...n.people, [e.target.person.id]: e.target.person },
+                                          focusD: n.focusD ?? e.target.person.id };
+        case "person.near":      return addNear(n, e);          // people, edges, near[dId] (upgrade org → linked), feed line
+        case "person.suggested": return { ...n, suggested: addSuggestion(n.suggested, e) };
+        case "people.merged":    return applyMergeUI(n, e);      // remap near, knows, suggested, focusD
+        case "stats":
+        case "research.done":    return { ...n, stats: e.stats, researchDone: n.researchDone || e.type === "research.done" };
+        case "path.ranked":      return { ...n, paths: e.paths, people: { ...n.people, ...e.people },
+                                          selectedPathId: e.paths[0]?.id, fallback: undefined, screen: "results" };
+        case "messages.ready":   return { ...n, messages: { ...n.messages, [key(e.pathId, e.messages.style)]: { ...e.messages, flagged: e.flagged } } };
+        case "fallback.ready":   return { ...n, fallback: e.fallback };
+        case "run.completed":    return { ...n, ranking: false };
+        case "debug":            return { ...n, debug: [...n.debug, e.detail].slice(-500) };
+        case "error":            return e.recoverable
+                                   ? { ...n, errors: [...n.errors, e], feed: push(n.feed, warnLine(e)) }
+                                   : { ...n, fatal: e.message, screen: "error" };
+        default:                 return n;
       }
     }
-
-    case "answer":        return { ...s, answers: { ...s.answers, [a.personId]: { ...s.answers[a.personId], ...a.patch } } };
-    case "confirmSubmit": return { ...s, screen: "ranking" };
+    case "know":          return { ...s, knows: { ...s.knows, [a.know.personId]: a.know } };
+    case "unknow":        return { ...s, knows: omit(s.knows, a.personId) };
+    case "dismiss":       return { ...s, dismissed: { ...s.dismissed, [a.personId]: true } };
+    case "focusTarget":   return { ...s, focusD: a.dId };
+    case "findPaths":     return { ...s, ranking: true };
+    case "backToOrbit":   return { ...s, screen: "orbit" };
     case "selectPath":    return { ...s, selectedPathId: a.id };
-    case "editSpec":      return { ...s, spec: a.spec, specDirty: true, candidates: [] };
-    case "editMessage":   return { ...s, messages: { ...s.messages, [a.pathId]: { ...s.messages[a.pathId], [a.field]: a.text } } };
+    case "setStyle":      return { ...s, style: a.style };
+    case "editMessage":   return { ...s, messages: patchMessage(s.messages, a) };
+    case "messages":      return { ...s, messages: { ...s.messages, [key(a.pathId, a.messages.style)]: a.messages } };
+    case "cardCreated":   return { ...s, cards: { ...s.cards, [a.pathId]: a.card } };
+    case "cardStatus":    return { ...s, cards: { ...s.cards, [a.pathId]: { ...s.cards[a.pathId], card: a.card } } };
     case "hydrate":       return fromSnapshot(a.snapshot);
-    case "reset":         return initial;
+    case "reset":         return { ...initial, mock: s.mock };
   }
 }
 ```
@@ -104,108 +120,143 @@ function reducer(s: UIState, a: Action): UIState {
 
 | Trigger | Effect |
 |---|---|
-| `submit` | `streamEvents("/api/run", { profile, goal, mode }, dispatch)` |
-| `run.started` received | `history.replaceState(null, "", "/?run=" + runId)` |
-| `editSpec` (debounced 800 ms) | Abort the current stream, then `streamEvents("/api/run/:id/rerun", { fromStep: "candidates", spec })` |
-| Brain-dump Continue | `streamEvents("/api/run/:id/rerun", { fromStep: "circles", extraNames })` |
-| `confirmSubmit` | Build `confirmations` from `answers` (only answered cards), then `streamEvents("/api/run/:id/confirm", …)` |
-| `path.ranked` while on Ranking | Hold the switch to Results until the Ranking screen has been visible for at least **1.2 s**, so the graph animation is seen in the demo |
-| Stream ends without a terminal event | Reconnect via `/api/run/:id/events?after=lastSeq` (up to 3 tries) |
-| Page load with `?run=` | `GET /api/run/:id`, `hydrate`, then reattach if the run is still in progress |
-| Page load with `?demo=label` | `GET /api/demo/:label`, pre-fill profile and goal |
-| Page load with `?live=1` | Send `mode: "live"` on submit |
-| Opening path 4 or 5 with no messages | `POST /api/messages { runId, pathId }` |
+| `submit` | `api.startRun(profile, goal, mode, dispatch)` |
+| `run.started` | `history.replaceState(null, "", "/?run=" + runId)` |
+| `know` / `unknow` / `dismiss` | `api.know(runId, body)`. On failure, roll back and show a toast |
+| `findPaths` | `api.findPaths(runId, focusD, dispatch)` |
+| `setStyle("generic")` with no generic messages for the selected path | `api.regenerate(runId, pathId, { style: "generic" })` |
+| Selecting path 4 or 5 with no messages | `api.regenerate(runId, pathId, {})` |
+| CardPanel open with a card | Poll `api.getCard(id)` every 2 s → `cardStatus` (stops when rung = accepted or the panel closes) |
+| A stream ends without its terminal event | `api.attach(runId, lastSeq, dispatch)`, up to 3 tries |
+| Load with `?run=` | `GET /api/run/:id` → `hydrate` → reattach if `researching` or `ranking` |
+| Load with `?demo=label` | `GET /api/demo/:label` → pre-fill profile and goal |
+| Load with `?live=1` | Send `mode: "live"` on submit |
+| Load with `?mock=1` | `state.mock = true`; `lib/client/api.ts` switches to the mock routes |
 
 ## Components
 
 | Component | Props | Notes |
 |---|---|---|
-| `GoalInput` | `onSubmit(profile, goal)`, `initial?` | Enter submits; Shift+Enter adds a newline. Profile remembered in `localStorage` |
-| `VoiceButton` | `onInterim(text)`, `onFinal(text)`, `size: "lg" \| "sm"` | Web Speech wrapper, hold to talk, shows words as they're recognised, falls back to text |
-| `StepStrip` | `steps` | 8 dots with labels; a partial step gets a small clock icon |
-| `SpecChips` | `spec`, `onChange(spec)` | Roles and organisations as removable chips, plus an add field |
-| `ResearchFeed` | `lines: FeedLine[]` | Auto-scrolls unless the user scrolled up. Each line has a site favicon (`https://{domain}/favicon.ico`, letter avatar on error) and the page domain |
-| `CandidateCard` | `candidate` | Name, role, org, fit bar, source chip |
-| `ConfirmCard` | `card`, `answer`, `onAnswer(patch)` | See below |
-| `BrainDump` | `onSubmit(names)` | Mic + list of up to 10 names |
-| `PathGraph` | `people`, `edges`, `paths` | Column layout in SVG: A left, Bs middle, Ds right. Links draw in with `stroke-dashoffset`. Skip it if time is short; the path cards carry the demo |
-| `PathCard` | `path`, `people`, `selected`, `onSelect` | Horizontal chain **You → Jordan → Maya**. Each link is a `SourceChip` showing the relation. Shows "Fit 94%", the weakest-link line, the "why" sentence and any "unconfirmed" / "you seemed unsure" label |
-| `SourceChip` | `edge` | `{domain} · {relation}`. Hover shows the quote; click opens the source. Company links read "works at {org}" |
-| `MessagePanel` | `path`, `messages`, `onRegenerate(tone)`, `onEdit` | Three tabs (To Jordan / Forwardable / To Maya), editable text areas, copy buttons, tone toggle. `flagged` words are underlined in red with "check this" |
-| `DebugOverlay` | `state` | Press `d`. Run id, replay flag, steps with timings, token counts, cache-hit rate, rejected edges |
+| `GoalInput` | `onSubmit(profile, goal)`, `initial?` | Profile remembered in `localStorage` (wrap in try/catch). Example goal chips fill the field |
+| `VoiceButton` | `onInterim`, `onFinal`, `size: "lg" \| "sm"` | Web Speech API, hold to talk; hidden when unsupported (the parent shows a text field) |
+| `TargetTabs` | `targets`, `focusD`, `knowsByD`, `onFocus` | Tab = name · org · fit %; a dot when you've tapped someone near that target; "named" badge for named targets |
+| `OrbitView` | `target`, `people`, `near`, `edges`, `knows`, `suggested`, `dismissed`, `onChip(personId)` | See [Orbit view](#orbit-view) |
+| `OrbitChip` | `person`, `state: "default" \| "suggested" \| "known"`, `ring`, `label` | Initials (or photo, P1), name, sub-line (relation · domain, or @handle) |
+| `KnowPopover` | `person`, `evidence`, `know?`, `suggestion?`, `onKnow`, `onRemove`, `onDismiss` | Know well / Know a bit; hold-to-talk voice note (`VoiceButton sm`) with an editable transcript; evidence chips (SourceChip); keys `1` / `2`, `Esc` |
+| `ResearchFeed` | `lines` | Auto-scrolls unless the user scrolled up. Favicon from `https://{domain}/favicon.ico`, letter avatar on error. Lead lines styled "Following lead: …" |
+| `HonestyCounter` | `stats`, `rejected?` | "**63** pages read · **41** links verified · **7** rejected". "rejected" opens a small list (reason, quote, link) |
+| `PathItem` | `path`, `people`, `selected`, `onSelect` | Chain **You → Jordan → Maya**, each link a SourceChip; "Fit 94%"; the weakest-link line; the why sentence; badges: unsure, dormant tie, company |
+| `SourceChip` | `edge` or `orgEvidence` | `{domain} · {relation}`. Hover shows the quote. Click opens `receiptUrl(url, quote)` (text fragment). Snippet evidence reads "LinkedIn · search result" and opens the URL as-is |
+| `MessagePanel` | `path`, `messages`, `style`, `onStyle`, `onRegenerate(tone)`, `onEdit` | Tabs as above; Things to talk about is first; editable textareas; copy buttons; `flagged` words underlined in red with "check this" |
+| `TalkingPoints` | `points` | Two lists: "With {B}" and "With {D}"; D points link to their hook source |
+| `CardPanel` | `path`, `card?`, `onCreate` | "Create Path Card" → bridge link + copy + "Send to {B}" (`navigator.share` when available); shows the `Ladder` live |
+| `Ladder` | `rung`, `vouch?` | Found ✓ → Confirmed ✓ → Vouched → Accepted, with the current rung highlighted; animates when it climbs |
+| `FallbackPlan` | `fallback`, `targets`, `onTryTarget` | "No warm path yet. Here's how to earn one:" 3 steps with sources; "Try another target" |
+| `DebugOverlay` (P1) | `state` | Press `d`: run id, replay flag, step timings, tokens, rejected edges |
 
-### ConfirmCard
+## Orbit view
 
-Each card shows:
-- the name and headline
-- 1–2 evidence chips, each linking to the source page ("co-hosted Creator Hours ep. 41")
-- "Leads to: Maya L. (Glow Recipe)"
-- three buttons: **Know well**, **Know a bit**, **Don't know**
-- a hold-to-talk mic for an optional voice note, about 10 seconds; the transcript appears under the buttons and can be edited
+The orbit replaces v2's separate research, confirm and ranking screens. It's the demo's centrepiece, so it gets real design time.
 
-Keyboard: `1` / `2` / `3` for the three buttons, hold `Space` to record, `Enter` for Continue. Choosing "Don't know" collapses the card.
+- **Layout** (1440 × 900 projector, browser at 110%): centre node (D): a 120 px circle with initials (or a photo, P1), then the name, `role · org` and a fit badge, plus a small "I know them" link that opens the KnowPopover for D.
+- **Ring 1 (linked):** radius about 230 px, up to 14 chips. **Ring 2 (org, "at {org}"):** radius about 350 px, up to 18 chips, visually dimmer. Overflow shows a "+N more" chip that opens a list drawer.
+- **Chip:** a pill about 168 × 44 px with avatar initials, the **name** in bold, and a sub-line (`panel · creatorweek.com` or `@handle`).
+  - **Suggested** = an accent glow plus "We think you know them".
+  - **Known** = filled accent with a check and closeness dots.
+  - A dismissed suggestion loses the glow.
+- **Placement:** fixed angle slots per ring. New chips take the next free slot in a spreading order (golden-angle sequence), so a stream of arrivals never bunches up. Chips never move once placed, except when a person upgrades from org to linked (animated move inward) or a merge removes a duplicate (fade out).
+- **Motion:** chips fade and scale in over 250 ms. Thin lines join ring-1 chips to the centre. When you tap someone, an accent path draws from a **You** node (left edge) through the chip to D, over 600 ms using `stroke-dashoffset`. Respect `prefers-reduced-motion`.
+- **Build:** HTML chips absolutely positioned over one SVG layer that holds the lines (HTML text renders better than SVG text). No physics engine and no graph library.
+- **Accessibility:** chips are buttons in ring order; Tab moves through them, Enter opens the popover, `1` / `2` set closeness.
+- **Narrow screens** (< 900 px): a grouped list ("Linked to Maya", "At Glow Recipe") instead of rings.
 
-## Voice capture (`components/VoiceButton.tsx`)
+## Receipts (`lib/client/receipt.ts`)
 
-- Uses the browser's built-in speech recognition (`webkitSpeechRecognition` in Chrome) with `interimResults: true`, so words appear while the user speaks. `continuous: true`, stopped when the button is released ([D10](03-architecture.md#design-decisions-log)). `lang` = the browser's locale.
-- The same component handles the goal input on the first screen and the voice notes on the cards.
-- Chrome sends audio to Google's speech service, so it needs network access; the Wi-Fi fallback is the phone hotspot.
-- If speech recognition is unavailable (another browser, or permission denied), the mic hides and a text field appears instead.
-- **Only the transcript is sent to the server, never audio.**
+Clicking a source opens the page **scrolled to the quote, highlighted** (Chrome text fragments).
+
+```ts
+export function receiptUrl(url: string, quote: string): string {
+  const words = quote.replace(/\s+/g, " ").trim().split(" ");
+  const start = words.slice(0, 8).join(" ").replace(/[.,;:!?]+$/, "");
+  const enc = (s: string) => encodeURIComponent(s).replace(/-/g, "%2D");   // '-' must be escaped in fragments
+  const base = url.split("#")[0];
+  return `${base}#:~:text=${enc(start)}`;
+}
+```
+
+- Use only the first 8 words, so quotes that passed the 90% fuzzy match still usually highlight.
+- Snippet-only evidence (LinkedIn) links to the URL without a fragment.
+- Unit-test the encoding of `-`, `,` and `&`, and a URL that already has a `#`.
+
+## Voice
+
+### Goal and voice notes: Web Speech (`components/VoiceButton.tsx`)
+
+- `webkitSpeechRecognition` (Chrome) with `continuous: true` and `interimResults: true`; `stop()` when the button is released (D10). `lang` = the browser's locale.
+- Used for the goal on Input and for voice notes in the KnowPopover.
+- Chrome sends audio to Google's speech service, so it needs the internet. If recognition is unavailable or permission is denied, hide the mic and show a text field.
+- **Only the transcript is sent to the server.**
 
 ```ts
 const SR = (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition;
 if (!SR) → render nothing; the parent shows a text field
-
 const rec = new SR();
-rec.continuous = true;
-rec.interimResults = true;
-rec.lang = navigator.language || "en-US";
-
+rec.continuous = true; rec.interimResults = true; rec.lang = navigator.language || "en-US";
 let finalText = "";
 rec.onresult = (e: any) => {
   let interim = "";
   for (let i = e.resultIndex; i < e.results.length; i++) {
     const r = e.results[i];
-    if (r.isFinal) finalText += r[0].transcript + " ";
-    else interim += r[0].transcript;
+    if (r.isFinal) finalText += r[0].transcript + " "; else interim += r[0].transcript;
   }
   onInterim((finalText + interim).trim());
 };
-rec.onerror = (e: any) => {
-  if (e.error === "not-allowed" || e.error === "service-not-allowed") setUnavailable(true);
-};
+rec.onerror = (e: any) => { if (e.error === "not-allowed" || e.error === "service-not-allowed") setUnavailable(true); };
 rec.onend = () => onFinal(finalText.trim());
-
-// pointerdown (or keydown Space on the focused button): finalText = ""; rec.start()
-// pointerup / pointerleave (or keyup Space):            rec.stop()  → onend fires after the last result
+// pointerdown / Space down: finalText = ""; rec.start()      pointerup / pointerleave / Space up: rec.stop()
 ```
 
-- The first `start()` must come from a user gesture; that's when Chrome asks for mic permission. Grant it ahead of the demo.
-- While recording, show a pulsing ring (CSS only; no audio analysis, since no audio is captured by the page).
+### The vouch: recorded audio (`components/VouchRecorder.tsx`, on the Path Card)
+
+- `navigator.mediaDevices.getUserMedia({ audio: true })` + `MediaRecorder`. **Requires HTTPS** (the hosted URL); `localhost` also works in dev, but a phone hitting a laptop's IP over http does not.
+- Pick the MIME type with `MediaRecorder.isTypeSupported`, in order: `audio/webm;codecs=opus` (Chrome, Android), `audio/mp4` (iOS Safari), `audio/ogg`. Send it as the blob's type.
+- **Tap to start, tap to stop** (hold-to-talk is awkward on phones), with a 15 s maximum and a countdown ring. Then play it back with Retake / Send.
+- If the mic is denied, the vouch still works without audio (the level buttons alone).
+
+## Path Card pages (`/c/[id]`)
+
+Mobile-first (designed at 390 px wide), server-rendered from `GET /api/cards/:id`, with client components for the recorder and audio.
+
+**Bridge view** (valid `?k=`):
+1. "**Kay** is asking you for an intro to **Maya Lee** (Glow Recipe)."
+2. The ask (`toB`), then the path with receipts ("You and Maya: panel at Creator Week 2025").
+3. Four buttons: **Intro** · **Mention me** · **Advice only** · **Not now**.
+4. A voice vouch for Intro and Mention me: "Say 10 seconds about Kay, for Maya."
+5. After sending: "Thanks! Now send Maya this link:" with the target URL, copy, and `navigator.share`.
+
+**Target view** (no token):
+1. The ladder at the top.
+2. "**Kay Brooks** would like to talk about {the goal, phrased for D}."
+3. **How you're connected:** the path chain with source chips.
+4. **Jordan's voice:** an audio player (when vouched), with "Jordan vouched for Kay on Dec 5".
+5. The opener (`toD`) and **Things to talk about** (`withD`).
+6. **Book a call**: `POST /accept`, then open `bookingUrl` (A's Stan Store) in a new tab. With no booking URL: "Kay will reach out. Reply to Jordan's message to say yes."
+
+The card shows only the people on the path, public sourced facts, and A's own info. The id is random and unlisted.
 
 ## Visual design (for Best Design)
 
-- **One accent colour**, used only for the chosen path and the primary button. Everything else is neutral.
-- **Evidence is always visible** as a small "source" chip next to each claim. This is the product's main promise, so the design should make it obvious.
-- **Motion only where it carries meaning:** feed lines fade in, path links draw in as they're confirmed.
-- **Design for a 1440 px projector:** body text at least 16 px, path names at least 20 px.
-
-### Tokens
+- **One accent colour**, used only for the chosen path, known chips, the ladder's current rung and the primary button. Everything else is neutral.
+- **Evidence is always visible:** every claim has a source chip next to it. That's the product's promise, so the design makes it obvious.
+- **Motion only where it carries meaning:** chips arriving, the path drawing, the ladder climbing.
+- **Projector sizes:** body text at least 16 px, chip names at least 15 px, path names at least 20 px. No scrolling at 1440 × 900 at 110% zoom.
 
 ```css
 :root {
   --bg: #FAFAF7;  --surface: #FFFFFF;  --ink: #16181D;  --muted: #6B7280;  --line: #E5E7EB;
-  --accent: #4F46E5;          /* chosen path + primary button only */
+  --accent: #4F46E5;  --accent-soft: #EEF0FF;
   --ok: #16A34A;  --warn: #D97706;
   --radius: 12px;  --shadow: 0 1px 2px rgb(0 0 0 / .06);
   --font: Inter, system-ui, sans-serif;  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
-/* body 16–18px; path names 20–24px; quotes in --mono at 14px */
 ```
-
-### Layout notes
-
-- **Researching:** two columns at 1440 px (spec chips 30%, feed 70%), candidate cards in a row underneath. Stack to one column under 900 px.
-- **Results:** path cards 40% on the left, message panel 60% on the right.
-- Keep every screen free of scrolling at 1440 × 900 with the browser at 110% zoom; that's what the projector shows.

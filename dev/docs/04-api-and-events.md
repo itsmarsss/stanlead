@@ -1,102 +1,155 @@
 # 04 · API, types and events
 
-A run happens in two streamed phases split by the confirmation step: `POST /api/run` streams steps 1–6 and ends with a `confirm.request` event; `POST /api/run/:id/confirm` streams steps 6–8. Every event carries `seq` and `t` (milliseconds since the run started), so a replay can reproduce the original timing.
+Spec **v3 (recognition flow)**. A run has two kinds of streamed phase:
+
+- **Phase 1 · research:** `POST /api/run` streams targets and the people around them, and ends with `research.done`. While it streams, the browser sends taps with `POST /api/run/:id/know` (plain JSON, not a stream).
+- **Phase 2 · paths:** `POST /api/run/:id/paths` (the user pressed **Find my path**) streams ranked paths and messages, or an earn-a-link plan, and ends with `run.completed`. It can run more than once.
+
+Every event carries `seq` (global across phases) and `t` (milliseconds since the run started), so a replay can reproduce the original timing.
 
 ## Routes
 
 | Method + path | Body | Response | Notes |
 |---|---|---|---|
-| `POST /api/run` | `{ profile, goal, mode?: "auto" \| "live" \| "replay" }` | SSE: steps 1–6 | `auto` (default) replays if a cached run exists for the same (profile, goal), otherwise live. `replay` returns 404 if nothing is cached |
-| `POST /api/run/:id/rerun` | `{ fromStep: "candidates", spec: TargetSpec }` or `{ fromStep: "circles", extraNames: string[] }` | SSE: new phase 1 from that step | Aborts any phase 1 already running. `circles` is the brain-dump, allowed once per run |
-| `POST /api/run/:id/confirm` | `{ confirmations: Confirmation[] }` | SSE: steps 6–8 | 409 if the run isn't `awaiting_confirm` or `expired` |
+| `POST /api/run` | `{ profile, goal, mode?: "auto" \| "live" \| "replay" }` | SSE · phase 1 | `auto` (the default) replays a cached run for the same (profile, goal), otherwise runs live. `replay` returns 404 if nothing is cached |
+| `POST /api/run/:id/know` | tap / untap / dismiss (see below) | `{ ok: true }` | Allowed while `researching`, `ready` or `completed` |
+| `POST /api/run/:id/paths` | `{ focusD?: string }` | SSE · phase 2 | Stops research if it's still running. Allowed in `researching`, `ready`, `completed` |
 | `GET /api/run/:id/events?after=N` | — | SSE | Re-attach after a dropped connection |
 | `GET /api/run/:id` | — | `RunSnapshot` JSON | Reload, debugging |
-| `POST /api/messages` | `{ runId, pathId, tone?: "casual" \| "formal" }` | `Messages` JSON | Regenerate messages for one path (also used for paths 4–5 on first open) |
+| `POST /api/messages` | `{ runId, pathId, tone?: "casual" \| "formal", style?: "mine" \| "generic" }` | `Messages` JSON | Regenerate, or write paths 4–5 on first open |
 | `POST /api/run/:id/pin` | `{ label }` | `{ ok: true }` | Pins a completed run as a demo |
-| `GET /api/demo/:label` | — | `{ profile, goal }` | Used by `/?demo=<label>` |
-| `GET /api/mock-run` | — | SSE | Streams `eval/fixtures/demo-trace.jsonl` with its timings. For frontend work before the backend exists |
+| `GET /api/demo/:label` | — | `{ profile, goal, runId }` | Used by `/?demo=<label>` |
+| `POST /api/cards` | `{ runId, pathId }` | `{ id, bridgeUrl, targetUrl }` | Returns the existing card if one exists for this path on this run **or its source run** (D25) |
+| `GET /api/cards?runId=…&pathId=…` | — | `{ id, bridgeUrl, targetUrl } \| 404` | Owner lookup |
+| `GET /api/cards/:id` | — (`?k=<token>` for the bridge view) | `PublicCard` JSON | Never includes the token |
+| `POST /api/cards/:id/vouch` | `multipart/form-data`: `k`, `level`, `audio?` | `PublicCard` | Validates the token; audio ≤ 2 MB |
+| `GET /api/cards/:id/audio` | — | audio bytes | Supports `Range` (Safari needs it) |
+| `POST /api/cards/:id/accept` | — | `{ bookingUrl? }` | D pressed "Book a call" |
+| `GET /api/health` | — | `{ ok, db, version }` | Deploy check |
+| `GET /api/mock-run?phase=1\|2` | — | SSE | Streams `eval/fixtures/demo-phase{1,2}.jsonl` with their timings. Frontend dev without keys |
+
+Pages: `/` (the app: input → orbit → results), `/c/[id]` (Path Card: bridge view with a valid `?k=`, target view without).
+
+### `POST /api/run/:id/know` bodies
+
+```ts
+{ personId: string; closeness: 1 | 2 | 3; voiceNote?: string }   // tap, or update a tap
+{ personId: string; remove: true }                                 // untap
+{ personId: string; dismiss: true }                                // hide a "we think you know them" glow
+```
+
+`personId` must exist in the run's `people`, otherwise 404. Taps on D itself are allowed ("I know them already").
 
 ### Input validation (zod, on every body)
 
 - `goal`: 5–500 characters, trimmed.
-- `profile.name`: 1–100 characters. `profile.links`: at most 5, each a valid `http(s)` URL. `profile.bio`: at most 500 characters.
-- `confirmations`: at most 8, each `personId` must be one of the run's cards.
-- `voiceNote`: at most 1,000 characters.
+- `profile.name`: 1–100 characters. `profile.about`: at most 200. `profile.links`: at most 5, each a valid `http(s)` URL.
+- `closeness`: 1, 2 or 3. `voiceNote`: at most 1,000 characters.
+- `level`: `intro`, `mention`, `advice` or `not_now`. `audio`: `audio/webm`, `audio/mp4`, `audio/mpeg` or `audio/ogg`, at most 2 MB.
 
 ## Core types (`lib/types.ts`)
 
 ```ts
-type Profile = { name: string; links: string[]; bio?: string };
+type Profile = { name: string; about?: string; links: string[] };
 
 type Goal = { intent: string; domain: string; constraints: string[] };
 
 type Person = {
-  id: string;              // stable id after resolution, e.g. "maya-lee@glow-recipe"
-  name: string; aliases: string[];
+  id: string;              // stable id, e.g. "maya-lee@glow-recipe"
+  name: string; aliases: string[]; handles: string[];   // handles like "@jordanpark"
   headline?: string; org?: string; urls: string[];
-  orgEvidence?: { url: string; quote: string };   // proof B works at org (company paths)
+  orgEvidence?: { url: string; quote: string };          // proof they work at org (company paths, org ring)
+  photoUrl?: string;                                      // P1
 };
 
-type Mention = {           // one sighting of a person on one page, before resolution
-  mid: string; name: string; org?: string; role?: string; url: string; quote: string;
-};
+type Mention = { mid: string; name: string; handle?: string; org?: string; role?: string; url: string; quote: string };
 
 type Relation = "cofounded" | "worked_with" | "same_team" | "hosted" | "guest_of"
   | "coauthored" | "sponsored" | "collaborated" | "invested_in" | "mentored" | "other";
 
 type Edge = {
-  id: string; from: string; to: string;          // Person ids (mention ids before step 5)
+  id: string; from: string; to: string;          // Person ids
   relation: Relation;
-  evidenceUrl: string; evidenceQuote: string;    // quote verified to exist on the page
+  evidenceUrl: string; evidenceQuote: string;    // the quote passed verifyQuote on that page
+  evidenceVia: "page" | "snippet";               // snippet = search result only (e.g. LinkedIn)
   pageDate: string | "unknown";
-  confidence: number;                            // 0-1, relation weight × recency
+  confidence: number;                            // RELATION_WEIGHT × recency
   foundVia: string[];                            // query ids that surfaced the page (debug)
 };
 
 type TargetSpec = {
+  namedTargets: { name: string; org?: string; why: string }[];
   roles: string[]; orgTypes: string[]; exampleOrgs: string[];
-  queries: string[]; queryIntent: string[]; mustHave: string[]; why: string;
+  queries: string[]; mustHave: string[]; why: string;
 };
 
-type Candidate = { person: Person; fit: number; fitReason: string; sourceUrl: string };
+type Target = { person: Person; fit: number; fitReason: string; sourceUrl: string; sourceQuote: string; named: boolean };
 
-type ConfirmCard = {
-  personId: string; name: string; headline?: string;
-  evidence: Edge[];         // 1–2 strongest A–B edges, shown as chips
-  leadsTo: string[];        // which Ds this person bridges to, e.g. "Maya Lee (Glow Recipe)"
-};
+type Ring = "linked" | "org";
+type Near = { personId: string; ring: Ring };
 
-type Confirmation = { personId: string; knows: boolean; closeness?: 1 | 2 | 3; voiceNote?: string };
+type Know = { personId: string; closeness: 1 | 2 | 3; voiceNote?: string; at: number };
 
 type ParsedNote = {
   closenessAdjust: -1 | 0 | 1;
   sharedContext: string;     // <= 12 words
   lastContact: "recent" | "this_year" | "years_ago" | "unknown";
   willingToAsk: boolean;
+  hash: string;              // of the voice note it was parsed from
 };
 
 type Path = {
   id: string;
-  kind: "known" | "direct" | "company" | "two_hop";
-  nodes: string[];           // [A, D] | [A, B, D] | [A, B, C, D]
-  edges: Edge[];
+  kind: "known" | "direct" | "company";
+  nodes: string[];           // [A, D] | [A, B, D]
+  edges: Edge[];             // B–D edges (direct) or A–D edges (known); public A–B edges as receipts
+  orgEvidence?: { url: string; quote: string };   // company paths
   fit: number; linkStrengths: number[]; score: number;
-  weakest: { index: number; label: string };   // "Jordan → Maya, panel at Creator Week 2025"
-  flags: ("unconfirmed" | "unsure")[];
-  why: string;               // one-sentence explanation shown on the card
+  weakest: { index: number; label: string };      // "Jordan → Maya: panel at Creator Week (creatorweek.com)"
+  flags: ("unsure" | "dormant")[];
+  why: string;
 };
 
 type Hook = { hook: string; url: string; date: string | "unknown" };
 
-type Messages = { toB?: string; forwardable?: string; toC?: string; toD: string; subjectLine?: string };
+type TalkingPoints = { withB: string[]; withD: { point: string; url: string | null }[] };
 
-type StepId = "profile" | "spec" | "candidates" | "circles" | "paths" | "confirm" | "rank" | "messages";
+type Messages = {
+  toB?: string; forwardable?: string; toD: string; subjectLine?: string;
+  talkingPoints: TalkingPoints;
+  style: "mine" | "generic";
+};
+
+type Fallback = { dId: string; steps: { action: string; where: string; url: string; why: string }[] };
+
+type RunStats = { pagesRead: number; edgesVerified: number; edgesRejected: number; people: number; ms: number };
+
+type StepId = "profile" | "spec" | "targets" | "orbit" | "notes" | "rank" | "messages" | "fallback";
 
 type RejectedEdge = {
   url: string; from: string; to: string; quote: string;
   reason: "quote_not_found" | "name_missing" | "names_far_from_quote" | "self_edge" | "quote_too_short";
 };
+
+// Path Cards
+type Rung = "found" | "confirmed" | "vouched" | "accepted";
+type VouchLevel = "intro" | "mention" | "advice" | "not_now";
+
+type PublicCard = {
+  id: string; rung: Rung; createdAt: number;
+  a: { name: string; about: string; bookingUrl?: string };
+  goal: string;
+  people: Record<string, Person>;      // only the people on the path
+  path: Path;
+  forwardable?: string; toD: string; talkingPointsWithD: TalkingPoints["withD"];
+  toB?: string;                        // only with a valid bridge token
+  bridge: boolean;                     // true when the request had a valid token
+  vouch?: { level: VouchLevel; hasAudio: boolean; at: number };
+  acceptedAt?: number;
+};
 ```
+
+The run snapshot type (`RunSnapshot`) is in [03-architecture.md § Run snapshot](03-architecture.md#run-snapshot).
 
 ## SSE events (`lib/events.ts`)
 
@@ -105,42 +158,43 @@ type RunEvent = { seq: number; t: number } & (
   | { type: "run.started"; runId: string; replay: boolean; phase: 1 | 2 }
   | { type: "step.started"; step: StepId; label: string }
   | { type: "step.progress"; step: StepId; message: string; url?: string }
-  | { type: "spec.ready"; spec: TargetSpec }                          // fills the editable chips
-  | { type: "candidate.found"; candidate: Candidate }
-  | { type: "candidate.removed"; personId: string; reason: string }
-  | { type: "edge.found"; edge: Edge; people: Person[] }
-  | { type: "people.merged"; into: string; from: string[] }           // UI collapses duplicates
   | { type: "step.completed"; step: StepId; summary: string; ms: number; partial?: boolean }
-  | { type: "confirm.request"; cards: ConfirmCard[]; emptyState?: boolean }
+  | { type: "spec.ready"; spec: TargetSpec }
+  | { type: "target.found"; target: Target }
+  | { type: "person.near"; dId: string; ring: Ring; person: Person; edge?: Edge; orgEvidence?: { url: string; quote: string } }
+  | { type: "person.suggested"; personId: string; dId: string; edgeId: string }   // "we think you know them"
+  | { type: "people.merged"; into: string; from: string[] }
+  | { type: "stats"; stats: RunStats }                                             // honesty counter, ≤ 2/s
+  | { type: "research.done"; stats: RunStats }                                     // ends phase 1
   | { type: "path.ranked"; paths: Path[]; people: Record<string, Person> }
   | { type: "messages.ready"; pathId: string; messages: Messages; flagged?: string[] }
-  | { type: "debug"; kind: "llm" | "search" | "page"; detail: DebugInfo }  // debug overlay only
-  | { type: "run.completed" }
+  | { type: "fallback.ready"; fallback: Fallback }
+  | { type: "debug"; kind: "llm" | "search" | "page"; detail: DebugInfo }         // debug overlay only
+  | { type: "run.completed" }                                                      // ends phase 2
   | { type: "error"; step?: StepId; message: string; recoverable: boolean }
 );
 
-type DebugInfo = {
-  tag: string; cache: boolean; ms?: number; model?: string;
-  inTok?: number; outTok?: number; url?: string; query?: string;
-};
+type DebugInfo = { tag: string; cache: boolean; ms?: number; model?: string; inTok?: number; outTok?: number; url?: string; query?: string };
 ```
 
-| Event | Emitted by | What the UI does with it |
+| Event | Emitted by | What the UI does |
 |---|---|---|
-| `run.started` | API route / replay | Stores `runId`, puts `?run=` in the URL |
-| `step.started` / `step.completed` | runner | Step progress strip; `partial: true` shows a small "time limit" mark |
-| `step.progress` | every step | One line in the research feed, with favicon and link |
-| `spec.ready` | step 2 | Shows the role and org chips |
-| `candidate.found` / `.removed` | step 3 | Candidate cards appear (only after scoring, so they never vanish) |
-| `edge.found` | step 4 | Feed line "Jordan Park ↔ Maya Lee · creatorweek.com"; builds the graph for the Ranking screen |
-| `people.merged` | step 5 | Collapses duplicate names already on screen |
-| `confirm.request` | step 6 | Switches to the Confirming screen (or the brain-dump if `emptyState`) |
-| `path.ranked` | step 7 | Switches to Results |
-| `messages.ready` | step 8 | Fills the message panel for that path |
-| `debug` | llm / search / fetchPage | Debug overlay only. Stored, but **not re-emitted during replay** |
-| `error` | any | Recoverable: small note in the feed. Fatal: Error screen with "Use cached demo" |
+| `run.started` | runner / replay | Stores `runId`, puts `?run=` in the URL |
+| `step.*` | runner, every step | Step strip and feed lines |
+| `spec.ready` | step 2 | Read-only role and org chips |
+| `target.found` | step 3 | Adds a target tab; the first one becomes the orbit's centre |
+| `person.near` | step 4 | A chip appears in that target's orbit (`linked` = inner ring, `org` = outer ring). The same person again with `linked` moves inward |
+| `person.suggested` | step 4 (A side) | The chip glows: "We think you know them" (with the A-side receipt) |
+| `people.merged` | step 4 / step 6 | Collapses duplicate chips; moves taps to the kept id |
+| `stats` | step 4 | Honesty counter: pages read · links verified · rejected |
+| `research.done` | runner | Feed says "Done researching"; the Find my path button pulses if nothing's tapped yet |
+| `path.ranked` | step 6 | Switches to Results (or waits for `fallback.ready` if empty) |
+| `messages.ready` | step 7 | Fills the message panel and talking points for that path |
+| `fallback.ready` | step 8 | Shows the earn-a-link plan |
+| `debug` | llm / search / fetchPage | Debug overlay only. Stored, **not re-emitted during replay** |
+| `error` | any | Recoverable: a small note in the feed. Fatal: Error screen with "Use cached demo" |
 
-A stream ends after `confirm.request` (phase 1), `run.completed` (phase 2), or a fatal `error`.
+A phase-1 stream ends after `research.done` or a fatal `error`. A phase-2 stream ends after `run.completed` or a fatal `error`.
 
 ## Server: streaming a run
 
@@ -151,25 +205,23 @@ export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
   const body = RunRequest.parse(await req.json());
-  const handle = await startOrReplay(body);     // creates the RunHandle and starts the runner (not awaited)
-  return sseFrom(handle, -1, req.signal);
+  const handle = await startOrReplay(body);     // creates the RunHandle and starts phase 1 (not awaited)
+  return sseFrom(handle, -1, req.signal, "research.done");
 }
 ```
 
 ```ts
 // lib/sse.ts
-const TERMINAL = new Set(["confirm.request", "run.completed"]);
-
-export function sseFrom(h: RunHandle, after: number, signal: AbortSignal) {
+export function sseFrom(h: RunHandle, after: number, signal: AbortSignal, endOn: "research.done" | "run.completed") {
   const enc = new TextEncoder();
   const stream = new ReadableStream({
     start(ctrl) {
       const send = (s: string) => { try { ctrl.enqueue(enc.encode(s)); } catch {} };
       const unsub = h.subscribe(after, ev => {
         send(`id: ${ev.seq}\ndata: ${JSON.stringify(ev)}\n\n`);
-        if (TERMINAL.has(ev.type) || (ev.type === "error" && !ev.recoverable)) close();
+        if (ev.type === endOn || (ev.type === "error" && !ev.recoverable)) close();
       });
-      const ping = setInterval(() => send(`: ping\n\n`), 15_000);   // stops proxies and hotspots from cutting the connection
+      const ping = setInterval(() => send(`: ping\n\n`), 15_000);   // keeps proxies from cutting the connection
       function close() { clearInterval(ping); unsub(); try { ctrl.close(); } catch {} }
       signal.addEventListener("abort", close);   // browser left; the run keeps going
     },
@@ -185,11 +237,12 @@ export function sseFrom(h: RunHandle, after: number, signal: AbortSignal) {
 }
 ```
 
-`GET /api/run/:id/events?after=N`: if the run is in the registry, `sseFrom(handle, N, signal)`. If not, stream the stored `run_events` rows with `seq > N` immediately, then close.
+- `GET /api/run/:id/events?after=N`: if the run is in the registry, `sseFrom(handle, N, signal, <end event for its current phase>)`. If not, stream the stored `run_events` rows with `seq > N`, then close.
+- `POST /api/run/:id/paths`: `phase2(handle, { focusD })` (not awaited), then `sseFrom(handle, handle.lastSeq, signal, "run.completed")`. Subscribe **before** starting phase 2 so no event is missed.
 
 ## Client: reading SSE from a POST (`lib/client/sse.ts`)
 
-The client reads the stream with `fetch` and a `ReadableStream` reader, not `EventSource`, which only supports GET. Each frame is `data: <json>\n\n`.
+The client uses `fetch` and a `ReadableStream` reader, not `EventSource` (which only supports GET).
 
 ```ts
 export async function streamEvents(
@@ -219,30 +272,47 @@ export async function streamEvents(
 }
 ```
 
-**Reconnect:** if the stream ends without a terminal event, wait 1 s and call `GET /api/run/:id/events?after=<lastSeq>`. Try up to 3 times, then show "Connection lost — Retry". The reducer ignores any event whose `seq` it has already seen, so overlapping replays are harmless.
+**Reconnect:** if a stream ends without its terminal event, wait 1 s and call `GET /api/run/:id/events?after=<lastSeq>`. Try up to 3 times, then show "Connection lost — Retry". The reducer ignores events whose `seq` it has already seen.
 
-## Sample event trace (demo run, phase 1, shortened)
+## Client API (`lib/client/api.ts`)
 
-This is also the content of `eval/fixtures/demo-trace.jsonl`, which `/api/mock-run` streams. The frontend should be built against it before the backend exists.
+One module the components use, so mock mode is a single switch (`?mock=1`).
 
-```jsonl
-{"seq":0,"t":0,"type":"run.started","runId":"r_7Kq","replay":false,"phase":1}
-{"seq":1,"t":2,"type":"step.started","step":"profile","label":"Reading about you"}
-{"seq":2,"t":640,"type":"step.progress","step":"profile","message":"Reading kaybeauty.com","url":"https://kaybeauty.com/about"}
-{"seq":4,"t":3110,"type":"step.completed","step":"profile","summary":"Beauty creator, 40k on YouTube","ms":3108}
-{"seq":5,"t":3112,"type":"step.started","step":"spec","label":"Working out who can say yes"}
-{"seq":6,"t":9870,"type":"spec.ready","spec":{"roles":["Creator Partnerships Manager","Influencer Marketing Lead"],"orgTypes":["indie skincare brand"],"exampleOrgs":["Glow Recipe","Youth To The People","Topicals"],"queries":["Glow Recipe creator partnerships team"],"queryIntent":["Creator Partnerships Manager @ Glow Recipe"],"mustHave":[],"why":"Mid-size brands run creator deals in-house"}}
-{"seq":7,"t":9880,"type":"step.completed","step":"spec","summary":"3 roles, 8 orgs, 9 searches","ms":6768}
-{"seq":8,"t":9890,"type":"step.started","step":"candidates","label":"Finding people who can say yes"}
-{"seq":9,"t":10400,"type":"step.progress","step":"candidates","message":"Found Maya Lee, Creator Partnerships at Glow Recipe","url":"https://example.com/glow-recipe-team"}
-{"seq":17,"t":24050,"type":"candidate.found","candidate":{"person":{"id":"maya-lee@glow-recipe","name":"Maya Lee","aliases":["Maya L."],"org":"Glow Recipe","headline":"Creator Partnerships, Glow Recipe","urls":["https://example.com/glow-recipe-team"]},"fit":0.94,"fitReason":"Runs mid-tier creator deals at a brand that fits your niche","sourceUrl":"https://example.com/glow-recipe-team"}}
-{"seq":22,"t":24600,"type":"step.started","step":"circles","label":"Mapping who knows whom"}
-{"seq":31,"t":41200,"type":"edge.found","edge":{"id":"e12","from":"m_a1","to":"m_j4","relation":"collaborated","evidenceUrl":"https://youtube.com/watch?v=example","evidenceQuote":"Kay and Jordan Park team up for a drugstore vs luxury dupe test","pageDate":"2025-08-14","confidence":0.8,"foundVia":["A:collab"]},"people":[{"id":"m_a1","name":"Kay Brooks","aliases":["@kaybeauty"],"urls":[]},{"id":"m_j4","name":"Jordan Park","aliases":[],"urls":[]}]}
-{"seq":44,"t":58900,"type":"edge.found","edge":{"id":"e27","from":"m_j9","to":"m_m2","relation":"collaborated","evidenceUrl":"https://creatorweek.example/2025/panels","evidenceQuote":"Panel: Building brand-creator trust, with Maya Lee (Glow Recipe) and Jordan Park","pageDate":"2025-06-02","confidence":0.8,"foundVia":["D:maya-lee:panel"]},"people":[{"id":"m_j9","name":"Jordan Park","aliases":[],"urls":[]},{"id":"m_m2","name":"Maya Lee","aliases":[],"org":"Glow Recipe","urls":[]}]}
-{"seq":50,"t":64500,"type":"step.completed","step":"circles","summary":"38 connections from 41 pages (6 rejected)","ms":39900}
-{"seq":52,"t":65300,"type":"people.merged","into":"jordan-park@x","from":["m_j4","m_j9"]}
-{"seq":54,"t":65900,"type":"step.completed","step":"paths","summary":"7 possible paths through 4 people","ms":1400}
-{"seq":55,"t":65910,"type":"confirm.request","cards":[{"personId":"jordan-park@x","name":"Jordan Park","headline":"Beauty creator","evidence":[],"leadsTo":["Maya Lee (Glow Recipe)"]}]}
+```ts
+startRun(profile, goal, mode, onEvent, signal)      // POST /api/run (mock: GET /api/mock-run?phase=1)
+know(runId, body)                                    // POST /api/run/:id/know (mock: no-op)
+findPaths(runId, focusD, onEvent, signal)            // POST /api/run/:id/paths (mock: GET /api/mock-run?phase=2)
+regenerate(runId, pathId, opts): Promise<Messages>   // POST /api/messages
+createCard(runId, pathId)                            // POST /api/cards (mock: returns the "demo" card)
+getCard(id, token?): Promise<PublicCard>             // GET /api/cards/:id
+vouch(id, token, level, audio?)                      // POST /api/cards/:id/vouch
+accept(id)                                           // POST /api/cards/:id/accept
+attach(runId, after, onEvent, signal)                // GET /api/run/:id/events
 ```
 
-(The names and URLs above are placeholders for the shape of the data, not real results.)
+## Sample event trace (phase 1, shortened)
+
+This is the shape of `eval/fixtures/demo-phase1.jsonl`, which `/api/mock-run?phase=1` streams. **The names and URLs are placeholders**, not real results.
+
+```jsonl
+{"seq":0,"t":0,"type":"run.started","runId":"r_demo","replay":false,"phase":1}
+{"seq":1,"t":2,"type":"step.started","step":"profile","label":"Reading about you"}
+{"seq":2,"t":900,"type":"step.progress","step":"profile","message":"Reading stan.store/kaybeauty","url":"https://stan.store/kaybeauty"}
+{"seq":3,"t":3400,"type":"step.completed","step":"profile","summary":"Beauty creator, 40k on YouTube","ms":3398}
+{"seq":4,"t":3410,"type":"step.started","step":"spec","label":"Working out who can say yes"}
+{"seq":5,"t":9100,"type":"spec.ready","spec":{"namedTargets":[],"roles":["Creator Partnerships Manager","Influencer Marketing Lead"],"orgTypes":["indie skincare brand"],"exampleOrgs":["Glow Recipe","Topicals"],"queries":["Glow Recipe creator partnerships team"],"mustHave":[],"why":"Mid-size brands run creator deals in-house"}}
+{"seq":6,"t":9110,"type":"step.completed","step":"spec","summary":"2 roles, 8 orgs, 9 searches","ms":5700}
+{"seq":7,"t":9120,"type":"step.started","step":"targets","label":"Finding who can say yes"}
+{"seq":8,"t":11800,"type":"step.progress","step":"targets","message":"Found Maya Lee, Creator Partnerships at Glow Recipe","url":"https://www.linkedin.com/in/example-maya"}
+{"seq":9,"t":21500,"type":"target.found","target":{"person":{"id":"maya-lee@glow-recipe","name":"Maya Lee","aliases":["Maya L."],"handles":[],"org":"Glow Recipe","headline":"Creator Partnerships Manager","urls":["https://www.linkedin.com/in/example-maya"]},"fit":0.94,"fitReason":"Runs mid-tier creator deals at a brand in your niche","sourceUrl":"https://www.linkedin.com/in/example-maya","sourceQuote":"Maya Lee - Creator Partnerships Manager - Glow Recipe | LinkedIn","named":false}}
+{"seq":12,"t":21600,"type":"step.started","step":"orbit","label":"Mapping who's around them"}
+{"seq":13,"t":24900,"type":"person.near","dId":"maya-lee@glow-recipe","ring":"linked","person":{"id":"jordan-park@x","name":"Jordan Park","aliases":[],"handles":["@jordanpark"],"headline":"Beauty creator","urls":[]},"edge":{"id":"e7","from":"maya-lee@glow-recipe","to":"jordan-park@x","relation":"collaborated","evidenceUrl":"https://creatorweek.example/2025/panels","evidenceQuote":"Panel: Building brand-creator trust, with Maya Lee (Glow Recipe) and Jordan Park","evidenceVia":"page","pageDate":"2025-06-02","confidence":0.8,"foundVia":["D1:panel"]}}
+{"seq":14,"t":25300,"type":"stats","stats":{"pagesRead":11,"edgesVerified":1,"edgesRejected":0,"people":1,"ms":25300}}
+{"seq":15,"t":27800,"type":"person.near","dId":"maya-lee@glow-recipe","ring":"org","person":{"id":"priya-shah@glow-recipe","name":"Priya Shah","aliases":[],"handles":[],"org":"Glow Recipe","headline":"Brand Marketing Lead","urls":[],"orgEvidence":{"url":"https://glowrecipe.example/about","quote":"Priya Shah, Brand Marketing Lead, joined Glow Recipe in 2023"}},"orgEvidence":{"url":"https://glowrecipe.example/about","quote":"Priya Shah, Brand Marketing Lead, joined Glow Recipe in 2023"}}
+{"seq":16,"t":31000,"type":"step.progress","step":"orbit","message":"Following lead: Creator Week 2025 panel → reading the speaker list"}
+{"seq":17,"t":33200,"type":"person.suggested","personId":"jordan-park@x","dId":"maya-lee@glow-recipe","edgeId":"e3"}
+{"seq":40,"t":61000,"type":"step.completed","step":"orbit","summary":"34 people around 3 targets (7 rejected)","ms":39400}
+{"seq":41,"t":61010,"type":"research.done","stats":{"pagesRead":41,"edgesVerified":34,"edgesRejected":7,"people":34,"ms":61010}}
+```
+
+Phase 2 (`demo-phase2.jsonl`): `run.started {phase: 2}` → `step.*` for notes and rank → `path.ranked` (3 paths) → `messages.ready` ×3 → `run.completed`. The demo card fixture (`demo-card.json`) is a `PublicCard` at rung `vouched`, and `GET /api/cards/demo` serves it when `ALLOW_MOCK=1`.
