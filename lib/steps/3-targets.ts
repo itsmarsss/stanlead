@@ -11,7 +11,8 @@ import { indexFor, normName, normOrg } from "../people";
 import { fitPrompt, type FitPerson } from "../prompts/fit";
 import { peoplePrompt } from "../prompts/people";
 import { search, type SearchResult } from "../search";
-import type { Target, TargetSpec } from "../types";
+import { attachPhoto } from "../photos";
+import type { Page, Target, TargetSpec } from "../types";
 import { findName, verifyQuote } from "../verify";
 import { inputs, templateSpec } from "./2-spec";
 import { addMention, hasFullName, isA, sentencesWith, soft } from "./shared";
@@ -103,7 +104,7 @@ async function readPage(ctx: StepCtx, spec: TargetSpec, cands: Map<string, Cand>
     prompt: peoplePrompt.build({ roles: spec.roles, orgTypes: spec.orgTypes, url: page.url, text: page.text }),
   }, ctx.run);
   for (const p of out?.people ?? []) {
-    consider(ctx, spec, cands, { name: p.name, role: p.role ?? undefined, org: p.org ?? undefined, url: page.url, quote: p.quote }, page.text);
+    consider(ctx, spec, cands, { name: p.name, role: p.role ?? undefined, org: p.org ?? undefined, url: page.url, quote: p.quote }, page.text, page);
   }
 }
 
@@ -124,7 +125,7 @@ function addNamedFromResults(ctx: StepCtx, spec: TargetSpec, cands: Map<string, 
 type Found = { name: string; role?: string; org?: string; url: string; quote: string };
 
 /** Checks one mention (quote on the page, name near it, filters) and adds it. True if kept. */
-function consider(ctx: StepCtx, spec: TargetSpec, cands: Map<string, Cand>, m: Found, text: string): boolean {
+function consider(ctx: StepCtx, spec: TargetSpec, cands: Map<string, Cand>, m: Found, text: string, page?: Page): boolean {
   const name = m.name.trim();
   if (!hasFullName(name) || isA(ctx, name)) return false;
   const aOrgs = (ctx.snap.normalized?.orgs ?? []).map(normOrg).filter(Boolean);
@@ -135,6 +136,8 @@ function consider(ctx: StepCtx, spec: TargetSpec, cands: Map<string, Cand>, m: F
   if (at < 0 || Math.abs(at - v.at!) > NEAR) return false;
 
   const { id } = addMention(ctx, { name, role: m.role || undefined, org: m.org || undefined, url: m.url, quote: m.quote });
+  // The centre node's photo (#27): only from a read page that names the target.
+  if (page) attachPhoto(ctx.snap.people[id], page, name);
   const named = spec.namedTargets.findIndex(t => normName(t.name) === normName(name));
   const have = cands.get(id);
   if (!have || (!have.role && m.role) || (have.named < 0 && named >= 0)) {
