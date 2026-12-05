@@ -15,11 +15,22 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sat Dec 5, 11:15 PM — Tim: link previews and the debug overlay (#28, #32)
+**Did:** `app/c/[id]/opengraph-image.tsx` (next/og): A → B → D, the ladder's rung, "Vouched by {B}", "Bridge". Built from the target view only (`lib/og.ts`), so the token and `toB` can't reach it; `generateMetadata` adds og/twitter tags and a `metadataBase` from `PUBLIC_BASE_URL` or the request host. `components/DebugOverlay.tsx`, mounted once in `app/page.tsx`: `d` (not in a field) shows run id, `replay:`, step timings (stream vs `GET /api/run/:id`), stats, tokens per model, cache-hit rate, rejected edges.
+**Numbers (synthetic demo run, `next start`, busy laptop):** OG image 1200×630 PNG ~52 kB; first request after start 1.23 s, then 0.46–0.48 s. Token absent from every meta/title for the bridge and target URLs with browser, Slackbot, Facebot/Twitterbot and Discordbot user agents. 348 unit tests (+17).
+**Broke / learned:** Next 15.5 streams metadata into `<body>` for normal browsers and only puts it in `<head>` for known bots, so check previews with a bot UA. The bundled og font has no ✓ glyph (rendered as tofu), so the check is drawn with borders. Replays carry no `debug` events, so the overlay shows no tokens for them, by design (07 § Replay).
+**Next:** paste a hosted card link into real iMessage / Slack (needs the HTTPS host).
+📸 the preview card unfurling in Slack.
+
+---
+
 ## Sat Dec 5, 4:30 PM — Tim (agent): photos on orbit chips (#27)
 **Did:** `fetchPage` keeps the first 100 raw-DOM `<img>`s as `Page.images` (`{ src, alt, nearbyText }`, additive). `lib/photos.ts` attaches `photoUrl` only when the page text names the person in full and one image is clearly theirs (alt with the full name, else a figcaption / card text pointing at exactly one image). Group shots, galleries, logos, SVGs, tiny and hidden images never count. Step 4 attaches before `person.near` goes out; step 3 does the same for targets (centre node). New `Avatar` keeps initials underneath, so a broken image just disappears.
 **Numbers (SYNTHETIC, hand-written fixture `eval/fixtures/pages/team-photos.html`, not real pages):** 22 checks, 0 wrong attachments, 0 misses. 353 unit tests.
 **Broke / learned:** job titles ("Creator Partnerships Manager") look exactly like names to a capitalised-words check; needed a role-word list. Not tried on live team pages.
 **Next:** a real team page or two when there are keys.
+
+---
 
 ## Sat Dec 5, 10:00 PM — Tim: eval harness and MVP check (#25, #43)
 **Did:** `npm run eval` (#25): offline by default on the fake world, `--live` for `eval/goals.json` (refuses without keys, D28). It re-runs `acceptEdge` / the org-evidence check on every stored edge against the cached page, checks hook pages, talking-point and earn-a-link links ⊆ hooks, every frozen Path Card (people = nodes, receipts are verified edges) and that the target view never carries the token or `toB`, then audits the raw model replies. Prints recognition yield, times and the demo-path check, writes `eval/reports/`. `--corrupt` overwrites a cached page and exits 1. Fixed: a reloaded Results screen now looks up the selected path's card (`GET /api/cards?runId&pathId`) and resumes polling.
