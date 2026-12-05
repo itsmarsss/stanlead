@@ -61,6 +61,13 @@ export type Path = {
   why: string;
 };
 
+// A page as read by lib/fetchPage.ts (05 § Page reading). Added in #4.
+export type Page = {
+  url: string; title: string; text: string; date: string | "unknown";
+  domain: string; via: "direct" | "jina" | "snippet";
+  links: string[];          // absolute hrefs from the raw DOM (first 200); used by the link-in-bio pivot
+};
+
 export type Hook = { hook: string; url: string; date: string | "unknown" };
 
 export type TalkingPoints = { withB: string[]; withD: { point: string; url: string | null }[] };
