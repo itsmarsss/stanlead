@@ -52,7 +52,7 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
         </header>
 
         <nav className="flex flex-wrap gap-2" aria-label="Targets">
-          {s.targets.length === 0 && <p className="text-muted">Finding who can say yes…</p>}
+          {s.targets.length === 0 && <p className="text-muted">{s.researchDone ? "No targets found yet." : "Finding who can say yes…"}</p>}
           {s.targets.map(t => {
             const id = t.person.id;
             const dot = (s.near[id] ?? []).some(n => s.knows[n.personId]) || !!s.knows[id];
