@@ -12,6 +12,9 @@ Everything the team (and coding agents) need to build **Bridge** for HackAI 3.0.
 | [SETUP.md](SETUP.md) | Getting a dev machine running, keys, commands | Setup changes |
 | [env.example](env.example) | Every environment variable, copy to `.env.local` at the repo root | A variable is added |
 | [docs/](docs/README.md) | The full plan and technical spec (7 files + diagrams) | The spec changes (log it in DECISIONS.md too) |
+| [hack-detail.md](hack-detail.md) | The challenge, judging, prizes, sponsor, logistics | — |
+| [tim-hackai-plan.md](tim-hackai-plan.md) | Tim's merged plan (Keystone) | — |
+| [plan-compare.html](plan-compare.html) | Bridge vs Keystone: diff, scorecard, what to take, go-wild ideas | Open in a browser |
 
 ## Start here
 

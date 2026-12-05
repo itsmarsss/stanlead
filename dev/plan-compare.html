@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bridge vs Keystone</title>
+<style>
+:root{
+  --bg:#f7f6f2;--surface:#fff;--ink:#17181c;--muted:#666b75;--line:#e4e2dc;
+  --accent:#4f46e5;--accent-soft:#eceafd;
+  --take:#15803d;--take-soft:#e3f4e8;
+  --tim:#b45309;--tim-soft:#fbefdc;
+  --cut:#b91c1c;--cut-soft:#fbe4e4;
+  --new:#7c3aed;--new-soft:#efe7fd;
+  --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#121317;--surface:#1b1d22;--ink:#ecebe7;--muted:#9a9ea8;--line:#2c2f36;
+  --accent:#8b85ff;--accent-soft:#25234a;
+  --take:#4ade80;--take-soft:#14301f;--tim:#fbbf24;--tim-soft:#36290f;
+  --cut:#f87171;--cut-soft:#3a1717;--new:#c4a5ff;--new-soft:#2a1e45;
+}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 Inter,system-ui,-apple-system,sans-serif}
+.wrap{max-width:1100px;margin:0 auto;padding:0 20px 80px}
+nav{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;gap:16px;overflow-x:auto;padding-block:10px;white-space:nowrap}
+nav a{color:var(--muted);text-decoration:none;font-size:13px;font-weight:500}
+nav a:hover{color:var(--ink)}
+h1{font-size:34px;line-height:1.15;margin:36px 0 6px;letter-spacing:-.02em}
+h2{font-size:22px;margin:52px 0 6px;letter-spacing:-.01em;scroll-margin-top:60px}
+h3{font-size:16px;margin:22px 0 8px}
+.sub{color:var(--muted);margin:0 0 18px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+.verdict{border:2px solid var(--accent);background:var(--accent-soft)}
+.verdict p{margin:6px 0}
+.verdict big{display:block;font-size:20px;font-weight:700;line-height:1.3;margin-bottom:6px}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.tag{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:99px;white-space:nowrap}
+.t-take{background:var(--take-soft);color:var(--take)}
+.t-tim{background:var(--tim-soft);color:var(--tim)}
+.t-cut{background:var(--cut-soft);color:var(--cut)}
+.t-new{background:var(--new-soft);color:var(--new)}
+.t-acc{background:var(--accent-soft);color:var(--accent)}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;min-width:720px}
+th,td{text-align:left;vertical-align:top;padding:10px 14px;border-bottom:1px solid var(--line)}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:600;background:color-mix(in srgb,var(--surface) 70%,var(--bg))}
+tr:last-child td{border-bottom:0}
+td.v{white-space:nowrap}
+.dots{font-family:var(--mono);letter-spacing:2px;white-space:nowrap}
+.dots b{color:var(--accent)}
+.dots i{color:var(--line);font-style:normal}
+ul{margin:6px 0;padding-left:20px}
+li{margin:3px 0}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+code{font-family:var(--mono);font-size:.88em;background:color-mix(in srgb,var(--line) 55%,transparent);padding:1px 5px;border-radius:5px}
+.big-n{font-size:28px;font-weight:800;color:var(--accent);line-height:1}
+.idea h3{margin:0 0 4px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.idea .meta{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 8px}
+.idea p{margin:4px 0}
+.rank{font-family:var(--mono);color:var(--muted);font-size:13px}
+.timeline{display:grid;grid-template-columns:150px 1fr;gap:0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--surface)}
+.timeline div{padding:9px 14px;border-bottom:1px solid var(--line)}
+.timeline .w{font-family:var(--mono);font-size:13px;color:var(--muted);background:color-mix(in srgb,var(--surface) 70%,var(--bg))}
+.timeline .hl{font-weight:700;color:var(--accent)}
+@media (max-width:600px){.timeline{grid-template-columns:1fr}.timeline .w{border-bottom:0;padding-bottom:0}}
+.callout{border-left:4px solid var(--tim);background:var(--tim-soft);padding:12px 16px;border-radius:0 10px 10px 0;margin:14px 0}
+.callout.red{border-color:var(--cut);background:var(--cut-soft)}
+footer{margin-top:60px;color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <a href="#tldr">TL;DR</a><a href="#diff">The diff</a><a href="#score">Scorecard</a><a href="#rivals">Rivals</a>
+  <a href="#wild">Go wild</a><a href="#take">Take / cut</a><a href="#conflicts">Conflicts</a><a href="#time">Timeline</a><a href="#demo">Demo</a><a href="#decide">Decide</a>
+</div></nav>
+
+<div class="wrap">
+<h1>Bridge vs Keystone</h1>
+<p class="sub">Our plan (Bridge, <code>dev/docs/</code>) vs Tim's merged plan (Keystone, <code>dev/tim-hackai-plan.md</code>), read against the brief in <code>dev/hack-detail.md</code>. Assumes every other team is strong, smart and fast.</p>
+
+<!-- TLDR -->
+<section id="tldr" class="card verdict">
+  <big>Build Bridge's engine, add Keystone's Path Card and live vouch, then add a few things no other team will have. Throw out Tim's whole "System design" half.</big>
+  <p><b>Bridge</b> is the better <i>engine</i> and the only one specced well enough to build. <b>Keystone</b> has the better <i>ending</i>: a real human vouching on a phone, in the room, and a target page that ends in a Stan booking. That's the demo moment judges remember, and it aims straight at Stan.</p>
+  <p><b>Keystone's system design</b> (GraphQL, Inngest, Postgres + pgvector, Redis, a bandit that learns, an agent with 11 tools, X API) would take two weeks. A fast team that ships one working flow beats it. That part goes on the roadmap slide only.</p>
+  <p><b>Big news:</b> it's <b>Sat 7:50 AM</b>, not 6 PM. Bridge's timeline assumed a 6 PM start. We have <b>~32 hours</b>, not ~22. Those 10 extra hours pay for the Keystone screens <i>and</i> the "go wild" list.</p>
+</section>
+
+<!-- DIFF -->
+<h2 id="diff">The diff in one table</h2>
+<p class="sub">Keystone is Bridge's pipeline plus what happens after a path is found. Verdict column says what we do.</p>
+<div class="scroll"><table>
+<tr><th>Area</th><th>Bridge (ours)</th><th>Keystone (Tim)</th><th>Verdict</th></tr>
+<tr><td><b>What the user gets</b></td><td>3 messages: ask to B, forwardable blurb, opener for D</td><td>One shareable <b>Path Card</b> that travels A → B → D, with B's vouch and a Stan booking button</td><td class="v"><span class="tag t-tim">Tim's</span></td></tr>
+<tr><td><b>Pipeline</b></td><td>8 steps, fully specced (prompts, budgets, code)</td><td>Same pipeline ("Bridge, unchanged")</td><td class="v"><span class="tag t-take">Same</span></td></tr>
+<tr><td><b>Honesty model</b></td><td>Source + quote on every link; "unconfirmed" label</td><td><b>Consent ladder</b>: found → confirmed → vouched → accepted. Warmth = lowest rung</td><td class="v"><span class="tag t-tim">Tim's</span> cheap, great story</td></tr>
+<tr><td><b>Voice note parsing</b></td><td>Closeness ±1, shared context, last contact, willing to ask</td><td>Strength, last contact, <b>dormant bonus</b> (+30% if > 1 yr), personal detail</td><td class="v"><span class="tag t-acc">Merge</span></td></tr>
+<tr><td><b>Score</b></td><td>fit × min(link) × hop × hesitation; company link = 0.35</td><td>fit × min(link) × P_yes × dormant × 0.6<sup>company</sup>; link = 3/2/1</td><td class="v"><span class="tag t-take">Ours</span> + dormant</td></tr>
+<tr><td><b>No path found</b></td><td>Voice brain-dump, one extra round</td><td>Brain-dump + <b>"earn a link"</b>: 3 public touchpoints where D is active</td><td class="v"><span class="tag t-tim">Tim's</span> (saves live judge runs)</td></tr>
+<tr><td><b>B's experience</b></td><td>Gets a message, pastes the blurb</td><td><b>Vouch page</b>, no login: Intro / Mention me / Advice only / Not now + 10 s voice vouch</td><td class="v"><span class="tag t-tim">Tim's</span></td></tr>
+<tr><td><b>D's experience</b></td><td>Gets an intro email</td><td>Opens the card: sourced path, B's voice, opener, "Book a call" on Stan</td><td class="v"><span class="tag t-tim">Tim's</span> (Stan judges)</td></tr>
+<tr><td><b>Hosting</b></td><td>Local laptop, SQLite, no Vercel</td><td>Vercel + hosted table for cards and vouches (phones must open links)</td><td class="v"><span class="tag t-new">New</span> local + tunnel</td></tr>
+<tr><td><b>API</b></td><td>REST + SSE, 8 routes</td><td>GraphQL Yoga + Pothos + graphql-sse + DataLoader</td><td class="v"><span class="tag t-cut">Cut Tim's</span></td></tr>
+<tr><td><b>Jobs</b></td><td>In-process runner with budgets</td><td>Inngest durable functions, 6 job types, cron pre-warm</td><td class="v"><span class="tag t-cut">Cut Tim's</span></td></tr>
+<tr><td><b>Storage</b></td><td>SQLite cache + run log</td><td>Supabase Postgres, pgvector, trigram, Redis, 8 tables, public/private links</td><td class="v"><span class="tag t-cut">Cut Tim's</span></td></tr>
+<tr><td><b>Research</b></td><td>Fixed query templates per circle</td><td>Best-first agent, 11 tools (YouTube, podcasts, Substack, Luma, X, GitHub, Wayback, Linktree…)</td><td class="v"><span class="tag t-acc">Steal 3</span> as query templates</td></tr>
+<tr><td><b>Learning</b></td><td>None</td><td>Thompson-sampling bandit over lead types + "pages per path" chart</td><td class="v"><span class="tag t-cut">Cut</span> roadmap slide</td></tr>
+<tr><td><b>Start time</b></td><td>Sat 6 PM</td><td>Sat 8 AM</td><td class="v"><span class="tag t-tim">Tim's</span> (it's 7:50 AM)</td></tr>
+<tr><td><b>Spec depth</b></td><td>7 docs, types, events, prompts, tests, build order</td><td>2 pages + a schema sketch</td><td class="v"><span class="tag t-take">Ours</span></td></tr>
+</table></div>
+
+<!-- SCORECARD -->
+<h2 id="score">Scorecard against what's judged</h2>
+<p class="sub">1–5. "Merged+" = Bridge engine + Keystone ending + the go-wild list below.</p>
+<div class="scroll"><table>
+<tr><th>Criterion</th><th>Bridge</th><th>Keystone (as written)</th><th>Merged+</th><th>Why Merged+ wins</th></tr>
+<tr><td>Requirements (3 parts visible)</td><td class="dots"><b>●●●●</b><i>●</i></td><td class="dots"><b>●●●●</b><i>●</i></td><td class="dots"><b>●●●●●</b></td><td>Three on-screen labels: "Who to reach / Who introduces you / What to say"</td></tr>
+<tr><td>Functionality (works live)</td><td class="dots"><b>●●●●</b><i>●</i></td><td class="dots"><b>●●</b><i>●●●</i></td><td class="dots"><b>●●●●●</b></td><td>Keystone's infra is too big to make solid. Merged+ adds the judge's own run, pre-warmed</td></tr>
+<tr><td>Creativity</td><td class="dots"><b>●●●</b><i>●●</i></td><td class="dots"><b>●●●●</b><i>●</i></td><td class="dots"><b>●●●●●</b></td><td>Consent ladder + receipts that jump to the quote + a judge vouching from their own phone</td></tr>
+<tr><td>Most AI Native</td><td class="dots"><b>●●●●</b><i>●</i></td><td class="dots"><b>●●●●</b><i>●</i></td><td class="dots"><b>●●●●●</b></td><td>Live counter of pages read and fake links rejected makes the AI's work visible</td></tr>
+<tr><td>Best for Creators</td><td class="dots"><b>●●●</b><i>●●</i></td><td class="dots"><b>●●●●</b><i>●</i></td><td class="dots"><b>●●●●●</b></td><td>Reads A's Stan Store / Linktree, writes in A's voice (Stanley's pitch), ends in a Stan booking</td></tr>
+<tr><td>Best Design</td><td class="dots"><b>●●●</b><i>●●</i></td><td class="dots"><b>●●●●</b><i>●</i></td><td class="dots"><b>●●●●●</b></td><td>The Path Card is one beautiful, shareable artifact; the ladder animates live</td></tr>
+<tr><td>Build in Public</td><td class="dots"><b>●●●●</b><i>●</i></td><td class="dots"><b>●●●●</b><i>●</i></td><td class="dots"><b>●●●●●</b></td><td>Each Path Card is a postable artifact; the "real intro + reply" is a story people share</td></tr>
+<tr><td>Risk of not shipping</td><td class="dots"><b>●●●●</b><i>●</i> low</td><td class="dots"><b>●</b><i>●●●●</i> high</td><td class="dots"><b>●●●</b><i>●●</i> medium</td><td>Kept honest by tiers: every go-wild item has an off switch</td></tr>
+</table></div>
+
+<!-- RIVALS -->
+<h2 id="rivals">What strong, fast teams will build, and how we beat each</h2>
+<p class="sub">60 builders, many using Claude Code / Cursor with the same OpenRouter credits. Assume polish is the baseline, not the edge.</p>
+<div class="grid g2">
+  <div class="card"><h3>1 · LinkedIn CSV import + force graph + GPT intros</h3><p class="small">The obvious build. Several teams. Pretty graph, solid drafts.</p><p class="small"><b>We beat it with:</b> no import, works on <i>any</i> goal, and a real source on every link. They can't run on a judge's network live; we can.</p></div>
+  <div class="card"><h3>2 · Seeded fake graph, very slick UI</h3><p class="small">Perfect demo, nothing real underneath. Judges have seen it before.</p><p class="small"><b>We beat it with:</b> "Give us any goal" live, plus a real intro we sent last night and its reply. Functionality is scored, and "a polished mockup won't be enough."</p></div>
+  <div class="card"><h3>3 · Voice agent (Vapi / ElevenLabs) you talk to</h3><p class="small">Hits "AI × Voice" hard. Feels magical for 30 seconds.</p><p class="small"><b>We beat it with:</b> voice that <i>does work</i>: spoken goal, spoken confirmations, B's spoken vouch on the card, and messages in A's writing voice. Voice in both senses, like the brief suggests.</p></div>
+  <div class="card"><h3>4 · Creator mutuals finder (IG / X follows)</h3><p class="small">Targets Best for Creators. Usually blocked by APIs, so they seed data.</p><p class="small"><b>We beat it with:</b> public collab evidence (YouTube collabs, podcast show notes, campaign pages), Stan Store / Linktree identity pivot, and a Stan booking at the end.</p></div>
+  <div class="card"><h3>5 · Gmail / Google OAuth "Happenstance clone"</h3><p class="small">Real data, but needs OAuth approval and only finds people you already email.</p><p class="small"><b>We beat it with:</b> starts from a goal, not a name; finds people you <i>don't</i> know yet; zero sign-in friction.</p></div>
+  <div class="card"><h3>6 · Agent that sends DMs for you</h3><p class="small">Flashy "it actually did it" moment.</p><p class="small"><b>We beat it with:</b> the human vouch. An AI cold DM is spam; a friend's 10-second voice vouch is a warm intro. That's our closing line.</p></div>
+</div>
+
+<!-- GO WILD -->
+<h2 id="wild">Go wild: what puts us over the top</h2>
+<p class="sub">Ranked by impact ÷ effort. Tier 1 is must-do, tier 2 is do if on schedule at Sun 2 AM, tier 3 only if everything else is done.</p>
+
+<div class="grid g2">
+<div class="card idea">
+  <h3><span class="rank">#1</span> The judge is the user</h3>
+  <div class="meta"><span class="tag t-new">Tier 1</span><span class="tag t-acc">Effort: low</span><span class="tag t-take">Impact: huge</span></div>
+  <p>For the live run, don't take a random goal. Ask a judge: <i>"What's your name and one thing you want this year?"</i> and run it on <b>their</b> public footprint. Nobody else can do this.</p>
+  <p class="small muted">How: Sunday morning, run steps 1 + 4 (A's circle) for every Stan judge/mentor whose name is public at the event, so their circle is already cached. Their goal then only needs steps 2–3 + D circles live. Fallback if they're invisible online: brain-dump + "earn a link". Public pages only, same as the product.</p>
+</div>
+<div class="card idea">
+  <h3><span class="rank">#2</span> A judge vouches from their own phone</h3>
+  <div class="meta"><span class="tag t-new">Tier 1</span><span class="tag t-acc">Effort: 3 h</span><span class="tag t-take">Impact: huge</span></div>
+  <p>Keystone's vouch moment, but the bridge is in the room. A QR on the projector; a judge scans it, taps <b>Intro</b>, records 10 seconds. The ladder on the big screen climbs to <b>Vouched</b> live.</p>
+  <p class="small muted">How: vouch page + Path Card as two Next.js routes; local server exposed with <code>cloudflared tunnel</code> (keeps SQLite, no Vercel). Audio via MediaRecorder, stored as a file. Card listens on SSE for rung changes.</p>
+</div>
+<div class="card idea">
+  <h3><span class="rank">#3</span> Receipts that jump to the quote</h3>
+  <div class="meta"><span class="tag t-new">Tier 1</span><span class="tag t-acc">Effort: 20 min</span><span class="tag t-take">Impact: high</span></div>
+  <p>Every source chip links to <code>url#:~:text=&lt;quote&gt;</code>. Chrome opens the page <b>scrolled to the sentence, highlighted in yellow</b>. "A source for every link" becomes something judges can click and see.</p>
+</div>
+<div class="card idea">
+  <h3><span class="rank">#4</span> Path Card ends in revenue on Stan</h3>
+  <div class="meta"><span class="tag t-new">Tier 1</span><span class="tag t-acc">Effort: 2–3 h</span><span class="tag t-take">Impact: high (Stan)</span></div>
+  <p>D's view of the card has "Book a call" pointing at A's real Stan Store page if they have one. Pitch line: <i>"Every warm intro ends in a booked call on Stan."</i> That's Stan's whole business model in one button.</p>
+</div>
+<div class="card idea">
+  <h3><span class="rank">#5</span> Writes in your voice (Stanley's pitch)</h3>
+  <div class="meta"><span class="tag t-new">Tier 1</span><span class="tag t-acc">Effort: 1 h</span><span class="tag t-take">Impact: high</span></div>
+  <p>Move style matching from P1 to P0. A toggle on the message panel: <b>Generic ↔ Your voice</b>, with the difference visible. Stan's own AI product "learns a creator's voice"; judges will light up.</p>
+</div>
+<div class="card idea">
+  <h3><span class="rank">#6</span> "Earn a link" so no run dead-ends</h3>
+  <div class="meta"><span class="tag t-new">Tier 1</span><span class="tag t-acc">Effort: 1 h</span><span class="tag t-take">Impact: protects the live run</span></div>
+  <p>When there's no path: 3 specific public moves where D is active ("Comment on her Creator Week recap", "Reply to this thread"), each with a source. A judge's random goal always ends with something useful.</p>
+</div>
+<div class="card idea">
+  <h3><span class="rank">#7</span> Honesty counter on screen</h3>
+  <div class="meta"><span class="tag t-new">Tier 2</span><span class="tag t-acc">Effort: 30 min</span><span class="tag t-take">Impact: medium-high</span></div>
+  <p>Live numbers during research: <b>41 pages read · 38 links verified · 6 rejected (quote not on page)</b>. Click "rejected" to see what the AI tried to make up. It shows the AI working and our guard against hallucination in one glance.</p>
+</div>
+<div class="card idea">
+  <h3><span class="rank">#8</span> Creator identity pivot + shared moments</h3>
+  <div class="meta"><span class="tag t-new">Tier 2</span><span class="tag t-acc">Effort: 1 h</span><span class="tag t-take">Impact: better recall</span></div>
+  <p>Steal 3 of Tim's 11 tools as plain query templates: read A's <b>Stan Store / Linktree</b> for all handles; <b>YouTube</b> collab descriptions (via Jina); <b>podcast show notes</b> for co-guests. That's where creator connections actually live.</p>
+</div>
+<div class="card idea">
+  <h3><span class="rank">#9</span> Hands-free confirm (talk back)</h3>
+  <div class="meta"><span class="tag t-new">Tier 2</span><span class="tag t-acc">Effort: 2 h</span><span class="tag t-take">Impact: medium (Voice theme)</span></div>
+  <p>Bridge asks out loud (browser <code>speechSynthesis</code>, free): <i>"Do you know Jordan Park? You did a dupe video together in August."</i> You answer by voice. A switch, off by default; turn it on only if the room is quiet.</p>
+</div>
+<div class="card idea">
+  <h3><span class="rank">#10</span> Dormant-tie bonus, with a citation</h3>
+  <div class="meta"><span class="tag t-new">Tier 2</span><span class="tag t-acc">Effort: 15 min</span><span class="tag t-take">Impact: pitch line</span></div>
+  <p>Tim's +30% for "haven't talked in over a year". Research on dormant ties (Levin, Walter &amp; Murnighan, 2011) found reconnecting gives more novel help than current ties. One line in the pitch: <i>"Old friends are your best bridges."</i></p>
+</div>
+<div class="card idea">
+  <h3><span class="rank">#11</span> Path to Stan itself</h3>
+  <div class="meta"><span class="tag t-new">Tier 3</span><span class="tag t-acc">Effort: prep only</span><span class="tag t-take">Impact: high, but bold</span></div>
+  <p>Make the prepared demo goal one whose D is at Stan (partnerships, creator success), and send the real ask Saturday night. If someone in the audience is the target, the room reacts. Only do it if the path is real and the message is genuinely good.</p>
+</div>
+<div class="card idea">
+  <h3><span class="rank">#12</span> Shareable card as Build in Public content</h3>
+  <div class="meta"><span class="tag t-new">Tier 3</span><span class="tag t-acc">Effort: 1 h</span><span class="tag t-take">Impact: $5k prize</span></div>
+  <p>An OG image for each Path Card (<code>next/og</code>), so posting a card link shows a pretty preview. Post our own real card as a BiP update: "Here's the path we found to ___."</p>
+</div>
+</div>
+
+<!-- TAKE / CUT -->
+<h2 id="take">What to take, what to cut</h2>
+<div class="grid g3">
+  <div class="card"><span class="tag t-take">Keep from Bridge</span>
+    <ul class="small">
+      <li>The whole spec in <code>dev/docs/</code></li>
+      <li>Quote-verified extractor (the core guarantee)</li>
+      <li>REST + SSE, in-process runner, budgets</li>
+      <li>SQLite cache + replay + pinning</li>
+      <li>Scoring formula (D1), diversity cap</li>
+      <li>Eval harness, build order, mock stream</li>
+      <li>Demo fallbacks, risk table</li>
+    </ul></div>
+  <div class="card"><span class="tag t-tim">Take from Keystone</span>
+    <ul class="small">
+      <li>Path Card as the product's output</li>
+      <li>Consent ladder + warmth = lowest rung</li>
+      <li>Vouch page (4 options + voice)</li>
+      <li>Stan booking button (mocked payment)</li>
+      <li>Dormancy in the voice note</li>
+      <li>"Earn a link" fallback</li>
+      <li>8 AM start and its timeline</li>
+      <li>Demo climax: live vouch → target view</li>
+      <li>Lines vs Boardy / Happenstance</li>
+    </ul></div>
+  <div class="card"><span class="tag t-cut">Cut (roadmap slide)</span>
+    <ul class="small">
+      <li>GraphQL / Pothos / DataLoader</li>
+      <li>Inngest jobs and cron pre-warm</li>
+      <li>Supabase, pgvector, trigram, Redis</li>
+      <li>Shared public/private graph DB</li>
+      <li>Bandit + learning chart</li>
+      <li>8 of the 11 agent tools (X API, Wayback, GitHub, Substack, Luma…)</li>
+      <li>Vercel deploy (tunnel instead)</li>
+      <li>P_yes as a separate number</li>
+    </ul></div>
+</div>
+
+<!-- CONFLICTS -->
+<h2 id="conflicts">Conflicts to settle before coding</h2>
+<div class="scroll"><table>
+<tr><th>Conflict</th><th>Bridge says</th><th>Keystone says</th><th>Recommendation</th></tr>
+<tr><td>Link strength</td><td>Buttons: 1.0 / 0.7 / 0.45; skipped = 0.4 × public</td><td>Confirmed + note = 3, confirmed = 2, public = 1</td><td>Bridge (D1). Keystone used the old plan-tab rule</td></tr>
+<tr><td>Company penalty</td><td>Company link fixed at 0.35</td><td>× 0.6 for company paths</td><td>Bridge. Doing both double-penalises</td></tr>
+<tr><td>P_yes</td><td>"willingToAsk" halves the score</td><td>P_yes starts at 0.6, rises with favours</td><td>Fold into voice-note parse: <code>willingToAsk</code> + dormant bonus. One fewer magic number</td></tr>
+<tr><td>Hosting</td><td>Local only (D4)</td><td>Vercel + hosted table</td><td>Local + <code>cloudflared</code> tunnel. Phones can open cards; SQLite and paused runs still work</td></tr>
+<tr><td>Storage for cards</td><td>n/a</td><td>Vercel KV / Supabase</td><td>Two new SQLite tables: <code>path_cards</code>, <code>vouches</code>. Audio files in <code>data/audio/</code></td></tr>
+<tr><td>Message chain</td><td>toB + forwardable + toD</td><td>Forwardable becomes the card link</td><td>Keep all three; the forwardable text includes the card link. Card is the upgrade, messages are the fallback</td></tr>
+</table></div>
+<div class="callout red small"><b>Tunnel risk:</b> the venue Wi-Fi may block it. Test the tunnel on the phone hotspot Saturday. If it fails on stage, open the vouch page in a second browser window on the laptop and say "this is Jordan's phone".</div>
+
+<!-- TIMELINE -->
+<h2 id="time">Timeline from right now (Sat 7:50 AM)</h2>
+<div class="timeline">
+  <div class="w">Sat 8–9 AM</div><div>Keys from <code>/credits</code>, pick models + search provider, scaffold, contracts + mock stream (F0). Selfie post for the private-room contest.</div>
+  <div class="w">Sat 9 AM–1 PM</div><div>Infra (B1, B3) ‖ search/fetch/verify (B2) ‖ UI against the mock (F1–F2). BiP: "the problem + why no LinkedIn".</div>
+  <div class="w">Sat 1–6 PM</div><div>Steps 1–3, step 4 (critical), resolve + graph. Confirm + results screens. <b>Pick demo A</b>. BiP: architecture diagram.</div>
+  <div class="w">Sat 6 PM–12 AM</div><div>Steps 6–8, Path Card + vouch page + ladder, tunnel tested on hotspot. <b>Find the demo path.</b> Receipts (#3), your-voice toggle (#5), earn-a-link (#6).</div>
+  <div class="w hl">Sun 12–2 AM</div><div class="hl">Send the real Path Card to the real bridge. Integration checkpoint: full flow live once, eval 0 hallucinations.</div>
+  <div class="w">Sun 2–8 AM</div><div>Tier 2 ideas, tuning, pin demo + 2 backups. Sleep in shifts. BiP: first real path clip.</div>
+  <div class="w">Sun 8–10 AM</div><div>Pre-warm judges' circles (#1). Live-run 5 random goals for timings. Last bug fixes.</div>
+  <div class="w hl">Sun 10 AM</div><div class="hl">Feature freeze</div>
+  <div class="w">Sun 10 AM–3 PM</div><div>Polish, record fallback video, rehearse 3× with a timer, demo-day checklist. BiP: "bug we hit".</div>
+  <div class="w hl">Sun 3:30 / 4 PM</div><div class="hl">Final BiP post / submit</div>
+</div>
+
+<!-- DEMO -->
+<h2 id="demo">The demo, merged (4:00)</h2>
+<div class="scroll"><table>
+<tr><th>Time</th><th>Beat</th><th>On screen</th><th>Say</th></tr>
+<tr><td>0:00</td><td>Hook</td><td>Blank goal screen</td><td>"You know what you want. You don't know who to contact, or how to reach them warmly."</td></tr>
+<tr><td>0:15</td><td>Goal</td><td>Speak it (cached run replays)</td><td>"I'm a creator and I want a skincare brand deal."</td></tr>
+<tr><td>0:30</td><td>Research</td><td>Feed + honesty counter. Click one receipt → page highlights the quote</td><td>"Every connection has a quote as proof. Click it, there it is. These six? It tried to make them up. We threw them out."</td></tr>
+<tr><td>1:00</td><td>Confirm</td><td>"Do you know Jordan?" + voice note</td><td>"Only you know who you really know."</td></tr>
+<tr><td>1:20</td><td>Path</td><td>Ranked path, warmth label, "Fit 94%"</td><td>"Maya's the best fit you can actually reach. Jordan's how."</td></tr>
+<tr><td>1:35</td><td>Vouch</td><td>QR on screen. <b>A judge</b> scans, taps Intro, records 10 s. Ladder climbs to Vouched</td><td>"You're Jordan now." (hand them the moment)</td></tr>
+<tr><td>2:05</td><td>Target view</td><td>The card as Maya sees it: path, judge's voice, opener in A's voice, "Book a call" on Stan</td><td>"Every warm intro ends in a booked call on Stan."</td></tr>
+<tr><td>2:25</td><td>Proof</td><td>Real card we sent + the reply</td><td>"We sent a real one last night. Here's what came back."</td></tr>
+<tr><td>2:45</td><td>Live</td><td><b>Judge's own name + goal</b> (pre-warmed)</td><td>"Your turn. Your name, one thing you want this year."</td></tr>
+<tr><td>3:45</td><td>Close</td><td>Logo + the line</td><td>"Any goal. A source for every link. A real person vouching for you."</td></tr>
+</table></div>
+
+<!-- DECIDE -->
+<h2 id="decide">Decisions for you</h2>
+<div class="grid g2">
+  <div class="card"><div class="big-n">1</div><h3>Name: Bridge or Keystone?</h3><p class="small">Keystone is more distinctive (the stone that holds the arch, which is what B is). Bridge is clearer. Pick one before the first BiP post.</p></div>
+  <div class="card"><div class="big-n">2</div><h3>Approve the merge?</h3><p class="small">If yes: I update <code>dev/docs</code> (Path Card, ladder, vouch page, tunnel, new tables, new routes) and the backlog with K1–K3 and tier 1 ideas.</p></div>
+  <div class="card"><div class="big-n">3</div><h3>Judge-as-user: comfortable with it?</h3><p class="small">It's the strongest live moment, but it runs research on a judge's public web presence. Ask them on stage; don't surprise them with results they didn't ask for.</p></div>
+  <div class="card"><div class="big-n">4</div><h3>Team of how many, who owns what?</h3><p class="small">The roles split by 4. With 3, story + demo also owns the vouch page and Path Card design.</p></div>
+</div>
+
+<footer>Generated Sat Dec 5, 2026 · sources: dev/docs/, dev/tim-hackai-plan.md, dev/hack-detail.md</footer>
+</div>
+</body>
+</html>
