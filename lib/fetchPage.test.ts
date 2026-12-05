@@ -107,6 +107,15 @@ describe("fetchPage", () => {
     expect(seen).toHaveLength(1);
   });
 
+  it("doesn't cache a read that was aborted (step timeout, Find my path)", async () => {
+    const ctl = new AbortController();
+    const seen = fake(() => { ctl.abort(); throw Object.assign(new Error("aborted"), { name: "AbortError" }); });
+    expect(await fetchPage("https://slow.example/a", undefined, { signal: ctl.signal })).toBeNull();
+    fake(() => html(ARTICLE));
+    expect(await fetchPage("https://slow.example/a")).toMatchObject({ via: "direct" });
+    expect(seen).toHaveLength(1);
+  });
+
   it("caches a failure for 1 hour only", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     let up = false;
