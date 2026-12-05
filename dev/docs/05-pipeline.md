@@ -206,10 +206,11 @@ export async function search(q: string, n = 5, signal?: AbortSignal): Promise<Se
 
 | Provider | Request | Maps to `SearchResult` |
 |---|---|---|
-| Exa | `POST https://api.exa.ai/search` with `{ query, numResults: n, type: "auto", includeDomains?, contents: { text: { maxCharacters: 1500 } } }`, header `x-api-key` | `results[].{url, title, text→snippet, publishedDate}` |
+| Exa | `POST https://api.exa.ai/search` with `{ query, type: "auto", numResults: n, objective?, includeDomains?, contents: { highlights: true } }`, header `x-api-key` (`SEARCH_API_KEY`, or `EXA_API_KEY`) | `results[].{url, title, highlights→snippet (joined with " … "), publishedDate}` |
 | Tavily | `POST https://api.tavily.com/search` with `{ query, max_results: n, search_depth: "basic", include_domains? }`, header `Authorization: Bearer <key>` | `results[].{url, title, content→snippet, published_date}` |
 | Brave | `GET https://api.search.brave.com/res/v1/web/search?q=…&count=n`, header `X-Subscription-Token` | `web.results[].{url, title, description→snippet, page_age}` |
 
+- **Exa `objective`** (build-with-exa guidance): every pipeline search passes the goal it serves (which pages should rank first, which to exclude, what to pull), built in `lib/objectives.ts`. It's part of Exa's cache key. `numResults` (the page caps) and `includeDomains` (only for explicit `site:` queries) are deliberate; no `category`, no date or freshness filters.
 - **`site:` operators:** queries may contain `site:linkedin.com/in`. Brave understands `site:` natively. For Exa and Tavily, strip the token from the query, pass the domain as `includeDomains` / `include_domains`, and filter results to URLs that contain the path part (`/in/`).
 - **Cache key:** `search:{provider}:{q}:{n}`, with the query lowercased and whitespace collapsed.
 - **Fallback:** on 429, 402 or 5xx from the primary (after 2 retries with 0.5 s then 1.5 s backoff), switch to `SEARCH_FALLBACK` for the rest of the process (a sticky flag), and log it as a `debug` event.

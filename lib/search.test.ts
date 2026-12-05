@@ -52,6 +52,35 @@ describe("search providers and site:", () => {
     expect(r.every(x => x.snippetOnly && x.provider === "exa" && x.publishedDate === "2025-06-02")).toBe(true);
   });
 
+  it("exa: recommended request (highlights, objective) and highlights become the snippet", async () => {
+    useProvider("exa");
+    const seen = fake(() => Response.json({ results: [{ url: "https://example.com/team", title: "Team", highlights: ["Maya Lee leads creator partnerships.", "Jordan Park joined in 2024."] }] }));
+    const r = await search("Glow Recipe team", 4, undefined, undefined, "Find people connected to Maya Lee");
+    expect(seen[0].body).toEqual({ query: "Glow Recipe team", type: "auto", numResults: 4, objective: "Find people connected to Maya Lee", contents: { highlights: true } });
+    expect(r[0].snippet).toBe("Maya Lee leads creator partnerships. … Jordan Park joined in 2024.");
+  });
+
+  it("exa: the objective is part of the cache key; no objective sends none", async () => {
+    useProvider("exa");
+    const seen = fake(() => Response.json(exaBody));
+    await search("same query", 5, undefined, undefined, "goal one");
+    await search("same query", 5, undefined, undefined, "goal one");
+    await search("same query", 5, undefined, undefined, "goal two");
+    await search("same query", 5);
+    expect(seen).toHaveLength(3);
+    expect(seen[2].body).not.toHaveProperty("objective");
+  });
+
+  it("exa: EXA_API_KEY works when SEARCH_API_KEY is empty", async () => {
+    vi.stubEnv("SEARCH_PROVIDER", "exa");
+    vi.stubEnv("SEARCH_API_KEY", "");
+    vi.stubEnv("EXA_API_KEY", "k-exa");
+    resetEnvForTests();
+    const seen = fake(() => Response.json(exaBody));
+    await search("anything at all", 5);
+    expect(seen[0].headers.get("x-api-key")).toBe("k-exa");
+  });
+
   it("tavily: include_domains and the /in/ filter", async () => {
     useProvider("tavily");
     const seen = fake(() => Response.json(tavilyBody));
