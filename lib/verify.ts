@@ -2,6 +2,7 @@
 // promise: every edge and every org-ring entry passes these checks before it's stored,
 // emitted or shown. Pure: no network, database or Next imports. Behaviour is exactly as
 // specified; the eval (#25) re-runs these checks on every edge.
+import { normOrg } from "./people";
 import type { RejectedEdge } from "./types";
 
 export function norm(s: string): string {
@@ -94,10 +95,4 @@ function nearest(tokens: string[], p: string, near: number): number {
     }
   }
   return best;
-}
-
-// Local until the people index (#7) exports the shared one.
-const ORG_STOP = new Set(["inc", "ltd", "llc", "co", "corp", "labs", "hq", "the", "group", "studio", "studios"]);
-function normOrg(s: string): string {
-  return norm(s).replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(w => w && !ORG_STOP.has(w)).join(" ");
 }

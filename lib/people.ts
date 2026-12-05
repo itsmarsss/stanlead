@@ -1,0 +1,278 @@
+// People index (dev/docs/05-pipeline.md § People index, D21): incremental entity resolution,
+// so spellings of one person merge as chips stream in. Pure: no network or database.
+import type { RunHandle } from "./registry";
+import type { Mention, Near, Person, RunSnapshot } from "./types";
+
+export type Seed = { id: string; name: string; aliases: string[]; handles: string[]; org?: string };
+export type Merge = { into: string; from: string[] };
+
+const TITLES = new Set(["dr", "prof", "mr", "ms", "mrs", "mx"]);
+const SUFFIXES = new Set(["jr", "sr", "ii", "iii", "iv", "phd", "md"]);
+const ORG_STOP = new Set(["inc", "ltd", "llc", "co", "corp", "labs", "hq", "the", "group", "studio", "studios"]);
+
+const fold = (s: string) => s.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const words = (s: string) => fold(s).replace(/['’]/g, "").replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean);
+
+// "Dr. Maya J. Lee PhD" -> "maya lee": no titles, suffixes, middle names or initials.
+export function normName(s: string): string {
+  const w = words(s).filter(x => !TITLES.has(x) && !SUFFIXES.has(x));
+  const full = w.filter(x => x.length > 1);
+  const keep = full.length ? full : w;
+  return keep.length <= 2 ? keep.join(" ") : `${keep[0]} ${keep.at(-1)}`;
+}
+
+export function normOrg(s: string): string {
+  return words(s).filter(x => !ORG_STOP.has(x)).join(" ");
+}
+
+export function normHandle(s: string): string {
+  return fold(s.trim()).replace(/^@/, "");
+}
+
+export function slug(s: string): string {
+  return words(s).join("-");
+}
+
+// Evidence that decides which person survives a merge.
+const evidence = (p: Person) => p.urls.length + p.handles.length + p.aliases.length + (p.orgEvidence ? 2 : 0) + (p.org ? 1 : 0);
+
+export class PeopleIndex {
+  private byHandle = new Map<string, string>();
+  private byNameOrg = new Map<string, string>();
+  private byName = new Map<string, Set<string>>();
+  private seeds = new Set<string>();
+
+  // Uses snap.people as its storage. A ("a") and every target are seeds.
+  constructor(private snap: RunSnapshot) {
+    for (const p of Object.values(snap.people)) this.register(p);
+    if (snap.people.a) this.seeds.add("a");
+    for (const t of snap.targets) this.seeds.add(t.person.id);
+  }
+
+  seed(s: Seed): void {
+    const p = this.snap.people[s.id] ?? { id: s.id, name: s.name, aliases: [], handles: [], urls: [] };
+    addAll(p.aliases, s.aliases.filter(a => a !== p.name));
+    addAll(p.handles, s.handles.map(h => "@" + normHandle(h)));
+    p.org ??= s.org;
+    this.snap.people[s.id] = p;
+    this.seeds.add(s.id);
+    this.register(p);
+  }
+
+  get(id: string): Person | undefined {
+    return this.snap.people[id];
+  }
+
+  add(m: Mention): { id: string; isNew: boolean; merged?: Merge } {
+    const handle = m.handle ? normHandle(m.handle) : undefined;
+    const byHandle = handle ? this.byHandle.get(handle) : undefined;
+    const byName = this.matchName(m);
+    const found = byHandle ?? byName;
+
+    if (!found) {
+      const p: Person = {
+        id: this.newId(m.name, m.org), name: m.name.trim(), aliases: [],
+        handles: handle ? ["@" + handle] : [], urls: m.url ? [m.url] : [],
+        ...(m.role ? { headline: m.role } : {}), ...(m.org ? { org: m.org } : {}),
+      };
+      this.snap.people[p.id] = p;
+      this.register(p);
+      return { id: p.id, isNew: true };
+    }
+
+    this.absorb(found, m, handle);
+    // The mention's handle names one person and its name another: they're the same person.
+    if (byHandle && byName && byHandle !== byName && !(this.seeds.has(byHandle) && this.seeds.has(byName))) {
+      const merged = this.merge(byHandle, byName);
+      return { id: merged.into, isNew: false, merged };
+    }
+    return { id: found, isNew: false };
+  }
+
+  // "Maya L." merges into "Maya Lee" when the first name matches, the initial matches the last
+  // name, the org matches, and exactly one person fits. Run once, in step 6.
+  finalPass(): Merge[] {
+    const out: Merge[] = [];
+    for (const p of Object.values(this.snap.people)) {
+      if (!this.snap.people[p.id]) continue;                // merged away earlier in this pass
+      const w = words(p.name).filter(x => !TITLES.has(x) && !SUFFIXES.has(x));
+      if (w.length < 2 || w.at(-1)!.length !== 1 || !p.org) continue;
+      const [first, initial] = [w[0], w.at(-1)!];
+      const org = normOrg(p.org);
+      const fits = Object.values(this.snap.people).filter(q => {
+        if (q.id === p.id || !q.org || normOrg(q.org) !== org) return false;
+        const qn = normName(q.name).split(" ");
+        return qn.length === 2 && qn[0] === first && qn[1].startsWith(initial) && qn[1].length > 1;
+      });
+      if (fits.length !== 1 || (this.seeds.has(p.id) && this.seeds.has(fits[0].id))) continue;
+      out.push(this.merge(fits[0].id, p.id, true));   // the full name survives unless "Maya L." is a seed
+    }
+    return out;
+  }
+
+  // Rules 2-4 of add(): the person this mention's name (and org) points at, if any.
+  private matchName(m: Mention): string | undefined {
+    const nn = normName(m.name);
+    const no = m.org ? normOrg(m.org) : "";
+    if (!nn) return undefined;
+    if (no) {
+      const hit = this.byNameOrg.get(`${nn}|${no}`);
+      if (hit) return hit;
+    }
+    const same = [...(this.byName.get(nn) ?? [])];
+    if (same.length === 1) {
+      const p = this.snap.people[same[0]];
+      if (p && (!no || !p.org)) return p.id;
+    }
+    for (const id of this.seeds) {
+      const s = this.snap.people[id];
+      if (!s) continue;
+      const names = [s.name, ...s.aliases].map(normName);
+      const handles = s.handles.map(normHandle);
+      const hit = names.includes(nn) || handles.includes(normHandle(m.name)) || (m.handle && handles.includes(normHandle(m.handle)));
+      if (hit && !(s.org && no && normOrg(s.org) !== no)) return id;
+    }
+    return undefined;
+  }
+
+  // Folds what a mention adds into an existing person.
+  private absorb(id: string, m: Mention, handle?: string) {
+    const p = this.snap.people[id];
+    const name = m.name.trim();
+    if (name && name.toLowerCase() !== p.name.toLowerCase() && !p.aliases.some(a => a.toLowerCase() === name.toLowerCase())) p.aliases.push(name);
+    if (handle) addAll(p.handles, ["@" + handle]);
+    if (m.url) addAll(p.urls, [m.url]);
+    p.org ??= m.org;
+    p.headline ??= m.role;
+    this.register(p);
+  }
+
+  // Keeps the seed, else `a` when preferred, else the person with more evidence; the caller remaps the rest of the
+  // snapshot with applyMerge and emits people.merged.
+  private merge(a: string, b: string, preferA = false): Merge {
+    const pa = this.snap.people[a], pb = this.snap.people[b];
+    const keepA = this.seeds.has(a) || (!this.seeds.has(b) && (preferA || evidence(pa) >= evidence(pb)));
+    const [into, from] = keepA ? [a, b] : [b, a];
+    mergePerson(this.snap, into, from);
+    this.forget(from);
+    this.register(this.snap.people[into]);
+    return { into, from: [from] };
+  }
+
+  private register(p: Person) {
+    for (const h of p.handles) this.byHandle.set(normHandle(h), p.id);
+    for (const n of [p.name, ...p.aliases]) {
+      const nn = normName(n);
+      if (!nn) continue;
+      if (!this.byName.has(nn)) this.byName.set(nn, new Set());
+      this.byName.get(nn)!.add(p.id);
+      if (p.org && !this.byNameOrg.has(`${nn}|${normOrg(p.org)}`)) this.byNameOrg.set(`${nn}|${normOrg(p.org)}`, p.id);
+    }
+  }
+
+  private forget(id: string) {
+    for (const [k, v] of this.byHandle) if (v === id) this.byHandle.delete(k);
+    for (const [k, v] of this.byNameOrg) if (v === id) this.byNameOrg.delete(k);
+    for (const set of this.byName.values()) set.delete(id);
+  }
+
+  // slug(name)@slug(org || "x"), with -2, -3 … on collisions.
+  private newId(name: string, org?: string): string {
+    const base = `${slug(name) || "person"}@${slug(org ?? "") || "x"}`;
+    let id = base;
+    for (let i = 2; this.snap.people[id]; i++) id = `${base}-${i}`;
+    return id;
+  }
+}
+
+function addAll(list: string[], items: (string | undefined)[]) {
+  for (const x of items) if (x && !list.includes(x)) list.push(x);
+}
+
+// Moves `from`'s names, handles, urls and evidence onto `into` and drops `from`.
+function mergePerson(snap: RunSnapshot, into: string, from: string) {
+  const a = snap.people[into], b = snap.people[from];
+  if (!a || !b) return;
+  addAll(a.aliases, [b.name, ...b.aliases].filter(n => n.toLowerCase() !== a.name.toLowerCase()));
+  addAll(a.handles, b.handles);
+  addAll(a.urls, b.urls);
+  a.org ??= b.org;
+  a.headline ??= b.headline;
+  a.orgEvidence ??= b.orgEvidence;
+  a.photoUrl ??= b.photoUrl;
+  delete snap.people[from];
+}
+
+const indexes = new WeakMap<RunHandle, PeopleIndex>();
+
+// One index per run, rebuilt from the snapshot after a restart.
+export function indexFor(h: RunHandle): PeopleIndex {
+  let ix = indexes.get(h);
+  if (!ix) { ix = new PeopleIndex(h.snap); indexes.set(h, ix); }
+  return ix;
+}
+
+// Remaps everything in the snapshot that refers to a merged-away id (05 § People index).
+export function applyMerge(snap: RunSnapshot, into: string, from: string[]): void {
+  const drop = new Set(from.filter(id => id !== into));
+  if (!drop.size) return;
+  const re = (id: string) => (drop.has(id) ? into : id);
+  for (const id of drop) mergePerson(snap, into, id);
+
+  const seenEdges = new Set<string>();
+  snap.edges = snap.edges
+    .map(e => ({ ...e, from: re(e.from), to: re(e.to) }))
+    .filter(e => e.from !== e.to && !seenEdges.has(e.id) && seenEdges.add(e.id));
+
+  const near: Record<string, Near[]> = {};
+  for (const [dId, list] of Object.entries(snap.near)) {
+    const d = re(dId);
+    const out = (near[d] ??= []);
+    for (const n of list) {
+      const pid = re(n.personId);
+      if (pid === d) continue;
+      const have = out.find(x => x.personId === pid);
+      if (!have) out.push({ personId: pid, ring: n.ring });
+      else if (n.ring === "linked") have.ring = "linked";     // linked beats org
+    }
+  }
+  snap.near = near;
+
+  snap.aLinked = remapKeys(snap.aLinked, re, (kept) => kept);
+  const suggested: RunSnapshot["suggested"] = {};
+  for (const [pid, list] of Object.entries(snap.suggested)) {
+    const out = (suggested[re(pid)] ??= []);
+    for (const s of list) {
+      const dId = re(s.dId);
+      if (!out.some(x => x.dId === dId && x.edgeId === s.edgeId)) out.push({ dId, edgeId: s.edgeId });
+    }
+  }
+  snap.suggested = suggested;
+
+  const knows: RunSnapshot["knows"] = {};
+  for (const k of Object.values(snap.knows)) {
+    const pid = re(k.personId);
+    if (!knows[pid] || knows[pid].at < k.at) knows[pid] = { ...k, personId: pid };   // the latest tap wins
+  }
+  snap.knows = knows;
+
+  snap.parsedNotes = remapKeys(snap.parsedNotes, re, kept => kept);
+  snap.hooks = remapKeys(snap.hooks, re, (kept, extra) => [...kept, ...extra]);
+  snap.dismissed = [...new Set(snap.dismissed.map(re))];
+
+  const seenTargets = new Set<string>();
+  snap.targets = snap.targets
+    .map(t => (drop.has(t.person.id) || t.person.id === into ? { ...t, person: snap.people[into] ?? t.person } : t))
+    .filter(t => !seenTargets.has(t.person.id) && seenTargets.add(t.person.id));
+  if (snap.focusD) snap.focusD = re(snap.focusD);
+}
+
+// Re-keys a record; when two keys collapse into one, `combine(kept, other)` decides the value.
+function remapKeys<V>(rec: Record<string, V>, re: (id: string) => string, combine: (kept: V, other: V) => V): Record<string, V> {
+  const out: Record<string, V> = {};
+  for (const [k, v] of Object.entries(rec)) {
+    const nk = re(k);
+    out[nk] = nk in out ? (k === nk ? combine(v, out[nk]) : combine(out[nk], v)) : v;
+  }
+  return out;
+}
