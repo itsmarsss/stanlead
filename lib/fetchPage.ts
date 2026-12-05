@@ -48,6 +48,8 @@ export async function fetchPage(url: string, fallbackSnippet?: string, opts: Fet
   }
 
   const page = await pools.page(() => readPage(canon, domain, fallbackSnippet, opts));
+  // An abort (step timeout, Find my path) says nothing about the page: don't cache it as failed.
+  if (!page && opts.signal?.aborted) return null;
   if (!page) {
     put(key, "page", { failed: true }, FAILURE_TTL_MS);
     debug("failed", false);
