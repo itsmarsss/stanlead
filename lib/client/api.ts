@@ -1,7 +1,8 @@
 // The one module the UI talks to the server through (dev/docs/04-api-and-events.md § Client API).
 // Mock mode (`/?mock=1`) is a single switch: it streams the recorded fixtures instead.
 import type { RunEvent } from "../events";
-import type { Know, Messages, Profile, PublicCard, RunSnapshot, VouchLevel } from "../types";
+import type { BoostEvent } from "../boosters";
+import type { Know, Messages, Near, Person, Profile, PublicCard, RunSnapshot, VouchLevel } from "../types";
 import { streamEvents } from "./sse";
 
 export type RunMode = "auto" | "live" | "replay";
@@ -11,6 +12,9 @@ export type KnowBody =
   | { personId: string; dismiss: true };
 export type CardLinks = { id: string; bridgeUrl: string; targetUrl: string };
 export type OnEvent = (e: RunEvent) => void;
+export type KnowNameReply =
+  | { ok: true; person: Person; near: Near; know: Know; events: BoostEvent[] }
+  | { ok: false; reason: string };
 
 export type ApiOptions = {
   mock: boolean;
@@ -50,6 +54,12 @@ export function makeApi(opts: ApiOptions) {
     async know(runId: string, body: KnowBody): Promise<{ ok: true }> {
       if (opts.mock) return { ok: true };
       return json(await post(`${run(runId)}/know`, body));
+    },
+
+    // "Know anyone at {org}?" (#29): the server checks the name against search results first.
+    async knowName(runId: string, dId: string, name: string): Promise<KnowNameReply> {
+      if (opts.mock) return { ok: false, reason: "Name checks aren't available in mock mode" };
+      return json(await post(`${run(runId)}/know-name`, { dId, name }));
     },
 
     findPaths(runId: string, focusD: string | undefined, onEvent: OnEvent, signal: AbortSignal) {
