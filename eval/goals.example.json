@@ -1,0 +1,15 @@
+[
+  {
+    "id": 1,
+    "profile": { "name": "TODO: the demo A's name", "about": "TODO: one line about them", "links": ["TODO: their link-in-bio or site"] },
+    "goal": "TODO: the demo goal (#24)",
+    "knows": ["TODO: names this person recognised in the spike (spike/results)"],
+    "expect": { "pathIncludes": ["TODO: the B they know", "TODO: the target D"] }
+  },
+  {
+    "id": 2,
+    "profile": { "name": "TODO", "about": "TODO", "links": [] },
+    "goal": "TODO: a spike goal",
+    "knows": ["TODO"]
+  }
+]
