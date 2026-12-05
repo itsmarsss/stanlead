@@ -7,8 +7,8 @@ import { fakeNet, htmlPage, orbitKey, resetNet, stubKeys, type FakeWorld } from 
 import { profile } from "./1-profile";
 import { spec } from "./2-spec";
 import { targets } from "./3-targets";
-import { orbit, waveQueries } from "./4-orbit";
-import { MAX_ORG_PER_PAGE } from "./extract";
+import { leadOnTarget, orbit, waveQueries } from "./4-orbit";
+import { MAX_ORG_PER_PAGE, linkedInColleague } from "./extract";
 
 beforeEach(() => stubKeys());
 afterEach(() => resetNet());
@@ -27,10 +27,52 @@ async function research(w: FakeWorld) {
   return { net, ctx, events, orbitEvents: events.slice(from) };
 }
 
+describe("namesakes (D30)", () => {
+  // Live run, Dec 5: pages about other people with the target's name passed acceptEdge, because
+  // the name really is on the page next to the quote. Only the org tells them apart.
+  it("extracts nothing from a page about a namesake that never names the target's org", async () => {
+    const novelist = "https://books.example/maya-lee-novel";
+    const w: FakeWorld = {
+      ...world,
+      search: (q, d) => (/"Maya Lee" "Glow Recipe" partnered/.test(q) ? [{ url: novelist, title: "Maya Lee's new novel" }] : world.search!(q, d)),
+      pages: { ...PAGES, [novelist]: htmlPage("Maya Lee's new novel", ["Maya Lee co-wrote the fantasy novel with Ann Other over three years in Lisbon."]) },
+      llm: p => {
+        const k = orbitKey(p);
+        if (k?.url === novelist) return { people: [{ name: "Ann Other", handle: null, role: null, org: null, ring: "linked", relation: "coauthored", quote: "Maya Lee co-wrote the fantasy novel with Ann Other" }] };
+        return llmReply(p);
+      },
+    };
+    const { ctx, net } = await research(w);
+    expect(net.pages).toContain(novelist);
+    expect(net.llm.some(c => orbitKey(c.prompt)?.url === novelist)).toBe(false);
+    expect(Object.values(ctx.snap.people).some(p => p.name === "Ann Other")).toBe(false);
+  });
+
+  it("takes a colleague from a LinkedIn title only when its current part names the org", () => {
+    const url = "https://uk.linkedin.com/in/example-marc";
+    expect(linkedInColleague("Marc Elrick - CEO & Founder BYOMA - LinkedIn", url, "Founder & CEO at BYOMA (Jan 2022 to present)", "BYOMA"))
+      .toEqual({ name: "Marc Elrick", headline: "CEO & Founder BYOMA", quote: "Marc Elrick - CEO & Founder BYOMA - LinkedIn" });
+    expect(linkedInColleague("Ann Other - Brand Manager at Glossier | Prev. BYOMA", url, "", "BYOMA")).toBeNull();
+    expect(linkedInColleague("Ann Other - Brand Manager at Glossier", url, "Worked with BYOMA on a launch", "BYOMA")).toBeNull();
+    expect(linkedInColleague("BYOMA | LinkedIn", "https://www.linkedin.com/company/byoma", "", "BYOMA")).toBeNull();
+  });
+
+  it("runs a lead only if it names the org, a linked person or a verified page's title", () => {
+    const a = { names: ["BYOMA", "Jordan Park"], titles: ["Creator Week 2025 panels"] };
+    expect(leadOnTarget("BYOMA Super Bowl campaign creators", a)).toBe(true);
+    expect(leadOnTarget("Jordan Park night routine collab", a)).toBe(true);
+    expect(leadOnTarget("Creator Week 2025 panel speakers", a)).toBe(true);
+    expect(leadOnTarget("Reckon branding Aaron's Aa-Team Mr. T campaign credits", a)).toBe(false);
+    expect(leadOnTarget("Science Fiction & Fantasy Marketing Podcast episode Rachel Aaron", a)).toBe(false);
+    expect(leadOnTarget("anything at all", { names: [], titles: [] })).toBe(true);
+  });
+});
+
 describe("waveQueries", () => {
   it("has with-org and no-org variants", () => {
     expect(waveQueries({ name: "Maya Lee", org: "Glow Recipe" })).toEqual([
-      '"Maya Lee" "Glow Recipe"', '"Maya Lee" podcast OR interview OR panel', '"Maya Lee" partnered OR collaborated OR campaign', '"Glow Recipe" team OR about',
+      '"Maya Lee" "Glow Recipe"', 'site:linkedin.com/in "Glow Recipe"', '"Maya Lee" "Glow Recipe" podcast OR interview OR panel',
+      '"Maya Lee" "Glow Recipe" partnered OR collaborated OR campaign', '"Glow Recipe" team OR about',
     ]);
     expect(waveQueries({ name: "Ali Abdaal" })).toEqual([
       '"Ali Abdaal"', '"Ali Abdaal" podcast OR interview', '"Ali Abdaal" collab OR "worked with" OR featuring', '"Ali Abdaal" team OR manager OR agency',
@@ -44,7 +86,7 @@ describe("step 4 · orbit", () => {
     const many: FakeWorld = {
       ...world,
       search: (q, d) => (/^"(Maya Lee|Glow Recipe)"/.test(q) ? Array.from({ length: 4 }, () => ({ url: `https://many.example/p${n++}`, title: "p" })) : world.search!(q, d)),
-      pages: new Proxy(PAGES, { get: (t, k: string) => t[k] ?? (k.startsWith("https://many.example/") ? htmlPage("p", ["Nothing about anyone here, just a long paragraph of text."]) : undefined) }),
+      pages: new Proxy(PAGES, { get: (t, k: string) => t[k] ?? (k.startsWith("https://many.example/") ? htmlPage("p", ["Nothing about anyone here, just a long paragraph of text about Glow Recipe."]) : undefined) }),
     };
     const { net } = await research(many);
     const extractedForMaya = net.llm.filter(c => orbitKey(c.prompt)?.focal === "Maya Lee").map(c => orbitKey(c.prompt)!.url);

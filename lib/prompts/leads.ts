@@ -2,7 +2,7 @@
 import { z } from "zod";
 
 export type LeadsInput = {
-  name: string; headline?: string;
+  name: string; headline?: string; org?: string;
   found: { relation: string; quote: string; title: string; url: string }[];
   titles: { title: string; url: string }[];     // pages read for D, used when nothing is linked yet
   read: string[];
@@ -19,7 +19,7 @@ export function build(i: LeadsInput): string {
   const found = (i.found.length
     ? i.found.map(f => `${f.relation} — ${f.quote} — ${f.title || "untitled"} — ${f.url}`)
     : i.titles.map(t => `page — ${t.title} — ${t.url}`)).sort();
-  return `You are researching people connected to ${i.name} (${i.headline || "no headline"}).
+  return `You are researching people connected to ${i.name} (${i.headline || "no headline"}${i.org ? `, at ${i.org}` : ""}).
 Found so far:
 ${found.join("\n")}
 Pages already read: ${[...i.read].sort().join(", ")}
@@ -27,7 +27,9 @@ Suggest up to 3 web searches that would find MORE people directly connected to
 ${i.name}: the full speaker list of a panel they were on, the guest list of an
 episode, the creators in a campaign they ran, their team at a named event.
 Each query must name a specific event, episode, campaign or team from the list above.
-Return JSON {"queries":[{"q":"...","lead":"<= 10 words: what this follows up"}]}.
+${i.org ? `Other people share the name ${i.name}: each query must also name ${i.org} or a person
+already found above, and never follow a page about a different ${i.name}.
+` : ""}Return JSON {"queries":[{"q":"...","lead":"<= 10 words: what this follows up"}]}.
 Return {"queries":[]} if there's nothing specific to follow.`;
 }
 

@@ -166,7 +166,10 @@ async function pick(ctx: StepCtx, spec: TargetSpec, cands: Map<string, Cand>): P
   const reasonOf = (c: Cand) => fit.get(c.pid)?.reason ?? (c.role ? `${c.role}${c.org ? ` at ${c.org}` : ""}` : "Not scored");
 
   const named = scored.filter(c => c.named >= 0).sort((a, b) => a.named - b.named);
-  const rest = scored.filter(c => c.named < 0 && fitOf(c) >= MIN_FIT).sort((a, b) => fitOf(b) - fitOf(a));
+  // An unnamed candidate needs an org: it's the only thing that tells their pages apart from a
+  // namesake's (D30). People the goal names are kept with or without one.
+  const hasOrg = (c: Cand) => !!(c.org || ctx.snap.people[c.pid]?.org);
+  const rest = scored.filter(c => c.named < 0 && hasOrg(c) && fitOf(c) >= MIN_FIT).sort((a, b) => fitOf(b) - fitOf(a));
   return [...named, ...rest].slice(0, getEnv().TARGETS).map(c => ({
     person: ctx.snap.people[c.pid], fit: round(fitOf(c)), fitReason: reasonOf(c),
     sourceUrl: c.url, sourceQuote: c.quote, named: c.named >= 0,

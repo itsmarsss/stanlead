@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { acceptEdge, findName, norm, orgEvidenceOk, verifyQuote } from "./verify";
+import { acceptEdge, findName, norm, orgEvidenceOk, pageNamesOrg, verifyQuote } from "./verify";
 
 const MAYA = { name: "Maya Lee", aliases: [] };
 const JORDAN = { name: "Jordan Park", aliases: ["@jordanpark"] };
@@ -102,4 +102,19 @@ describe("purity", () => {
 
 it("norm folds accents, quotes, dashes and spaces", () => {
   expect(norm("  Zo\u00eb\u00a0O\u2019Brien \u2014 \u201cHi\u201d  ")).toBe(`zoe o'brien - "hi"`);
+});
+
+describe("pageNamesOrg (D30)", () => {
+  it("needs every org word, as whole words, in the text or title", () => {
+    expect(pageNamesOrg({ text: "Rachel Aaron leads creator partnerships at BYOMA." }, "BYOMA")).toBe(true);
+    expect(pageNamesOrg({ text: "Maya Lee joined the brand in 2023.", title: "Our team | Glow Recipe" }, "Glow Recipe")).toBe(true);
+    expect(pageNamesOrg({ text: "The Glow Talk podcast, episode 20." }, "Glow Recipe")).toBe(false);
+    expect(pageNamesOrg({ text: "Rachel Aaron's new fantasy novel is out." }, "BYOMA")).toBe(false);
+    expect(pageNamesOrg({ text: "byomaskincare fans" }, "BYOMA")).toBe(false);
+  });
+  it("ignores legal suffixes and accepts the org's own site", () => {
+    expect(pageNamesOrg({ text: "Director at Living Proof." }, "Living Proof, Inc.")).toBe(true);
+    expect(pageNamesOrg({ text: "About us", url: "https://www.byoma.com/pages/about" }, "BYOMA")).toBe(true);
+    expect(pageNamesOrg({ text: "About us", url: "https://example.com/byoma-review" }, "BYOMA")).toBe(false);
+  });
 });
