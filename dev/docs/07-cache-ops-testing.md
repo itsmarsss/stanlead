@@ -238,7 +238,10 @@ eval/
 
 ### Checks (`npm run eval`, #25)
 
-Runs each goal live over HTTP against `BASE_URL` (default `http://localhost:3000`). It auto-taps orbit people whose names match `knows` (closeness 2, no note), calls `/paths`, and collects the snapshot.
+`npm run eval` runs **offline** by default: the hand-written world in `eval/fixtures/research/world.ts` on the fake network and an in-memory database. It costs nothing, and everything it prints is labelled **synthetic**. `npm run eval -- --live [--goal <id>]` runs the goals in `eval/goals.json` (copy `eval/goals.example.json`) for real, in-process like `npm run cli`, so the checks can read the cached pages; it refuses, running nothing, without `OPENROUTER_API_KEY`, `MODEL_FAST`, `MODEL_STRONG` and `SEARCH_API_KEY` (D28). Each goal auto-taps orbit people whose names match `knows` (closeness 2, no note), runs Find my path and checks the snapshot. `--corrupt` (offline only) overwrites one cached page after the run, so the hallucination check must fail with exit code 1.
+
+- **Model audit:** the raw model replies are checked too (quotes not on their page, links the prompt never gave). These are bad outputs the pipeline's guards caught; the output checks below prove none got through.
+- **Path Cards:** every card the run could make has `people` = `path.nodes`, receipts that are verified edges and talking-point links that are hooks or null, and its target view (no `k`) never contains the token or `toB`.
 
 - **Hallucination check:** re-run `acceptEdge` (or the org-evidence check) on every edge against the cached page. **Target 0 failures; any failure blocks the demo.** Non-zero exit code on failure.
 - **Recognition yield:** the share of goals where at least one `knows` name appears in the orbit. Target ≥ the spike's number.
