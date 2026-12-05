@@ -85,9 +85,9 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
   const pulse = s.researchDone && !taps && !s.ranking;
   return (
     <div className="flex min-h-dvh flex-col lg:h-dvh lg:overflow-hidden">
-      <header className="flex items-center gap-4 px-4 pt-3 sm:px-6">
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 pt-3 sm:px-6">
         <span className="text-lg font-bold tracking-tight">Bridge</span>
-        <p className="min-w-0 flex-1 truncate text-[17px]" title={s.goal}>
+        <p className="order-last min-w-0 basis-full truncate text-[17px] sm:order-none sm:basis-0 sm:flex-1" title={s.goal}>
           <span className="text-muted">Goal: </span><span className="font-medium">{s.goal || "…"}</span>
         </p>
         <button type="button" onClick={h.onNewGoal} className="shrink-0 text-[15px] text-muted underline underline-offset-4 hover:text-ink">New goal</button>

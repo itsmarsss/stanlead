@@ -15,6 +15,15 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sat Dec 5, 4:30 PM — Tim: orbit and results UI (#18 #19 #20)
+**Did:** the orbit view (golden-angle slots on two ellipses, stable placement, org → linked moves, merge fade-out, accent path You → chip → target, grouped list under 900 px) and `/dev/orbit` (#18). The orbit screen: target tabs with tap dots, honesty counter with the rejected list, research feed with favicons, the know popover (Know well / a bit on keys 1 / 2, voice note, receipts, Remove / Dismiss), `SourceChip` + `lib/client/receipt.ts` (#19). The results screen: path items with a receipt per hop, the message panel (Things to talk about first, editable tabs, copy, Your voice / Generic, regenerate by tone, flagged words underlined), card panel with the live ladder and 2 s polling, and the earn-a-link plan (#20).
+**Numbers:** 265 unit tests (+42). The orbit fits 22 chips (12 + 10) without overlap in the orbit area at 1440 × 900 at 110%; extra people go to "+N more". The pooled fixture (22 people) placed 20 with 0 overlapping boxes.
+**Broke / learned:** wide chips (168 × 44) can't be spaced by equal angles: at the top of an ellipse neighbours collide. Slots are spaced evenly in "chip units" (max of |dx| / width, |dy| / height) and the layout with the most chips wins. Vitest needs `oxc.jsx` to compile TSX for component tests, since tsconfig keeps JSX for Next. A browser in a background pane doesn't run `requestAnimationFrame`, so popover focus-restore uses `setTimeout`.
+**Next:** live run on the hosted URL once keys exist; #21 card API so the panel creates real cards.
+📸 the orbit filling, then Know well drawing the path from You to Maya.
+
+---
+
 ## Sat Dec 5, 3:00 PM — research pipeline (#11 #12 #13 #14)
 **Did:** the real phase-1 steps: profile with the link-in-bio pivot and handles from URLs (#11), target spec and target discovery with LinkedIn titles and one fit call (#12), the orbit with a priority queue, page caps, org → linked upgrades and one lead round per target (#13), and "we think you know them" from A's footprint (#14). `scripts/orbit-fixtures.ts` measures the extractor on hand-labelled pages.
 **Numbers:** 223 unit tests, all on fakes. A whole phase 1 over a hand-written world (6 pages) runs through the runner in about 1 s with fakes; re-running it makes 0 network calls. Nothing was measured live: no keys on this machine.

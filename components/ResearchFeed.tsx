@@ -4,8 +4,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { FeedLine } from "@/app/state";
 
+// Domains whose favicon failed once, so later lines go straight to the letter avatar.
+const noIcon = new Set<string>();
+
 function Favicon({ domain }: { domain?: string }) {
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState(() => !!domain && noIcon.has(domain));
   if (!domain || failed) {
     return (
       <span aria-hidden className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-[#EEEEEA] text-[11px] font-bold uppercase text-ink/60">
@@ -13,7 +16,7 @@ function Favicon({ domain }: { domain?: string }) {
       </span>
     );
   }
-  return <img src={`https://${domain}/favicon.ico`} alt="" width={20} height={20} onError={() => setFailed(true)} className="h-5 w-5 shrink-0 rounded" />;
+  return <img src={`https://${domain}/favicon.ico`} alt="" width={20} height={20} onError={() => { noIcon.add(domain); setFailed(true); }} className="h-5 w-5 shrink-0 rounded" />;
 }
 
 export function ResearchFeed({ lines, done, status }: { lines: FeedLine[]; done: boolean; status?: string }) {
