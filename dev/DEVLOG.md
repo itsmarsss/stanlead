@@ -15,6 +15,14 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sat Dec 5, 1:10 PM — Tim: scaffold (#1)
+**Did:** Next.js 15 app at the repo root with the full contracts (`lib/types.ts`, `lib/events.ts`), zod schemas, lazy env, in-memory cache, registry, SSE helpers, step contract and test ctx, plus mock streams for phase 1, phase 2 and the demo card (#1).
+**Numbers:** 29 unit tests. Phase-1 fixture: 67 events, 25 `person.near` (7 org ring), `research.done` at 61 s. Phase 2 reproduces the 05 worked example (0.86 / 0.62 / 0.33).
+**Broke / learned:** `npm i -D typescript` now installs TypeScript 7; Next 15 expects 5, so it's pinned to `^5`. `lib/schemas.ts` fails to compile if a zod schema drifts from the TS contracts. `next dev` overwrites the `next build` output in `.next`, so build again before `npm start`.
+**Next:** #2 spike harness; #10 once this merges.
+
+---
+
 ## Sat Dec 5, 10:30 AM — spec v3 and issues
 
 **Did:**

@@ -1,0 +1,66 @@
+// Every variable in dev/env.example, validated lazily: mock mode and the UI boot with an
+// empty .env.local, and a missing key only throws when a live feature asks for it.
+import { z } from "zod";
+
+const blankToUndef = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
+const str = () => z.preprocess(blankToUndef, z.string().optional());
+const csv = (dflt: string) =>
+  z.preprocess(blankToUndef, z.string().default(dflt)).transform(s => s.split(",").map(x => x.trim()).filter(Boolean));
+const int = (dflt: number) => z.preprocess(blankToUndef, z.coerce.number().int().positive().default(dflt));
+const provider = z.enum(["exa", "tavily", "brave"]);
+
+export const EnvSchema = z.object({
+  OPENROUTER_API_KEY: str(),
+  MODEL_FAST: str(),
+  MODEL_STRONG: str(),
+
+  SEARCH_PROVIDER: z.preprocess(blankToUndef, provider.default("exa")),
+  SEARCH_API_KEY: str(),
+  SEARCH_FALLBACK: z.preprocess(blankToUndef, provider.optional()),
+  SEARCH_FALLBACK_KEY: str(),
+
+  JINA_API_KEY: str(),
+  BLOCK_DOMAINS: csv("pinterest.com,quora.com"),
+  SNIPPET_ONLY_DOMAINS: csv("linkedin.com"),
+  JINA_DOMAINS: csv("x.com,twitter.com,instagram.com,tiktok.com,youtube.com"),
+
+  PUBLIC_BASE_URL: z.preprocess(blankToUndef, z.string().url().default("http://localhost:3000")),
+  DATA_DIR: z.preprocess(blankToUndef, z.string().default("./data")),
+  CACHE_PATH: z.preprocess(blankToUndef, z.string().default("./data/bridge.db")),
+  ALLOW_MOCK: z.preprocess(blankToUndef, z.enum(["0", "1"]).default("0")).transform(v => v === "1"),
+
+  REPLAY_SPEED: z.preprocess(blankToUndef, z.coerce.number().positive().default(0.35)),
+  TARGETS: int(3),
+  MAX_PAGES_PER_TARGET: int(10),
+  MAX_PAGES_ASIDE: int(8),
+
+  LOG_LEVEL: z.preprocess(blankToUndef, z.enum(["debug", "info", "warn", "error"]).default("info")),
+});
+
+export type Env = z.infer<typeof EnvSchema>;
+
+let cached: Env | undefined;
+
+export function getEnv(): Env {
+  if (cached) return cached;
+  const parsed = EnvSchema.safeParse(process.env);
+  if (!parsed.success) {
+    // Name the variables, never their values: some of them are secrets.
+    const bad = parsed.error.issues.map(i => i.path.join(".")).join(", ");
+    throw new Error(`Invalid environment variables: ${bad}`);
+  }
+  cached = parsed.data;
+  return cached;
+}
+
+type SecretKey = "OPENROUTER_API_KEY" | "MODEL_FAST" | "MODEL_STRONG" | "SEARCH_API_KEY" | "SEARCH_FALLBACK_KEY" | "JINA_API_KEY";
+
+// For live features: throws a clear error naming the missing variable.
+export function requireEnv(key: SecretKey): string {
+  const v = getEnv()[key];
+  if (!v) throw new Error(`${key} is not set. Add it to .env.local (see dev/env.example).`);
+  return v;
+}
+
+// Tests only: forget the cached parse so a changed process.env is re-read.
+export function resetEnvForTests() { cached = undefined; }

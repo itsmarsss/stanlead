@@ -1,0 +1,18 @@
+// Step contract (dev/docs/05-pipeline.md § Runner → Step contract).
+import type { RunHandle } from "../registry";
+import type { RunSnapshot, RunStats, StepId } from "../types";
+
+export type StepCtx = {
+  run: RunHandle;
+  snap: RunSnapshot;
+  signal: AbortSignal;                         // phase abort + step timeout, combined
+  progress(msg: string, url?: string): void;   // emits step.progress
+  bumpStats(d: Partial<RunStats>): void;       // honesty counter; emits `stats` at most every 500 ms
+};
+
+export type Step = {
+  id: StepId;
+  label: string;          // shown in the feed, e.g. "Mapping who's around them"
+  timeoutMs: number;
+  run(ctx: StepCtx): Promise<void>;
+};
