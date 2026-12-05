@@ -12,6 +12,7 @@ import type { Person } from "../types";
 import { focalOf, processResult, startOrbitState, type OrbitState } from "./extract";
 import { soft } from "./shared";
 import type { Step, StepCtx } from "./types";
+import "./aside";
 
 export { registerOrbitWork } from "../queue";
 
