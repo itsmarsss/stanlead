@@ -1,0 +1,47 @@
+// Step 2 target-spec prompt (dev/docs/05-pipeline.md § Step 2), strong model.
+import { z } from "zod";
+import type { Goal } from "../types";
+
+export type SpecInput = { aboutA: string; goal: Goal };
+
+export const system = "You plan who someone should contact to reach a goal.";
+
+export const schema = z.object({
+  namedTargets: z.array(z.object({ name: z.string(), org: z.string().nullish(), why: z.string() })),
+  roles: z.array(z.string()),
+  orgTypes: z.array(z.string()),
+  exampleOrgs: z.array(z.string()),
+  queries: z.array(z.string()),
+  mustHave: z.array(z.string()),
+  why: z.string(),
+});
+
+export type SpecOut = z.infer<typeof schema>;
+
+export function build(i: SpecInput): string {
+  return `About the user: ${i.aboutA || "unknown"}
+Goal: ${i.goal.intent} (domain: ${i.goal.domain || "unknown"}; constraints: ${i.goal.constraints.join("; ") || "none"})
+
+Return JSON:
+{
+  "namedTargets": [people the goal names explicitly: {"name","org","why"}],
+  "roles": [3-5 job titles of people who can say yes to this goal],
+  "orgTypes": [2-4 kinds of organisation],
+  "exampleOrgs": [5-10 real organisations that fit, favouring mid-size ones that
+                  work with people at the user's level],
+  "queries": [6-10 web search queries that surface NAMED people in those roles at
+              those orgs: team pages, "head of X at Y", interviews, podcast
+              appearances, press releases. Include 2 of the form
+              site:linkedin.com/in "<role>" "<org>"],
+  "mustHave": [hard filters, e.g. "based in Canada"],
+  "why": "one sentence"
+}
+Rules:
+- Prefer the person who makes the decision over an executive far above it.
+- If the goal names a person, put them in namedTargets AND add queries for 1-2
+  reachable people who decide for them (producer, guest booker, partnerships lead,
+  chief of staff).
+- Never invent people. Queries must be specific enough to return names.`;
+}
+
+export const specPrompt = { build, schema, system };
