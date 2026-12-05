@@ -33,6 +33,7 @@ type Env = { orKey: string; fast: string; strong: string; exaKey: string; jinaKe
 function readEnv(): Env {
   if (DRY) return { orKey: "dry", fast: "dry-fast", strong: "dry-strong", exaKey: "dry" };
   loadEnv();
+  process.env.SEARCH_API_KEY ||= process.env.EXA_API_KEY;   // Exa's own variable name works too
   const need = ["OPENROUTER_API_KEY", "MODEL_FAST", "MODEL_STRONG", "SEARCH_API_KEY"];
   const missing = need.filter((k) => !process.env[k]);
   if (missing.length) {

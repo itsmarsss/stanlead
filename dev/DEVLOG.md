@@ -15,6 +15,14 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sat Dec 5, ~6 PM — Mars + Claude: live keys, models, Exa search (#3, #4)
+**Did:** first live calls. Models chosen: `MODEL_FAST=anthropic/claude-haiku-5.5` ($0.10 / $0.50 per M tokens), `MODEL_STRONG=anthropic/claude-sonnet-5.5` ($2 / $10), `MODEL_VISION=anthropic/claude-haiku-5.5`: cheap enough for ~$0.20–0.30 per live run. Exa search now follows Exa's build-with-exa guidance: an `objective` on every pipeline search (`lib/objectives.ts`), `contents: { highlights: true }` instead of truncated text, and `EXA_API_KEY` accepted when `SEARCH_API_KEY` is empty.
+**Numbers (LIVE):** `llm-smoke`: haiku 1.1 s, sonnet 0.5 s, valid JSON; second run all cache hits. `search-smoke`: 10/10 pages ≥ 300 chars in 9.0 s; LinkedIn results stayed snippet-only. One live Exa call with an objective: 4 results in 2.0 s with highlights. 395 unit tests.
+**Broke / learned:** `dev/env.example` had a stray latin-1 byte (a mangled `§`) that broke UTF-8 readers; fixed. The team key is shared with every coding agent on it, so agents are the real spend, not runs.
+**Next:** the spike (#2) on 6 goals, then a live `npm run cli` run.
+
+---
+
 ## Sat Dec 5, 11:30 PM — Tim: boosters (#29, #31, #30)
 **Did:** "Know anyone at {org}?" (#29): a typed or spoken name is checked with 2 searches and only added (org ring, tapped at closeness 2) when a LinkedIn title with matching name + org, or a snippet sentence naming them, the org and a job word, passes `orgEvidenceOk`. LinkedIn `Connections.csv` (#31) is parsed in the browser (Notes preamble skipped); only name, company, position, connected-on and profile URL go up, and the strict schema 400s an email. Mutuals screenshot (#30): paste or upload, one vision call (`llm({ images })`, `MODEL_VISION`, never cached), names resolved against the index, B–D edges that read "mutual connection (your screenshot)". D29 makes import / screenshot evidence a labelled exception; the eval skips it instead of failing it.
 **Numbers (SYNTHETIC):** 390 unit tests after merging main (+11 for the boosters). On a production build with the recorded demo run: `POST /connections` put Sam Ortiz in Maya's org ring with a "your LinkedIn connections" receipt and a glow; an email field got a 400; know-name and mutuals answered 503 (no keys on this machine).

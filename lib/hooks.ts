@@ -10,6 +10,7 @@ import { canonicalUrl, search, type SearchResult } from "./search";
 import { soft } from "./steps/shared";
 import type { Hook, Page, Person } from "./types";
 import { verifyQuote } from "./verify";
+import { hooksObjective } from "./objectives";
 
 export const HOOK_PAGES = 3;
 const MAX_HOOKS = 3;
@@ -31,7 +32,7 @@ export type GatherOpts = {
 export async function gatherHooks(h: RunHandle, dId: string, signal?: AbortSignal, o: GatherOpts = {}): Promise<Hook[] | null> {
   const d = h.snap.people[dId];
   if (!d) return [];
-  const lists = await Promise.all(hookQueries(d).map(q => soft(() => search(q, TOP_N, signal, h), [] as SearchResult[])));
+  const lists = await Promise.all(hookQueries(d).map(q => soft(() => search(q, TOP_N, signal, h, hooksObjective(d)), [] as SearchResult[])));
   const seen = new Set<string>();
   const picks: SearchResult[] = [];
   for (const r of lists.flat()) {
