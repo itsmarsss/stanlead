@@ -19,6 +19,7 @@ export const EnvSchema = z.object({
   SEARCH_API_KEY: str(),
   SEARCH_FALLBACK: z.preprocess(blankToUndef, provider.optional()),
   SEARCH_FALLBACK_KEY: str(),
+  EXA_API_KEY: str(),            // Exa's own variable name; used when SEARCH_API_KEY is empty
 
   JINA_API_KEY: str(),
   BLOCK_DOMAINS: csv("pinterest.com,quora.com"),
@@ -54,7 +55,7 @@ export function getEnv(): Env {
   return cached;
 }
 
-type SecretKey = "OPENROUTER_API_KEY" | "MODEL_FAST" | "MODEL_STRONG" | "MODEL_VISION" | "SEARCH_API_KEY" | "SEARCH_FALLBACK_KEY" | "JINA_API_KEY";
+type SecretKey = "OPENROUTER_API_KEY" | "MODEL_FAST" | "MODEL_STRONG" | "MODEL_VISION" | "SEARCH_API_KEY" | "SEARCH_FALLBACK_KEY" | "EXA_API_KEY" | "JINA_API_KEY";
 
 // For live features: throws a clear error naming the missing variable.
 export function requireEnv(key: SecretKey): string {
