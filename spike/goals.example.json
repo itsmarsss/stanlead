@@ -1,0 +1,12 @@
+[
+  { "type": "brand deal", "who": "TODO", "about": "TODO: one line about the teammate", "links": [], "goal": "TODO: a creator brand deal or collab you'd actually want (name the brand if you have one)" },
+  { "type": "brand deal", "who": "TODO", "about": "TODO", "links": [], "goal": "TODO: a second creator brand deal or collab" },
+  { "type": "podcast", "who": "TODO", "about": "TODO", "links": [], "goal": "TODO: a guest spot on a podcast (name the show)" },
+  { "type": "podcast", "who": "TODO", "about": "TODO", "links": [], "goal": "TODO: a second podcast guest spot" },
+  { "type": "internship/job", "who": "TODO", "about": "TODO", "links": [], "goal": "TODO: an internship or job at a named company" },
+  { "type": "internship/job", "who": "TODO", "about": "TODO", "links": [], "goal": "TODO: a second internship or job at a named company" },
+  { "type": "investor/founder", "who": "TODO", "about": "TODO", "links": [], "goal": "TODO: meet an investor or founder (name them or the fund if you can)" },
+  { "type": "investor/founder", "who": "TODO", "about": "TODO", "links": [], "goal": "TODO: a second investor or founder" },
+  { "type": "research mentor", "who": "TODO", "about": "TODO", "links": [], "goal": "TODO: a research mentor in a specific field or lab" },
+  { "type": "wildcard", "who": "TODO", "about": "TODO", "links": [], "goal": "TODO: anything else you'd genuinely want an intro for" }
+]
