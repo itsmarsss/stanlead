@@ -80,6 +80,13 @@ export function makeApi(opts: ApiOptions) {
       return json(await post(`${b}/api/cards`, { runId, pathId }));
     },
 
+    // The owner's links for this path's existing card (after a reload), or null when there's none.
+    async findCard(runId: string, pathId: string): Promise<CardLinks | null> {
+      if (opts.mock) return null;
+      const res = await fetch(`${b}/api/cards?${new URLSearchParams({ runId, pathId })}`);
+      return res.status === 404 ? null : json<CardLinks>(res);
+    },
+
     async getCard(id: string, token?: string): Promise<PublicCard> {
       if (opts.mock) return json(await fetch(`${b}/api/mock-card`));
       return json(await fetch(`${b}/api/cards/${encodeURIComponent(id)}${token ? `?k=${encodeURIComponent(token)}` : ""}`));

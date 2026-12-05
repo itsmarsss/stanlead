@@ -40,7 +40,7 @@ No keys yet? Frontend work only needs the mock streams: open **http://localhost:
 | `npm test` | Unit tests |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run cli -- --goal "…" --about "…" --know "Name"` | A headless run in the terminal |
-| `npm run eval` | Live eval over `eval/goals.json` (~280k tokens per goal; ask before running) |
+| `npm run eval` | Offline eval on the fake world (free, synthetic). `-- --live` runs `eval/goals.json` (~280k tokens per goal; ask before running) |
 
 ## Useful URLs
 
