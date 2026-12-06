@@ -709,3 +709,9 @@ button.reply:hover { transform: none; box-shadow: none; background: #C6F51F; }
 /* Narrow: a button that wraps under its step lines up with the step's text, not the number
    (number 1.6 × .85em wide, plus the .75em gap). */
 @media (max-width: 520px) { .steps > li > .btn { margin-left: calc(1.6 * .85em + .75em); } }
+/* The orbit fits the space between the sticky top bar and the dock, so it's seen whole once
+   scrolled to; on short windows the orbit inside scales down evenly (see OrbitView). */
+.run { --topbar: 80px; --dock: 96px; }       /* the sticky top bar; the dock plus its bottom margin */
+@media (min-width: 900px) {
+  .orbit-card { height: clamp(360px, calc(100dvh - var(--topbar) - var(--dock) - 32px), 640px); scroll-margin-top: calc(var(--topbar) + 16px); }
+}
