@@ -3,44 +3,42 @@
 // idle motion (started outside the step timeline, so it never fights the build).
 const S = { fill: "none", stroke: "var(--purple)", strokeWidth: 6, strokeLinecap: "round", strokeLinejoin: "round" } as const;
 
-export function IconProof() {
+export function IconLayers() {
   return (
     <svg viewBox="0 0 120 120" width="100%" height="100%">
-      <path className="d" {...S} d="M24 62 C24 44 32 36 46 32" />
-      <circle className="pop" cx="34" cy="62" r="11" fill="var(--purple)" />
-      <path className="d" {...S} d="M54 62 C54 44 62 36 76 32" />
-      <circle className="pop" cx="64" cy="62" r="11" fill="var(--purple)" />
-      <g className="pop idle-seal" style={{ transformOrigin: "86px 86px" }}>
-        <circle cx="86" cy="86" r="22" fill="var(--ok)" />
-        <path className="d" fill="none" stroke="#fff" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round"
-          d="M76 86 L83 93 L97 78" />
+      <path className="d" {...S} d="M60 70 L104 84 L60 100 L16 84 Z" strokeWidth={5} stroke="var(--purple-soft)" />
+      <path className="d" {...S} d="M60 50 L104 64 L60 80 L16 64 Z" strokeWidth={5} />
+      <g className="pop idle-float" style={{ transformOrigin: "60px 44px" }}>
+        <path d="M60 22 L104 38 L60 54 L16 38 Z" fill="var(--purple)" />
+        <path fill="none" stroke="#fff" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" d="M50 38 L57 44 L71 32" />
       </g>
     </svg>
   );
 }
 
-export function IconLive() {
+export function IconAudit() {
   return (
     <svg viewBox="0 0 120 120" width="100%" height="100%">
-      <path className="d" {...S} d="M8 66 H32 L40 46 L52 90 L64 28 L74 66 H96" />
-      <circle className="idle-ring" cx="100" cy="66" r="9" fill="none" stroke="var(--ok)" strokeWidth="3"
-        style={{ transformOrigin: "100px 66px" }} />
-      <circle className="pop" cx="100" cy="66" r="8" fill="var(--ok)" style={{ transformOrigin: "100px 66px" }} />
+      <path className="d" {...S} d="M24 12 H68 L86 30 V104 H24 Z" />
+      <path className="d" {...S} strokeWidth={5} d="M36 44 H72 M36 58 H64 M36 72 H56" />
+      <g className="idle-scan" style={{ transformOrigin: "84px 80px" }}>
+        <circle className="d" cx="80" cy="78" r="15" fill="var(--paper)" stroke="var(--purple)" strokeWidth="6" />
+        <path className="d" {...S} d="M91 89 L104 102" />
+        <path className="d" fill="none" stroke="var(--ok)" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" d="M73 78 L78 83 L87 73" />
+      </g>
     </svg>
   );
 }
 
-export function IconPhone() {
+export function IconShield() {
   return (
     <svg viewBox="0 0 120 120" width="100%" height="100%">
-      <g className="idle-buzz" style={{ transformOrigin: "60px 60px" }}>
-        <rect className="d" {...S} x="36" y="14" width="48" height="92" rx="11" />
-        <path className="d" {...S} strokeWidth={4} d="M54 24 H66" />
-        <rect className="pop" x="43" y="40" width="30" height="16" rx="7" fill="var(--purple-soft)" style={{ transformOrigin: "43px 48px" }} />
-        <rect className="pop" x="47" y="62" width="30" height="16" rx="7" fill="var(--purple)" style={{ transformOrigin: "77px 70px" }} />
+      <path className="d" {...S} d="M60 10 L98 24 V56 C98 82 80 100 60 108 C40 100 22 82 22 56 V24 Z" />
+      <g className="pop" style={{ transformOrigin: "60px 66px" }}>
+        <rect x="44" y="56" width="32" height="26" rx="6" fill="var(--purple)" />
+        <circle cx="60" cy="68" r="4" fill="#fff" />
       </g>
-      <path className="d idle-arc" {...S} strokeWidth={5} d="M24 44 Q16 60 24 76" />
-      <path className="d idle-arc" {...S} strokeWidth={5} d="M96 44 Q104 60 96 76" />
+      <path className="d idle-shackle" {...S} strokeWidth={5} d="M50 56 V48 Q50 38 60 38 Q70 38 70 48 V56" />
     </svg>
   );
 }
@@ -54,19 +52,6 @@ export function IconStore() {
       <path className="d" {...S} d="M50 100 V76 Q50 70 56 70 H64 Q70 70 70 76 V100" />
       <path className="pop idle-spark" fill="var(--purple)" style={{ transformOrigin: "100px 14px" }}
         d="M100 4 L103 11 L110 14 L103 17 L100 24 L97 17 L90 14 L97 11 Z" />
-    </svg>
-  );
-}
-
-export function IconEye() {
-  return (
-    <svg viewBox="0 0 120 120" width="100%" height="100%" style={{ overflow: "visible" }}>
-      <circle className="idle-ripple" cx="60" cy="60" r="24" fill="none" stroke="var(--purple-soft)" strokeWidth="3" style={{ transformOrigin: "60px 60px" }} />
-      <circle className="idle-ripple" cx="60" cy="60" r="24" fill="none" stroke="var(--purple-soft)" strokeWidth="3" style={{ transformOrigin: "60px 60px" }} />
-      <path className="d" {...S} d="M10 60 C32 28 88 28 110 60 C88 92 32 92 10 60 Z" />
-      <circle className="pop" cx="60" cy="60" r="17" fill="var(--purple)" style={{ transformOrigin: "60px 60px" }} />
-      <circle className="pop" cx="60" cy="60" r="7" fill="var(--night)" style={{ transformOrigin: "60px 60px" }} />
-      <circle className="pop" cx="66" cy="54" r="3.5" fill="#fff" style={{ transformOrigin: "66px 54px" }} />
     </svg>
   );
 }

@@ -28,6 +28,7 @@ function Slide({ step }: SlideProps) {
     // Resting states that later builds reveal.
     gsap.set(".pc-cap1, .pc-cap2, .pc-cap3, .pc-tag1, .pc-tag2", { autoAlpha: 0 });
     gsap.set(".pc-you-b, .pc-sent", { opacity: 0, scale: 0.5 });
+    gsap.set(".pc-phone.back", { visibility: "hidden" });   // only one face is "there" at a time
     const fScreen = $(".front .pc-screen"), bScreen = $(".back .pc-screen");
     const intro = posIn($(".pc-lv-intro"), fScreen), book = posIn($(".pc-book"), bScreen);
     gsap.set(".pc-cursor-f", { x: intro.x + 120, y: intro.y + 170 });
@@ -60,16 +61,15 @@ function Slide({ step }: SlideProps) {
     tl.from(".pc-kicker", { y: 16, opacity: 0, duration: 0.5 }, 0)
       .from(split.words, { yPercent: 110, duration: 0.85, stagger: 0.055, ease: "power4.out" }, 0.05)
       .from(".pc-glow", { opacity: 0, duration: 1.2 }, 0.1)
-      .from(".pc-in", { y: 160, rotateY: -38, rotateX: 14, opacity: 0, duration: 1.15, ease: "expo.out" }, 0.15)
-      .from(".pc-tag0", { y: -14, opacity: 0, duration: 0.5 }, 0.7)
-      .from(".front .pc-fi", { y: 22, opacity: 0, stagger: 0.07, duration: 0.55 }, 0.5)
-      .from(".pc-link", { scaleY: 0, stagger: 0.18, duration: 0.5, ease: "power2.inOut" }, 0.85)
-      .from(".pc-chip-in, .pc-you-a", { scale: 0.4, opacity: 0, stagger: 0.07, duration: 0.45, ease: "back.out(2.6)" }, 0.95)
-      .from(".pc-rail", { scaleX: 0, transformOrigin: "0 50%", duration: 0.7, ease: "power2.inOut" }, 0.55)
-      .from(".pc-rung", { y: 24, opacity: 0, stagger: 0.07, duration: 0.5 }, 0.6);
-    rung(0, 1.0);
-    tl.from(".pc-cap0 > *", { y: 26, opacity: 0, stagger: 0.08, duration: 0.6 }, 1.0)
-      .from(".foot", { opacity: 0, duration: 0.5 }, 1.1)
+      .from(".pc-in", { y: 160, rotateY: -38, rotateX: 14, opacity: 0, duration: 1, ease: "expo.out" }, 0.1)
+      .from(".pc-tag0", { y: -14, opacity: 0, duration: 0.45 }, 0.5)
+      .from(".front .pc-fi", { y: 22, opacity: 0, stagger: 0.05, duration: 0.5 }, 0.35)
+      .from(".pc-link", { scaleY: 0, stagger: 0.15, duration: 0.4, ease: "power2.inOut" }, 0.6)
+      .from(".pc-chip-in, .pc-you-a", { scale: 0.4, opacity: 0, stagger: 0.06, duration: 0.4, ease: "back.out(2.6)" }, 0.7)
+      .from(".pc-rail", { scaleX: 0, transformOrigin: "0 50%", duration: 0.6, ease: "power2.inOut" }, 0.4)
+      .from(".pc-rung", { y: 24, opacity: 0, stagger: 0.06, duration: 0.45 }, 0.4);
+    rung(0, 0.75);
+    tl.from(".pc-cap0 > *", { y: 26, opacity: 0, stagger: 0.07, duration: 0.5 }, 0.75)
       .addLabel("s0");
 
     // ---- s1: Jordan opens it and taps Intro → Confirmed ----
@@ -105,6 +105,8 @@ function Slide({ step }: SlideProps) {
     t = tl.duration();
     swap(".pc-tag1", ".pc-tag2", t);
     tl.to(".pc-flip", { rotateY: 180, duration: 1, ease: "power3.inOut" }, t)
+      .set(".pc-phone.front", { visibility: "hidden" }, t + 0.5)
+      .set(".pc-phone.back", { visibility: "visible" }, t + 0.5)
       .to(".pc-in", { y: -36, scale: 0.97, duration: 0.5, ease: "power2.out" }, t)
       .to(".pc-in", { y: 0, scale: 1, duration: 0.6, ease: "power2.inOut" }, t + 0.5)
       .from(".back .pc-bi", { y: 20, opacity: 0, stagger: 0.06, duration: 0.45, immediateRender: false }, t + 0.45)
@@ -155,7 +157,7 @@ function Slide({ step }: SlideProps) {
           <div className="pc-cap pc-cap1">
             <div className="pc-cap-k"><i />Confirmed · {B.first}'s side</div>
             <div className="pc-cap-t">{B.first} opened it, <em>tapped Intro.</em></div>
-            <div className="pc-cap-s">No cold DM. A friend says yes first.</div>
+            <div className="pc-cap-s">{B.first} chooses: intro, mention, advice only, or not now. Nothing goes out without them.</div>
           </div>
           <div className="pc-cap pc-cap2">
             <div className="pc-cap-k"><i />Vouched</div>
@@ -165,7 +167,7 @@ function Slide({ step }: SlideProps) {
           <div className="pc-cap pc-cap3">
             <div className="pc-cap-k"><i />Accepted · {D.first} at {D.org}</div>
             <div className="pc-cap-t">Her audience turns into income through <em>someone she already knows.</em></div>
-            <div className="pc-cap-s">{D.first} books a call on {A.first}'s Stan page.</div>
+            <div className="pc-cap-s">{D.first} opens {A.first}'s Stan page to book.</div>
           </div>
         </div>
       </div>
@@ -190,7 +192,7 @@ function Slide({ step }: SlideProps) {
         </div>
       </div>
 
-      <div className="foot">mock data · fictional people from the Bridge demo run</div>
+      <div className="example-tag">Example · names are illustrative</div>
     </div>
   );
 }
@@ -201,9 +203,9 @@ const def: SlideDef = {
   steps: 4,
   notes: [
     "What travels is the Path Card: one link Kay sends to a friend. It shows the path, Kay to Jordan to Maya at Glow Recipe, with a receipt on every hop. It starts at Found.",
-    "Jordan opens it and taps Intro. Confirmed. No cold DM: a friend says yes first.",
+    "Jordan opens it and chooses: intro, mention, advice only, or not now. Nothing goes out without them. Jordan taps Intro. Confirmed.",
     "Then Jordan vouches by voice, eight seconds. Vouched. That's the thing a brand can't get from a cold pitch.",
-    "Flip it over: this is what Maya sees. The path, Jordan's voice, Kay's note, and one button that books a call on Kay's Stan page. Accepted. Her audience turns into income through someone she already knows.",
+    "Flip it over: this is what Maya sees. The path, Jordan's voice, Kay's note, and one button that opens Kay's Stan page, where Maya books the call. Accepted. Her audience turns into income through someone she already knows.",
   ].join("\n\n"),
   Slide,
 };

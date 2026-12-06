@@ -14,7 +14,9 @@ export const initials = (n: string) => n.split(/\s+/).map(w => w[0]).slice(0, 2)
 // Receipts on the B → D hop (the A → B hop is the creator's own pick: "she knows Jordan").
 export const receipts = pathCard.path.edges.map(e => domain(e.evidenceUrl));
 export const goal = pathCard.goal.charAt(0).toLowerCase() + pathCard.goal.slice(1);
-export const toD = pathCard.toD;
+// Her own voice drops the greeting (the fixture has no greeting-free variant), so trim only the salutation.
+const bare = pathCard.toD.replace(/^(hi|hey|hello|dear)\b[^,]*,\s*/i, "");
+export const toD = bare.charAt(0).toUpperCase() + bare.slice(1);
 export const vouchDate = new Date(pathCard.vouch.at).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 // The brief shows the creator's Stan page as stan.store/<handle> (the fixture uses a placeholder domain).
 export const storeChip = `stan.store/${pathCard.creator.handle.replace(/^@/, "")}`;

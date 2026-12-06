@@ -32,7 +32,7 @@
 .pc-spark { position: absolute; left: 0; top: 0; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 3px; opacity: 0; pointer-events: none; }
 
 /* ---- stage on the right ---- */
-.pc-stage { position: absolute; left: 1210px; top: 64px; width: 560px; height: 980px; perspective: 2200px; }
+.pc-stage { position: absolute; left: 1210px; top: 104px; width: 560px; height: 980px; perspective: 2200px; }
 .pc-glow { position: absolute; left: 50%; top: 46%; width: 820px; height: 820px; margin: -410px 0 0 -410px; border-radius: 50%;
   background: radial-gradient(circle, rgb(181 188 255 / .55) 0%, rgb(235 237 255 / .35) 40%, transparent 68%);
   animation: pc-breathe 6s ease-in-out infinite; }
@@ -44,13 +44,13 @@
 .pc-tag i { width: 10px; height: 10px; border-radius: 50%; background: var(--purple); }
 .pc-tag.maya i { background: var(--navy); }
 
-.pc-float { position: absolute; left: 65px; top: 82px; width: 430px; height: 870px; transform-style: preserve-3d;
+.pc-float { position: absolute; left: 65px; top: 40px; width: 430px; height: 870px; transform-style: preserve-3d;
   animation: pc-float 6s ease-in-out infinite; }
-.pc-tilt { position: absolute; inset: 0; transform-style: preserve-3d; transform: rotateY(-13deg) rotateX(5deg) rotateZ(1deg); }
+.pc-tilt { position: absolute; inset: 0; transform-style: preserve-3d; transform: scale(.9) rotateY(-13deg) rotateX(5deg) rotateZ(1deg); }
 .pc-in { position: absolute; inset: 0; transform-style: preserve-3d; }
 .pc-flip { position: absolute; inset: 0; transform-style: preserve-3d; }
 
-@keyframes pc-float { 0%, 100% { transform: translateY(-10px); } 50% { transform: translateY(10px); } }
+@keyframes pc-float { 0%, 100% { transform: translateY(-6px); } 50% { transform: translateY(6px); } }
 @keyframes pc-shadow { 0%, 100% { transform: scale(.88); } 50% { transform: scale(1.04); } }
 @keyframes pc-breathe { 0%, 100% { transform: scale(.96); } 50% { transform: scale(1.04); } }
 
