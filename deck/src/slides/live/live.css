@@ -3,14 +3,13 @@
 .lv-bloom { position: absolute; left: -520px; bottom: -640px; width: 1400px; height: 1400px; border-radius: 50%;
   background: radial-gradient(closest-side, rgb(99 85 255 / .12), transparent); pointer-events: none; }
 
-/* Hero: the word, the dot, one line of body. Anchored left. */
-.lv-push { position: absolute; left: 144px; top: 300px; width: 760px; transform-origin: 0 40%; }
-.lv-mark { display: flex; align-items: flex-start; gap: 28px; }
-.lv-word { font-weight: 700; font-size: 280px; line-height: .9; letter-spacing: -.05em; padding-bottom: .06em; }
-.lv-dot { width: 28px; height: 28px; border-radius: 50%; background: var(--no); flex: none; margin-top: 46px; }
+/* Hero: the title and one line of body. Anchored left. */
+.lv-push { position: absolute; left: 144px; top: 300px; width: 800px; transform-origin: 0 40%; }
+.lv-word { font-weight: 700; font-size: 168px; line-height: .98; letter-spacing: -.045em; padding-bottom: .06em; }
+.lv-word em { font-style: normal; color: var(--purple-soft); }
 .lv-cap { margin-top: 48px; font-size: 36px; line-height: 1.35; font-weight: 500; max-width: 17ch;
   color: rgb(255 255 255 / .55); }
-.lv-cap em { font-style: normal; color: var(--purple-soft); }
+.lv-cap em { font-style: normal; color: var(--paper); }
 
 /* s1: one goal, three answers, as an editorial list on the right. */
 .lv-list { position: absolute; left: 1032px; right: 144px; top: 300px; }

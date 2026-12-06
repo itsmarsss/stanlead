@@ -15,9 +15,8 @@ function Slide({ step }: SlideProps) {
   const root = useRef<HTMLDivElement>(null);
 
   useStepTimeline(root, step, tl => {
-    // s0: "Live" sharpens out of blur; dot and caption arrive with it (same start, longer word).
-    tl.from(".lv-word", { opacity: 0, filter: "blur(8px)", duration: 1.3, ease: "expo.out", clearProps: "filter" }, 0)
-      .from(".lv-dot", { opacity: 0, duration: 0.9, ease: "out" }, 0);
+    // s0: the title sharpens out of blur; the caption arrives with it (same start, longer title).
+    tl.from(".lv-word", { opacity: 0, filter: "blur(8px)", duration: 1.3, ease: "expo.out", clearProps: "filter" }, 0);
     rise(tl, ".lv-cap", 0, { duration: 0.9 });
     tl.addLabel("s0");
 
@@ -39,10 +38,7 @@ function Slide({ step }: SlideProps) {
       <div className="lv-bloom" />
 
       <div className="lv-push">
-        <div className="lv-mark">
-          <div className="lv-word">Live</div>
-          <div className="lv-dot" />
-        </div>
+        <h2 className="lv-word">A <em>real</em> run.</h2>
         <p className="lv-cap">Real web. Real pages. <em>Every link has a source.</em></p>
       </div>
 
@@ -64,10 +60,10 @@ function Slide({ step }: SlideProps) {
 }
 
 const def: SlideDef = {
-  id: "live", title: "Live demo", section: "Live", steps: 2, dark: true,
-  notes: "Step 0: \"This is StanLead, running live: real web, real pages, and every link has a source.\" Switch to the laptop now; this slide can sit. " +
-    "Step 1 (optional, while it loads): \"One goal, three answers, the brief's three parts: who to reach, who can introduce you, and what to talk about.\" " +
-    "If anything breaks: live, then the saved real run (?demo=demo), then the example replay (?mock=1, say the names are illustrative).",
+  id: "live", title: "A real run", section: "A real run", steps: 2, dark: true,
+  notes: "Step 0: \"This is a real run from last night, replayed from its saved pages. Real web, real pages, and every link has a source.\" Switch to the laptop now; this slide can sit. " +
+    "Step 1: \"One goal, three answers, the brief's three parts: who to reach, who can introduce you, and what to talk about.\" " +
+    "If anything breaks: the saved real run (?demo=demo), then the example replay (?mock=1, say the names are illustrative).",
   Slide,
 };
 export default def;
