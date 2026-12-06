@@ -15,6 +15,13 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: personal CRM backend (Save, People, Scout; D51)
+**Did:** `/api/crm/save`, `/api/crm/people`, `/api/crm/scout` (SSE), CORS for the extension; `known_people` grows CRM columns by an in-place `ALTER TABLE`, plus `crm_evidence` and `crm_nudges`. Saved profile urls and handles match orbit people first; saved "want to meet" people become up to 2 named targets in step 2. Scout is server-side and open-web only.
+**Numbers:** live smoke, 3 saves + scout limit 2, 5 live calls: Cole Atkinson Shopify → Lightspeed Commerce with a `job_change` nudge from his own profile snippet; Leonice unchanged plus 2 checked receipts. A rerun was fully cached (0 calls).
+**Broke / learned:** the hooks model cited 3 of Cole's other LinkedIn posts it only saw as links inside a snippet; the page check dropped all 3. His farewell post ("Thank you, Shopify… over the past decade") isn't a `departureIn` phrasing, so the job change came from the profile's "(Current)" role instead.
+
+---
+
 ## Sun Dec 6 — Mars + Claude: short quotes widened to the page's sentence
 **Did:** a model quote under 20 characters is widened in code to the shortest run of whole page sentences that contains it and names both people in full (`widenQuote`, `lib/verify.ts`, ≤ 320 chars), then checked by the unchanged `acceptEdge` / `orgEvidenceOk`. No run, same `quote_too_short` rejection as before. Linked runs never cross a line break, so a roster can't become a link. Accepted edges carry `quoteWidened: true`. The orbit prompt asks for the whole sentence, at least 8 words.
 **Numbers:** run r_c8761d1d3fe9 (MrBeast video goal), 9 of 12 rejections `quote_too_short`. Replayed offline against the cached LinkedIn snippet: 9 of 9 recover as org-ring entries, each widened quote naming Kyle Rohrmann and the person (e.g. "Sinan Deriş Kyle Rohrmann", "Kyle Rohrmann Casey Redmon"). Longest: 117 chars (Mike Williams).
