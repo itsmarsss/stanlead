@@ -31,7 +31,8 @@ Every event carries `seq` (global across phases) and `t` (milliseconds since the
 | `GET /api/health` | — | `{ ok, db, version }` | Deploy check |
 | `GET /api/mock-run?phase=1\|2` | — | SSE | Streams `eval/fixtures/demo-phase{1,2}.jsonl` with their timings. Frontend dev without keys |
 | `POST /api/sms/sim` | `{ from, text }` (from 1–64, text 1–1,000 characters) | `{ ok: true }` | Text Bridge (#58): a text to Bridge from the `/dev/phone` fake phone. The conversation engine (`lib/messaging/conversation.ts`, one state machine per `from`, stored in `conversations`) replies only to `from`, never to B or D. ALLOW_MOCK=1 and `MESSAGING=sim` only, else 404 |
-| `GET /api/sms/sim/stream?from=` | — | SSE | The fake phone's thread for one handle: `data: { dir: "in" \| "out", text, at }` per text, the thread so far and then live. ALLOW_MOCK=1 and `MESSAGING=sim` only. Real iMessage (BlueBubbles) is #59 |
+| `GET /api/sms/sim/stream?from=` | — | SSE | The fake phone's thread for one handle: `data: { dir: "in" \| "out", text, at }` per text, the thread so far and then live. ALLOW_MOCK=1 and `MESSAGING=sim` only. Real iMessage is the next row |
+| `POST /api/sms/inbound?secret=` | A BlueBubbles `new-message` webhook payload | `{ ok: true, handled, reason? }` (403 on a bad secret) | Real iMessage (#59). `secret` must equal `SMS_WEBHOOK_SECRET` (constant-time compare). Maps `data.handle.address` (or the sender in `data.chats[0].guid`), `data.text`, `data.guid`; ignores `isFromMe`, other event types, group chats and empty texts; dedupes on `guid` (`inbound_messages` table), so a webhook delivered twice gets one reply. Answers at once and hands `(from, text)` to the same conversation engine as `/api/sms/sim`; replies go out through `lib/messaging/bluebubbles.ts` (split at 600 characters, ~1 text per second per chat). The first payload it can't map is logged as a key/type shape at `LOG_LEVEL=debug`. `MESSAGING=bluebubbles` only, else 404 |
 
 Pages: `/` (the app: input → orbit → results), `/c/[id]` (Path Card: bridge view with a valid `?k=`, target view without), `/dev/phone` (Text Bridge fake phone, ALLOW_MOCK=1 only).
 
@@ -235,7 +236,8 @@ export function sseFrom(h: RunHandle, after: number, signal: AbortSignal, endOn:
         send(`id: ${ev.seq}\ndata: ${JSON.stringify(ev)}\n\n`);
         if (ev.type === endOn || (ev.type === "error" && !ev.recoverable)) close();
       });
-      const ping = setInterval(() => send(`: ping\n\n`), 15_000);   // keeps proxies from cutting the connection
+      send(`: open\n\n`);                                           // flushes headers through buffering proxies
+      const ping = setInterval(() => send(`: ping\n\n`), PING_MS);   // 10 s: keeps proxies from cutting a quiet stream
       function close() { clearInterval(ping); unsub(); try { ctrl.close(); } catch {} }
       signal.addEventListener("abort", close);   // browser left; the run keeps going
     },
@@ -256,7 +258,7 @@ export function sseFrom(h: RunHandle, after: number, signal: AbortSignal, endOn:
 
 ## Client: reading SSE from a POST (`lib/client/sse.ts`)
 
-The client uses `fetch` and a `ReadableStream` reader, not `EventSource` (which only supports GET).
+The client uses `fetch` and a `ReadableStream` reader, not `EventSource` (which only supports GET). Each read races a watchdog: nothing at all (no event, no ping) for `IDLE_MS` (35 s, three missed pings) throws `StreamIdleError`, and the page re-attaches from the last seq like any other dropped stream. The sketch below leaves the watchdog out.
 
 ```ts
 export async function streamEvents(

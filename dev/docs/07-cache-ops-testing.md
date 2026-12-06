@@ -122,6 +122,18 @@ If Find my path is pressed mid-replay, stop re-emitting phase 1 and copy the sou
 - `PUBLIC_BASE_URL` builds the bridge and target links in `POST /api/cards`. It must be the hosted URL, even when a card is created from a local run.
 - **Local fallback:** the demo laptop runs `npm run build && npm start` with a fresh copy of the hosted `bridge.db`. It can replay pinned runs offline, but voice input, live runs and other people's phones need the internet.
 
+### Real iMessage (BlueBubbles, #59)
+
+Text Bridge texts go out as blue bubbles from a BlueBubbles server on the team Mac. Full checklist: `dev/demo/imessage-setup.md`.
+
+1. Install BlueBubbles Server from the GitHub releases (`BlueBubblesApp/bluebubbles-server`; the Homebrew cask is disabled). Right-click → Open the first time.
+2. Sign Messages into the dedicated Bridge Apple ID (not a personal one). Grant Full Disk Access, Accessibility and Automation (Messages). Sending uses AppleScript: no SIP changes, no Private API.
+3. In BlueBubbles: set a server password and turn on the Cloudflare (or ngrok) proxy for a public URL. Add a webhook for **new messages** → `https://<app>.up.railway.app/api/sms/inbound?secret=<SMS_WEBHOOK_SECRET>`.
+4. On Railway: `MESSAGING=bluebubbles`, `BLUEBUBBLES_URL=<the proxy URL>`, `BLUEBUBBLES_PASSWORD`, `SMS_WEBHOOK_SECRET`; redeploy.
+5. Keep the Mac awake through judging: power plugged in, auto-updates off, and `caffeinate -dimsu` in a Terminal left open. The Cloudflare URL changes when BlueBubbles restarts: update `BLUEBUBBLES_URL` if it does.
+
+`MESSAGING=sim` switches back to the `/dev/phone` fake phone with no code change. Keep volume demo-sized: Apple may flag a new Apple ID that sends a lot quickly.
+
 ## Concurrency, timeouts and errors
 
 A slow page or a failed call never stops a run. Steps write as they go and stop at their timeout.
@@ -131,9 +143,11 @@ A slow page or a failed call never stops a run. Steps write as they go and stop 
 | Resource | Concurrency | Timeout | Retries |
 |---|---|---|---|
 | Search API | 5 | 6 s | 2 (on 429 or 5xx; backoff 0.5 s, then 1.5 s) |
-| Page fetch | 6 | 8 s, 2 MB cap | 1 (then Jina, then the snippet) |
+| Page fetch | 6 | direct 5 s to headers, 8 s total, 2 MB cap; Jina from 3 s in parallel; 10 s per page, then the snippet (D37) | none (first good body of direct or Jina wins) |
 | Fast-model LLM call | 8 | 20 s | 2 |
 | Strong-model LLM call | 3 | 40 s | 2 |
+
+A page read's worst case is **10 s** (before D37 it was 18 s: an 8 s direct timeout, then Jina serially for up to 10 s). Pool wait in `pools.page` comes on top of that.
 
 ### Step timeouts
 
@@ -148,6 +162,10 @@ A slow page or a failed call never stops a run. Steps write as they go and stop 
 | 7 Messages | 30 s (25 s per path, in parallel) | Show messages as each path finishes |
 | 8 Fallback | 20 s | "Try another target" |
 
+The runner enforces the budget even for a step that ignores its signal: 5 s after the timeout (`STEP_GRACE_MS`, above the orbit's 3 s drain) it moves on without the step, reports `step.completed` with `partial: true` after a "Took too long" `step.progress`, and swallows the step's late rejection. Step 2's strong call stops 8.5 s in so the fast retry has time to answer before the 12 s budget.
+
+**Streams:** SSE sends `: open` at once and `: ping` every 10 s, so a proxy never sees a quiet connection during the orbit's tail; the client gives up after 35 s of silence and re-attaches.
+
 ### Page caps
 
 `MAX_PAGES_PER_TARGET=10` (first wave + leads), `MAX_PAGES_ASIDE=8`, `TARGETS=3`, so at most 38 pages for the orbit, plus 12 for targets and 9 for hooks.
@@ -158,6 +176,9 @@ A slow page or a failed call never stops a run. Steps write as they go and stop 
 |---|---|
 | One page or LLM call fails | Skip the item, log it, keep going |
 | A whole step throws | `error` with `recoverable: true`; the next step uses whatever is in the snapshot |
+| A step hangs past its timeout | Left behind 5 s later; `step.completed` `partial`, the run goes on |
+| Anything escapes a phase (outside a step) | One `error` with `recoverable: false`, so the stream always ends; a failed snapshot or event write is logged, never thrown |
+| One path's messages throw | `error` for that path only; the others still arrive before `run.completed` |
 | Invalid OpenRouter key or no credits left | `error` with `recoverable: false`; "Model access failed" + "Use cached demo" |
 | Search provider out of credits | Switch to the second provider automatically (`SEARCH_FALLBACK`) |
 | Page behind a login wall | Jina Reader, then the search snippet |
@@ -276,6 +297,13 @@ Work is tracked in GitHub issues, grouped into four milestones. The tracker issu
 ## Demo-day operations
 
 ### Before the demo
+
+Three commands, in this order (details and timings in [demo-day-checklist.md](../demo/demo-day-checklist.md)):
+
+- `npm run doctor` (2 h before, again 15 min before): about 30 s. A PASS/WARN/FAIL table for Node, env names, the database and its migrations, disk, the pinned runs (`--label` to check others), `ALLOW_MOCK`, `MESSAGING`, `PUBLIC_BASE_URL`, and one tiny live call each to search, the fast and strong models (model ids and latency), a page fetch and Jina. Exits 1 on any critical FAIL. Prints names, never values.
+- `npm run warm -- --goal "…" --about "…" [--name …] [--link …]` (right before going on): phase 1 once, live, through the normal runner, so its searches, pages and model answers are cached. Prints the run id and how many cache entries it wrote. Phase 1 alone never completes a run, so the stage run is still live (nothing replays); it's just mostly cache hits. Use exactly the profile and goal you'll type.
+- `npm run eval -- --no-report` (offline): 0 blocking failures.
+
 
 - [ ] The hosted app is on the latest `main`; `GET /api/health` is OK.
 - [ ] `npm run eval` passes with 0 hallucination failures.

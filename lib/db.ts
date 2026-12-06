@@ -61,9 +61,14 @@ CREATE TABLE IF NOT EXISTS conversations (
   picks TEXT,
   updated_at INTEGER
 );
+
+CREATE TABLE IF NOT EXISTS inbound_messages (
+  guid TEXT PRIMARY KEY,
+  received_at INTEGER
+);
 `;
 
-export const TABLES = ["kv", "runs", "run_events", "cards", "vouches", "conversations"] as const;
+export const TABLES = ["kv", "runs", "run_events", "cards", "vouches", "conversations", "inbound_messages"] as const;
 
 // Next dev hot reload re-evaluates modules; keeping the connection on globalThis avoids
 // opening a new one (and re-running migrations) on every edit.
@@ -182,6 +187,13 @@ export function saveConversation(c: Conversation): void {
     profile: c.profile ? JSON.stringify(c.profile) : null, goal: c.goal ?? null,
     picks: c.picks ? JSON.stringify(c.picks) : null, updatedAt: c.updatedAt,
   });
+}
+
+// ---- Inbound webhook dedupe (#59): BlueBubbles can deliver the same message twice ----
+
+// True the first time a message guid is seen, false on a repeat.
+export function markInbound(guid: string): boolean {
+  return db().prepare("INSERT OR IGNORE INTO inbound_messages (guid, received_at) VALUES (?, ?)").run(guid, Date.now()).changes === 1;
 }
 
 // Every emitted event is persisted to run_events. Wired here (not in registry.ts) so the
