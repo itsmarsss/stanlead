@@ -129,12 +129,14 @@ describe("first-person quotes on the other person's own page (D42 follow-up)", (
     const { ctx } = await research(otherWorld(post, "Creator budgets on Glow Talk | LinkedIn"));
     const edge = ctx.snap.edges.find(e => e.evidenceUrl === post);
     expect(edge).toMatchObject({ authorMatch: "handle", evidenceQuote: QUOTE });
-    expect(ctx.snap.people[edge!.from].name).toBe("Sam Ortiz");
-    expect(ctx.snap.people[edge!.to].name).toBe("Maya Lee");
-    // The eval's re-check (acceptEdge from the edge's `from`, author re-derived) reproduces it.
-    const from = ctx.snap.people[edge!.from];
-    const author = pageAuthorMatch({ url: post, title: "", text: snippet }, { ...from });
-    expect(acceptEdge(QUOTE, { name: from.name, aliases: from.aliases }, { name: "Maya Lee", aliases: [] }, snippet, author).ok).toBe(true);
+    // Direction follows the relation (guest_of is stored as hosted), so the author may be either end.
+    const names = [ctx.snap.people[edge!.from].name, ctx.snap.people[edge!.to].name].sort();
+    expect(names).toEqual(["Maya Lee", "Sam Ortiz"]);
+    // The eval's re-check (author re-derived from whichever end owns the page) reproduces it.
+    const sam = Object.values(ctx.snap.people).find(p => p.name === "Sam Ortiz")!;
+    const author = pageAuthorMatch({ url: post, title: "", text: snippet }, { ...sam });
+    expect(author).toBe("handle");
+    expect(acceptEdge(QUOTE, { name: sam.name, aliases: sam.aliases }, { name: "Maya Lee", aliases: [] }, snippet, author).ok).toBe(true);
   });
 
   for (const url of ["https://beautynews.example/glow-talk-recap", "https://www.linkedin.com/posts/jane-doe-77aa21_creator-budgets-activity-1"]) {
