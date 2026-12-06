@@ -92,11 +92,12 @@ function SwapQuestion({ text, id, dir }: { text: string; id: string; dir: 1 | -1
   );
 }
 
-export function GoalInput({ onSubmit, initial, busy, top }: {
+export function GoalInput({ onSubmit, initial, busy, top, fill }: {
   onSubmit: (profile: Profile, goal: string, knows?: string[]) => void;
   initial?: { profile?: Profile; goal?: string };
   busy?: boolean;
   top?: ReactNode;                                   // the scene's top bar (logo, mock badge)
+  fill?: { profile: Profile; goal: string; knows: string[] };   // fills every field at once (Mock data)
 }) {
   const [s, dispatch] = useReducer(reduce, undefined, () => startDialogue(INPUT_STEPS, {
     goal: initial?.goal ?? "",
@@ -166,6 +167,14 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
     }
   }, [initial?.goal, initial?.profile]);
 
+  // Mock data on: every field filled and answered, on the last step, so Enter runs it.
+  useEffect(() => {
+    if (!fill) return;
+    const values = { ...splitName(fill.profile.name), about: fill.profile.about ?? "", links: fill.profile.links.join("\n"), goal: fill.goal, knows: fill.knows.join("\n") };
+    dispatch({ type: "fill", values, commit: true });
+    dispatch({ type: "jump", index: INPUT_STEPS.length - 1 });
+  }, [fill]);
+
   // Focus follows the question: the new step's field, once the user has moved at least once.
   useEffect(() => {
     if (!moved.current) return;
@@ -184,8 +193,10 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
       return;
     }
     const profile: Profile = { name: name.trim().slice(0, LIMITS.name), about: about.trim() || undefined, links: linkList(links) };
-    saveProfile(profile);
-    rememberInputs(goal, nameList(s.values.knows ?? ""));
+    if (!fill) {   // the mock's inputs are never saved as yours
+      saveProfile(profile);
+      rememberInputs(goal, nameList(s.values.knows ?? ""));
+    }
     onSubmit(profile, goal.trim(), nameList(s.values.knows ?? ""));
   };
 
@@ -380,8 +391,10 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
     const bad = firstInvalid(INPUT_STEPS, { ...s.values, [step.id]: "" });
     if (bad >= 0) { move({ type: "jump", index: Math.min(bad, s.furthest) }); return; }
     const profile: Profile = { name: name.trim().slice(0, LIMITS.name), about: about.trim() || undefined, links: step.id === "links" ? [] : linkList(links) };
-    saveProfile(profile);
-    rememberInputs(goal, step.id === "knows" ? [] : nameList(s.values.knows ?? ""));
+    if (!fill) {
+      saveProfile(profile);
+      rememberInputs(goal, step.id === "knows" ? [] : nameList(s.values.knows ?? ""));
+    }
     onSubmit(profile, goal.trim(), step.id === "knows" ? [] : nameList(s.values.knows ?? ""));
   }
 }
