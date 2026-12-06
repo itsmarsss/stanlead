@@ -22,7 +22,13 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 - **Target fit:** the strong fit call didn't finish inside the 20 s step, so targets were picked by arrival order (three founders, all fit 0.5, while a Director of Brand Marketing was unscored). Extraction now stops at 10 s, the step has 24 s, and a deterministic `specFit` ranks people if the fit call still fails.
 **Numbers (LIVE):** run 1: 112 s, targets all fit 0.5 (unscored), 9 people, 3 of them a namesake's. Run 2: **41 s**, targets scored 0.85 / 0.75 / 0.70, 5 people, 1 namesake page skipped, 0 wrong-person links. No taps, so 0 paths; earn-a-link gave 3 sourced steps. 406 unit tests.
 **Broke / learned:** orbit yield is low: 58 pages read, only 4 verified links. Founders of small brands have thin public circles. That's the next thing to tune, and the spike will say whether it matters.
-**Next:** tune orbit yield (#13); the spike (#2) once the goals are filled in.
+**Then (same session):**
+- **Orbit prompt:** the quote must name the other person close to where the target is named, and podcast or event hosts and co-guests count. Same goal: verified links 4 → 9, rejected 4 → 0.
+- **Same-person targets:** "Bill Baker @ Consonant" and "@ Consonant Skincare" became two targets; `distinctPeople` keeps one.
+- **Reasoning effort:** Claude 5.5 reasons by default on OpenRouter and can't turn it off. `reasoning: { effort: "low" }` (env `LLM_REASONING_EFFORT`, default low): a 60-word message 663 → 124 tokens, 4.2 → 1.4 s. The messages call had been 2,443 tokens in 18 s, and one of two paths timed out at 25 s.
+- **The ask to B** read like fan mail when the tap had no voice note. The prompt now gets the tapped closeness ("A knows them well") and must not write to B as a stranger.
+**Numbers (LIVE, research cached):** phase 2 with one tap: rank 1.4 s, messages 14 s (was 25 s+ with a timeout). Fresh run end to end: spec 6 s, targets 14 s, phase 1 done at 48 s.
+**Next:** the spike (#2) once the goals are filled in. Targets still vary between fresh runs (a different spec changes everything downstream); pinning a demo run makes the demo stable.
 
 ---
 

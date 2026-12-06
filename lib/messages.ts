@@ -5,6 +5,7 @@
 import { llm } from "./llm";
 import { messagesPrompt, type MessagesInput, type MessagesOut } from "./prompts/messages";
 import type { RunHandle } from "./registry";
+import { finalCloseness } from "./score";
 import { canonicalUrl } from "./search";
 import type { Hook, Messages, Path, RunSnapshot } from "./types";
 import { norm, tok } from "./verify";
@@ -56,6 +57,7 @@ export function messagesInput(snap: RunSnapshot, path: Path, style: Messages["st
     b: b ? { name: b.name, headline: b.headline } : undefined,
     d: { name: d?.name ?? dId, headline: d?.headline },
     sharedContext: snap.parsedNotes[second]?.sharedContext ?? null,
+    closeness: snap.knows[second] ? finalCloseness(snap.knows[second], snap.parsedNotes[second]) : undefined,
     edges: linkEdges.map(e => ({ relation: e.relation, quote: e.evidenceQuote, url: e.evidenceUrl })),
     org,
     hooks: snap.hooks[dId] ?? [],
