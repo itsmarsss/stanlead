@@ -136,24 +136,24 @@ export function transcript(steps: DialogueStep[], s: DialogueState) {
 export const restAnswered = (steps: DialogueStep[], s: DialogueState, index = s.index) =>
   steps.slice(index + 1).every(st => isAnswered(s, st.id) && validateStep(st, s.values) === null);
 
-// ---- The input screen's steps: goal, name, about, links ----
+// ---- The input screen's steps: who you are first (name, about), then the goal, then links ----
 
 const isUrl = (s: string) => { try { return /^https?:$/.test(new URL(s).protocol); } catch { return false; } };
 export const linkList = (links: string) => links.split(/\s+/).map(l => l.trim()).filter(Boolean);
 
 export const INPUT_STEPS: DialogueStep[] = [
-  { id: "goal", validate: v => {
-    const g = v.trim();
-    if (g.length < 5) return "Add a goal (5+ characters).";
-    if (g.length > LIMITS.goal) return `Keep the goal under ${LIMITS.goal} characters.`;
-    return null;
-  } },
   { id: "name", validate: v => {
     if (!v.trim()) return "Add your name to go on.";
     if (v.trim().length > LIMITS.name) return `Keep your name under ${LIMITS.name} characters.`;
     return null;
   } },
   { id: "about", optional: true, validate: v => v.length > LIMITS.about ? `Keep this under ${LIMITS.about} characters.` : null },
+  { id: "goal", validate: v => {
+    const g = v.trim();
+    if (g.length < 5) return "Add a goal (5+ characters).";
+    if (g.length > LIMITS.goal) return `Keep the goal under ${LIMITS.goal} characters.`;
+    return null;
+  } },
   { id: "links", optional: true, validate: v => {
     const list = linkList(v);
     return list.length > 5 || !list.every(isUrl) ? "Up to 5 links, each starting with https://" : null;
