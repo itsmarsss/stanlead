@@ -119,18 +119,21 @@ function draft(over: Partial<Messages> = {}): Messages {
 }
 
 describe("Your voice follows the style card (round seven)", () => {
-  it("no greeting and no sign-off in A's writing: 'Paul,' and no 'Thanks'; Generic keeps both", () => {
+  it("no greeting and no sign-off in A's writing: a greeting still (round eight), no 'Thanks'; Generic keeps both", () => {
     const mine = repairMessages(draft(), input());
-    expect(mine.toD).toBe("Paul, you announced that Shopify Flow is now on API version 2026-10. I'm Kenny, a Waterloo student. Would you have 20 minutes for a chat about breaking into PM?");
-    expect(mine.toB!.startsWith("Nikolai, you're at Shopify")).toBe(true);
+    expect(mine.toD).toBe("Hi Paul, you announced that Shopify Flow is now on API version 2026-10. I'm Kenny, a Waterloo student. Would you have 20 minutes for a chat about breaking into PM?");
+    expect(mine.toB!.startsWith("Hi Nikolai, you're at Shopify")).toBe(true);
+    // Round eight: a bare name reads curt, so the ask to B gets "Hey" and the opener to D "Hi".
+    const bareName = repairMessages(draft({ toB: "Nikolai,\n\nWould you introduce me to Paul?", toD: "Paul, you announced Flow. Would you be open to a chat?" }), input());
+    expect(bareName.toB!.startsWith("Hey Nikolai,\n\nWould you")).toBe(true);
+    expect(bareName.toD.startsWith("Hi Paul, you announced")).toBe(true);
     expect(mine.toB).not.toMatch(/Thanks/);
     const generic = repairMessages({ ...draft(), style: "generic" }, input({ style: "generic", styleSamples: [], styleCard: undefined }));
     expect(generic.toD.split("\n")[0]).toMatch(/^Hi Paul, /);
     expect(generic.toD.endsWith("Thanks,\nKenny")).toBe(true);
-    expect(mine.toD.split(/[,\n]/)[0]).not.toBe(generic.toD.split(/[,\n]/)[0]);
-    // A greeting the model left out entirely comes back as the name alone; the courtesy rule holds.
+    // A greeting the model left out entirely comes back with the name; the courtesy rule holds.
     const bare = repairMessages(draft({ toD: "You announced that Flow is on API version 2026-10. Would you have 20 minutes for a chat?" }), input());
-    expect(bare.toD.startsWith("Paul,\n\nYou announced")).toBe(true);
+    expect(bare.toD.startsWith("Hi Paul,\n\nYou announced")).toBe(true);
     expect(lintMessages(mine, input()).issues.map(x => x.rule)).not.toContain("greeting");
     // A card with a greeting and sign-off keeps them.
     const hey = repairMessages(draft(), input({ styleCard: { ...CARD, greeting: "Hey", signOff: "Cheers" } }), "Hey");
@@ -163,7 +166,7 @@ describe("the ask is the ask (round seven)", () => {
     expect(askToAsk("Hi Paul, … Can I ask if you'd have 20 minutes for a chat?")).toBeTruthy();
     expect(realAsk("Hi Paul, Flow. Can I ask if you'd have 20 minutes for a chat?")).toBe("Hi Paul, Flow. Would you have 20 minutes for a chat?");
     expect(askToAsk("Hi Paul, Flow. Would you have 20 minutes for a chat about breaking into PM?")).toBeNull();
-    expect(repairMessages(draft({ toD: live }), input()).toD).toBe("Paul, you announced that Shopify Flow is now on API version 2026-10. I'm Kenny, a Waterloo student. Would you be open to a 20-minute chat?");
+    expect(repairMessages(draft({ toD: live }), input()).toD).toBe("Hi Paul, you announced that Shopify Flow is now on API version 2026-10. I'm Kenny, a Waterloo student. Would you be open to a 20-minute chat?");
   });
 });
 
