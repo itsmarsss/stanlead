@@ -38,7 +38,7 @@ function Stepper({ at }: { at: number }) {
               style={{ left: "calc(-50% + 18px)", right: "calc(50% + 18px)" }} />}
             <span key={current ? `${r.id}-now` : r.id}
               className={`relative z-10 flex h-7 w-7 items-center justify-center rounded-full text-[13px] font-semibold ${current
-                ? "chip-in bg-accent text-white" : done ? "bg-accent-soft text-accent-strong" : "border border-line bg-surface text-muted"}`}>
+                ? "chip-in bg-accent text-on-accent" : done ? "bg-accent-soft text-accent-text" : "border border-line bg-surface text-muted"}`}>
               {done || current ? "✓" : i + 1}
             </span>
             <span className={`text-[13px] ${current ? "font-semibold text-ink" : done ? "text-ink" : "text-muted"}`}>{r.label}</span>

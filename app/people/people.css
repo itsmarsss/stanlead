@@ -65,7 +65,7 @@
 .pp-pill { flex: none; padding: 2px 10px; border-radius: 999px; background: var(--soft); color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .pp-pill-active { background: var(--accent-soft); color: var(--ink); }
 .pp-pill-done, .pp-pill-new { background: var(--ok-soft); color: var(--ok); }
-.pp-pill-failed { background: rgb(255 107 107 / .12); color: var(--err); }
+.pp-pill-failed { background: color-mix(in srgb, var(--err) 12%, transparent); color: var(--err); }
 .pp-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .pp-chip { padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; font-size: 14px; }
 .pp-tagchip { padding: 1px 9px; border-radius: 999px; background: var(--soft); font-size: 12.5px; }

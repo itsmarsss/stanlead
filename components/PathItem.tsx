@@ -31,8 +31,8 @@ export function PathItem({ path, people, knows, rank, selected, onSelect }: {
   const d = people[path.nodes.at(-1)!];
   return (
     <article data-path={path.id} onClick={onSelect}
-      className={`lift group w-full cursor-pointer rounded-card border-[2.5px] border-ink bg-cream p-5 ${selected
-        ? "shadow-[5px_6px_0_var(--accent)]" : "shadow-[3px_4px_0_var(--ink)] hover:shadow-[4px_6px_0_var(--ink)]"}`}>
+      className={`lift group w-full cursor-pointer rounded-card border-[1.5px] bg-cream p-5 ${selected
+        ? "border-accent shadow-[0_0_0_3px_var(--accent-soft)]" : "border-line shadow-card hover:shadow-lift"}`}>
       <div className="flex items-start justify-between gap-4">
         <h3 className="min-w-0 flex-1">
           <span className="mb-1 block text-[13px] font-medium text-muted">Path {rank}</span>

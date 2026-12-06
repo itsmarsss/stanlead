@@ -107,8 +107,8 @@ function PersonTip({ name, role, lines, right }: { name: string; role?: string; 
   return (
     <span role="tooltip" className={`pg-tip ${right ? "right" : ""}`}>
       <span className="block font-semibold">{name}</span>
-      {role && <span className="block text-white/75">{role}</span>}
-      {lines.map((l, i) => <span key={i} className="mt-1 block text-white/90">{l}</span>)}
+      {role && <span className="block text-bg/75">{role}</span>}
+      {lines.map((l, i) => <span key={i} className="mt-1 block text-bg/90">{l}</span>)}
     </span>
   );
 }
