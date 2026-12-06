@@ -16,7 +16,8 @@
     "eval": "tsx eval/run.ts",
     "doctor": "tsx scripts/doctor.ts",
     "warm": "tsx scripts/warm.ts",
-    "smoke": "tsx scripts/smoke.ts"
+    "smoke": "tsx scripts/smoke.ts",
+    "ext:build": "node extension/build.mjs"
   },
   "dependencies": {
     "@gsap/react": "^2.1.2",

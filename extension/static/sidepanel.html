@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>StanLead Scout</title><link rel="stylesheet" href="styles.css"></head>
+<body>
+<main class="wrap">
+  <div class="top"><img src="icon-32.png" alt=""><h1 class="grow">Scout</h1>
+    <button class="btn btn-ghost small" id="open-options" type="button">Options</button></div>
+  <p class="note note-soft">Scout reads public pages only. It never logs in or browses social sites for you.</p>
+  <p class="small muted">It runs on your StanLead server, visits the public pages of people you saved, and shows every page it reads here.</p>
+  <p id="owner-line" class="small muted"></p>
+  <div style="display:flex;gap:8px">
+    <button class="btn btn-primary" id="run" type="button" style="flex:1">Refresh my people from the open web</button>
+    <button class="btn btn-outline" id="stop" type="button" hidden>Stop</button>
+  </div>
+  <p id="status" class="small muted" role="status" aria-live="polite"></p>
+  <section aria-labelledby="log-h"><h2 id="log-h">Live log</h2>
+    <ol class="log" id="log" aria-live="polite" aria-relevant="additions"></ol>
+    <p id="empty" class="small muted">Nothing yet. Press the button to start.</p>
+  </section>
+</main>
+<script src="sidepanel.js"></script>
+</body></html>
