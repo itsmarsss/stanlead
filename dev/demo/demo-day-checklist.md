@@ -7,7 +7,7 @@ Fallback order for the web demo, best to worst: **live hosted run → pinned dem
 Fallback order for the Text Bridge beat, best to worst: **real iMessage (BlueBubbles, `MESSAGING=bluebubbles`) → the fake phone at `/dev/phone` (`MESSAGING=sim`, `ALLOW_MOCK=1`) → `/?demo=demo` replay on the laptop (say "the same flow, on the web") → `/?mock=1` (say "mock data").** Setup for the first two: [imessage-setup.md](imessage-setup.md).
 
 **Non-negotiables for the hosted app:**
-- `PUBLIC_BASE_URL` is the **HTTPS deploy URL** (`https://[HOST]`), not `localhost`. Path Card links in texts and on phones are built from it; with it unset they point at `http://localhost:$PORT` (live smoke 2, defect 9). `npm run doctor` warns on localhost in production or on Railway, and when `PORT` is set and a localhost `PUBLIC_BASE_URL` names another port (live round 4: links said :3000 while the server ran on :3161).
+- `PUBLIC_BASE_URL` is the **HTTPS deploy URL** (`https://[HOST]`), not `localhost`. Path Card links in texts and on phones are built from it; with it unset they point at `http://localhost:$PORT` (live smoke 2, defect 9). `pnpm run doctor` warns on localhost in production or on Railway, and when `PORT` is set and a localhost `PUBLIC_BASE_URL` names another port (live round 4: links said :3000 while the server ran on :3161).
 - `MEMORY=1` (the default; `MEMORY=0` turns off "Bridge remembers", D40).
 - The demo run is **pinned** (`--pin demo`) **on the hosted database**, not only on a laptop. A replay can't be pinned; pin from a live run.
 
@@ -18,7 +18,7 @@ Fallback order for the Text Bridge beat, best to worst: **real iMessage (BlueBub
 - [ ] **#24:** the real Path Card is created and A has sent the bridge link to B. B vouches overnight.
 - [ ] Pin the demo run from a live run (a replay can't be pinned), **against the hosted database** (run it in the service's shell, `railway ssh`, which writes `/data/bridge.db`; or pin locally and copy `bridge.db` + `audio/` up). The creator's identity is her Stan Store link, so `--link` is her `https://stan.store/[HANDLE]` (step 1 reads it, and **Book a call** on the card goes there). Style samples come from her links (step 1 keeps short passages of her own writing), so include a link with her words on it, e.g. [a newsletter or blog URL]; with none, the debug overlay says "No writing samples from your links" and Your voice reads like Generic (D38):
   ```sh
-  npm run cli -- --goal "[DEMO GOAL: skincare brand deal]" \
+  pnpm cli --goal "[DEMO GOAL: skincare brand deal]" \
     --link https://stan.store/[HANDLE] --know "[BRIDGE NAME]:3" --live --pin demo
   ```
   No `--name` or `--about`: the front door is a goal plus one link, and step 1 reads her name off the page (D48). Check the feed says "Reading your page… you're [CREATOR]"; if it stays "You", add `--name "[CREATOR]"`. `--know` is the "who you already know" answer (D49): the feed should say "Checking [BRIDGE NAME], who you said you know".
@@ -35,18 +35,18 @@ Fallback order for the Text Bridge beat, best to worst: **real iMessage (BlueBub
 
 ## 2 hours before (~2:30 PM)
 
-- [ ] **`npm run doctor`** on the demo laptop (1.5 s on the dev laptop, DEVLOG) and in the hosted service's shell: every row PASS or an understood WARN, exit code 0. It checks Node, env names, the database and migrations, disk, the pinned `demo` / `backup-creator` / `backup-job` runs, `ALLOW_MOCK`, `MESSAGING`, `PUBLIC_BASE_URL`, and one tiny live call each to search, both models, a page fetch and Jina. Paste the table in the team chat (it never prints key values).
+- [ ] **`pnpm run doctor`** on the demo laptop (1.5 s on the dev laptop, DEVLOG) and in the hosted service's shell: every row PASS or an understood WARN, exit code 0. It checks Node, env names, the database and migrations, disk, the pinned `demo` / `backup-creator` / `backup-job` runs, `ALLOW_MOCK`, `MESSAGING`, `PUBLIC_BASE_URL`, and one tiny live call each to search, both models, a page fetch and Jina. Paste the table in the team chat (it never prints key values).
 - [ ] Hosted app is on the latest `main`; `GET /api/health` returns `{"ok":true,"db":true,…}` with `version` = the latest commit.
-- [ ] **After every deploy:** `npm run smoke -- https://[HOST]` from the laptop: health, `/`, and 5 s of the mock stream through Railway's proxy, exit 0. A failure → roll back (Deployments → last good → Redeploy) and smoke again; don't fix forward before the demo. Runbook: [DEPLOY.md](../docs/DEPLOY.md).
-- [ ] In the Railway shell (`railway ssh`), prefix every command with `as-app` (`as-app npm run doctor`, `as-app npm run warm …`, `as-app npm run cli … --pin demo`), so files on the volume stay owned by the app user.
-- [ ] `npm run eval` (offline) passes with 0 blocking failures.
+- [ ] **After every deploy:** `pnpm smoke https://[HOST]` from the laptop: health, `/`, and 5 s of the mock stream through Railway's proxy, exit 0. A failure → roll back (Deployments → last good → Redeploy) and smoke again; don't fix forward before the demo. Runbook: [DEPLOY.md](../docs/DEPLOY.md).
+- [ ] In the Railway shell (`railway ssh`), prefix every command with `as-app` (`as-app pnpm run doctor`, `as-app pnpm warm …`, `as-app pnpm cli … --pin demo`), so files on the volume stay owned by the app user.
+- [ ] `pnpm eval` (offline) passes with 0 blocking failures.
 - [ ] **Env keys present** in the host's settings and in the laptop's `.env.local` (names only, never paste values anywhere):
   `OPENROUTER_API_KEY`, `MODEL_FAST`, `MODEL_STRONG`, `MODEL_VISION`, `SEARCH_PROVIDER` + `SEARCH_API_KEY` (or `EXA_API_KEY`), `SEARCH_FALLBACK` + `SEARCH_FALLBACK_KEY`, `PUBLIC_BASE_URL` (the HTTPS host, so card links work on phones), `DATA_DIR`, `CACHE_PATH`, `ALLOW_MOCK=1`, `MEMORY=1` (or unset). For real iMessage also `MESSAGING=bluebubbles`, `BLUEBUBBLES_URL`, `BLUEBUBBLES_PASSWORD`, `SMS_WEBHOOK_SECRET`.
 - [ ] OpenRouter balance checked with `/credits`: enough for at least 10 live runs.
 - [ ] **Local production build** on the demo laptop, with a fresh copy of the hosted `bridge.db` and `audio/`:
   ```sh
-  npm ci
-  npm run build && npm start          # Windows: npx next start -p 3000
+  pnpm install --frozen-lockfile
+  pnpm build && pnpm start          # Windows: pnpm exec next start -p 3000
   ```
   `next dev` overwrites the build in `.next`, so build again if anyone ran dev since.
 - [ ] Database and audio backed up to a USB stick and a cloud drive.
@@ -55,7 +55,7 @@ Fallback order for the Text Bridge beat, best to worst: **real iMessage (BlueBub
 
 ## 15 minutes before
 
-- [ ] **`npm run doctor`** again (laptop and hosted): the providers still answer and latency looks normal (a model over ~5 s means a slow live run: lean on the backups).
+- [ ] **`pnpm run doctor`** again (laptop and hosted): the providers still answer and latency looks normal (a model over ~5 s means a slow live run: lean on the backups).
 - [ ] Browser tabs, in this order: `?demo=demo` (hosted), the bridge's card link on the phone, a second `?demo=demo` at the results (for "Bridge remembers"), `/dev/phone` on the sim deploy (Text Bridge fallback), `?live=1` (hosted), `?demo=backup-creator`, `?demo=backup-job`, `localhost:3000/?demo=demo`, `localhost:3000/?mock=1`.
 - [ ] Text Bridge: the Mac is plugged in with `caffeinate -dimsu` running; text "new" to the Bridge Apple ID from a teammate's phone and get "Fresh start…" back. The card with [BRIDGE TEXT ADDRESS] is printed for the judge.
 - [ ] Chrome: microphone allowed for the hosted URL, zoom 110% (125% if the room is big), notifications off, bookmarks bar hidden.
@@ -63,9 +63,9 @@ Fallback order for the Text Bridge beat, best to worst: **real iMessage (BlueBub
 - [ ] Phone with the Path Card: unlocked, volume up, auto-lock off. Play the vouch once with headphones to check.
 - [ ] The 60-second recording is on the desktop and plays.
 - [ ] Press `d` on the app (not in a field) for the debug overlay only if you need run id or timings; press it again before judges look.
-- [ ] **Last step before going on, while `npm run doctor` still shows Search PASS: `npm run warm`** with exactly the profile and goal you'll type on stage, so the live run is real but mostly cache hits (D41: on a warm cache the same inputs pick the same targets):
+- [ ] **Last step before going on, while `pnpm run doctor` still shows Search PASS: `pnpm warm`** with exactly the profile and goal you'll type on stage, so the live run is real but mostly cache hits (D41: on a warm cache the same inputs pick the same targets):
   ```sh
-  npm run warm -- --goal "[DEMO GOAL]" --link https://stan.store/[HANDLE]
+  pnpm warm --goal "[DEMO GOAL]" --link https://stan.store/[HANDLE]
   ```
   Also warm the "Bridge remembers" second goal the same way. If Search shows WARN or FAIL, the primary search provider is failing and a warm-up would fill the fallback's cache instead (#81): wait a minute, run doctor again, then warm.
   It runs phase 1 once (~40–60 s) and prints the run id and the cache entries written. It warms the database it runs against: for the local build, run it in the repo; for the hosted app, run it in the service's shell (`railway ssh`, writes `/data/bridge.db`), or if `tsx` isn't in the image, do the same run once from the hosted `?live=1` tab and don't tap. It never completes a run, so nothing is replayed on stage. Don't warm the judge's goal: theirs is live and cold, which is the point.

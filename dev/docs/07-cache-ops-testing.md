@@ -115,7 +115,7 @@ If Find my path is pressed mid-replay, stop re-emitting phase 1 and copy the sou
 
 ### Pinning demo runs
 
-- `POST /api/run/:id/pin { label }` on a completed run sets `pinned_label`. In production it needs the team: header `x-bridge-team: $TEAM_SECRET` (or an IP in `RATE_LIMIT_ALLOW_IPS`), else 403, so nobody on the public URL can re-point a demo label. `npm run cli -- --pin` writes the database directly and needs neither.
+- `POST /api/run/:id/pin { label }` on a completed run sets `pinned_label`. In production it needs the team: header `x-bridge-team: $TEAM_SECRET` (or an IP in `RATE_LIMIT_ALLOW_IPS`), else 403, so nobody on the public URL can re-point a demo label. `pnpm cli --pin` writes the database directly and needs neither.
 - `/?demo=<label>` loads the pinned run's profile and goal into the input screen, ready to speak or submit.
 - **Back up the database** after the final demo prep: `sqlite3 bridge.db ".backup bridge-backup.db"` (not `cp`, because of WAL mode). Keep a copy on the demo laptop (for the local fallback), a USB stick and a cloud drive. Back up `audio/` too.
 
@@ -126,18 +126,18 @@ If Find my path is pressed mid-replay, stop re-emitting phase 1 and copy the sou
 | Setting | Value |
 |---|---|
 | Source | GitHub repo, branch `main`, deploy on push |
-| Build / start | `Dockerfile` (multi-stage: `npm ci && npm run build`, then a slim run stage) / its `CMD`: `as-app next start -p $PORT` (fixes `/data` ownership, drops to the `node` user). `railway.json` has no `startCommand` so the `CMD` runs |
+| Build / start | `Dockerfile` (multi-stage: `pnpm install --frozen-lockfile && pnpm build`, then a slim run stage) / its `CMD`: `as-app next start -p $PORT` (fixes `/data` ownership, drops to the `node` user). `railway.json` has no `startCommand` so the `CMD` runs |
 | Node | 22 in the image (better-sqlite3 13 needs 22; package.json `engines` says `>=20`) |
 | Volume | one volume mounted at `/data`; `DATA_DIR` must be that path (the image defaults to `DATA_DIR=/data`, `CACHE_PATH=/data/bridge.db`) |
 | Env | everything in `dev/env.example`, plus `PUBLIC_BASE_URL=https://<app>.up.railway.app` (table in [DEPLOY.md](DEPLOY.md#environment-variables)) |
 | Health check | `GET /api/health` → `{ ok, db, version, uptime }`, 503 when the database won't open; `railway.json` `healthcheckPath`, timeout 120 s; restart policy `ALWAYS` |
 | Instances | **exactly 1** (the registry and SQLite are per process) |
-| After deploy | `npm run smoke -- https://<app>.up.railway.app` (health, `/`, 5 s of the mock stream; exit 1 on failure) |
+| After deploy | `pnpm smoke https://<app>.up.railway.app` (health, `/`, 5 s of the mock stream; exit 1 on failure) |
 
 - **HTTPS matters:** phones only allow microphone access on secure origins, so the vouch recorder works on the hosted URL. In local dev, `localhost` is fine. For testing on a phone against a laptop, use `cloudflared tunnel --url http://localhost:3000`.
 - `PUBLIC_BASE_URL` builds the bridge and target links in `POST /api/cards`. It must be the hosted URL, even when a card is created from a local run.
-- **Search breaker (#81):** after 2 consecutive failed primary searches (402/429/5xx or a timeout, each after its 2 retries) the breaker opens and searches go to `SEARCH_FALLBACK` for 60 s (`BREAKER_TRIP`, `BREAKER_COOLDOWN_MS` in `lib/search.ts`). Then it's half-open: the next search probes the primary once (no retries; other searches keep using the fallback meanwhile). A success closes it, a failure opens it for another 60 s. Each change is a `debug` search event (`breaker:open:exa->tavily`, `breaker:half-open:exa`, `breaker:closed:exa`) and a server log line; a call that fell back still logs `fallback:<primary>-><fallback>` (what `npm run doctor` looks for). A primary cache hit always answers first, so a warmed run stays warm while the breaker is open. Per process; a restart closes it.
-- **Local fallback:** the demo laptop runs `npm run build && npm start` with a fresh copy of the hosted `bridge.db`. It can replay pinned runs offline, but voice input, live runs and other people's phones need the internet.
+- **Search breaker (#81):** after 2 consecutive failed primary searches (402/429/5xx or a timeout, each after its 2 retries) the breaker opens and searches go to `SEARCH_FALLBACK` for 60 s (`BREAKER_TRIP`, `BREAKER_COOLDOWN_MS` in `lib/search.ts`). Then it's half-open: the next search probes the primary once (no retries; other searches keep using the fallback meanwhile). A success closes it, a failure opens it for another 60 s. Each change is a `debug` search event (`breaker:open:exa->tavily`, `breaker:half-open:exa`, `breaker:closed:exa`) and a server log line; a call that fell back still logs `fallback:<primary>-><fallback>` (what `pnpm run doctor` looks for). A primary cache hit always answers first, so a warmed run stays warm while the breaker is open. Per process; a restart closes it.
+- **Local fallback:** the demo laptop runs `pnpm build && pnpm start` with a fresh copy of the hosted `bridge.db`. It can replay pinned runs offline, but voice input, live runs and other people's phones need the internet.
 
 ### Security on the public URL
 
@@ -266,7 +266,7 @@ MEMORY=1                        # D40: remember who each user taps (per owner, m
 LOG_LEVEL=info
 ```
 
-To forget one user: `forget(ownerKey)` in `lib/memory.ts` (e.g. `npx tsx -e 'import("./lib/memory").then(m => console.log(m.forget("sms:+15551234567")))'`), or `DELETE FROM known_people WHERE owner_key = ?`.
+To forget one user: `forget(ownerKey)` in `lib/memory.ts` (e.g. `pnpm exec tsx -e 'import("./lib/memory").then(m => console.log(m.forget("sms:+15551234567")))'`), or `DELETE FROM known_people WHERE owner_key = ?`.
 
 ### Packages
 
@@ -303,14 +303,14 @@ eval/
   fixtures/pages/*.txt    # 10 hand-picked pages for extractor tests
   fixtures/edges.json     # hand-labelled true links for those pages
   fixtures/demo-phase1.jsonl, demo-phase2.jsonl, demo-card.json   # mock streams (04-api-and-events.md)
-  run.ts                  # npm run eval
+  run.ts                  # pnpm eval
   spotcheck.md            # human spot-check results
   reports/                # one JSON report per eval run (gitignored)
 ```
 
-### Checks (`npm run eval`, #25)
+### Checks (`pnpm eval`, #25)
 
-`npm run eval` runs **offline** by default: the hand-written world in `eval/fixtures/research/world.ts` on the fake network and an in-memory database. It costs nothing, and everything it prints is labelled **synthetic**. `npm run eval -- --live [--goal <id>]` runs the goals in `eval/goals.json` (copy `eval/goals.example.json`) for real, in-process like `npm run cli`, so the checks can read the cached pages; it refuses, running nothing, without `OPENROUTER_API_KEY`, `MODEL_FAST`, `MODEL_STRONG` and `SEARCH_API_KEY` (D28). Each goal auto-taps orbit people whose names match `knows` (closeness 2, no note), runs Find my path and checks the snapshot. `--corrupt` (offline only) overwrites one cached page after the run, so the hallucination check must fail with exit code 1.
+`pnpm eval` runs **offline** by default: the hand-written world in `eval/fixtures/research/world.ts` on the fake network and an in-memory database. It costs nothing, and everything it prints is labelled **synthetic**. `pnpm eval --live [--goal <id>]` runs the goals in `eval/goals.json` (copy `eval/goals.example.json`) for real, in-process like `pnpm cli`, so the checks can read the cached pages; it refuses, running nothing, without `OPENROUTER_API_KEY`, `MODEL_FAST`, `MODEL_STRONG` and `SEARCH_API_KEY` (D28). Each goal auto-taps orbit people whose names match `knows` (closeness 2, no note), runs Find my path and checks the snapshot. `--corrupt` (offline only) overwrites one cached page after the run, so the hallucination check must fail with exit code 1.
 
 - **Model audit:** the raw model replies are checked too (quotes not on their page, links the prompt never gave). These are bad outputs the pipeline's guards caught; the output checks below prove none got through.
 - **Path Cards:** every card the run could make has `people` = `path.nodes`, receipts that are verified edges and talking-point links that are hooks or null, and its target view (no `k`) never contains the token or `toB`.
@@ -350,17 +350,17 @@ Work is tracked in GitHub issues, grouped into four milestones. The tracker issu
 
 Three commands, in this order (details and timings in [demo-day-checklist.md](../demo/demo-day-checklist.md)):
 
-- `npm run doctor` (2 h before, again 15 min before): about 30 s. A PASS/WARN/FAIL table for Node, env names, the database and its migrations, disk, the pinned runs (`--label` to check others), `ALLOW_MOCK`, `MESSAGING`, `PUBLIC_BASE_URL` (and a WARN when `PORT` is set and a localhost `PUBLIC_BASE_URL` names another port), and one tiny live call each to search, the fast and strong models (model ids and latency), a page fetch and Jina. Exits 1 on any critical FAIL. Prints names, never values.
+- `pnpm run doctor` (2 h before, again 15 min before): about 30 s. A PASS/WARN/FAIL table for Node, env names, the database and its migrations, disk, the pinned runs (`--label` to check others), `ALLOW_MOCK`, `MESSAGING`, `PUBLIC_BASE_URL` (and a WARN when `PORT` is set and a localhost `PUBLIC_BASE_URL` names another port), and one tiny live call each to search, the fast and strong models (model ids and latency), a page fetch and Jina. Exits 1 on any critical FAIL. Prints names, never values.
 - `/dev/lab` (ALLOW_MOCK=1 only): a plain backend lab. Start a run (goal, links, name, about, known names, Live), watch the raw events, targets and orbits, tap people, Find my path, flip Your voice / Generic, create a Path Card, read the snapshot; `?mock=1&go=1` plays the recorded fixture, `?run=<id>&go=1` loads a run. Same API calls as the real client.
-- `npm run warm -- --goal "…" --about "…" [--name …] [--link …]` (right before going on): phase 1 once, live, through the normal runner, so its searches, pages and model answers are cached. Prints the run id and how many cache entries it wrote. Phase 1 alone never completes a run, so the stage run is still live (nothing replays); it's just mostly cache hits. Use exactly the profile and goal you'll type. Search entries are cached per provider; warm with the primary up (`npm run doctor` shows Search PASS, not WARN), and those entries still answer if the breaker moves the stage run to the fallback.
-- `npm run eval -- --no-report` (offline): 0 blocking failures.
+- `pnpm warm --goal "…" --about "…" [--name …] [--link …]` (right before going on): phase 1 once, live, through the normal runner, so its searches, pages and model answers are cached. Prints the run id and how many cache entries it wrote. Phase 1 alone never completes a run, so the stage run is still live (nothing replays); it's just mostly cache hits. Use exactly the profile and goal you'll type. Search entries are cached per provider; warm with the primary up (`pnpm run doctor` shows Search PASS, not WARN), and those entries still answer if the breaker moves the stage run to the fallback.
+- `pnpm eval --no-report` (offline): 0 blocking failures.
 
 
 - [ ] The hosted app is on the latest `main`; `GET /api/health` is OK.
-- [ ] `npm run eval` passes with 0 hallucination failures.
+- [ ] `pnpm eval` passes with 0 hallucination failures.
 - [ ] The demo goal and 2 backup goals are pinned; their `?demo=` links are open in browser tabs (hosted).
 - [ ] The real Path Card (with the real vouch) opens from the demo run's results.
-- [ ] Local fallback: the demo laptop has `npm start` running with a fresh copy of `bridge.db` and `audio/`, in another tab.
+- [ ] Local fallback: the demo laptop has `pnpm start` running with a fresh copy of `bridge.db` and `audio/`, in another tab.
 - [ ] Database and audio backed up to a USB stick and a cloud drive.
 - [ ] Chrome: microphone allowed for the hosted URL, zoom 110%, notifications off, bookmarks bar hidden.
 - [ ] Phone hotspot connected once and remembered; the hosted app tested on it.

@@ -1,4 +1,4 @@
-// npm run cli -- --goal "…" --about "…" [--name "…"] [--link url]… [--know "Name[:3|:2]"]… [--live] [--pin label]
+// pnpm cli --goal "…" --about "…" [--name "…"] [--link url]… [--know "Name[:3|:2]"]… [--live] [--pin label]
 // Runs a whole run in-process: phase 1 streams, people matching --know are tapped as their
 // person.near arrives (closeness 2 unless ":3"), then phase 2 runs and prints the paths and
 // messages. --pin pins the completed run as a demo (/?demo=label replays it); a replay can't be

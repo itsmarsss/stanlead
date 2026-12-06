@@ -1,4 +1,4 @@
-// npm run eval [-- --live] [--goal <id>] [--goals eval/goals.json] [--corrupt] [--no-report]
+// pnpm eval [--live] [--goal <id>] [--goals eval/goals.json] [--corrupt] [--no-report]
 //
 // The eval (#25, dev/docs/07-cache-ops-testing.md § Checks). Default: OFFLINE on the hand-written
 // fake world (eval/fixtures/research/world.ts) behind the fake network, on an in-memory database.

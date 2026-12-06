@@ -112,7 +112,7 @@ async function runStep(h: RunHandle, step: Step, phaseSignal: AbortSignal) {
 
 ### Headless runs
 
-`createRun(profile, goal)` returns a `RunHandle` with no HTTP subscriber. `scripts/run-cli.ts` subscribes, prints events, and can tap people by name, so a whole run can be driven from the terminal: `npm run cli -- --goal "…" --about "…" --know "Jordan Park"`.
+`createRun(profile, goal)` returns a `RunHandle` with no HTTP subscriber. `scripts/run-cli.ts` subscribes, prints events, and can tap people by name, so a whole run can be driven from the terminal: `pnpm cli --goal "…" --about "…" --know "Jordan Park"`.
 
 ### Shared concurrency pools (`lib/limits.ts`)
 
