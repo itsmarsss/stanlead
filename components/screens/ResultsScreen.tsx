@@ -77,9 +77,9 @@ export function ResultsScreen({ s, h, regen, cardError }: {
                   {path && p.id === path.id && (
                     <div className="path-open">
                       <OutreachSteps bName={bName} dName={dName} cardMade={!!s.cards[path.id]} />
-                      <MessagePanel key={path.id} messages={msgs} bName={bName} dName={dName} style={s.style} regen={regen[key]} ranking={s.ranking}
+                      <MessagePanel key={path.id} messages={msgs} bName={bName} dName={dName} style={s.style} regen={regen[key]} ranking={s.ranking} mock={s.mock}
                         onStyle={h.onStyle} onRegenerate={tone => h.onRegenerate(path.id, tone)} onEdit={(f, v) => h.onEdit(path.id, f, v)} />
-                      <CardPanel key={`card-${path.id}`} card={s.cards[path.id]} sendTo={bName ?? dName} statusError={cardError}
+                      <CardPanel key={`card-${path.id}`} card={s.cards[path.id]} sendTo={bName ?? dName} target={bName ? dName : undefined} statusError={cardError}
                         onCreate={() => h.onCreateCard(path.id)} />
                     </div>
                   )}

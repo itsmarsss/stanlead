@@ -269,14 +269,15 @@ export default function Home() {
   const onStyle = (style: "mine" | "generic") => {
     dispatch({ type: "setStyle", style });
     const id = latest.current.selectedPathId;
-    if (style === "generic" && id && !latest.current.messages[msgKey(id, "generic")]) regenerate(id, "generic");
+    // Mock data has no generic set and can't write one: the panel says so instead of erroring.
+    if (style === "generic" && id && !latest.current.mock && !latest.current.messages[msgKey(id, "generic")]) regenerate(id, "generic");
   };
   const onSelect = (id: string) => {
     dispatch({ type: "selectPath", id });
     const st = latest.current;
     const index = st.paths.findIndex(p => p.id === id);
     // Messages are written for the top 3 only; paths 4–5 get theirs on first open.
-    if (index >= 3 && !st.ranking && !st.messages[msgKey(id, st.style)]) regenerate(id, st.style);
+    if (index >= 3 && !st.ranking && !st.mock && !st.messages[msgKey(id, st.style)]) regenerate(id, st.style);
   };
   const onEdit = (pathId: string, field: MessageField, value: string) =>
     dispatch({ type: "editMessage", pathId, style: latest.current.style, field, value });
