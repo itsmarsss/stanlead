@@ -15,11 +15,19 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6, late — Tim + Claude: questions one at a time, Kiss-inspired theme (D34)
+**Did:** Two more turns on the UI pivot. Tim found the halftone dots "overdone and forced" and pointed at Kiss Branding for feel, then asked to drop the avatar and ask questions "sequentially like type form". Now every question (goal, name, about, links; do you know them; the vouch) is one big condensed question with serif-italic stressed words, a big underlined field and/or choice rows with number keys, a segmented progress bar, OK / Enter, Back / Alt+←. Steps slide in with an ease-out, words 30 ms apart; earlier answers are quiet lines above you can click to edit. Paper, ink and magenta colour blocks (the band under the input, the results summary, a wipe that opens overlays). The NPC version stays on its own worktree for comparison.
+**Numbers:** 455 tests (merged ui-motion's +7); typecheck clean. Headless Chrome over CDP on the dev server at 1440 × 900 and 375 × 812: input flow forward, Alt+← back, jump to the goal and return, know overlay both steps, vouch question and sent state, results, stored run. GIF 57 frames, 0.4 MB.
+**Broke / learned:** a long example ghost spilled out of the one-line goal field: the field's mirror now sizes to the full example while it types. A key sent over CDP with `text` also types into whatever gets focus next; real keys don't (checked in the browser pane), so captures send raw key-downs.
+📸 `dev/docs/images/flow/question-flow.gif`, `desktop-input.jpg`, `desktop-results.jpg`
+
+---
+
 ## Sun Dec 6 — Tim + Claude: halftone theme, answers as an NPC talk scene (D34)
 **Did:** Hard UI pivot. Every question is now asked by a toon guide in a full-screen talk scene ported from Tim's own NPC dialogue: halftone shout words in hopping dots, a boiling speech bubble that types its line, quick replies plus free text, earlier answers as reply bubbles you can click to edit. Covers the input (goal, name, about, links), "Do you know them?" (pick + optional voice/text note), "Know anyone at {org}?" and the Path Card vouch. Back/Next, Enter, Alt+←/→; editing an earlier answer returns you to where you were with later answers kept. The rest of the app (orbit, results, no-path, Path Card, boosters) restyled in paper, cream and ink with halftone shadows, and the guide gives a one-line hint on the orbit and results screens.
 **Numbers:** 435 → 448 tests (dialogue reducer, limits, free-text parsers); offline eval PASS; typecheck and build clean. Drove it in headless Chrome over CDP on a production build at 1440 × 900 and 375 × 812 (mock, stored run, `/c/demo`): vouch POST 200, stored run hydrates. GIF: 57 frames, 1 MB.
 **Broke / learned:** A hidden browser pane throttles rAF, so GSAP tweens stall mid-way and screenshots look washed out; headless Chrome over CDP captures them properly. A dotted halftone shadow behind a card needs an L-shaped `clip-path` on a `::before`, or the dots show through a translucent card. "Ahead" answers at 70% opacity fell under AA, so they get a dashed border instead. On phones the results bubble was squeezed until it got a flex basis.
-📸 `dev/docs/images/halftone/dialogue-back-and-forth.gif`, `desktop-input.jpg`, `mobile-know.jpg`
+(Screenshots of this version were replaced by `dev/docs/images/flow/`; the NPC version is in git at d86c551.)
 
 ---
 
