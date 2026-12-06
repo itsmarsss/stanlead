@@ -11,6 +11,7 @@ const REASON: Record<RejectedEdge["reason"], string> = {
   names_far_from_quote: "names too far from the quote",
   self_edge: "same person twice",
   quote_too_short: "quote too short",
+  target_no_org: "no org to tell them from namesakes",
 };
 
 export function HonestyCounter({ stats, people, loadRejected }: {
@@ -51,7 +52,7 @@ export function HonestyCounter({ stats, people, loadRejected }: {
           <ul className="flex flex-col gap-2">
             {list?.map((r, i) => (
               <li key={i} className="min-w-0">
-                <span className="font-semibold">{name(r.from)} – {name(r.to)}</span>
+                <span className="font-semibold">{r.from === "targets" ? name(r.to) : `${name(r.from)} – ${name(r.to)}`}</span>
                 <span className="text-warn"> · {REASON[r.reason]}</span>
                 <span className="block truncate text-muted" title={r.quote}>“{r.quote}”</span>
                 <a href={r.url} target="_blank" rel="noopener noreferrer" className="text-[13px] text-muted underline">{domainOf(r.url) ?? r.url}</a>

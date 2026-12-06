@@ -15,7 +15,7 @@ import { attachPhoto } from "../photos";
 import type { Page, Target, TargetSpec } from "../types";
 import { findName, verifyQuote } from "../verify";
 import { inputs, templateSpec } from "./2-spec";
-import { addMention, hasFullName, isA, sentencesWith, soft } from "./shared";
+import { addMention, hasFullName, isA, reject, sentencesWith, soft } from "./shared";
 import type { Step, StepCtx } from "./types";
 import { targetsObjective } from "../objectives";
 
@@ -26,8 +26,18 @@ const MIN_FIT = 0.5;
 const NEAR = 600;
 // Extraction stops here so the strong fit call (~8–12 s for 25 people, measured live) fits in the 24 s step ("score whoever has been extracted").
 const EXTRACT_MS = 10_000;
+// Round 1 stops extracting sooner once this many people with a name and an org are in: enough
+// to pick 3 from, and the time saved is what lets a retry round finish its own fit call.
+const ENOUGH_CANDS = 12;
 const STEP_MS = 24_000;
-const FIT_RESERVE_MS = 8_000;   // the retry round stops extracting this long before the step ends, so its fit call finishes
+// The retry round stops extracting early enough for its fit call to finish: as long as round 1's
+// fit call took plus a margin (never under MIN_FIT_RESERVE_MS), or FIT_RESERVE_MS when round 1
+// had nobody to score. Round 1 ending ~18–22 s in used to leave the retry a 2 s floor and an
+// aborted fit call (review of #65).
+const FIT_RESERVE_MS = 8_000;
+const MIN_FIT_RESERVE_MS = 4_000;
+const FIT_MARGIN_MS = 1_500;
+const MIN_RETRY_MS = 2_000;
 const SKIP_PAGE = /\/(contact|contact-us|directory|search)(\/|$)/i;
 
 export const targets: Step = {
@@ -45,17 +55,18 @@ async function run(ctx: StepCtx) {
   const t0 = Date.now();
   const cands = new Map<string, Cand>();
   const scores: Scores = new Map();
-  await discover(ctx, spec, queriesFor(spec), cands, anySignal(ctx.signal, timeoutSignal(EXTRACT_MS)));
-  let picked = await pick(ctx, spec, cands, scores);
+  await discover(ctx, spec, queriesFor(spec), cands, anySignal(ctx.signal, timeoutSignal(EXTRACT_MS)), () => enough(ctx, cands));
+  const r1 = await pick(ctx, spec, cands, scores);
+  let picked = r1.picked;
 
   if (!picked.length && !ctx.snap.retriedTargets && !ctx.signal.aborted && spec.exampleOrgs.length) {
     ctx.snap.retriedTargets = true;
     ctx.progress("No clear target yet: searching the example organisations");
     // Live (Dec 6): an uncapped retry used up the step, its fit call never ran, and role matching
     // replaced the first round's model scores. Now it stops early and only new people are scored.
-    const left = Math.max(2_000, STEP_MS - (Date.now() - t0) - FIT_RESERVE_MS);
+    const left = retryBudget(Date.now() - t0, r1.fitMs);
     await discover(ctx, spec, retryQueries(spec), cands, anySignal(ctx.signal, timeoutSignal(left)));
-    picked = await pick(ctx, spec, cands, scores);
+    picked = (await pick(ctx, spec, cands, scores)).picked;
   }
 
   for (const t of picked) {
@@ -66,6 +77,16 @@ async function run(ctx: StepCtx) {
     ctx.run.emit({ type: "target.found", target });
   }
 }
+
+/** How long the retry round may extract, given the time used so far and round 1's fit call (null: none ran). */
+export function retryBudget(elapsedMs: number, fitMs: number | null): number {
+  const reserve = fitMs === null ? FIT_RESERVE_MS : Math.max(MIN_FIT_RESERVE_MS, fitMs + FIT_MARGIN_MS);
+  return Math.max(MIN_RETRY_MS, STEP_MS - elapsedMs - reserve);
+}
+
+// A candidate the fit call can pick: named by the goal, or with an org (D30).
+const pickable = (ctx: StepCtx, c: Cand) => c.named >= 0 || !!(c.org || ctx.snap.people[c.pid]?.org);
+const enough = (ctx: StepCtx, cands: Map<string, Cand>) => [...cands.values()].filter(c => pickable(ctx, c)).length >= ENOUGH_CANDS;
 
 /** spec.queries, plus "{name}" and "{name}" "{org}" (or interview OR podcast) per named target, named first. */
 export function queriesFor(spec: TargetSpec): string[] {
@@ -79,7 +100,10 @@ export function retryQueries(spec: TargetSpec): string[] {
   return dedupe(spec.exampleOrgs.slice(0, 2).flatMap(org => [`"${org}" team OR about`, `site:linkedin.com/in "${role}" "${org}"`]));
 }
 
-async function discover(ctx: StepCtx, spec: TargetSpec, queries: string[], cands: Map<string, Cand>, signal: AbortSignal) {
+async function discover(ctx: StepCtx, spec: TargetSpec, queries: string[], cands: Map<string, Cand>, outer: AbortSignal, done?: () => boolean) {
+  // `done` stops extraction early (pages in flight are abandoned); search results already in still count.
+  const stop = new AbortController();
+  const signal = anySignal(outer, stop.signal);
   const lists = await Promise.all(queries.map(q => soft(() => search(q, TOP_N, signal, ctx.run, targetsObjective(spec, ctx.snap.normalized?.goal.intent ?? ctx.snap.goal)), []).then(rs => rs.map(r => ({ ...r, q })))));
   const hits = new Map<string, Hit>();
   for (const r of lists.flat()) {
@@ -98,7 +122,8 @@ async function discover(ctx: StepCtx, spec: TargetSpec, queries: string[], cands
   }
 
   const pages = all.filter(r => !r.snippetOnly && !SKIP_PAGE.test(new URL(r.url).pathname)).slice(0, MAX_PAGES);
-  await Promise.all(pages.map(r => readPage(ctx, spec, cands, r, signal)));
+  if (done?.()) stop.abort();
+  await Promise.all(pages.map(r => readPage(ctx, spec, cands, r, signal).then(() => { if (done?.()) stop.abort(); })));
 
   addNamedFromResults(ctx, spec, cands, all);
 }
@@ -162,20 +187,30 @@ type Scores = Map<string, { fit: number; reason: string }>;
  * and the best fit ≥ 0.5. Model scores are kept across calls (`scores`); only people the model
  * never scored fall back to role matching (specFit).
  */
-async function pick(ctx: StepCtx, spec: TargetSpec, cands: Map<string, Cand>, scores: Scores): Promise<Target[]> {
+async function pick(ctx: StepCtx, spec: TargetSpec, cands: Map<string, Cand>, scores: Scores): Promise<{ picked: Target[]; fitMs: number | null }> {
   // Merges can retire ids; follow them to the surviving person.
-  const live = [...cands.values()].filter(c => ctx.snap.people[c.pid]);
-  if (!live.length) return [];
+  const found = [...cands.values()].filter(c => ctx.snap.people[c.pid]);
+  // An unnamed candidate needs an org: it's the only thing that tells their pages apart from a
+  // namesake's (D30). People the goal names are kept with or without one. The others are recorded
+  // as rejected (once) and never sent to the fit call.
+  for (const c of found) {
+    if (pickable(ctx, c) || ctx.snap.rejected.some(r => r.reason === "target_no_org" && r.to === c.pid)) continue;
+    reject(ctx, { url: c.url, from: "targets", to: c.pid, quote: c.quote, reason: "target_no_org" });
+  }
+  const live = found.filter(c => pickable(ctx, c));
+  if (!live.length) return { picked: [], fitMs: null };
   // A stable order (not arrival order), so a re-run sends the same prompt and hits the cache.
   const ordered = [...live].sort((a, b) => rank(b) - rank(a) || a.pid.localeCompare(b.pid));
   const fresh = ordered.filter(c => !scores.has(c.pid)).slice(0, MAX_FIT);
   const scored = [...ordered.filter(c => scores.has(c.pid)), ...fresh];
   const people: FitPerson[] = fresh.map(c => ({ id: c.pid, name: c.name, role: c.role ?? null, org: c.org ?? null, quote: c.quote, named: c.named >= 0 }));
   const { aboutA, goal } = inputs(ctx.snap);
+  const fit0 = Date.now();
   const out = ctx.signal.aborted || !people.length ? null : await llm({
     tier: "strong", tag: "fit", signal: ctx.signal, schema: fitPrompt.schema,
     prompt: fitPrompt.build({ aboutA, intent: goal.intent, people }),
   }, ctx.run);
+  const fitMs = people.length ? Date.now() - fit0 : null;
   const sent = new Set(people.map(p => p.id));
   for (const s of out?.scores ?? []) if (sent.has(s.id)) scores.set(s.id, { fit: s.fit, reason: s.reason });
   // Someone the model never scored (the call failed or ran out of time) is ranked by how well
@@ -187,14 +222,12 @@ async function pick(ctx: StepCtx, spec: TargetSpec, cands: Map<string, Cand>, sc
     (c.role ? `${c.role}${c.org ? ` at ${c.org}` : ""}${unscored(c) ? " (matched on role, not model-scored)" : ""}` : "Not scored");
 
   const named = scored.filter(c => c.named >= 0).sort((a, b) => a.named - b.named);
-  // An unnamed candidate needs an org: it's the only thing that tells their pages apart from a
-  // namesake's (D30). People the goal names are kept with or without one.
-  const hasOrg = (c: Cand) => !!(c.org || ctx.snap.people[c.pid]?.org);
-  const rest = scored.filter(c => c.named < 0 && hasOrg(c) && fitOf(c) >= MIN_FIT).sort((a, b) => fitOf(b) - fitOf(a));
-  return distinctPeople([...named, ...rest]).slice(0, getEnv().TARGETS).map(c => ({
+  const rest = scored.filter(c => c.named < 0 && fitOf(c) >= MIN_FIT).sort((a, b) => fitOf(b) - fitOf(a));
+  const picked = distinctPeople([...named, ...rest]).slice(0, getEnv().TARGETS).map(c => ({
     person: ctx.snap.people[c.pid], fit: round(fitOf(c)), fitReason: reasonOf(c),
     sourceUrl: c.url, sourceQuote: c.quote, named: c.named >= 0,
   }));
+  return { picked, fitMs };
 }
 
 const rank = (c: Cand) => (c.named >= 0 ? 2 : 0) + (c.role ? 1 : 0);

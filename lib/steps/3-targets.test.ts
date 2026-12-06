@@ -5,7 +5,7 @@ import { makeTestCtx } from "../testing/ctx";
 import { fakeNet, htmlPage, peopleUrl, resetNet, stubKeys, type FakeWorld } from "../testing/fakeNet";
 import type { RunSnapshot, TargetSpec } from "../types";
 import { cleanSpec } from "./2-spec";
-import { queriesFor, retryQueries, targets } from "./3-targets";
+import { queriesFor, retryBudget, retryQueries, targets } from "./3-targets";
 
 beforeEach(() => stubKeys());
 afterEach(() => resetNet());
@@ -109,5 +109,32 @@ describe("step 3 · targets", () => {
     expect(first.length * 5).toBeGreaterThan(12);
     expect(net.pages.filter(u => /^https:\/\/many\.example\/q\d/.test(u))).toHaveLength(12);
     expect(ctx.snap.retriedTargets).toBe(true);     // nothing found, so the example-org retry ran too
+  });
+
+  it("records an unnamed candidate with no org as rejected and never sends them to the fit call", async () => {
+    const w: FakeWorld = { ...world, llm: p => (p.startsWith("From this page") && peopleUrl(p) === URL.team
+      ? { people: [
+        { name: "Priya Shah", role: "Brand Marketing Lead", org: "Glow Recipe", quote: "Priya Shah, Brand Marketing Lead, joined Glow Recipe in 2023" },
+        { name: "Nina Volkova", role: "VP Global Partnerships", org: null, quote: "Nina Volkova leads global partnerships at Glow Recipe." },
+      ] }
+      : llmReply(p)) };
+    const pages = { ...world.pages, [URL.team]: htmlPage("Glow Recipe team", ["Priya Shah, Brand Marketing Lead, joined Glow Recipe in 2023 after six years in beauty retail.", "Nina Volkova leads global partnerships at Glow Recipe."]) };
+    const { ctx, net } = await run({ ...w, pages });
+    const nina = Object.values(ctx.snap.people).find(p => p.name === "Nina Volkova")!;
+    expect(nina).toBeDefined();
+    expect(ctx.snap.rejected.filter(r => r.to === nina.id)).toEqual([
+      { url: URL.team, from: "targets", to: nina.id, quote: "Nina Volkova leads global partnerships at Glow Recipe.", reason: "target_no_org" },
+    ]);
+    const fit = net.llm.filter(c => c.prompt.includes("Score each person 0-1"));
+    expect(fit.length).toBeGreaterThan(0);
+    expect(fit.some(c => c.prompt.includes("Nina Volkova"))).toBe(false);
+    expect(fit.some(c => c.prompt.includes("Priya Shah"))).toBe(true);
+  });
+
+  it("gives the retry round's fit call as long as round 1's took, plus a margin", () => {
+    expect(retryBudget(12_000, 6_000)).toBe(24_000 - 12_000 - 7_500);
+    expect(retryBudget(6_000, 1_000)).toBe(24_000 - 6_000 - 4_000);   // reserve floor
+    expect(retryBudget(11_000, null)).toBe(24_000 - 11_000 - 8_000);  // round 1 scored nobody
+    expect(retryBudget(23_000, 9_000)).toBe(2_000);                    // never under the floor
   });
 });
