@@ -326,6 +326,8 @@ type Card =
 
 A `client_tool` waits (≤ 5 min) for `POST /api/chat/tool-result` with its `callId` from the same owner; Stop (the client closing the stream) settles it as stopped. Waiting calls live in memory: the app is one process (D18). Client results: `browse` → `{ url, title, text, links }`; `linkedin_mutuals` → `{ targets: { dId, name, found, paths, note?, mutuals?: { name, headline?, location?, url }[], profileUrl? }[], status }`; `linkedin_sync_connections` → `{ read, saved, status }`.
 
+**Two clients, one contract.** The extension's side panel and the web app's `/chat` page (`app/chat/Chat.tsx`, `lib/client/chat.ts`; 06 § /chat) call the same four routes with the same bodies; no route is web-only. The web page sends `linkedin: true` and can't run client tools: it answers every `client_tool` with `ok: false` and an error that tells the model to say "That needs the StanLead extension: install it to let me browse and check LinkedIn." (`noExtensionResult`), so browsing and LinkedIn asks end in that sentence instead of a pointer to a menu the web app doesn't have. Handing the tool to an installed extension waits on a job route (`/api/li/jobs`, not on main yet).
+
 ### Personal CRM types and scout events (`lib/crm.ts`, `lib/crm-scout.ts`, D51)
 
 ```ts
