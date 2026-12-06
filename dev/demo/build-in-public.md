@@ -57,7 +57,7 @@ Tag the event and Stan on each post.
 >
 > Same tool for a brand deal, an investor, a contractor or a mentor.
 
-**Source:** DEVLOG "research works for any goal (D34)" (Tim + Claude, Sun Dec 6) in PR #65. **Post only once #65 is merged.**
+**Source:** DEVLOG "research works for any goal (D34)" (Tim + Claude, Sun Dec 6) (PR #65, merged).
 **Image:** `dev/docs/images/motion/after-desktop-input-v2.jpg` (the input screen with the agency, contractor and investor examples).
 
 ---

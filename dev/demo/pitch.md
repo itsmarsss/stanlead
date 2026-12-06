@@ -116,7 +116,7 @@ If the real vouch isn't recorded: a teammate plays the bridge, taps **Intro**, r
 
 > "We first tuned it on creators, and found the research had creator words built in: podcasts, campaigns. So the goal now decides what a connection looks like. For 'find a web design agency', it searched for case studies, clients and testimonials, and found the founder of a local agency with a 0.9 fit. A namesake used to slip through, too, so now a page only counts if it names the target's company."
 
-Source: DEVLOG "research works for any goal (D34)" (PR #65) and D30. **If PR #65 isn't merged before the demo, cut the agency sentence** and keep "the goal decides what a connection looks like" only if it's on `main`.
+Source: DEVLOG "research works for any goal (D34)" (PR #65) and D30.
 
 ### 2:40 · What's next (10 s)
 
@@ -167,7 +167,7 @@ Only these. Each one is measured, and the source is given. Say "synthetic" or "o
 | Namesakes went to zero on the same goal | run 1: 1 "verified" link was a namesake's, 5 of 6 leads about other people; run 6: 0 namesake links, 0 broker pages | DEVLOG 11:55 PM; D30, D31 |
 | Better prompts found more real links and fewer bad ones | verified links 4 → 9, rejected 4 → 0 (same goal) | DEVLOG ~7 PM, "Then" |
 | Writing got faster | a 60-word message 663 → 124 tokens, 4.2 → 1.4 s; with one tap, rank 1.4 s, messages 14 s | DEVLOG ~7 PM, "Reasoning effort" |
-| Any-goal research | agency goal: founder/owner of an Austin web design agency at fit 0.9; podcast goal: path + messages ~20 s after a tap | DEVLOG "research works for any goal (D34)", PR #65 (open at time of writing) |
+| Any-goal research | agency goal: founder/owner of an Austin web design agency at fit 0.9; podcast goal: path + messages ~20 s after a tap | DEVLOG "research works for any goal (D34)", PR #65 (merged at time of writing) |
 | Tests | 435 unit tests on `main` | DEVLOG Sun Dec 6, motion entry |
 | Real users | [N] tried, [M] recognised someone, [K] sent the ask | **#26, not measured yet** |
 | Spike: did people recognise anyone? | [result] | **#2, not measured yet** |
