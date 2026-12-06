@@ -101,6 +101,17 @@ export type RejectedEdge = {
     | "not_about_a";
 };
 
+// Shared places (D39): an event, org, school, show or campaign a page says someone took part in.
+// The quote passed verifyQuote on url, names the place, and the person is named within 600
+// characters of it. A match between A's places and someone else's is decided in code (lib/places.ts).
+export type PlaceType = "event" | "org" | "school" | "show" | "campaign";
+export type Place = { name: string; type: PlaceType; quote: string; url: string };
+export type SharedPlace = {
+  personId: string; place: { name: string; type: PlaceType };
+  aQuote: string; theirQuote: string; urls: string[];     // [A's page, their page]
+};
+export type Places = { found: Record<string, Place[]>; shared: SharedPlace[] };   // found: personId ("a" too) -> places
+
 // Path Cards
 export type Rung = "found" | "confirmed" | "vouched" | "accepted";
 export type VouchLevel = "intro" | "mention" | "advice" | "not_now";
@@ -130,7 +141,9 @@ export type RunSnapshot = {
   createdAt: number;
   profile: Profile; goal: string;
   normalized?: { aboutA: string; goal: Goal; aliases: string[]; handles: string[]; orgs: string[];
-                 isCreator: boolean; styleSamples: string[]; bookingUrl?: string };
+                 isCreator: boolean; styleSamples: string[]; bookingUrl?: string;
+                 // A's world, for lead affinity (D39). Optional: older runs omit them.
+                 schools?: string[]; locations?: string[]; platforms?: string[]; topics?: string[] };
   spec?: TargetSpec;
   targets: Target[];                                   // top 3
   people: Record<string, Person>;
@@ -152,4 +165,5 @@ export type RunSnapshot = {
   retriedTargets?: boolean;
   connections?: Connection[];                          // A's LinkedIn connections (#31), never emails
   partial?: { step: StepId; message: string };         // phase 2 stopped early after ranking (#79): paths kept
+  places?: Places;                                     // shared places (D39); older runs omit it
 };

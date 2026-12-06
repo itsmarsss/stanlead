@@ -19,6 +19,9 @@ export const schema = z.object({
     relation: z.string(),     // checked in code: an unknown word becomes "other" instead of failing the page
     quote: z.string(),
   })),
+  // D39: places the focal person took part in. Optional so a reply without them still parses;
+  // the type word and the quote are checked in code (lib/places.ts), never trusted.
+  places: z.array(z.object({ name: z.string(), type: z.string(), quote: z.string() })).nullish(),
 });
 
 export type OrbitOut = z.infer<typeof schema>;
@@ -47,6 +50,11 @@ Return JSON:
   "relation": "cofounded|worked_with|same_team|hosted|guest_of|coauthored|
                sponsored|collaborated|invested_in|mentored|other",
   "quote": "the exact sentence from the page that proves it, copied verbatim"
+}],
+"places":[{
+  "name": "Creator Week 2025",
+  "type": "event|org|school|show|campaign",
+  "quote": "the exact sentence from the page naming this place and ${f.name}, copied verbatim"
 }]}
 
 - "linked": the page states a direct relationship between this person and
@@ -64,7 +72,11 @@ Return JSON:
   Never use a sentence that only says "my guest" or "our team" without the name.
 - Full names only. A first name plus a handle is fine for creators.
 - Never infer a relationship from two names appearing on the same page.
-- Return {"people": []} if nothing qualifies.
+- "places": named events (with the year when the page gives one), organisations, schools,
+  shows or podcasts, and campaigns the page says ${f.name} took part in: spoke at, attended,
+  worked at, studied at, appeared on, ran. Use the name as the page writes it. The quote must
+  name both the place and ${f.name}. Never a generic word alone ("a panel", "the podcast").
+- Return {"people": [], "places": []} if nothing qualifies.
 PAGE (${i.url}, published ${i.date || "unknown"}):
 ${i.text}`;
 }

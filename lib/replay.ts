@@ -29,7 +29,7 @@ function copyResearch(dst: RunSnapshot, src: RunSnapshot) {
     normalized: c.normalized, spec: c.spec, targets: c.targets,
     people: { ...dst.people, ...c.people },
     edges: c.edges, near: c.near, aLinked: c.aLinked, suggested: c.suggested,
-    hooks: c.hooks, stats: c.stats, rejected: c.rejected, retriedTargets: c.retriedTargets,
+    hooks: c.hooks, places: c.places, stats: c.stats, rejected: c.rejected, retriedTargets: c.retriedTargets,
     stepTimings: { profile: c.stepTimings.profile, spec: c.stepTimings.spec, targets: c.stepTimings.targets, orbit: c.stepTimings.orbit },
   });
 }
