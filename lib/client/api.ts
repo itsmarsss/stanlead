@@ -7,7 +7,7 @@ import { streamEvents } from "./sse";
 
 export type RunMode = "auto" | "live" | "replay";
 export type KnowBody =
-  | { personId: string; closeness: 1 | 2 | 3; voiceNote?: string }
+  | { personId: string; closeness: 1 | 2 | 3; level?: 1 | 2 | 3 | 4 | 5; voiceNote?: string }
   | { personId: string; remove: true }
   | { personId: string; dismiss: true };
 export type CardLinks = { id: string; bridgeUrl: string; targetUrl: string };
@@ -142,4 +142,4 @@ export function makeApi(opts: ApiOptions) {
 export type Api = ReturnType<typeof makeApi>;
 
 export const knowBody = (k: Know): KnowBody =>
-  ({ personId: k.personId, closeness: k.closeness, ...(k.voiceNote ? { voiceNote: k.voiceNote } : {}) });
+  ({ personId: k.personId, closeness: k.closeness, ...(k.level ? { level: k.level } : {}), ...(k.voiceNote ? { voiceNote: k.voiceNote } : {}) });

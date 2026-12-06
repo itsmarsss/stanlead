@@ -239,7 +239,7 @@ export function applyKnow(h: RunHandle, body: KnowBody): KnowResult {
   if (!tapsOpen(h)) return { ok: false, status: 409, error: tapsClosedReason(h) };
   if ("remove" in body) delete h.snap.knows[pid];
   else if ("dismiss" in body) { if (!h.snap.dismissed.includes(pid)) h.snap.dismissed.push(pid); }
-  else h.snap.knows[pid] = { personId: pid, closeness: body.closeness, ...(body.voiceNote ? { voiceNote: body.voiceNote } : {}), at: Date.now() };
+  else h.snap.knows[pid] = { personId: pid, closeness: body.closeness, ...(body.level ? { level: body.level } : {}), ...(body.voiceNote ? { voiceNote: body.voiceNote } : {}), at: Date.now() };
   store.saveSnapshot(h.snap);
   if ("closeness" in body && body.voiceNote) onVoiceNote(h, pid);
   return { ok: true };

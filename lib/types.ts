@@ -39,7 +39,9 @@ export type Target = { person: Person; fit: number; fitReason: string; sourceUrl
 export type Ring = "linked" | "org";
 export type Near = { personId: string; ring: Ring };
 
-export type Know = { personId: string; closeness: 1 | 2 | 3; voiceNote?: string; at: number };
+// closeness drives scoring; level (additive) is the 1-5 the user picked on the "how well"
+// scale, kept so the modal shows it again. 0 (strangers) is never stored: it untaps.
+export type Know = { personId: string; closeness: 1 | 2 | 3; level?: 1 | 2 | 3 | 4 | 5; voiceNote?: string; at: number };
 
 export type ParsedNote = {
   closenessAdjust: -1 | 0 | 1;

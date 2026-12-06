@@ -1,12 +1,12 @@
 "use client";
 // Tap a chip → "do you know them?" (06 § Components → KnowPopover) as one compact modal: who
-// they are, Know well / Know a bit (keys 1 / 2), an optional voice or text note, and the
-// sources. Picking saves at once; the note is saved on Done or on close. Esc closes; Tab stays
+// they are, how well you know them on a 0-5 scale from strangers to close friends (keys 0-5;
+// 0 means you don't, and untaps), an optional voice or text note, and the sources. Picking saves at once; the note is saved on Done or on close. Esc closes; Tab stays
 // inside. A bottom sheet on phones.
 import { useEffect, useRef, useState } from "react";
 import type { Edge, Know, Person } from "@/lib/types";
 import { initials } from "@/lib/client/orbit";
-import { firstName } from "@/lib/client/labels";
+import { closenessOfLevel, firstName, LEVEL_LABEL, levelOf, type Level } from "@/lib/client/labels";
 import { SourceChip } from "./SourceChip";
 import { VoiceButton } from "./VoiceButton";
 
@@ -17,21 +17,18 @@ export type KnowPopoverProps = {
   know?: Know;
   suggestion?: { edge?: Edge; dismissed: boolean };   // "we think you know them", with the A-side receipt
   isTarget?: boolean;
-  onKnow: (closeness: 1 | 2 | 3, voiceNote?: string) => void;
+  onKnow: (closeness: 1 | 2 | 3, voiceNote?: string, level?: 1 | 2 | 3 | 4 | 5) => void;
   onRemove: () => void;
   onDismiss: () => void;
   onClose: () => void;
 };
 
-const LEVELS = [
-  { closeness: 3 as const, key: "1", label: "Know well" },
-  { closeness: 2 as const, key: "2", label: "Know a bit" },
-];
+const LEVELS: Level[] = [0, 1, 2, 3, 4, 5];
 
 export function KnowPopover(p: KnowPopoverProps) {
   const { person, know } = p;
   const first = firstName(person.name);
-  const [chosen, setChosen] = useState<2 | 3 | undefined>(know ? (know.closeness === 3 ? 3 : 2) : undefined);
+  const [chosen, setChosen] = useState<Level | undefined>(know ? levelOf(know) : undefined);
   const [note, setNote] = useState(know?.voiceNote ?? "");
   const [listening, setListening] = useState(false);
   const [voice, setVoice] = useState(true);
@@ -44,19 +41,22 @@ export function KnowPopover(p: KnowPopoverProps) {
   const close = () => {
     const { note: n, chosen: c, p: props } = latest.current;
     const saved = props.know?.voiceNote ?? "";
-    if (c && n.trim() !== saved) props.onKnow(c, n.trim() || undefined);
+    if (c && n.trim() !== saved) props.onKnow(closenessOfLevel(c), n.trim() || undefined, c);
     props.onClose();
   };
-  const pick = (c: 2 | 3) => {
-    setChosen(c);
+  const pick = (l: Level) => {
+    setChosen(l);
     setError("");
-    latest.current.p.onKnow(c, latest.current.note.trim() || undefined);
+    const props = latest.current.p;
+    // 0: you don't know them. Untap them, or set the suggestion aside.
+    if (l === 0) { if (props.know) props.onRemove(); else if (props.suggestion && !props.suggestion.dismissed) props.onDismiss(); return; }
+    props.onKnow(closenessOfLevel(l), latest.current.note.trim() || undefined, l);
     requestAnimationFrame(() => dialog.current?.querySelector<HTMLElement>("#voice-note")?.focus());
   };
   const pickRef = useRef(pick);
   pickRef.current = pick;
   const done = () => {
-    if (!chosen && note.trim()) { setError(`Pick Know well or Know a bit first.`); return; }
+    if (!chosen && note.trim()) { setError(`Pick how well you know ${first} first.`); return; }
     close();
   };
 
@@ -66,8 +66,8 @@ export function KnowPopover(p: KnowPopoverProps) {
       if (e.key === "Escape") { e.preventDefault(); close(); return; }
       const typing = e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement;
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
-      const level = LEVELS.find(l => l.key === e.key);
-      if (level) { e.preventDefault(); pickRef.current(level.closeness); }
+      const level = LEVELS.find(l => String(l) === e.key);
+      if (level !== undefined) { e.preventDefault(); pickRef.current(level); }
     };
     window.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
@@ -111,16 +111,23 @@ export function KnowPopover(p: KnowPopoverProps) {
               {p.suggestion?.edge && <span className="inline-flex flex-wrap items-center gap-2">Why: <SourceChip edge={p.suggestion.edge} size="sm" /></span>}
             </p>
           )}
-          <p id="know-line" className="text-[16px]">Do you know {first}?</p>
-          <div role="radiogroup" aria-label={`Do you know ${first}?`} className="seg">
+          <p id="know-line" className="text-[16px]">How well do you know {first}?</p>
+          <div role="radiogroup" aria-label={`How well do you know ${first}?`} className="scale">
             {LEVELS.map(l => (
-              <button key={l.key} type="button" role="radio" aria-checked={chosen === l.closeness} aria-keyshortcuts={l.key}
-                onClick={() => pick(l.closeness)} className={chosen === l.closeness ? "on" : ""}>
-                {l.label}<kbd aria-hidden>{l.key}</kbd>
+              <button key={l} type="button" role="radio" aria-checked={chosen === l} aria-keyshortcuts={String(l)}
+                aria-label={`${l}: ${LEVEL_LABEL[l]}`} title={LEVEL_LABEL[l]}
+                onClick={() => pick(l)} className={chosen === l ? "on" : chosen !== undefined && l < chosen ? "fill" : ""}>
+                {l}
               </button>
             ))}
           </div>
+          <p className="scale-ends" aria-hidden>
+            <span>{LEVEL_LABEL[0]}</span>
+            <b>{chosen !== undefined ? LEVEL_LABEL[chosen] : ""}</b>
+            <span>{LEVEL_LABEL[5]}</span>
+          </p>
 
+          {chosen !== 0 && <>
           <label htmlFor="voice-note" className="mt-1 flex items-center justify-between text-[14px] text-muted">
             <span>Voice note <span className="opacity-70">optional, how you know {first}</span></span>
             {listening && <span className="shimmer text-[13px] text-accent-strong">Listening…</span>}
@@ -133,6 +140,7 @@ export function KnowPopover(p: KnowPopoverProps) {
               onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); done(); } }}
               placeholder={voice ? `Hold the mic, or type: "we did two collabs"` : `"We did two collabs last year"`} />
           </div>
+          </>}
           {error && <p role="alert" className="text-[13px] text-[var(--err)]">{error}</p>}
 
           {hasSources && (

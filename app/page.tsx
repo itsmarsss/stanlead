@@ -203,10 +203,11 @@ export default function Home() {
   };
 
   // voiceNote: undefined keeps the saved note; "" clears it.
-  const onKnow = (personId: string, closeness: 1 | 2 | 3, voiceNote?: string) => {
+  const onKnow = (personId: string, closeness: 1 | 2 | 3, voiceNote?: string, level?: 1 | 2 | 3 | 4 | 5) => {
     const prev = latest.current.knows[personId];
     const note = voiceNote === undefined ? prev?.voiceNote : voiceNote || undefined;
-    const know: Know = { personId, closeness, voiceNote: note, at: Date.now() };
+    const lv = level ?? (prev && prev.closeness === closeness ? prev.level : undefined);
+    const know: Know = { personId, closeness, ...(lv ? { level: lv } : {}), voiceNote: note, at: Date.now() };
     dispatch({ type: "know", know });
     sendKnow(knowBody(know), () => dispatch(prev ? { type: "know", know: prev } : { type: "unknow", personId }));
   };

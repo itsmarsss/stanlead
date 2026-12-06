@@ -161,7 +161,7 @@ function OrbitRings(props: OrbitViewProps) {
 }
 
 function Lines({ g, placement, known, dKnown }: { g: Geometry; placement: Placement; known: (id: string) => boolean; dKnown: boolean }) {
-  const centre = { x: g.cx, y: g.cy - 40 };      // the circle, above the name block
+  const centre = { x: g.cx, y: g.cy - g.centre.h / 2 + 60 };   // the photo circle, at the top of the card
   const you = { x: g.you.x, y: g.you.y - 10 };
   const placed = Object.entries(placement).filter(([, p]) => p.slot >= 0);
   const paths = placed.filter(([id]) => known(id)).map(([id, p]) => {
@@ -202,7 +202,7 @@ function CentreNode({ g, target, known, onCentre }: { g: Geometry; target: Targe
   const p = target.person;
   const role = [p.headline, p.org].filter(Boolean).join(", ");
   return (
-    <div className="absolute flex flex-col items-center text-center" style={{ left: g.cx - g.centre.w / 2, top: g.cy - 100, width: g.centre.w }}>
+    <div className="absolute flex flex-col items-center text-center" style={{ left: g.cx - g.centre.w / 2, top: g.cy - g.centre.h / 2, width: g.centre.w }}>
       <Avatar name={p.name} photoUrl={p.photoUrl}
         className={`h-[120px] w-[120px] rounded-full border-4 border-surface bg-soft text-4xl font-semibold shadow-lift ${known
           ? "ring-2 ring-accent text-accent" : "ring-1 ring-line text-ink"}`} />
