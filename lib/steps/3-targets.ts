@@ -172,13 +172,30 @@ async function pick(ctx: StepCtx, spec: TargetSpec, cands: Map<string, Cand>): P
 
   const named = scored.filter(c => c.named >= 0).sort((a, b) => a.named - b.named);
   const rest = scored.filter(c => c.named < 0 && fitOf(c) >= MIN_FIT).sort((a, b) => fitOf(b) - fitOf(a));
-  return [...named, ...rest].slice(0, getEnv().TARGETS).map(c => ({
+  return distinctPeople([...named, ...rest]).slice(0, getEnv().TARGETS).map(c => ({
     person: ctx.snap.people[c.pid], fit: round(fitOf(c)), fitReason: reasonOf(c),
     sourceUrl: c.url, sourceQuote: c.quote, named: c.named >= 0,
   }));
 }
 
 const rank = (c: Cand) => (c.named >= 0 ? 2 : 0) + (c.role ? 1 : 0);
+
+// One target per real person: "Bill Baker @ Consonant" and "Bill Baker @ Consonant Skincare"
+// are the same founder (seen live). Same name + orgs where one's words contain the other's.
+export function distinctPeople<T extends Pick<Cand, "name" | "org">>(cs: T[]): T[] {
+  const out: T[] = [];
+  const words = (o?: string) => new Set(normOrg(o ?? "").split(" ").filter(Boolean));
+  const sameOrg = (a?: string, b?: string) => {
+    const x = words(a), y = words(b);
+    if (!x.size || !y.size) return true;
+    const [small, big] = x.size <= y.size ? [x, y] : [y, x];
+    return [...small].every(w => big.has(w));
+  };
+  for (const c of cs) {
+    if (!out.some(o => normName(o.name) === normName(c.name) && sameOrg(o.org, c.org))) out.push(c);
+  }
+  return out;
+}
 
 const ROLE_STOP = new Set(["and", "of", "the", "at", "for", "a", "an", "small", "indie", "brands", "brand", "manager", "lead", "head"]);
 const tokens = (s: string) => new Set(s.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2 && !ROLE_STOP.has(w)));

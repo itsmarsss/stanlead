@@ -28,6 +28,9 @@ type Msg = { role: "system"; content: string } | { role: "user"; content: string
 type CallBody = {
   model: string; temperature: number; max_tokens: number;
   response_format?: { type: "json_object" };
+  // OpenRouter's reasoning control. Claude 5.5 reasons by default and can't turn it off; "low"
+  // measured live: a 60-word message went from 663 tokens / 4.2 s to 124 tokens / 1.4 s.
+  reasoning?: { effort: "low" | "medium" | "high" };
   messages: Msg[];
 };
 type CallResult = { content: string; ms: number; usage: { prompt_tokens: number; completion_tokens: number } };
@@ -61,6 +64,7 @@ export async function llm<T>(o: LlmOpts<T>, h?: RunHandle): Promise<T | null> {
       model, temperature,
       max_tokens: o.maxTokens ?? (fast ? 1500 : 2500),
       response_format: noJsonMode.has(model) ? undefined : { type: "json_object" },
+      ...(getEnv().LLM_REASONING_EFFORT !== "default" ? { reasoning: { effort: getEnv().LLM_REASONING_EFFORT as "low" | "medium" | "high" } } : {}),
       messages: [
         ...(o.system ? [{ role: "system" as const, content: o.system }] : []),
         { role: "user" as const, content: vision
