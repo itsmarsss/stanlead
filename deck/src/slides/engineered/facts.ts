@@ -55,9 +55,9 @@ export const evalCheckCount = 28;
 // lib/replay.ts re-emits a completed source run's stored events, and phase 2 replays when the
 // taps match. Hence "text-model call" and "a saved run replays exactly".
 
-// Tests:`pnpm test` on main plus the deck, Dec 6: 1,422 tests in 112 files, all passing (the
+// Tests:`pnpm test` on main plus the deck, Dec 6: 1,533 tests in 122 files, all passing (the
 // lead's run; README's "921 tests across 73 files" predates it).
-export const tests = { count: 1422, files: 112 };
+export const tests = { count: 1533, files: 122 };
 
 // pitch.md "Numbers we can say": "about three to four cents" ($0.025–0.036 per fresh run, DEVLOG
 // Sat Dec 5, 11:55 PM). Shown as the spoken range.
