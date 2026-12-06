@@ -17,24 +17,39 @@ export function Logo({ sub, onClick }: { sub?: string; onClick?: () => void }) {
   const inner = (
     <>
       <Mark className="h-8 w-8 shrink-0" />
-      <span className="font-display text-[20px] font-extrabold tracking-tight">Bridge</span>
-      {sub && <span className="hidden text-[15px] font-medium text-muted sm:inline">{sub}</span>}
+      <span className="text-[20px] font-bold tracking-tight text-accent">Bridge</span>
+      {sub && <span className="hidden text-[14px] text-muted sm:inline">{sub}</span>}
     </>
   );
   return onClick
-    ? <button type="button" onClick={onClick} aria-label="Bridge: new goal" className="flex shrink-0 items-center gap-2 rounded-full">{inner}</button>
+    ? <button type="button" onClick={onClick} aria-label="Bridge: new goal" className="flex shrink-0 items-center gap-2 rounded-ctl">{inner}</button>
     : <span className="flex shrink-0 items-center gap-2">{inner}</span>;
 }
 
-// The top bar on Orbit and Results: the logo, the goal as a pill, and the screen's actions.
-export function TopBar({ goal, onHome, children }: { goal: string; onHome: () => void; children?: ReactNode }) {
+function SearchIcon() {
   return (
-    <header className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 pt-3 sm:px-6">
-      <Logo onClick={onHome} />
-      <p className="order-last min-w-0 basis-full truncate rounded-full bg-surface px-4 py-1.5 text-[15px] shadow-card ring-1 ring-line sm:order-none sm:basis-0 sm:flex-1 lg:max-w-[720px]" title={goal}>
-        <span className="font-semibold text-muted">Goal </span><span className="font-semibold">{goal || "…"}</span>
-      </p>
-      <div className="ml-auto flex shrink-0 items-center gap-1.5">{children}</div>
+    <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round">
+      <circle cx="10.5" cy="10.5" r="6.5" /><path d="m20 20-4.5-4.5" />
+    </svg>
+  );
+}
+
+// The sticky top bar on every app screen: the logo on the left, the goal as a compact search
+// pill in the middle (tap it to start a new goal), and the screen's actions on the right.
+export function TopBar({ goal, onHome, children }: { goal?: string; onHome: () => void; children?: ReactNode }) {
+  return (
+    <header className="sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur">
+      <div className="page flex flex-wrap items-center gap-x-4 gap-y-3 py-3 md:grid md:grid-cols-[1fr_minmax(0,560px)_1fr] md:flex-nowrap md:py-4">
+        <Logo onClick={onHome} />
+        {goal !== undefined && (
+          <button type="button" onClick={onHome} title={goal} aria-label={`Goal: ${goal}. Start a new goal`}
+            className="order-last flex h-12 w-full min-w-0 items-center gap-3 rounded-full border border-line bg-surface pl-5 pr-2 text-left shadow-card transition hover:shadow-lift md:order-none">
+            <span className="min-w-0 flex-1 truncate text-[15px] font-medium">{goal || "…"}</span>
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-white"><SearchIcon /></span>
+          </button>
+        )}
+        <div className="ml-auto flex shrink-0 items-center justify-end gap-2 md:col-start-3">{children}</div>
+      </div>
     </header>
   );
 }

@@ -1,20 +1,21 @@
 @import "tailwindcss";
 
-/* Tokens (06 § Visual design, D32). Bright and confident: warm white page, white cards with
-   soft shadows, pill buttons, one vivid accent. The accent is used only for the chosen path,
-   known chips, the ladder's current rung and the primary button. Every text colour pair here
-   meets WCAG AA (accent on white 4.9:1, muted on bg 5.3:1). */
+/* Tokens (06 § Visual design, D32). Calm and modern: a white page, one sans (Inter), hairline
+   borders and soft shadows, one radius for cards (16 px) and one for controls (12 px), and an
+   8 px spacing scale. The accent is used sparingly: the chosen path, known chips, the ladder's
+   current rung and the primary button. Every text colour pair meets WCAG AA (accent on white
+   4.9:1, muted on white 5.4:1, muted on soft 5.0:1). */
 :root {
-  --bg: #F8F7F4;  --surface: #FFFFFF;  --ink: #14141A;  --muted: #5F6672;  --line: #E8E6E1;
-  --soft: #F1F0EC;
-  --accent: #D61F69;  --accent-strong: #B5145A;  --accent-soft: #FDE8F0;
-  --ok: #15803D;  --ok-soft: #E8F6EC;  --warn: #B45309;  --warn-soft: #FEF3E2;
-  --radius: 20px;
-  --shadow: 0 1px 2px rgb(20 20 26 / .04), 0 6px 20px -8px rgb(20 20 26 / .12);
-  --shadow-lift: 0 2px 4px rgb(20 20 26 / .05), 0 16px 36px -12px rgb(20 20 26 / .22);
+  --bg: #FFFFFF;  --surface: #FFFFFF;  --ink: #222222;  --muted: #6A6A6A;  --line: #EBEBEB;
+  --soft: #F7F7F7;
+  --accent: #D61F69;  --accent-strong: #B5145A;  --accent-soft: #FDECF3;
+  --ok: #15803D;  --ok-soft: #EDF7F0;  --warn: #B45309;  --warn-soft: #FDF4E7;
+  --radius: 16px;  --radius-sm: 12px;
+  --shadow: 0 1px 2px rgb(0 0 0 / .04), 0 2px 8px rgb(0 0 0 / .05);
+  --shadow-lift: 0 2px 4px rgb(0 0 0 / .04), 0 8px 24px rgb(0 0 0 / .10);
   --font: var(--font-body), Inter, system-ui, sans-serif;
-  --display: var(--font-display), var(--font-body), system-ui, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --page: 1280px;
 }
 
 @theme inline {
@@ -32,74 +33,87 @@
   --color-warn: var(--warn);
   --color-warn-soft: var(--warn-soft);
   --radius-card: var(--radius);
+  --radius-ctl: var(--radius-sm);
   --shadow-card: var(--shadow);
   --shadow-lift: var(--shadow-lift);
   --font-sans: var(--font);
-  --font-display: var(--display);
+  --font-display: var(--font);
   --font-mono: var(--mono);
 }
 
 html, body { background: var(--bg); color: var(--ink); font-family: var(--font); }
 /* Projector sizes: body text at least 16 px. */
 body { font-size: 16px; line-height: 1.5; -webkit-tap-highlight-color: transparent; }
-h1, h2, h3, .font-display { font-family: var(--display); letter-spacing: -0.02em; }
+h1, h2, h3 { letter-spacing: -0.01em; }
 
 /* One visible focus style everywhere (keyboard only). */
-:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 ::selection { background: var(--accent-soft); }
 
 @layer components {
-  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+  /* The page container: one max width and one gutter on every screen. */
+  .page { width: 100%; max-width: var(--page); margin-inline: auto; padding-inline: 16px; }
+  @media (min-width: 640px) { .page { padding-inline: 24px; } }
+  @media (min-width: 1024px) { .page { padding-inline: 40px; } }
+
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+  .card-raised { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-lift); }
   .btn {
     display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
-    min-height: 44px; padding: .55rem 1.15rem; border-radius: 999px;
-    font-weight: 700; font-size: 16px; line-height: 1.2; white-space: nowrap;
-    transition: transform .15s ease, background-color .15s ease, box-shadow .15s ease, border-color .15s ease, color .15s ease;
+    min-height: 44px; padding: .5rem 1rem; border-radius: var(--radius-sm);
+    font-weight: 600; font-size: 16px; line-height: 1.2; white-space: nowrap;
+    transition: background-color .2s ease, border-color .2s ease, color .2s ease, box-shadow .2s ease, transform .1s ease;
   }
-  .btn:active:not(:disabled) { transform: scale(.97); }
-  .btn:disabled { opacity: .55; cursor: not-allowed; }
-  .btn-primary { background: var(--accent); color: #fff; box-shadow: 0 6px 18px -6px rgb(214 31 105 / .55); }
-  .btn-primary:hover:not(:disabled) { background: var(--accent-strong); transform: translateY(-1px); }
+  .btn:active:not(:disabled) { transform: scale(.98); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover:not(:disabled) { background: var(--accent-strong); }
   .btn-ink { background: var(--ink); color: #fff; }
-  .btn-ink:hover:not(:disabled) { background: #2A2A33; }
-  .btn-outline { background: var(--surface); color: var(--ink); border: 1.5px solid var(--line); }
-  .btn-outline:hover:not(:disabled) { border-color: var(--ink); }
-  .btn-ghost { color: var(--muted); padding-inline: .75rem; }
-  .btn-ghost:hover:not(:disabled) { color: var(--ink); background: var(--soft); }
-  .btn-sm { min-height: 36px; padding: .35rem .9rem; font-size: 14px; }
-  .btn-lg { min-height: 54px; padding: .8rem 1.6rem; font-size: 18px; }
+  .btn-ink:hover:not(:disabled) { background: #000; }
+  .btn-outline { background: var(--surface); color: var(--ink); border: 1px solid var(--ink); }
+  .btn-outline:hover:not(:disabled) { background: var(--soft); }
+  .btn-ghost { color: var(--ink); padding-inline: .75rem; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: transparent; }
+  .btn-ghost:hover:not(:disabled) { background: var(--soft); }
+  .btn-sm { min-height: 36px; padding: .375rem .875rem; font-size: 14px; }
+  .btn-lg { min-height: 52px; padding: .75rem 1.5rem; font-size: 16px; }
   .field {
-    width: 100%; background: var(--surface); border: 1.5px solid var(--line); border-radius: 14px;
-    padding: .65rem .9rem; outline: none; transition: border-color .15s, box-shadow .15s;
+    width: 100%; background: var(--surface); border: 1px solid #B0B0B0; border-radius: var(--radius-sm);
+    padding: .75rem 1rem; outline: none; transition: border-color .2s, box-shadow .2s;
   }
-  .field:focus { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
-  .field::placeholder { color: #8A909A; }
-  .eyebrow { font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .field:focus { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+  .field::placeholder { color: #6A6A6A; }
+  .label { display: block; font-size: 14px; font-weight: 600; }
+  .eyebrow { font-size: 13px; font-weight: 600; color: var(--muted); }
+  .section-title { font-size: 22px; font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; }
+  /* Skeletons: grey blocks that stand in for content while it loads. */
+  .skeleton { background: linear-gradient(90deg, var(--soft) 0%, #EFEFEF 50%, var(--soft) 100%); background-size: 200% 100%; animation: sheen 1.4s ease-in-out infinite; border-radius: 8px; }
+  .hover-lift { transition: box-shadow .2s ease, transform .2s ease; }
+  .hover-lift:hover { box-shadow: var(--shadow-lift); }
 }
 
-/* Motion (06 § Orbit view): chips arriving, the path drawing, the ladder climbing, and small
-   feedback on press. All off under reduced motion. */
-@keyframes chip-in { from { opacity: 0; transform: scale(.8); } to { opacity: 1; transform: scale(1); } }
-@keyframes fade-out { to { opacity: 0; transform: scale(.85); } }
+/* Motion (06 § Orbit view): people arriving, the path drawing, the ladder climbing, panels
+   opening. Short and quiet. All off under reduced motion. */
+@keyframes chip-in { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: scale(1); } }
+@keyframes fade-out { to { opacity: 0; transform: scale(.92); } }
 @keyframes draw { from { stroke-dashoffset: var(--len); } to { stroke-dashoffset: 0; } }
-@keyframes soft-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgb(214 31 105 / .45); } 60% { box-shadow: 0 0 0 12px rgb(214 31 105 / 0); } }
-@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-@keyframes shimmer { 0% { opacity: .45; } 50% { opacity: 1; } 100% { opacity: .45; } }
-@keyframes spin-slow { to { transform: rotate(360deg); } }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes shimmer { 0% { opacity: .5; } 50% { opacity: 1; } 100% { opacity: .5; } }
+@keyframes sheen { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 @keyframes sheet-up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes indeterminate { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 
-.chip-in { animation: chip-in 250ms cubic-bezier(.2,.8,.2,1) both; }
+.chip-in { animation: chip-in 320ms cubic-bezier(.2,.8,.2,1) both; }
 .chip-out { animation: fade-out 300ms ease-in forwards; pointer-events: none; }
 .slot { transition: transform 600ms cubic-bezier(.2,.8,.2,1), opacity 300ms; }
 .draw { stroke-dasharray: var(--len); animation: draw 600ms ease-out both; }
-.pulse { animation: soft-pulse 1.6s ease-out infinite; }
-.rise { animation: rise 300ms cubic-bezier(.2,.8,.2,1) both; }
+.rise { animation: rise 320ms cubic-bezier(.2,.8,.2,1) both; }
 .shimmer { animation: shimmer 1.6s ease-in-out infinite; }
-.spin-slow { animation: spin-slow 14s linear infinite; }
 .sheet-up { animation: sheet-up 260ms cubic-bezier(.2,.8,.2,1) both; }
+.progress-bar { transition: width 600ms cubic-bezier(.2,.8,.2,1); }
+.indeterminate { animation: indeterminate 1.4s ease-in-out infinite; }
 
 @media (prefers-reduced-motion: reduce) {
-  .chip-in, .chip-out, .draw, .pulse, .rise, .shimmer, .spin-slow, .sheet-up { animation: none !important; }
+  .chip-in, .chip-out, .draw, .rise, .shimmer, .sheet-up, .skeleton, .indeterminate { animation: none !important; }
   .chip-out { opacity: 0; }
-  .slot, .btn { transition: none !important; }
+  .slot, .btn, .progress-bar, .hover-lift { transition: none !important; }
 }

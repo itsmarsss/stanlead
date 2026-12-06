@@ -36,10 +36,10 @@ function cast(card: PublicCard) {
 export function PathCardView({ initial, token }: { initial: PublicCard; token?: string }) {
   const [card, setCard] = useState(initial);
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col gap-6 px-4 pb-36 pt-4">
-      <header className="flex items-center justify-between">
+    <main className="mx-auto flex min-h-dvh w-full max-w-[520px] flex-col gap-8 px-4 pb-36 pt-4 sm:px-6">
+      <header className="flex h-12 items-center justify-between border-b border-line pb-4 -mx-4 px-4 sm:-mx-6 sm:px-6 box-content">
         <Logo />
-        <span className="text-[15px] font-semibold text-muted">Path Card</span>
+        <span className="text-[14px] font-medium text-muted">Path Card</span>
       </header>
       {card.bridge && token
         ? <BridgeView card={card} token={token} onCard={setCard} />
@@ -53,7 +53,7 @@ export function PathCardView({ initial, token }: { initial: PublicCard; token?: 
 function Avatar({ person, accent }: { person: Person; accent?: boolean }) {
   const initials = person.name.split(/\s+/).map(w => w[0]).slice(0, 2).join("").toUpperCase();
   return (
-    <span aria-hidden className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full font-display text-[15px] font-bold ${accent ? "bg-ink text-white" : "bg-soft text-ink/80"}`}>
+    <span aria-hidden className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[15px] font-semibold ${accent ? "bg-ink text-white" : "bg-soft text-ink"}`}>
       {initials}
     </span>
   );
@@ -78,10 +78,10 @@ function Chain({ card, me }: { card: PublicCard; me?: string }) {
           <li key={id} className="flex gap-3">
             <div className="flex flex-col items-center">
               <Avatar person={person ?? { id, name: id, aliases: [], handles: [], urls: [] }} accent={isLast} />
-              {!isLast && <span aria-hidden className="my-1.5 w-0.5 flex-1 rounded bg-line" />}
+              {!isLast && <span aria-hidden className="my-1.5 w-px flex-1 bg-line" />}
             </div>
             <div className={`min-w-0 flex-1 ${isLast ? "" : "pb-4"}`}>
-              <p className="font-display text-[19px] font-bold leading-tight">{name(id)}</p>
+              <p className="text-[18px] font-semibold leading-tight">{name(id)}</p>
               {person && (person.headline || person.org) && id !== me && (
                 <p className="text-[14px] text-muted">{[person.headline, person.org].filter(Boolean).join(" · ")}</p>
               )}
@@ -109,18 +109,18 @@ function Chain({ card, me }: { card: PublicCard; me?: string }) {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="eyebrow">{title}</h2>
+      <h2 className="text-[18px] font-semibold">{title}</h2>
       {children}
     </section>
   );
 }
 
 const Panel = ({ children, className = "" }: { children: React.ReactNode; className?: string }) => (
-  <div className={`card p-4 sm:p-5 ${className}`}>{children}</div>
+  <div className={`card p-5 sm:p-6 ${className}`}>{children}</div>
 );
 
 function Quote({ text }: { text: string }) {
-  return <p className="whitespace-pre-line rounded-[22px] rounded-tl-md bg-surface px-4 py-3.5 text-[16px] leading-relaxed text-ink shadow-card ring-1 ring-line">{text}</p>;
+  return <p className="whitespace-pre-line rounded-card bg-soft px-5 py-4 text-[16px] leading-relaxed text-ink">{text}</p>;
 }
 
 async function share(url: string, title: string) {
@@ -156,8 +156,8 @@ function BridgeView({ card, token, onCard }: { card: PublicCard; token: string; 
   return (
     <>
       <section className="rise flex flex-col gap-3">
-        <h1 className="font-display text-[30px] font-extrabold leading-[1.1]">
-          {a.name} is asking you for an intro to <span className="text-accent">{d.name}</span>{d.org ? <span className="font-bold text-muted"> ({d.org})</span> : null}.
+        <h1 className="text-[26px] font-semibold leading-tight">
+          {a.name} is asking you for an intro to {d.name}{d.org ? <span className="font-normal text-muted"> ({d.org})</span> : null}.
         </h1>
         {card.a.about && <p className="text-[15px] text-muted">{card.a.about}</p>}
       </section>
@@ -176,15 +176,15 @@ function BridgeView({ card, token, onCard }: { card: PublicCard; token: string; 
         <Sent card={card} dName={d.name} dFirst={dFirst} aFirst={aFirst} targetUrl={targetUrl} onChange={() => { setEditing(true); setLevel(undefined); setAudio(undefined); }} />
       ) : (
         <Section title="Your answer">
-          <div role="radiogroup" aria-label="How would you like to help?" className="grid grid-cols-2 gap-2.5">
+          <div role="radiogroup" aria-label="How would you like to help?" className="grid grid-cols-2 gap-3">
             {LEVELS.map(l => {
               const on = l.id === level;
               return (
                 <button key={l.id} type="button" role="radio" aria-checked={on} onClick={() => { setLevel(l.id); setError(undefined); }}
-                  className={`flex min-h-[72px] flex-col items-start justify-center rounded-[20px] px-4 py-3 text-left transition active:scale-[.98] ${on
-                    ? "bg-accent text-white shadow-[0_10px_24px_-10px_rgb(214_31_105/.7)]" : "bg-surface shadow-card ring-1 ring-line hover:ring-ink/40"}`}>
-                  <span className="text-[17px] font-bold">{l.label}</span>
-                  <span className={`text-[13px] leading-snug ${on ? "text-white/85" : "text-muted"}`}>{l.sub}</span>
+                  className={`flex min-h-[72px] flex-col items-start justify-center rounded-ctl border px-4 py-3 text-left transition active:scale-[.98] ${on
+                    ? "border-ink bg-soft shadow-[0_0_0_1px_var(--ink)]" : "border-line bg-surface hover:border-ink"}`}>
+                  <span className="text-[16px] font-semibold">{l.label}</span>
+                  <span className="text-[13px] leading-snug text-muted">{l.sub}</span>
                 </button>
               );
             })}
@@ -196,11 +196,11 @@ function BridgeView({ card, token, onCard }: { card: PublicCard; token: string; 
             </div>
           )}
 
-          {error && <p role="alert" className="rounded-xl bg-warn-soft px-3 py-2 text-[15px] font-medium text-warn">Couldn&apos;t send: {error}</p>}
+          {error && <p role="alert" className="rounded-ctl bg-warn-soft px-4 py-3 text-[15px] font-medium text-warn">Couldn&apos;t send: {error}</p>}
 
           {chosen && (
-            <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 px-4 pb-[max(env(safe-area-inset-bottom),16px)] pt-3 backdrop-blur">
-              <div className="mx-auto max-w-[480px]">
+            <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface px-4 pb-[max(env(safe-area-inset-bottom),16px)] pt-3">
+              <div className="mx-auto max-w-[520px] sm:px-2">
                 <button type="button" onClick={send} disabled={sending} className="btn btn-primary btn-lg w-full">
                   {sending ? "Sending…" : chosen.voice ? (audio ? `Send ${chosen.label} + voice note` : `Send ${chosen.label}, no voice note`) : `Send “${chosen.label}”`}
                 </button>
@@ -222,7 +222,7 @@ function Sent({ card, dName, dFirst, aFirst, targetUrl, onChange }: {
   return (
     <section className="rise flex flex-col gap-3" aria-live="polite">
       <Panel className="flex flex-col gap-3">
-        <p className="flex items-center gap-2.5 font-display text-[20px] font-bold leading-tight">
+        <p className="flex items-center gap-3 text-[20px] font-semibold leading-tight">
           <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ok text-white">✓</span>
           {forward ? "Thanks! Now send " + dFirst + " this link:" : `Thanks. ${aFirst} will see your answer.`}
         </p>
@@ -241,7 +241,7 @@ function Sent({ card, dName, dFirst, aFirst, targetUrl, onChange }: {
             </div>
             {card.forwardable && (
               <details className="group">
-                <summary className="min-h-11 cursor-pointer py-2 text-[15px] font-semibold text-muted hover:text-ink">A note to send with it</summary>
+                <summary className="min-h-11 cursor-pointer py-2 text-[15px] font-medium text-ink underline-offset-4 hover:underline">A note to send with it</summary>
                 <div className="flex flex-col gap-2">
                   <Quote text={card.forwardable} />
                   <div className="self-start"><CopyButton text={`${card.forwardable}\n\n${targetUrl}`} label="Copy note + link" /></div>
@@ -310,8 +310,8 @@ function TargetView({ card, onCard }: { card: PublicCard; onCard: (c: PublicCard
       <Ladder rung={card.rung} variant="stepper" />
 
       <section className="rise flex flex-col gap-2">
-        <h1 className="font-display text-[32px] font-extrabold leading-[1.08]">{a.name} would like to talk with you</h1>
-        <p className="text-[18px] leading-snug">about <span className="font-bold">{card.goal.charAt(0).toLowerCase() + card.goal.slice(1)}</span>.</p>
+        <h1 className="text-[26px] font-semibold leading-tight">{a.name} would like to talk with you</h1>
+        <p className="text-[17px] leading-snug">about <span className="font-semibold">{card.goal.charAt(0).toLowerCase() + card.goal.slice(1)}</span>.</p>
         {card.a.about && <p className="text-[15px] text-muted">{card.a.about}</p>}
       </section>
 
@@ -338,12 +338,12 @@ function TargetView({ card, onCard }: { card: PublicCard; onCard: (c: PublicCard
         <Section title="Things to talk about">
           <ul className="flex flex-col gap-2">
             {card.talkingPointsWithD.map((t, i) => (
-              <li key={i} className="card flex flex-col gap-2 px-4 py-3.5 text-[16px]">
+              <li key={i} className="card flex flex-col gap-3 p-5 text-[16px]">
                 {t.point}
                 {t.url && (
                   <a href={t.url} target="_blank" rel="noopener noreferrer"
-                    className="inline-flex min-h-8 items-center gap-1 self-start rounded-full bg-ok-soft px-3 py-0.5 text-[13px] font-semibold text-[#14532D] ring-1 ring-ok/15 hover:ring-ok/50">
-                    <span className="text-ok" aria-hidden>✓</span>{domainOf(t.url) ?? "source"} ↗
+                    className="inline-flex min-h-8 items-center gap-1 self-start rounded-full bg-ok-soft px-3 py-0.5 text-[13px] font-medium text-[#14532D] ring-1 ring-ok/15 hover:ring-ok/50">
+                    <span className="text-ok" aria-hidden>✓</span>{domainOf(t.url) ?? "source"}
                   </a>
                 )}
               </li>
@@ -354,11 +354,11 @@ function TargetView({ card, onCard }: { card: PublicCard; onCard: (c: PublicCard
 
       <p className="text-center text-[13px] text-muted">Each source opens the public page. Only people on the path are shown.</p>
 
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 px-4 pb-[max(env(safe-area-inset-bottom),16px)] pt-3 backdrop-blur">
-        <div className="mx-auto flex max-w-[480px] flex-col gap-1.5">
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface px-4 pb-[max(env(safe-area-inset-bottom),16px)] pt-3">
+        <div className="mx-auto flex max-w-[520px] flex-col gap-2 sm:px-2">
           {booked === "error" && <p role="alert" className="text-center text-[14px] text-warn">Couldn&apos;t record that. Try again.</p>}
           {accepted && !bookingUrl ? (
-            <p className="rounded-2xl bg-ok-soft px-4 py-3 text-center text-[15px] font-semibold text-[#14532D]">
+            <p className="rounded-ctl bg-ok-soft px-4 py-3 text-center text-[15px] font-medium text-[#14532D]">
               {aFirst} will reach out.{bFirst ? ` Reply to ${bFirst}'s message to say yes.` : ""}
             </p>
           ) : bookingUrl ? (

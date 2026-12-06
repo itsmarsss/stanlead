@@ -9,9 +9,8 @@ export const contentType = "image/png";
 
 export default function Image() {
   return new ImageResponse(
-    <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", width: "100%", height: "100%", background: "#F8F7F4", padding: 80, fontFamily: "Noto Sans" }}>
-      <div style={{ display: "flex", position: "absolute", top: -260, right: -180, width: 760, height: 760, borderRadius: 999, background: "#FDE8F0" }} />
-      <div style={{ display: "flex", alignItems: "center", gap: 20, fontSize: 44, color: "#14141A" }}>
+    <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", width: "100%", height: "100%", background: "#FFFFFF", padding: 80, fontFamily: "Noto Sans" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 20, fontSize: 44, color: "#222222" }}>
         <svg width={64} height={64} viewBox="0 0 64 64">
           <rect width="64" height="64" rx="18" fill="#D61F69" />
           <path d="M14 42c4-13 10-19 18-19s14 6 18 19" fill="none" stroke="#fff" strokeWidth="6" strokeLinecap="round" />
@@ -19,8 +18,8 @@ export default function Image() {
         </svg>
         <div style={{ display: "flex" }}>Bridge</div>
       </div>
-      <div style={{ display: "flex", marginTop: 48, fontSize: 84, lineHeight: 1.05, color: "#14141A", maxWidth: 900 }}>Find your warm intro.</div>
-      <div style={{ display: "flex", marginTop: 24, fontSize: 36, color: "#5F6672", maxWidth: 900 }}>Say a goal. We find who can say yes, and who you know near them.</div>
+      <div style={{ display: "flex", marginTop: 48, fontSize: 72, lineHeight: 1.1, color: "#222222", maxWidth: 900 }}>Find your warm intro.</div>
+      <div style={{ display: "flex", marginTop: 24, fontSize: 36, color: "#6A6A6A", maxWidth: 900 }}>Say a goal. We find who can say yes, and who you know near them.</div>
     </div>,
     size,
   );

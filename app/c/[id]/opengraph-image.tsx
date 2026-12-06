@@ -12,7 +12,7 @@ export const alt = "A Bridge Path Card";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-const C = { bg: "#F8F7F4", surface: "#FFFFFF", ink: "#14141A", muted: "#5F6672", line: "#E8E6E1", accent: "#D61F69", soft: "#FDE8F0", ok: "#15803D" };
+const C = { bg: "#FFFFFF", surface: "#FFFFFF", ink: "#222222", muted: "#6A6A6A", line: "#EBEBEB", accent: "#D61F69", soft: "#F7F7F7", ok: "#15803D" };
 const RUNGS = Object.keys(RUNG_LABEL) as Rung[];
 
 export default async function Image({ params }: { params: Promise<{ id: string }> }) {
@@ -28,7 +28,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
           <div key={i} style={{ display: "flex", alignItems: "center", gap: 16 }}>
             {i > 0 && <div style={{ display: "flex", fontSize: 44, color: C.muted }}>→</div>}
             <div style={{
-              display: "flex", padding: "14px 30px", borderRadius: 999, fontSize: 44, fontWeight: 700,
+              display: "flex", padding: "14px 30px", borderRadius: 999, fontSize: 44, fontWeight: 600,
               background: i === s.chain.length - 1 ? C.ink : C.surface,
               color: i === s.chain.length - 1 ? "#FFFFFF" : C.ink,
               border: `2px solid ${i === s.chain.length - 1 ? C.ink : C.line}`,
@@ -51,7 +51,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
           </div>
         ))}
       </div>
-      {s.vouchedBy && <div style={{ display: "flex", alignSelf: "flex-start", marginTop: 28, padding: "8px 22px", borderRadius: 999, background: "#E8F6EC", fontSize: 34, color: C.ok }}>{`Vouched by ${s.vouchedBy}`}</div>}
+      {s.vouchedBy && <div style={{ display: "flex", alignSelf: "flex-start", marginTop: 28, padding: "8px 22px", borderRadius: 999, background: "#EDF7F0", fontSize: 34, color: C.ok }}>{`Vouched by ${s.vouchedBy}`}</div>}
     </Frame>,
     size,
   );
@@ -70,7 +70,6 @@ function Check({ color }: { color: string }) {
 function Frame({ children, footer = "Every link backed by a public source." }: { children: React.ReactNode; footer?: string }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", background: C.bg, padding: 56, fontFamily: "Noto Sans" }}>
-      <div style={{ display: "flex", position: "absolute", top: -260, right: -200, width: 760, height: 760, borderRadius: 999, background: C.soft }} />
       <div style={{ display: "flex", alignItems: "center", gap: 16, fontSize: 34, color: C.ink, flexShrink: 0 }}>
         <BridgeMark />
         <div style={{ display: "flex", fontWeight: 700 }}>Bridge</div>

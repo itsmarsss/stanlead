@@ -31,20 +31,22 @@ export function HonestyCounter({ stats, people, loadRejected }: {
   const name = (id: string) => id === "a" ? "you" : people[id]?.name ?? id;
 
   return (
-    <section aria-label="Honesty counter" className="card p-3">
-      <div className="grid grid-cols-3 gap-2 text-center" aria-live="polite">
-        <Stat n={n.pagesRead} label="pages read" />
-        <Stat n={n.edgesVerified} label="links verified" tone="text-ok" />
+    <section aria-label="Honesty counter" className="text-[14px] text-muted">
+      <p aria-live="polite" className="flex flex-wrap items-center gap-x-2">
+        <span><b className="font-semibold tabular-nums text-ink">{n.pagesRead}</b> pages read</span>
+        <span aria-hidden>·</span>
+        <span><b className="font-semibold tabular-nums text-ink">{n.edgesVerified}</b> links verified</span>
+        <span aria-hidden>·</span>
         <button type="button" onClick={toggle} aria-expanded={open}
-          className="rounded-2xl transition hover:bg-warn-soft">
-          <Stat n={n.edgesRejected} label="rejected" tone="text-warn" underline />
+          className="inline-flex min-h-6 items-center gap-1 rounded underline decoration-dotted underline-offset-4 transition hover:text-ink">
+          <b className="font-semibold tabular-nums text-ink">{n.edgesRejected}</b> rejected
         </button>
-      </div>
+      </p>
       {open && (
-        <div className="rise mt-2 max-h-56 overflow-y-auto border-t border-line px-1 pt-2 text-sm">
-          <p className="mb-1.5 text-muted">Links no page backed up. Thrown out.</p>
+        <div className="rise mt-3 max-h-56 overflow-y-auto rounded-ctl border border-line p-3 text-sm text-ink">
+          <p className="mb-2 text-muted">Links no page backed up. Thrown out.</p>
           {error && <p className="text-muted">Not available for this run ({error}).</p>}
-          {!error && !list && <p className="shimmer text-muted">Loading…</p>}
+          {!error && !list && <div className="flex flex-col gap-2" aria-label="Loading"><span className="skeleton h-4 w-3/4" /><span className="skeleton h-4 w-1/2" /></div>}
           {list && !list.length && <p className="text-muted">Nothing rejected yet.</p>}
           <ul className="flex flex-col gap-2">
             {list?.map((r, i) => (
@@ -59,14 +61,5 @@ export function HonestyCounter({ stats, people, loadRejected }: {
         </div>
       )}
     </section>
-  );
-}
-
-function Stat({ n, label, tone = "", underline }: { n: number; label: string; tone?: string; underline?: boolean }) {
-  return (
-    <span className="flex flex-col items-center py-1.5">
-      <b className={`font-display text-[26px] font-extrabold leading-none tabular-nums ${tone}`}>{n}</b>
-      <span className={`mt-1 text-[13px] font-medium text-muted ${underline ? "underline decoration-dotted underline-offset-4" : ""}`}>{label}</span>
-    </span>
   );
 }

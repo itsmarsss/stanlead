@@ -342,7 +342,7 @@ export default function Home() {
       {screen}
       <DebugOverlay state={s} />
       {toast && (
-        <div role="status" className="rise fixed inset-x-4 bottom-24 z-50 mx-auto max-w-md rounded-full bg-ink px-5 py-3 text-center text-[15px] font-medium text-white shadow-lift lg:bottom-6">
+        <div role="status" className="rise fixed inset-x-4 bottom-24 z-50 mx-auto max-w-md rounded-ctl bg-ink px-5 py-3 text-center text-[15px] font-medium text-white shadow-lift lg:bottom-6">
           {toast}
         </div>
       )}
@@ -350,12 +350,25 @@ export default function Home() {
   );
 }
 
-// Before the URL is read (one frame) and while a stored run loads: the mark, nothing that shifts.
+// Before the URL is read (one frame) and while a stored run loads: a skeleton of the app's
+// layout (top bar, tabs, the main card and the side panel), so nothing jumps when it arrives.
 function Loading({ text }: { text?: string }) {
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center gap-4" aria-busy="true">
-      <Mark className={`h-12 w-12 ${text ? "shimmer" : "opacity-0"}`} />
-      {text && <p role="status" className="font-semibold text-muted">{text}</p>}
-    </main>
+    <div className={`min-h-dvh ${text ? "" : "opacity-0"}`} aria-busy="true">
+      <header className="border-b border-line">
+        <div className="page flex h-[73px] items-center gap-4 md:h-20">
+          <Mark className="h-8 w-8" />
+          <span className="skeleton mx-auto hidden h-12 w-full max-w-[560px] !rounded-full md:block" />
+        </div>
+      </header>
+      <main className="page grid gap-8 pt-8 lg:grid-cols-[minmax(0,1fr)_360px]">
+        {text && <p role="status" className="sr-only">{text}</p>}
+        <div className="flex flex-col gap-6">
+          <div className="flex gap-3">{[0, 1, 2].map(i => <span key={i} className="skeleton h-[70px] w-[240px] shrink-0 !rounded-card" />)}</div>
+          <span className="skeleton h-[420px] !rounded-card" />
+        </div>
+        <span className="skeleton hidden h-[320px] !rounded-card lg:block" />
+      </main>
+    </div>
   );
 }
