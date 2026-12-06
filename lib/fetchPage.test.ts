@@ -85,6 +85,9 @@ describe("cleanText", () => {
     const raw = "Menu\n  Home  \nMenu\nThis   is a long enough line of actual content here.\nMenu\nHome\nHome";
     expect(cleanText(raw)).toBe("This is a long enough line of actual content here.");
   });
+  it("keepShort keeps every short line, repeated or not", () => {
+    expect(cleanText("Menu\nMenu\nBook a call\nMenu", [], true)).toBe("Menu\nMenu\nBook a call\nMenu");
+  });
   it("caps at ~12k characters and keeps a window around a late focal name", () => {
     const filler = Array.from({ length: 400 }, (_, i) => `Filler sentence number ${i} without names.`).join("\n");
     const out = cleanText(filler + "\nHere Maya Lee hosted the panel.\n" + filler, ["Maya Lee"]);
@@ -122,6 +125,23 @@ describe("fetchPage", () => {
     expect(ua).toMatch(/Chrome\//);
     await fetchPage("https://creatorweek.example/2025/panels");
     expect(seen).toHaveLength(1);
+  });
+
+  it("keepShort (A's own page) adds ownText with the bio Readability drops; text is unchanged", async () => {
+    const stan = readFileSync(new URL("../eval/fixtures/pages/stan-store.html", import.meta.url), "utf8");
+    const seen = fake(() => html(stan));
+    const plain = await fetchPage("https://stan.store/kaybeauty");
+    expect(plain).not.toHaveProperty("ownText");
+    expect(plain!.text).not.toContain("tiny Toronto bathroom");
+    // The cached page has no ownText, so a keepShort read fetches again and caches both.
+    const own = await fetchPage("https://stan.store/kaybeauty", undefined, { keepShort: true });
+    expect(own!.text).toBe(plain!.text);
+    expect(own!.ownText).toContain("Honest skincare for oily and acne-prone skin, filmed in a tiny Toronto bathroom.");
+    expect(own!.ownText).toContain("30 minutes on Zoom: we go through your shelf");
+    expect(seen).toHaveLength(2);
+    expect(await fetchPage("https://stan.store/kaybeauty", undefined, { keepShort: true })).toEqual(own);
+    expect((await fetchPage("https://stan.store/kaybeauty"))!.text).toBe(plain!.text);
+    expect(seen).toHaveLength(2);
   });
 
   it("doesn't cache a read that was aborted (step timeout, Find my path)", async () => {
