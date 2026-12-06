@@ -1,7 +1,7 @@
 // The why prompt states each link the right way round (round three: "Ale … was a guest of Glen
 // Schofield" when Ale hosted Glen), and the linter catches a why that turns one around.
 import { describe, expect, it } from "vitest";
-import { whyInverted } from "../messages.lint";
+import { whyInverted, whyPronoun } from "../messages.lint";
 import { orientLinks, whyPrompt, type WhyPath } from "./why";
 
 // Live run b2: stored ale-gengis-penno -> glen-schofield guest_of for "Ale with Glen Schofield,
@@ -45,5 +45,11 @@ describe("why: link direction", () => {
     expect(whyInverted("You know Glen Schofield, and Glen hosted Ale on a panel.", links)).not.toBeNull();
     expect(whyInverted("You know Glen Schofield, who was a guest on Ale Penno's The Party Is Full; the thinnest link is that single episode.", links)).toBeNull();
     expect(whyInverted("You know Glen Schofield, and Ale Penno hosted Glen on The Party Is Full.", links)).toBeNull();
+  });
+
+  it("round four: no pronoun nothing given uses; the linter names one for step 6", () => {
+    expect(whyPrompt.build([b2])).toContain("Never write he, she, his, her, him or hers for anyone unless an evidence quote");
+    expect(whyPronoun("You know Glen Schofield, and Ale hosted him on The Party Is Full.", b2)).toContain('"him"');
+    expect(whyPronoun("You know Glen Schofield, and Ale hosted Glen on The Party Is Full.", b2)).toBeNull();
   });
 });

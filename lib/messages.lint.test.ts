@@ -2,7 +2,7 @@
 // recorded demo messages passing the rules that need no inputs.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { citedUrls, hookWhen, inventedAudience, jargonIn, lintMessages, offersIn, offerTitlesIn, unknownOffers, type LintRule } from "./messages.lint";
+import { askIsQuestion, BLOCKING, citedUrls, fixPronouns, greetsByName, hookWhen, inventedAudience, inventedClaims, jargonIn, lintMessages, offersIn, offerTitlesIn, repairMessages, sourcedPoints, unclaim, unknownOffers, whyPronoun, type LintRule } from "./messages.lint";
 import type { MessagesInput } from "./prompts/messages";
 import type { Messages } from "./types";
 
@@ -16,7 +16,7 @@ const input = (over: Partial<MessagesInput> = {}): MessagesInput => ({
 });
 
 const good = (): Messages => ({
-  toB: "Hey Jordan, since our night routine collab I keep thinking about your brand-creator trust panel with Maya. Could you intro me to Maya? The creator fund fits my oily-skin reviews. I wrote a blurb you can forward. If now's a bad time, no worries.",
+  toB: "Hey Jordan, since our night routine collab, your brand-creator trust panel with Maya is why I'm asking you. Could you intro me to Maya? The creator fund fits my oily-skin reviews. I wrote a blurb you can forward. If now's a bad time, no worries.",
   forwardable: "Wanted to introduce Kay Brooks, who reviews skincare for oily skin. Maya's creator fund pays for long-term reviews, which is what Kay makes. Want me to connect you two by email?",
   toD: "Hi Maya, your creator fund for long-term reviews is why I'm writing. I review oily-skin products on YouTube. Could I send you a sample review?",
   subjectLine: "Long-term reviews for the creator fund",
@@ -60,7 +60,7 @@ describe("lintMessages", () => {
 
   it("flattery adjectives in the opener", () => {
     const m = good();
-    m.toD = "Hi Maya, your amazing creator fund is why I'm writing.";
+    m.toD = "Hi Maya, your amazing creator fund is why I'm writing. Could I send a sample?";
     expect(rules(m)).toEqual(["toD:flattery"]);
   });
 
@@ -77,7 +77,7 @@ describe("lintMessages", () => {
   it("the forward names A and ties A to D's work; the opener leads with D's recent thing", () => {
     const m = good();
     m.forwardable = "Wanted to introduce someone great who makes videos. Can I send you their email?";
-    m.toD = "Hi Maya, I make honest videos about oily skin on YouTube every single Sunday and I would really like to talk with your team about a paid series. Your creator fund came up too.";
+    m.toD = "Hi Maya, I make honest videos about oily skin on YouTube every single Sunday and I would really like to talk with your team about a paid series. Your creator fund came up too. Could I send a sample?";
     expect(rules(m)).toEqual(["forwardable:a_name", "forwardable:d_work", "toD:hook_first"]);
   });
 
@@ -114,7 +114,7 @@ describe("lintMessages", () => {
       expect(jargonIn(p), p).toBeNull();
     }
     const m = good();
-    m.toD = "Hi Maya, your creator fund for long-term reviews, per the org evidence.";
+    m.toD = "Hi Maya, your creator fund for long-term reviews, per the org evidence. Could I send a sample?";
     expect(rules(m)).toEqual(["toD:jargon"]);
   });
 
@@ -131,16 +131,16 @@ describe("lintMessages", () => {
     const m = good();
     m.talkingPoints.withB = ["Mention we know each other a bit", "The intro to Maya", "Our night routine collab"];
     m.talkingPoints.withD = [{ point: "Your journey", url: null }, { point: "Propose a 15-minute call", url: null }, { point: "Tariffs on steel imports", url: null }];
-    expect(rules(m)).toEqual(["withB:instruction_point", "withD:generic_point", "withD:instruction_point", "withD:untied_point"]);
+    expect(rules(m)).toEqual(["withB:instruction_point", "withD:generic_point", "withD:instruction_point", "withD:untied_point", "withD:few_points"]);
   });
 
   it("every url or domain cited is one of the inputs' receipts", () => {
     const m = good();
-    m.toD = "Hi Maya, your creator fund (glowrecipe.example/blog/creator-fund) is why I'm writing. More at kaybeauty.example/rates.";
+    m.toD = "Hi Maya, your creator fund (glowrecipe.example/blog/creator-fund) is why I'm writing. More at kaybeauty.example/rates. Could I send a sample?";
     m.talkingPoints.withD[1] = { point: "The brand-creator trust panel", url: "https://made-up.example/x" };
     expect(rules(m)).toEqual(["withD:unknown_url", "toD:unknown_url"]);
     expect(lintMessages(m, input()).issues.find(x => x.field === "toD")?.detail).toBe("kaybeauty.example/rates");
-    m.toD = "Hi Maya, your creator fund is why I'm writing; see creatorweek.example for the panel.";
+    m.toD = "Hi Maya, your creator fund is why I'm writing; see creatorweek.example for the panel. Could I send a sample?";
     expect(has(m, "unknown_url")).toBe(true);    // still the made-up talking-point link
     m.talkingPoints.withD[1].url = null;
     expect(rules(m)).toEqual([]);
@@ -159,7 +159,7 @@ describe("A's offers (D44 follow-up)", () => {
   it("one real offer, in the title's words or a shorter piece, passes", () => {
     for (const p of ["I run a 4-week oily-skin routine course for people with acne-prone skin.", "I teach a routine course for acne-prone skin.", "My Routine Course is for acne-prone skin."]) {
       const m = good();
-      m.toD = `${toD} ${p}`;
+      m.toD = `${toD} ${p} Could I send a sample?`;
       expect(rules(m, withOffers()), p).toEqual([]);
     }
   });
@@ -167,30 +167,30 @@ describe("A's offers (D44 follow-up)", () => {
   it("an offer A doesn't sell fails, Title Case or quoted; D's own titled things from the hooks don't", () => {
     for (const p of ["I also run the Glass Skin Masterclass.", 'My "Acne Reset Bootcamp" sold out.', "Kay's Dewy Skin Course is for oily skin."]) {
       const m = good();
-      m.toD = `${toD} ${p}`;
+      m.toD = `${toD} ${p} Could I send a sample?`;
       expect(rules(m, withOffers()), p).toEqual(["toD:offer_unknown"]);
     }
     const m = good();
-    m.toD = `${toD} Your Creator Program sounds like a fit.`;
+    m.toD = `${toD} Your Creator Program sounds like a fit. Could I send a sample?`;
     expect(rules(m, withOffers({ hooks: [{ hook: "Opened the Glow Creator Program to long-term reviewers", url: "https://glowrecipe.example/blog/creator-fund", date: "2026-01-20" }] }))).toEqual([]);
     expect(unknownOffers("I run the Glass Skin Masterclass and a Routine Call.", OFFERS)).toEqual(["Glass Skin Masterclass"]);
   });
 
   it("two offers in one message fail", () => {
     const m = good();
-    m.toD = `${toD} I run a routine course and a routine call for acne-prone skin.`;
+    m.toD = `${toD} I run a routine course and a routine call for acne-prone skin. Could I send a sample?`;
     expect(rules(m, withOffers())).toEqual(["toD:offer_count"]);
     expect(offersIn("my routine course and 1:1 routine calls", OFFERS)).toEqual(["4-week oily-skin routine course"]);
   });
 
   it("a dollar amount must be an offer's price (or in the evidence)", () => {
     const m = good();
-    m.toD = `${toD} My routine course is $49.`;
+    m.toD = `${toD} My routine course is $49. Could I send a sample?`;
     expect(rules(m, withOffers())).toEqual([]);
     expect(has(m, "offer_price")).toBe(true);          // no offers given: no price to match
-    m.toD = `${toD} My routine course is $99.`;
+    m.toD = `${toD} My routine course is $99. Could I send a sample?`;
     expect(rules(m, withOffers())).toEqual(["toD:offer_price"]);
-    m.toD = `${toD} Your $50,000 fund fits.`;
+    m.toD = `${toD} Your $50,000 fund fits. Could I send a sample?`;
     expect(rules(m, withOffers({ hooks: [{ hook: "Launched a $50,000 creator fund for long-term reviews", url: "https://glowrecipe.example/blog/creator-fund", date: "2026-01-20" }] }))).toEqual([]);
   });
 
@@ -258,6 +258,141 @@ describe("facts about people (round three)", () => {
     const m = good();
     m.toD = words(69);
     expect(lintMessages(m, input()).issues.find(x => x.rule === "length")?.detail).toBe("69 words, limit 60: cut at least 9 words");
+  });
+});
+
+describe("round four: no invented claims, courtesy, real asks", () => {
+  // Live round four, b2 and c2: the inputs, roughly.
+  const nina = (over: Partial<MessagesInput> = {}) => input({
+    aName: "Lea Fontaine", aboutA: "Solo game developer in Montreal, shipped two Steam games, 8k followers on Bluesky",
+    intent: "Get a guest spot on a podcast about indie game development", sharedContext: null, closeness: 2,
+    b: { name: "Nina Freeman", headline: "creator of Cibele" }, d: { name: "Anthony L. Wolf", headline: "host of The Indie Diarist" },
+    edges: [{ relation: "hosted", quote: "For this very special occasion, we meet Nina Freeman, creator of Cibele", url: "https://indiediarist.example/nina" }],
+    hooks: [{ hook: "Released the Diary episode with Davide Pinto about Codename Medusa", url: "https://zeno.example/davide", date: "2026-11-16" }],
+    ...over,
+  });
+
+  it("first-person consumption and A–B history claims fail as invented_fact (BLOCKING); what D did passes", () => {
+    const i = nina();
+    for (const x of ["I watched Anthony L. Wolf's Indie Diarist interview with you about Cibele.", "Nina, I keep thinking about your episode with Anthony!",
+      "I've been following The Indie Diarist for a while.", "I loved your episode with Anthony.", "I caught your talk on Cibele.",
+      "Lea also read Anthony's interview.", "Given our recent conversations, could you intro me?", "Lea and Nina's existing connection",
+      "Hi Nina, your episode with Anthony stuck with me."]) {
+      expect(inventedClaims(x, i), x).toHaveLength(1);
+    }
+    for (const x of ["You released the Diary episode with Davide Pinto.", "Your episode with Anthony is why I'm asking you.", "You wrote that solo dev is lonely.",
+      "I'd love an intro to Anthony.", "I read games for a living? No."]) {
+      expect(inventedClaims(x, i).filter(y => !y.startsWith("I read")), x).toEqual([]);
+    }
+    const m = good();
+    m.toB = "Hi Nina, I watched Anthony L. Wolf's Indie Diarist interview with you. Could you intro me? Happy to hear a no.";
+    m.talkingPoints.withB = ["Lea and Nina's existing connection and recent conversations", "The intro to Anthony", "Cibele"];
+    const bad = lintMessages(m, i).issues.filter(x => x.rule === "invented_fact").map(x => x.field);
+    expect(bad).toEqual(["toB", "withB"]);
+    expect(BLOCKING).toEqual(["pronoun", "invented_fact"]);
+    // A's own voice note saying so makes it true.
+    expect(inventedClaims("I watched your interview with Anthony.", nina({ sharedContext: "I watched Nina's GDC talk and we met after" }))).toEqual([]);
+    expect(inventedClaims("As we discussed, could you intro me?", nina({ sharedContext: "we talked at GDC" }))).toEqual([]);
+  });
+
+  it("unclaim keeps a clause and drops a claim with no claim-free reading", () => {
+    const i = nina();
+    expect(unclaim("Hi Anthony, I saw you were named a keynote speaker for GDC 2027.", i)).toBe("Hi Anthony, you were named a keynote speaker for GDC 2027.");
+    expect(unclaim("I saw that Anthony L. Wolf was named a keynote speaker.", i)).toBe("Anthony L. Wolf was named a keynote speaker.");
+    expect(unclaim("I watched Anthony L. Wolf's Indie Diarist interview with you.", i)).toBeNull();
+    expect(unclaim("Would you intro me?", i)).toBe("Would you intro me?");
+    expect(unclaim("Hi Nina, your episode with Anthony really stuck with me.", i)).toBe("Hi Nina, your episode with Anthony.");
+  });
+
+  it("the opener's ask is a question; 'if it fits' is banned", () => {
+    expect(askIsQuestion("Hi Ale, you hosted Glen. Would you be open to having me on?\n\nThanks,\nLea")).toBe(true);
+    expect(askIsQuestion("Hi Ale, I can send an outline; would that help? I'm Lea.")).toBe(true);
+    expect(askIsQuestion("Hi Alistair, your new site launched. I'd love to be considered for a scoping call, if it fits.")).toBe(false);
+    const m = good();
+    m.toD = "Hi Maya, your creator fund for long-term reviews is why I'm writing. I'd love to be considered for a paid series, if it fits.";
+    expect(rules(m)).toEqual(["toD:banned", "toD:ask_question"]);
+  });
+
+  it("toB and toD greet the person by name; at most one exclamation mark", () => {
+    expect(greetsByName("Hi Dr. Hoffman, you were a panelist", "Dr. Michael Hoffman")).toBe(true);
+    expect(greetsByName("Ale, you hosted Glen", "Ale \"Gengis\" Penno")).toBe(true);
+    expect(greetsByName("I'm working toward my first paid deal!", "Arina Hemati")).toBe(false);
+    const m = good();
+    m.toB = "I'm working toward my first paid deal! Your brand-creator trust panel with Maya is why I'm asking. Could you intro me to Maya? Fun!";
+    expect(rules(m)).toEqual(["toB:greeting", "toB:exclaim"]);
+  });
+
+  it("an old hook's month carries its year", () => {
+    const i = input({ hooks: [{ hook: "Panelist on Open Questions in AI for Genomics at the Data Sciences Institute workshop", url: "https://dsi.example/ws", date: "2025-08-18" }] });
+    const m = good();
+    m.toD = "Hi Maya, you were a panelist at the Data Sciences Institute workshop in August. Could I send a sample?";
+    expect(has(m, "hook_year", i)).toBe(true);
+    m.toD = "Hi Maya, you were a panelist at the Data Sciences Institute workshop in August 2025. Could I send a sample?";
+    expect(has(m, "hook_year", i)).toBe(false);
+    expect(repairMessages({ ...m, toD: "Hi Maya, you were a panelist at the Data Sciences Institute workshop on August 18. Could I send a sample?" }, i).toD)
+      .toBe("Hi Maya, you were a panelist at the Data Sciences Institute workshop on August 18, 2025. Could I send a sample?");
+    // A recent hook needs no year.
+    const recent = input({ hooks: [{ hook: "Panelist at the Data Sciences Institute workshop", url: "https://dsi.example/ws", date: "2026-08-18" }] });
+    expect(has({ ...m, toD: "Hi Maya, your Data Sciences Institute workshop panel in August. Could I send a sample?" }, "hook_year", recent)).toBe(false);
+  });
+
+  it("withD points keep a source: a hook's url, the evidence or the voice note (no url); else dropped, never padded", () => {
+    const i = input({ sharedContext: "we filmed a night routine collab in Lisbon" });
+    const out = sourcedPoints([
+      { point: "The creator fund", url: "https://glowrecipe.example/blog/creator-fund" },
+      { point: "The brand-creator trust panel", url: null },
+      { point: "The Lisbon night routine collab", url: null },
+      { point: "How Glow Recipe works with a 12-person startup", url: null },
+    ], i);
+    expect(out).toEqual([
+      { point: "The creator fund", url: "https://glowrecipe.example/blog/creator-fund" },
+      { point: "The brand-creator trust panel", url: null },
+      { point: "The Lisbon night routine collab", url: null },
+    ]);
+    expect(sourcedPoints([{ point: "Long-term reviews and the creator fund", url: null }], i)).toEqual([{ point: "Long-term reviews and the creator fund", url: "https://glowrecipe.example/blog/creator-fund" }]);
+    const m = good();
+    m.talkingPoints.withD = [{ point: "The creator fund", url: "https://glowrecipe.example/blog/creator-fund" }, { point: "How Glow Recipe works with a startup", url: null }];
+    expect(rules(m)).toEqual(["withD:few_points"]);
+    expect(has(m, "few_points", input({ edges: [] }))).toBe(false);     // one source given: one point is enough
+  });
+
+  it("repairMessages: invented claims dropped or reworded, pronouns become names, greeting and one '!', no '?.'", () => {
+    const i = nina();
+    const m: Messages = {
+      toB: "I watched Anthony L. Wolf's Indie Diarist interview with you about Cibele, Last Call and how do you Do It?. Would you be open to introducing me to Anthony, since he books guests? Totally your call!!",
+      forwardable: "Lea Fontaine is a solo developer in Montreal. She has shipped two Steam games! Lea also read your Davide Pinto episode. Happy to connect you two by email!",
+      toD: "you released the Diary episode with Davide Pinto! I'm Lea. Would you be open to having me on?.",
+      subjectLine: "Guest idea!!",
+      talkingPoints: { withB: ["Lea and Nina's recent conversations", "The intro to Anthony"], withD: [{ point: "The Davide Pinto episode", url: "https://zeno.example/davide" }] },
+      style: "generic",
+    };
+    const r = repairMessages(m, i, "Hey");
+    expect(r.toB).toBe("Hey Nina,\n\nWould you be open to introducing me to Anthony, since Anthony books guests? Totally your call!");
+    expect(r.forwardable).toBe("Lea Fontaine is a solo developer in Montreal. Lea has shipped two Steam games! Happy to connect you two by email.");
+    expect(r.toD).toBe("Hey Anthony,\n\nyou released the Diary episode with Davide Pinto! I'm Lea. Would you be open to having me on?");
+    expect(r.subjectLine).toBe("Guest idea!");
+    expect(r.talkingPoints.withB).toEqual(["The intro to Anthony"]);
+    expect(lintMessages(r, i).issues.filter(x => BLOCKING.includes(x.rule))).toEqual([]);
+    // Inputs that use the pronoun keep it.
+    const her = nina({ aboutA: "Lea Fontaine is a solo game developer; she has shipped two Steam games" });
+    expect(repairMessages(m, her).forwardable).toContain("She has shipped");
+  });
+
+  it("fixPronouns: possessive or object 'her', 'he's', and no one to refer to drops the sentence", () => {
+    expect(fixPronouns("Maya Lee runs a fund. I'd love to meet her and see her fund.", ["she/her"], ["Kay Brooks", "Maya Lee"]))
+      .toBe("Maya Lee runs a fund. I'd love to meet Maya and see Maya's fund.");
+    expect(fixPronouns("Marcus Chen runs a startup. He's looking for an agency, and he's been burned before.", ["he/him"], ["Marcus Chen"]))
+      .toBe("Marcus Chen runs a startup. Marcus is looking for an agency, and Marcus has been burned before.");
+    expect(fixPronouns("He runs a startup. Worth a chat?", ["he/him"], ["Marcus Chen"])).toBe("Worth a chat?");
+    expect(fixPronouns("He runs a startup.", ["he/him"], ["Marcus Chen"], "Marcus")).toBe("Marcus runs a startup.");
+  });
+
+  it("why text: a pronoun nothing given uses is named for step 6's regeneration", () => {
+    const p = { nodes: [{ role: null }, { role: "Graduate Teaching Assistant" }, { role: "Assistant Professor" }],
+      edges: [{ quote: "Aleksandrina Goeva joined the Donnelly Centre" }], orgEvidence: null, sharedContext: null };
+    expect(whyPronoun("You know Jennifer, and both she and Aleksandrina Goeva work at the Donnelly Centre.", p)).toContain('"she"');
+    expect(whyPronoun("You know Jennifer, and both Jennifer and Aleksandrina Goeva work at the Donnelly Centre.", p)).toBeNull();
+    expect(whyPronoun("Maya hosted her on the show.", { ...p, edges: [{ quote: "Maya welcomed her to the show" }] })).toBeNull();
   });
 });
 
