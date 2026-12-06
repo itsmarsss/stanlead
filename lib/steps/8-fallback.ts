@@ -38,6 +38,7 @@ async function run(ctx: StepCtx) {
     tier: "strong", tag: "fallback", signal: ctx.signal, schema: fallbackPrompt.schema,
     prompt: fallbackPrompt.build({
       aName: snap.people.a?.name ?? snap.profile.name,
+      aboutA: snap.normalized?.aboutA || snap.profile.about || "",
       d: { name: d.name, headline: d.headline, org: d.org, ...(target?.fitReason ? { why: target.fitReason } : {}) },
       intent: snap.normalized?.goal.intent ?? snap.goal,
       hooks,
