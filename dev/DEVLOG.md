@@ -15,6 +15,14 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars: the target's own words count, team pages stop making fake links (D42)
+**Did:** `pageAuthorMatch` (handle in the URL, or a full-name byline / LinkedIn result title) lets a first-person quote on the author's own page stand in for the author's name; the other person must be named inside the quote. Edges record `authorMatch: "handle" | "byline"`. Roster lines that never name the target ("Vishu Mahajan, Head of Design") go to the org-ring check instead of becoming edges. `fetchPage` breaks lines inside block elements, so team cards no longer read "Jamal HaymourCRO". The orbit prompt asks for 8+ word quotes with the full name and role lines as org entries on team lists.
+**Numbers:** 560 → 590 tests (+1 new eval check, `Author matches re-derived (D42)`); offline eval PASS (10 edges re-verified, 0 blocking failures). The live smoke lost 37 of 96 candidates to `name_missing`, five of them Mike Arnone's guests on his own profile; the fixture version of that quote now passes on `linkedin.com/in/marnone` and still fails on a third-party page.
+**Broke / learned:** Readability drops whitespace-only nodes *between* blocks, so the separator has to go *inside* each block element. Deriving a known LinkedIn handle from `person.urls` is unsafe on its own (Ruwan was mentioned on `/in/marnone`), so a slug counts only if it is spelled from the person's name.
+**Next:** live rerun of goal b to count recovered guests; UI label "from Mike's own post".
+
+---
+
 ## Sun Dec 6 — Mars + Claude: the orbit leans toward the user's world (D39, #54 Ideas 1+2)
 **Did:** lead affinity: the model still proposes the follow-up searches, and `lib/affinity.ts` decides the order from one weight table (aLinked name +4, A's org +3, school or city +2, platform +1.5, topic Jaccard 0–2, −1 per page already read from that domain). The feed says why: "Following lead: Creator Week 2025 panel — mentions Toronto, like you". Shared places: the orbit prompt also returns `places`, each checked with the unchanged `verifyQuote` plus "the quote names the place" and "the person is named within 600 chars"; `lib/places.ts` matches A's places to targets' and ring-1 people's in code (Jaccard ≥ 0.8, same year). New additive `snap.places`, `place.shared` event and profile fields `schools/locations/platforms/topics`; shared places reach the talking points as hooks.
 **Numbers:** 508 → 524 tests; offline eval PASS (10 edges re-verified, 0 blocking failures, 8 bad model outputs caught, +1: the fixture's made-up "Milan Beauty Summit" place). In the fake world the Toronto lead, listed last by the model, runs first, and Kay's "CreatorWeek 2025" matches Maya's and Jordan's "Creator Week 2025" with both quotes re-verified.
