@@ -45,11 +45,22 @@ export function PathFlow(p: Props) {
 
   return (
     <div className="pf">
-      <div className="min-w-0">
-        <h3 className="text-[20px] font-semibold">{p.bName ? `Ask ${p.bName}` : `Your opener for ${p.dName}`}</h3>
-        <p className="mt-0.5 text-[15px] text-muted">
-          {p.bName ? `Send this to ${p.bName} with your Lead.` : "You know them, so send it yourself, with your Lead."}
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0">
+          <h3 className="text-[20px] font-semibold">{p.bName ? `Ask ${p.bName}` : `Your opener for ${p.dName}`}</h3>
+          <p className="mt-0.5 text-[15px] text-muted">
+            {p.bName ? `Send this to ${p.bName} with your Lead.` : "You know them, so send it yourself, with your Lead."}
+          </p>
+        </div>
+        {p.messages && (
+          <span className="flex items-center gap-2 text-[14px] font-medium text-muted">
+            {p.regen === "loading" ? <span className="shimmer">Rewriting…</span> : "Rewrite"}
+            {(["casual", "formal"] as const).map(t => (
+              <button key={t} type="button" onClick={() => p.onRegenerate(t)} disabled={p.regen === "loading" || p.mock}
+                title={p.mock ? "Rewrites run live, not on mock data" : undefined} className="btn btn-outline btn-sm capitalize">{t}</button>
+            ))}
+          </span>
+        )}
       </div>
 
       <MessageBox field={p.bName ? "toB" : "toD"} label={p.bName ? `Your message to ${p.bName}` : `Your opener for ${p.dName}`} {...p} />
@@ -97,7 +108,7 @@ export function PointList({ title, points }: { title: string; points: Point[] })
 }
 
 // One message: editable, with its flags, a rewrite and a copy button; or why it isn't there.
-function MessageBox({ field, label, messages, style, regen, ranking, mock, onRegenerate, onEdit }: Props & { field: Field; label: string }) {
+function MessageBox({ field, label, messages, style, regen, ranking, onEdit }: Props & { field: Field; label: string }) {
   if (!messages) {
     const writing = regen === "loading" || (ranking && style === "mine");
     return (
@@ -121,14 +132,6 @@ function MessageBox({ field, label, messages, style, regen, ranking, mock, onReg
           <input value={messages.subjectLine} onChange={e => onEdit("subjectLine", e.target.value)} className="field py-2" />
         </label>
       )}
-      <div className="flex flex-wrap items-center justify-end gap-2 text-[14px] font-medium text-muted">
-        {regen === "loading" && <span className="shimmer mr-auto">Rewriting…</span>}
-        Rewrite
-        {(["casual", "formal"] as const).map(t => (
-          <button key={t} type="button" onClick={() => onRegenerate(t)} disabled={regen === "loading" || mock}
-            title={mock ? "Rewrites run live, not on mock data" : undefined} className="btn btn-outline btn-sm capitalize">{t}</button>
-        ))}
-      </div>
       <FlaggedTextarea key={field} value={value} flagged={flagged} label={label} onChange={v => onEdit(field, v)} />
       {flagged.length > 0 && flagParts(value, flagged).some(x => x.flag) && (
         <p className="rounded-ctl bg-red-50 px-4 py-3 text-sm text-red-700"><span className="font-semibold">Check this:</span> {flagged.join(", ")}. Not found in a source.</p>
