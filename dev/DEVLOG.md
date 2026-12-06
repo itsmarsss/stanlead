@@ -15,6 +15,11 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sat Dec 5, late — Mars + Claude: one person, one id; exact honesty counts (D43)
+**Did:** `PeopleIndex` rule 2b (`samePerson`): same full name + same org by `sameOrg` ("Tiller" ⊂ "Tiller Digital"), a shared url/handle, or a headline naming the other org; checked on arrival and against existing same-name ids, so merges now fire (`people.merged` + `applyMerge`). `RunHandle.emit` sends `person.near` once per (person, target) plus the org → linked move; later edges go out as the new `edge.added` (reducer adds the edge). `edgesVerified` / `edgesRejected` / `people` are recomputed from the snapshot (`exactCounts`).
+**Numbers:** live run before: 0 merges in 9 runs, Luka ×3 / Pauline ×4 `person.near`, 58 "verified" for 47 distinct links. 560 → 570 tests; offline eval PASS.
+**Broke / learned:** a counter that adds 1 per stored edge lies as soon as evidence repeats; count distinct facts from the snapshot instead.
+
 ## Sun Dec 6 — Mars + Claude: the orbit leans toward the user's world (D39, #54 Ideas 1+2)
 **Did:** lead affinity: the model still proposes the follow-up searches, and `lib/affinity.ts` decides the order from one weight table (aLinked name +4, A's org +3, school or city +2, platform +1.5, topic Jaccard 0–2, −1 per page already read from that domain). The feed says why: "Following lead: Creator Week 2025 panel — mentions Toronto, like you". Shared places: the orbit prompt also returns `places`, each checked with the unchanged `verifyQuote` plus "the quote names the place" and "the person is named within 600 chars"; `lib/places.ts` matches A's places to targets' and ring-1 people's in code (Jaccard ≥ 0.8, same year). New additive `snap.places`, `place.shared` event and profile fields `schools/locations/platforms/topics`; shared places reach the talking points as hooks.
 **Numbers:** 508 → 524 tests; offline eval PASS (10 edges re-verified, 0 blocking failures, 8 bad model outputs caught, +1: the fixture's made-up "Milan Beauty Summit" place). In the fake world the Toronto lead, listed last by the model, runs first, and Kay's "CreatorWeek 2025" matches Maya's and Jordan's "Creator Week 2025" with both quotes re-verified.
