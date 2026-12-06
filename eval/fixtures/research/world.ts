@@ -177,32 +177,48 @@ function whyReply(prompt: string) {
 
 const first = (name: string) => name.trim().split(/\s+/)[0];
 
+// Written to pass the message rubric (lib/messages.lint.ts, D38) on every fixture path, so the
+// pipeline tests see one writing call per path; the made-up talking-point link stays for the eval.
 function messagesReply(prompt: string) {
-  const a = first(prompt.match(/^You write warm-introduction messages for (.+?)\./)?.[1] ?? "Me");
-  const hops = (prompt.match(/\nPATH: (.+)\n/)?.[1] ?? "").split(" -> ").map(x => first(x.replace(/ \(.*$/, "")));
-  const hookUrl = prompt.match(/HOOKS ABOUT D: [^\n]*?\((https?:\/\/[^,]+),/)?.[1] ?? null;
-  const generic = prompt.includes("Write in a clear, friendly, neutral tone.");
+  const a = first(prompt.match(/^You write warm-introduction messages for (.+?)[,.]/)?.[1] ?? "Me");
+  const pathLine = prompt.match(/\nPATH: (.+)\n/)?.[1] ?? "";
+  const hops = pathLine.split(" -> ").map(x => first(x.replace(/ \(.*$/, "")));
+  const hooksLine = prompt.match(/\nHOOKS ABOUT D: (.+)\n/)?.[1] ?? "none";
+  const hookUrl = hooksLine.match(/\((https?:\/\/[^,]+),/)?.[1] ?? null;
+  const dHeadline = pathLine.match(/\(([^)]*)\)$/)?.[1] ?? "work";
+  const hook = hooksLine === "none" ? dHeadline : hooksLine.replace(/ \(https?:.*$/, "").toLowerCase();
+  const bd = prompt.match(/\nHOW B KNOWS D \(evidence\): (.+)\n/)?.[1] ?? "";
+  const shared = bd.match(/"([^"]+)"/)?.[1] ?? bd;
+  const generic = prompt.includes("Write in a clear, friendly, neutral tone");
   const d = hops.at(-1)!;
   const toD = generic
-    ? `Hello ${d}, my name is ${a}. I review skincare for oily skin and would like to discuss a paid review series. Would a 15-minute call next week work?`
-    : `Hi ${d}! Your creator fund caught my eye. I test one serum every week on oily skin and tell people the truth. Want to do a 15-minute call next week?`;
+    ? `Hi ${d}, I read about this: ${hook}. My name is ${a} and I review skincare for oily skin. Would a 15-minute call next week work to discuss a paid review series? Thanks, ${a}`
+    : `${d}, saw this: ${hook}. I test one serum every week on oily skin and tell people the truth. Want to do a 15-minute call next week?`;
   const withD = [
-    { point: "Why honest long-term reviews fit the creator fund", url: hookUrl },
-    { point: "What a paid review series could look like", url: null },
+    { point: "Honest long-term reviews for oily skin", url: hookUrl },
+    { point: "A paid review series for oily and acne-prone skin", url: null },
     { point: "Audience: oily and acne-prone skin", url: "https://made-up.example/not-a-hook" },
   ];
   if (hops.length === 2) return { toD, subjectLine: "Paid review series idea", talkingPoints: { withB: [], withD } };
   const b = hops[1];
   return {
     toB: generic
-      ? `Hello ${b}, I hope you are well. Would you be willing to introduce me to ${d}? I would like to pitch a paid review series. It is fine to say no.`
-      : `Hey ${b}! Still smiling about our collab. Could you intro me to ${d}? I want to pitch a paid review series, and I can shout out your channel in return. Totally fine to say no. The card link is below.`,
-    forwardable: `${a} reviews skincare for oily skin and would love 15 minutes with ${d} about a paid review series.`,
+      ? `Hi ${b}, I saw this: ${shared}. Would you be willing to introduce me to ${d}? I would like to pitch a paid review series. If it's not a fit, no worries. I wrote a blurb you can forward, and the card link is below. Thanks, ${a}`
+      : `${b}, saw this: ${shared}. Could you intro me to ${d}? I want to pitch a paid review series, and I can shout out your channel in return. If it's not a fit, no worries. Blurb to forward and the card link are below.`,
+    forwardable: `Wanted to introduce ${a}, who reviews skincare for oily skin. Given this (${hook}), a paid review series could fit. Can I send you her email?`,
     toD,
     subjectLine: "Paid review series idea",
-    talkingPoints: { withB: ["Our collab", `The intro to ${d}`, "A shout-out in return"], withD },
+    talkingPoints: { withB: [`The intro to ${d}`, "A shout-out to my YouTube subscribers in return", "A paid review series"], withD },
   };
 }
+
+// The style card for Kay's samples (D38); "the brand sent it for free" is in SAMPLE_REAL, the
+// last phrase is invented and must be dropped.
+const STYLE_CARD = {
+  sentenceLength: "medium", formality: "casual", greeting: null, signOff: null, emoji: "none",
+  punctuation: "plain, commas, no exclamation marks",
+  phrases: ["tell you the truth", "the brand sent it for free", "glow up season"],
+};
 
 function fallbackReply(prompt: string) {
   const urls = [...prompt.matchAll(/^- .+ \((https?:\/\/[^,]+), /gm)].map(m => m[1]);
@@ -218,12 +234,13 @@ function fallbackReply(prompt: string) {
 
 export function llmReply(prompt: string): unknown {
   if (prompt.startsWith("The user described their relationship with")) return noteReply(prompt);
-  if (prompt.startsWith("For each path, write one sentence")) return whyReply(prompt);
+  if (prompt.startsWith("For each path, write one")) return whyReply(prompt);
   if (prompt.startsWith("From these pages, list up to 3 recent")) {
     const name = prompt.match(/specific things (.+?) \(/)?.[1] ?? "";
     return { hooks: HOOKS[name] ?? [] };
   }
   if (prompt.startsWith("You write warm-introduction messages for")) return messagesReply(prompt);
+  if (prompt.startsWith("Describe how")) return STYLE_CARD;
   if (prompt.includes("There is no warm path yet.")) return fallbackReply(prompt);
   if (prompt.startsWith("You summarise who the user is")) {
     return {
