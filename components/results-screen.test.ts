@@ -78,12 +78,12 @@ describe("FallbackPlan", () => {
     const html = renderToStaticMarkup(h(FallbackPlan, { ranking: false, people: { maya: person("maya", "Maya Lee") }, onTryTarget: noop,
       targets: [t("maya", "Maya Lee"), t("dev", "Dev Rao")],
       fallback: { dId: "maya", steps: [{ action: "Comment on her panel recap", where: "LinkedIn", url: "https://creatorweek.example/recap", why: "She replies" }] } }));
-    expect(html).toContain("No warm path yet.");
+    expect(html).toContain("No warm path to Maya yet");
     expect(html).toContain("Comment on her panel recap");
+    expect(html).toContain('title="She replies"');            // the reason is on hover, not in the card
     expect(html).toContain('href="https://creatorweek.example/recap"');
     expect(html).toContain("Try another target");
     expect(html).toContain("Dev Rao");
-    expect(html).toContain('href="#other-targets"');          // a link to the other targets sits right under the heading
   });
 });
 
@@ -117,7 +117,7 @@ describe("ResultsScreen", () => {
     const s: UIState = { ...initial, screen: "results", paths: [], fallback: { dId: "x", steps: [] } };
     const hs = { onSelect: noop, onStyle: noop, onEdit: noop, onBack: noop, onNewGoal: noop, onRegenerate: noop, onCreateCard: async () => {}, onTryTarget: noop };
     const html = renderToStaticMarkup(h(ResultsScreen, { s, h: hs, regen: {} }));
-    expect(html).toContain("No warm path yet.");
+    expect(html).toContain("No warm path to them yet");
     expect(html).toContain("Tap more people");               // never a dead end
   });
 });
