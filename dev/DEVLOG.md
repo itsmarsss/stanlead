@@ -22,6 +22,8 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 📸 `dev/docs/images/motion/typing.gif`
 **Then:** Inline goal autocomplete (ghost text; Tab, → or Esc) from curated templates, and character limits with a counter near the limit that shakes and turns red on a blocked insert or an over-long paste. 433 tests; offline eval PASS; both sizes checked in headless Chrome. Learned: the global `:focus-visible` outline is unlayered, so it beats Tailwind utilities and drew a box inside the card around the goal field. Text fields now show focus with a soft background instead.
 📸 `dev/docs/images/motion/after-desktop-autocomplete.jpg`, `after-desktop-limit.jpg`
+**Then:** Person-first examples and suggestions (no customers or leads); the submit button moved out of the card to sit centred under it; a why-line under the links; springy hover states and a faint dot grid behind the hero. 435 tests; offline eval PASS; all scenes pass at both sizes. Broke / learned: an earlier edit had pasted the typing-dot rules into the reduced-motion block, so under reduced motion chips and skeletons got dot styling. Fixed, and the typing dots and caret now stop too.
+📸 `dev/docs/images/motion/after-desktop-input-v2.jpg`, `after-mobile-input-v2.jpg`
 
 ---
 
