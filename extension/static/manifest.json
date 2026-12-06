@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "StanLead",
-  "version": "0.2.0",
-  "description": "Save the person on this page to your StanLead network, and refresh your saved people from their public pages. Reads a page only when you ask.",
+  "version": "0.3.0",
+  "description": "Chat with StanLead in your browser: find the people who can say yes and the warm way in. Set up once, then just ask. Save anyone with one click.",
   "permissions": [
     "activeTab",
     "storage",

@@ -40,7 +40,7 @@ export function buildSaveBody(owner: string, f: SaveForm): SaveBody {
 
 /** Why Save is disabled right now, or null when it can be pressed. */
 export function saveBlocker(owner: string, f: SaveForm): string | null {
-  if (!owner.trim()) return "Set your StanLead link in Options first.";
+  if (!owner.trim()) return "Set up StanLead first: press Chat above.";
   if (!f.name.trim()) return "Add a name.";
   if (!f.choice) return "Pick how you know them.";
   return null;
@@ -66,7 +66,7 @@ export function buildMutualsBody(owner: string, of: SavedPick, cards: MutualCard
 }
 
 export function mutualsBlocker(owner: string, of: SavedPick | null, cards: MutualCard[]): string | null {
-  if (!owner.trim()) return "Set your StanLead link in Options first.";
+  if (!owner.trim()) return "Set up StanLead first: press Chat above.";
   if (!of) return "Pick whose connections these are.";
   if (!cards.length) return "Tick at least one person.";
   return null;

@@ -1,186 +1,344 @@
-// The Scout panel (D52). Browser Scout: shows the plan (which saved pages, on which sites), asks
-// Chrome for the optional permissions on the first Start, then hands the queue to the service
-// worker and shows its live log. Pause, Resume and Stop go to the worker; closing this panel
-// stops Scout. Server Scout stays available below as the no-browsing option. Every failure shows
-// here in words: nothing fails silently.
-import { listPeople, runScout } from "./api";
-import { scoutLine } from "./scout";
-import { BLOCKED_SITES, buildQueue, originsFor, planMessage, type BlockedSite, type QueueItem } from "./scout-plan";
-import type { LogLine, RunnerEvent } from "./scout-runner";
-import { ensureAccess, loadHelpers, loadSettings, type Settings } from "./settings";
+// The side panel (D55): StanLead as a chat in her browser. First open: a three-screen setup (her
+// link and server, one permission click, LinkedIn opt-in), stored in chrome.storage.local and never
+// shown again (Edit setup in the ⋯ menu reopens it). Then a chat: she types, StanLead works (one
+// collapsible "Working…" row), answers with cards, and asks this panel to browse when it must.
+// Opening the panel greets her with what changed in her network, without a click.
+import { HttpError } from "./api";
+import { act, healthy, hello, postToolResult, streamChat, writeMessages } from "./chat/api";
+import { applyEvent, chatKey, finish, forStorage, fromStorage, greeting, historyForServer, MESSAGE_MAX, newId, SUGGESTIONS } from "./chat/model";
+import { NeedsPermission, runTool } from "./chat/tools";
+import type { ChatEvent, ClientTool, Item, PathCard, PersonAction, PersonCard } from "./chat/types";
+import { renderItem, type Handlers } from "./chat/view";
 import { $ } from "./dom";
+import { BROWSE_PERMISSIONS, DEFAULT_BASE, LI_NOTICE, loadChatSettings, normalizeBase, saveChatSettings, type ChatSettings } from "./settings";
 
-const start = $<HTMLButtonElement>("start"), pause = $<HTMLButtonElement>("pause"), resume = $<HTMLButtonElement>("resume"), stop = $<HTMLButtonElement>("stop");
-const log = $("log"), status = $("status"), empty = $("empty"), plan = $("plan"), progress = $("progress");
-let settings: Settings = { base: "", owner: "" };
-let queue: QueueItem[] = [];
+let settings: ChatSettings;
+let items: Item[] = [];
+let busy: AbortController | null = null;
+let chatId = newId("chat");
+const open = new Set<string>();
+const rendered = new Map<string, { item: Item; el: HTMLElement }>();
 
-const hostOf = (u?: string) => { try { return u ? new URL(u).hostname.replace(/^www\./, "") : ""; } catch { return ""; } };
-const BADGE: Record<string, string> = { error: "!", done: "✓", nudge: "★" };
+const thread = $("thread"), list = $("items"), empty = $("empty"), input = $<HTMLTextAreaElement>("input");
+const composer = $<HTMLFormElement>("composer"), send = $<HTMLButtonElement>("send");
 
-/** One log row: the site's initial, kind and host, the one-line result, a status dot. */
-function add(item: LogLine): void {
-  empty.hidden = true;
-  const host = hostOf(item.url);
-  const li = document.createElement("li");
-  li.className = `entry ${item.cls}`.trim();
-  const ini = document.createElement("span");
-  ini.className = "ini"; ini.setAttribute("aria-hidden", "true");
-  ini.textContent = BADGE[item.cls] ?? (host ? host[0].toUpperCase() : "·");
-  const body = document.createElement("div");
-  body.className = "entry-body";
-  const meta = document.createElement("span");
-  meta.className = "meta";
-  meta.textContent = host ? `${item.kind} · ${host}` : item.kind;
-  let text: HTMLElement;
-  if (item.url && /^https?:/.test(item.url)) {
-    const a = document.createElement("a");
-    a.href = item.url; a.target = "_blank"; a.rel = "noopener";
-    text = a;
-  } else text = document.createElement("span");
-  text.className = "line"; text.textContent = item.text; text.title = item.text;
-  body.append(meta, text);
-  const dot = document.createElement("span");
-  dot.className = "sdot"; dot.setAttribute("aria-hidden", "true");
-  li.append(ini, body, dot);
-  log.append(li);
-  li.scrollIntoView({ block: "nearest" });
+// ---- Storage ----
+
+async function loadChat(): Promise<void> {
+  const k = chatKey(settings.owner);
+  const s = await chrome.storage.local.get([k]).catch(() => ({} as Record<string, unknown>));
+  const v = s[k] as { chatId?: string; items?: unknown } | undefined;
+  items = fromStorage(v?.items);
+  chatId = typeof v?.chatId === "string" ? v.chatId : newId("chat");
 }
 
-/** The status line, in the error style when something went wrong. */
-function say(text: string, kind: "" | "error" = "") {
-  status.textContent = text;
-  status.className = kind ? "state state-error" : "small muted";
-  status.hidden = !text;
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+function persist(): void {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => { void chrome.storage.local.set({ [chatKey(settings.owner)]: { chatId, items: forStorage(items) } }).catch(() => {}); }, 150);
 }
 
-/** A failure the user must see: the status line in the error style, and a line in the log. */
-function fail(text: string) {
-  say(text, "error");
-  add({ kind: "Error", cls: "error", text });
-}
+// ---- Rendering (keyed: only changed rows are rebuilt) ----
 
-// ---- The plan ----
+const handlers: Handlers = {
+  onPerson: (item, card, a) => void personAction(item, card, a),
+  onWrite: (item, card) => void writeFor(item, card),
+  onCopy: (item, i, text) => void copy(item, i, text),
+  onSuggest: text => void submit(text),
+  onAllow: item => void allow(item),
+  isOpen: id => open.has(id),
+  setOpen: (id, o) => { if (o) open.add(id); else open.delete(id); },
+};
 
-/** The plan line, styled as an empty or error state when there's nothing Scout can do. */
-function setPlan(kind: "" | "empty" | "error", text: string) {
-  plan.textContent = text;
-  plan.className = kind ? `state state-${kind}` : "plan-line";
-}
-
-async function loadPlan(): Promise<void> {
-  settings = await loadSettings();
-  const helpers = await loadHelpers();
-  const allowed = (Object.keys(BLOCKED_SITES) as BlockedSite[]).filter(k => helpers.scoutAllow[k]).map(k => BLOCKED_SITES[k].label);
-  $("policy").textContent = allowed.length
-    ? `You allowed Scout on ${allowed.join(", ")} in Options. Their terms forbid automated browsing; your account could be restricted.`
-    : "Scout skips LinkedIn, Instagram, X, TikTok and Facebook. Their terms forbid automated browsing.";
-  $("owner-line").textContent = settings.owner ? `Your people: ${settings.owner} on ${settings.base}` : "";
-  start.disabled = true;
-  queue = [];
-  if (!settings.owner) { setPlan("error", "Set Your StanLead link in Options to use Scout. Your saved people are kept under it."); return; }
-  try {
-    const people = await listPeople(settings.base, settings.owner);
-    queue = buildQueue(people, helpers.scoutAllow);
-    const sites = [...new Set(queue.map(q => hostOf(q.url)))];
-    setPlan(queue.length ? "" : "empty", planMessage(people, queue, { owner: settings.owner, base: settings.base, allow: helpers.scoutAllow }));
-    $("sites").replaceChildren(...sites.map(s => Object.assign(document.createElement("li"), { textContent: s })));
-    $("sites-wrap").hidden = !sites.length;
-    start.disabled = !queue.length;
-    const perms = { permissions: ["tabs", "tabGroups"], origins: originsFor(queue) };
-    $("perm-note").hidden = !queue.length || await chrome.permissions.contains(perms).catch(() => false);
-  } catch (err) {
-    setPlan("error", `Couldn't load your saved people: ${(err as Error).message}. Is StanLead running at ${settings.base}?`);
-  }
-}
-
-// ---- The worker ----
-
-// The worker sleeps when idle and can restart: reconnect, and say so if a run was cut off.
-let port: chrome.runtime.Port;
-let live = false;
-function connect() {
-  port = chrome.runtime.connect({ name: "scout" });
-  port.onMessage.addListener((msg: RunnerEvent | { type: "snapshot"; state: RunnerEvent | null; lines: LogLine[] }) => {
-    if (msg.type === "snapshot") {
-      if (!log.childElementCount) msg.lines.forEach(add);
-      if (msg.state?.type === "state") show(msg.state);
-    } else if (msg.type === "state") show(msg);
-    else if (msg.type === "log") add(msg.line);
-  });
-  port.onDisconnect.addListener(() => {
-    if (live) {
-      show({ type: "state", state: "stopped", done: 0, total: 0, status: "" });
-      fail("Scout stopped: the extension's background worker restarted. Press Run Scout in this browser to start again.");
+function render(scroll = true): void {
+  empty.hidden = items.length > 0;
+  const keep = new Set(items.map(i => i.id));
+  for (const [id, r] of rendered) if (!keep.has(id)) { r.el.remove(); rendered.delete(id); }
+  let prev: HTMLElement | null = null;
+  for (const it of items) {
+    let r = rendered.get(it.id);
+    if (!r || r.item !== it) {
+      const el = renderItem(it, handlers);
+      if (r) r.el.replaceWith(el);
+      r = { item: it, el };
+      rendered.set(it.id, r);
     }
-    setTimeout(connect, 200);
-  });
-}
-function show(e: Extract<RunnerEvent, { type: "state" }>) {
-  live = e.state === "running" || e.state === "paused";
-  start.hidden = live; pause.hidden = e.state !== "running"; resume.hidden = e.state !== "paused"; stop.hidden = !live;
-  if (live) $("perm-note").hidden = true;
-  progress.hidden = !e.total;
-  $("progress-text").textContent = `${e.done} of ${e.total} pages`;
-  $("progress-fill").style.width = `${e.total ? Math.round((e.done / e.total) * 100) : 0}%`;
-  if (e.status) say(e.status);
-  if (!live) void loadPlan();
-}
-connect();
-// Messages keep the worker awake through slow page loads and StanLead replies (MV3 stops a worker
-// after 30 s without events), and only while a run is live.
-setInterval(() => { if (live) try { port.postMessage({ type: "ping" }); } catch { /* reconnecting */ } }, 20_000);
-
-start.addEventListener("click", async () => {
-  if (!queue.length) { fail("Nothing to scout yet: see the plan above."); return; }
-  say("");
-  // The permission request must be the first await, so it still counts as this click.
-  const origins = [...originsFor(queue), `${settings.base}/*`];
-  let granted: boolean;
-  try {
-    granted = await chrome.permissions.request({ permissions: ["tabs", "tabGroups"], origins });
-  } catch (err) {
-    fail(`Chrome refused Scout's permission request: ${(err as Error).message}`);
-    return;
+    const want: ChildNode | null = prev ? prev.nextSibling : list.firstChild;
+    if (want !== r.el) list.insertBefore(r.el, want);
+    prev = r.el;
   }
-  if (!granted) { fail("Scout needs those permissions to open pages. Nothing was opened. Press Run Scout in this browser again and choose Allow."); return; }
-  $("perm-note").hidden = true;
-  log.replaceChildren(); empty.hidden = false;
+  if (scroll) requestAnimationFrame(() => { thread.scrollTop = thread.scrollHeight; });
+}
+
+function set(next: Item[], scroll = true): void { items = next; render(scroll); persist(); }
+const patch = (id: string, f: (it: Item) => Item) => set(items.map(x => (x.id === id ? f(x) : x)), false);
+
+// ---- A turn ----
+
+function setBusy(on: boolean): void {
+  composer.classList.toggle("busy", on);
+  send.setAttribute("aria-label", on ? "Stop" : "Send");
+  send.title = on ? "Stop" : "Send (Enter)";
+  send.disabled = !on && !input.value.trim();
+}
+
+async function submit(text: string): Promise<void> {
+  const msg = text.trim().slice(0, MESSAGE_MAX);
+  if (!msg || busy) return;
+  input.value = ""; grow();
+  const history = historyForServer(items);
+  const work = newId("w");
+  set([...items, { id: newId("u"), kind: "user", text: msg }]);
+  const ctl = new AbortController();
+  busy = ctl; setBusy(true);
+  const pending: Promise<void>[] = [];
+  const onEvent = (e: ChatEvent) => {
+    if (e.type === "client_tool") { pending.push(clientTool(e.callId, e.tool, e.args, work, ctl.signal)); return; }
+    set(applyEvent(items, e, work));
+  };
+  try {
+    await streamChat(settings.base, { owner: settings.owner, ...(settings.name ? { name: settings.name } : {}), chatId, message: msg, history, linkedin: settings.linkedin }, onEvent, ctl.signal);
+    set(finish(items, work, "done"));
+  } catch (err) {
+    if (ctl.signal.aborted) set(finish(items, work, "stopped"));
+    else set([...finish(items, work, "error"), { id: newId("e"), kind: "error", text: errText(err) }]);
+  } finally {
+    await Promise.allSettled(pending);
+    busy = null; setBusy(false);
+    input.focus();
+  }
+}
+
+const errText = (err: unknown) => err instanceof HttpError && err.status === 429 ? "StanLead is busy. Wait a minute and try again." : (err as Error).message || "Something went wrong.";
+
+/** Runs a tool StanLead asked for and sends back what happened, success or not. */
+async function clientTool(callId: string, tool: ClientTool, args: Record<string, unknown>, work: string, signal: AbortSignal): Promise<void> {
+  let r: { ok: true; result: unknown } | { ok: false; error: string };
   try {
     const win = await chrome.windows.getCurrent().catch(() => ({ id: undefined }));
-    port.postMessage({ type: "start", queue, base: settings.base, owner: settings.owner, windowId: win.id });
-    say("Starting Scout…");
+    const result = await runTool(tool, args, {
+      base: settings.base, owner: settings.owner, linkedin: settings.linkedin, windowId: win.id, signal,
+      progress: text => set(applyEvent(items, { type: "progress", text }, work)),
+    });
+    r = { ok: true, result };
   } catch (err) {
-    fail(`Couldn't start Scout: ${(err as Error).message}`);
+    r = { ok: false, error: (err as Error).message };
+    if (err instanceof NeedsPermission && !items.some(i => i.kind === "perm" && !i.granted)) {
+      set([...items, { id: newId("p"), kind: "perm", text: "StanLead needs to open pages in this browser to keep going. It reads them in a StanLead tab group and closes them." }]);
+    }
   }
-});
-const send = (type: string) => { try { port.postMessage({ type }); } catch (err) { fail(`Couldn't reach Scout: ${(err as Error).message}`); } };
-pause.addEventListener("click", () => send("pause"));
-resume.addEventListener("click", () => send("resume"));
-stop.addEventListener("click", () => send("stop"));
-$("reload").addEventListener("click", () => void loadPlan());
-$("open-options").addEventListener("click", () => void chrome.runtime.openOptionsPage());
+  if (signal.aborted) return;
+  await postToolResult(settings.base, settings.owner, callId, r).catch(() => {});
+}
 
-// ---- Server Scout (D51), unchanged ----
+// ---- Card buttons ----
 
-const run = $<HTMLButtonElement>("run"), runStop = $<HTMLButtonElement>("run-stop");
-let ctl: AbortController | null = null;
-run.addEventListener("click", async () => {
-  const s = await loadSettings();
-  if (!s.owner) { fail("Set your StanLead link in Options first."); return; }
-  if (!(await ensureAccess(s.base).catch(() => false))) { fail(`Chrome needs access to ${s.base}.`); return; }
-  ctl = new AbortController();
-  run.disabled = true; runStop.hidden = false; say("The StanLead server is reading public pages…");
+async function personAction(item: Extract<Item, { kind: "card" }>, c: PersonCard, a: PersonAction): Promise<void> {
   try {
-    await runScout(s.base, s.owner, e => add(scoutLine(e)), ctl.signal);
-    say("Server Scout finished.");
+    let res: { text?: string };
+    if (a === "dismiss") res = await act(settings.base, settings.owner, { act: "dismiss", ...(c.runId ? { runId: c.runId } : {}), ...(c.personId ? { personId: c.personId } : {}), ...(c.personKey ? { personKey: c.personKey } : {}) });
+    else if (a !== "save" && c.runId && c.personId) res = await act(settings.base, settings.owner, { act: "tap", runId: c.runId, personId: c.personId, closeness: a === "know_well" ? 3 : 2 });
+    else {
+      if (!c.sourceUrl && !c.personKey) throw new Error("StanLead has no page for this person to save");
+      res = await act(settings.base, settings.owner, {
+        act: "save", person: { name: c.name, ...(c.role ? { headline: c.role } : {}), ...(c.org ? { org: c.org } : {}), url: c.sourceUrl ?? "" },
+        ...(c.personKey ? { personKey: c.personKey } : {}),
+        ...(a === "save" ? { wantToMeet: true } : { closeness: a === "know_well" ? 3 : 2 }),
+      });
+    }
+    const done = res.text || ({ save: "Saved as someone you want to meet", know_well: "Marked: you know them well", know_bit: "Marked: you know them a bit", dismiss: "Dismissed" } as const)[a];
+    patch(item.id, x => ({ ...x, done, error: undefined }) as Item);
   } catch (err) {
-    if ((err as Error).name === "AbortError") say("Stopped.");
-    else fail(`${(err as Error).message}. Is StanLead running at ${s.base}?`);
-  } finally {
-    run.disabled = false; runStop.hidden = true; ctl = null;
+    patch(item.id, x => ({ ...x, error: `Couldn't do that: ${errText(err)}` }) as Item);
   }
-});
-runStop.addEventListener("click", () => ctl?.abort());
+}
 
-void loadPlan();
+async function writeFor(item: Extract<Item, { kind: "card" }>, c: PathCard): Promise<void> {
+  try {
+    const card = await writeMessages(settings.base, settings.owner, c.runId, c.pathId);
+    const at = items.findIndex(x => x.id === item.id);
+    const next = items.map(x => (x.id === item.id ? { ...x, done: "written", error: undefined } as Item : x));
+    next.splice(at + 1, 0, { id: newId("c"), kind: "card", card });
+    set(next);
+  } catch (err) {
+    patch(item.id, x => ({ ...x, error: `Couldn't write the messages: ${errText(err)}` }) as Item);
+  }
+}
+
+async function copy(item: Extract<Item, { kind: "card" }>, i: number, text: string): Promise<void> {
+  try { await navigator.clipboard.writeText(text); patch(item.id, x => ({ ...x, copied: i }) as Item); }
+  catch { patch(item.id, x => ({ ...x, error: "Couldn't copy. Select the text instead." }) as Item); }
+}
+
+async function allow(item: Extract<Item, { kind: "perm" }>): Promise<void> {
+  const ok = await chrome.permissions.request(BROWSE_PERMISSIONS).catch(() => false);
+  if (ok) patch(item.id, x => ({ ...x, granted: true, text: "Allowed. Ask again and StanLead will open the pages it needs." }) as Item);
+}
+
+// ---- Greeting: on open, no click ----
+
+async function greet(): Promise<void> {
+  if (!settings.owner) return;
+  const hour = new Date().getHours();
+  const today = new Date().toDateString();
+  try {
+    const h = await hello(settings.base, settings.owner, hour);
+    // Only when something changed: a quiet network keeps the empty state and its starters.
+    if (!h.cards.length || items.some(i => i.kind === "assistant" && i.hello === today)) return;
+    const name = settings.name.split(" ")[0];
+    const text = h.text || `${greeting(hour)}${name ? `, ${name}` : ""}.`;
+    const suggestions = (h.suggestions.length ? h.suggestions : items.length ? [] : SUGGESTIONS).slice(0, 3);
+    set([...items, { id: newId("a"), kind: "assistant", text, hello: today, ...(suggestions.length ? { suggestions } : {}) },
+      ...h.cards.map(card => ({ id: newId("c"), kind: "card" as const, card }))]);
+  } catch { /* the greeting is a nicety: the chat works without it */ }
+}
+
+// ---- Composer ----
+
+function grow(): void {
+  input.style.height = "auto";
+  input.style.height = `${Math.min(160, input.scrollHeight)}px`;
+  if (!busy) send.disabled = !input.value.trim();
+}
+
+input.addEventListener("input", grow);
+input.addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!busy) void submit(input.value); }
+});
+composer.addEventListener("submit", e => {
+  e.preventDefault();
+  if (busy) busy.abort(); else void submit(input.value);
+});
+
+$("starters").replaceChildren(...SUGGESTIONS.map(s => {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "starter"; b.textContent = s;
+  b.addEventListener("click", () => void submit(s));
+  return b;
+}));
+
+function newChat(): void {
+  busy?.abort();
+  chatId = newId("chat");
+  open.clear();
+  set([]);
+  void greet();
+  input.focus();
+}
+
+// ---- Menu ----
+
+const menu = $("menu"), menuBtn = $<HTMLButtonElement>("menu-btn");
+function toggleMenu(show = menu.hidden): void {
+  menu.hidden = !show;
+  menuBtn.setAttribute("aria-expanded", String(show));
+  if (show) (menu.querySelector("button") as HTMLButtonElement).focus();
+}
+menuBtn.addEventListener("click", () => toggleMenu());
+document.addEventListener("click", e => { if (!menu.hidden && !(e.target as Element).closest(".menu-wrap")) toggleMenu(false); });
+menu.addEventListener("keydown", e => {
+  const bs = Array.from(menu.querySelectorAll<HTMLButtonElement>("button"));
+  const i = bs.indexOf(document.activeElement as HTMLButtonElement);
+  if (e.key === "Escape") { toggleMenu(false); menuBtn.focus(); }
+  else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); bs[(i + (e.key === "ArrowDown" ? 1 : -1) + bs.length) % bs.length].focus(); }
+});
+$("new-chat").addEventListener("click", newChat);
+$("m-new").addEventListener("click", () => { toggleMenu(false); newChat(); });
+$("m-edit").addEventListener("click", () => { toggleMenu(false); showSetup(1); });
+$("m-open").addEventListener("click", () => { toggleMenu(false); void chrome.tabs.create({ url: settings.base }); });
+$("m-options").addEventListener("click", () => { toggleMenu(false); void chrome.runtime.openOptionsPage(); });
+
+// ---- Setup ----
+
+const setup = $("setup"), chat = $("chat");
+const ownerIn = $<HTMLInputElement>("owner"), nameIn = $<HTMLInputElement>("uname"), baseIn = $<HTMLInputElement>("base");
+const baseStatus = $("base-status"), liSwitch = $<HTMLInputElement>("li-switch"), liNotice = $("li-notice");
+let step = 1;
+
+function showStep(n: number): void {
+  step = n;
+  for (const s of Array.from(setup.querySelectorAll<HTMLElement>(".step"))) s.hidden = s.dataset.step !== String(n);
+  for (const d of Array.from(setup.querySelectorAll<HTMLElement>(".dots li"))) d.classList.toggle("on", Number(d.dataset.step) <= n);
+  setup.querySelector<HTMLElement>(`.step[data-step="${n}"] .step-h`)?.focus?.();
+}
+
+function showSetup(n = 1): void {
+  ownerIn.value = settings.owner; nameIn.value = settings.name; baseIn.value = settings.base;
+  liSwitch.checked = settings.linkedin; liNotice.hidden = true;
+  setup.hidden = false; chat.hidden = true; $("new-chat").hidden = true;
+  showStep(n);
+  if (n === 1) void detect();
+  void chrome.permissions.contains(BROWSE_PERMISSIONS).then(ok => { $("s2-ok").hidden = !ok; $("s2-skip").hidden = ok; $("allow").textContent = ok ? "Continue" : "Allow StanLead to browse for you"; }).catch(() => {});
+}
+
+/** Finds a running StanLead: what she typed (or saved), else localhost:3000. */
+async function detect(): Promise<void> {
+  const typed = normalizeBase(baseIn.value);
+  const cands = [...new Set([typed, settings.base, DEFAULT_BASE].filter((x): x is string => !!x))];
+  baseStatus.className = "help"; baseStatus.textContent = "Looking for StanLead…";
+  for (const c of cands) {
+    if (await healthy(c)) { baseIn.value = c; baseStatus.className = "help ok"; baseStatus.textContent = `Found StanLead at ${c}`; return; }
+  }
+  baseStatus.className = "help"; baseStatus.textContent = "No StanLead answered. Start it (pnpm dev) or type your deploy's address.";
+}
+baseIn.addEventListener("change", () => void detect());
+
+$("s1-next").addEventListener("click", async () => {
+  const err = $("s1-error");
+  const owner = ownerIn.value.trim();
+  const base = normalizeBase(baseIn.value || DEFAULT_BASE);
+  if (!/^https?:\/\/\S+\.\S+/.test(owner) && !/^[\w-]+(\.[\w-]+)+\/?\S*$/.test(owner) && !/^\+?\d[\d\s-]{6,}$/.test(owner)) { err.textContent = "Add your link, like https://github.com/you."; ownerIn.focus(); return; }
+  if (!base) { err.textContent = "Use an https:// address, or http://localhost."; baseIn.focus(); return; }
+  err.textContent = "";
+  settings = { ...settings, owner: /^[\w-]+(\.[\w-]+)+/.test(owner) ? `https://${owner}` : owner, name: nameIn.value.trim(), base };
+  await saveChatSettings(settings);
+  showStep(2);
+});
+
+$("allow").addEventListener("click", async () => {
+  // The request is the first thing in the click, so Chrome counts it as her gesture.
+  let ok = false;
+  try { ok = await chrome.permissions.request(BROWSE_PERMISSIONS); }
+  catch (e) { $("s2-error").textContent = `Chrome refused: ${(e as Error).message}`; return; }
+  if (!ok) { $("s2-error").textContent = "Chrome wasn't given permission. You can still chat; StanLead will ask when it needs to open a page."; return; }
+  $("s2-error").textContent = ""; $("s2-ok").hidden = false; $("s2-skip").hidden = true;
+  showStep(3);
+});
+$("s2-skip").addEventListener("click", () => showStep(3));
+
+liSwitch.addEventListener("change", () => {
+  if (!liSwitch.checked) { settings = { ...settings, linkedin: false }; liNotice.hidden = true; return; }
+  if (settings.warned.linkedin) { settings = { ...settings, linkedin: true }; return; }
+  liSwitch.checked = false;
+  $("li-notice-text").textContent = LI_NOTICE;
+  liNotice.hidden = false;
+  $("li-yes").focus();
+});
+$("li-yes").addEventListener("click", () => {
+  settings = { ...settings, linkedin: true, warned: { ...settings.warned, linkedin: true } };
+  liSwitch.checked = true; liNotice.hidden = true; liSwitch.focus();
+});
+$("li-no").addEventListener("click", () => { liNotice.hidden = true; liSwitch.checked = false; liSwitch.focus(); });
+liNotice.addEventListener("keydown", e => { if (e.key === "Escape") $<HTMLButtonElement>("li-no").click(); });
+
+$("finish").addEventListener("click", async () => {
+  settings = { ...settings, setupDone: true };
+  await saveChatSettings(settings);
+  await startChat();
+});
+
+async function startChat(): Promise<void> {
+  setup.hidden = true; chat.hidden = false; $("new-chat").hidden = false;
+  rendered.clear(); list.replaceChildren();
+  await loadChat();
+  render();
+  grow();
+  input.focus();
+  void greet();
+}
+
+void (async () => {
+  settings = await loadChatSettings();
+  if (!settings.setupDone || !settings.owner) showSetup(1);
+  else await startChat();
+})();

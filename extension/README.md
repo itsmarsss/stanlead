@@ -1,51 +1,55 @@
 # StanLead Chrome extension
 
-**Save** the person on the page you're looking at to your StanLead network, and run **Scout** in your own browser to refresh your saved people from their public pages. Design: `dev/docs/08-personal-crm.md` §4–§5 (D51, D52).
+**StanLead is a chat in your browser: set up once, then just ask** (D55). Type "Get me a 20-minute chat with a PM at Shopify" or "Find casting producers at MrBeast" in the side panel; StanLead searches, reads, checks every source and answers with people, warm paths and the messages to send. **Save** stays one click from any page. Design: `dev/docs/08-personal-crm.md` §0 (the chat), §4–§5 (Save, Scout, D51–D54).
 
-- Build: `corepack pnpm ext:build` → `extension/dist/` and `extension/stanlead-extension.zip`.
-- Tests: `corepack pnpm exec vitest run extension` (also part of `pnpm test`). Extractors are pure (`src/extract.ts`) and run on saved HTML in `test/fixtures/`.
-- Required permissions: `activeTab`, `storage`, `sidePanel`, `scripting`, and host access to `http://localhost:3000` only; any other StanLead address (your HTTPS deploy) is asked for once, for that origin only, when you set it in Options.
-- Optional permissions, asked for only when you use the feature: `tabs` + `tabGroups` + the sites in that Scout session (first **Run Scout in this browser**); for Smart Scout, `tabs` + `tabGroups` + each site it opens (no search engine: StanLead runs its searches) (asked in its page, or "any site, for this session only", given back when the session ends); `https://www.linkedin.com/*` (only while the LinkedIn Save button is on).
+- Build: `corepack pnpm ext:build` → `extension/dist/` and `extension/stanlead-extension.zip` (it type-checks the extension first).
+- Tests: `corepack pnpm exec vitest run extension` (also part of `pnpm test`). Pure parts run in Node on saved HTML in `test/fixtures/`; nothing ever loads linkedin.com.
+- Headless smoke: `extension/test/smoke-chat.mjs` (usage in its header comment): screenshots the setup and the chat at 400×800, light and dark, against a running StanLead or `--mock`.
 
-## Load it (5 steps)
+## Load it
 
-1. Run `corepack pnpm ext:build` and start StanLead (`corepack pnpm dev`).
-2. Open `chrome://extensions`.
-3. Turn on **Developer mode** (top right).
-4. Click **Load unpacked** and pick the `extension/dist` folder.
-5. Open the extension's **Options** (right-click the StanLead icon → Options): set the base URL (`http://localhost:3000` or your HTTPS deploy) and **Your StanLead link** (the first link you gave StanLead, e.g. your GitHub or Stan Store URL). Pin the icon.
+1. `corepack pnpm ext:build` and start StanLead (`corepack pnpm dev`).
+2. Open `chrome://extensions`, turn on **Developer mode**, **Load unpacked** → `extension/dist`.
+3. Pin the icon, then open the side panel (click the icon → **Chat**, or Chrome's side panel menu → StanLead).
 
-## 30-second demo
+## Set up once (first open only)
 
-1. (0–5 s) Open a creator's public page, e.g. a personal site or YouTube channel. "I just met her at a meetup."
-2. (5–15 s) Press **Alt+Shift+S**. The popup already shows her name, role, org and handle, read from this page only. Click **Know a bit**, type a note ("met at CreatorCon"), open **What will be sent** to show it's the one record and nothing else.
-3. (15–20 s) **Save** → "Saved · 12 in your network". Click the link: she's in the lab's People list.
-4. (20–30 s) Click **Scout** in the popup. The side panel shows the plan. Press **Run Scout in this browser** and let the log scroll while the "StanLead Scout" tab group opens and closes a tab: pages visited, what changed, nudges.
+The side panel walks you through three screens, then never shows them again (settings live in `chrome.storage.local`; **⋯ → Edit setup** reopens them):
 
-## Run Scout in your browser
+1. **Your StanLead link** (the first link you gave StanLead: your GitHub, site or Stan Store; it's whose network this is), your name (optional) and the **server**. The panel finds a running StanLead itself (`GET /api/health` on what you typed, then `http://localhost:3000`); type your deploy's `https://` address if it's elsewhere.
+2. **Allow StanLead to browse for you.** One click asks Chrome, once, for everything the chat will ever need: `tabs`, `tabGroups`, and read access to `https://*/*` and `http://*/*`. Nothing asks again afterwards. **Skip for now** works too: the chat still answers, and shows an **Allow** button the first time it needs to open a page.
+3. **Use my LinkedIn too** (optional, off by default). Turning it on shows this once:
 
-1. Save a few people first (their own site, Substack, YouTube, GitHub or a podcast page is best).
-2. Click **Scout** in the popup to open the side panel. It shows the plan before anything opens: "12 pages for 7 of your 9 saved people, on 9 sites", and the list of sites.
-3. Press **Run Scout in this browser**. The first time, Chrome asks to let StanLead manage tabs and tab groups and to read those sites (`https://*.site/*` and `http://*.site/*` for each site, inside the manifest's optional host permissions). If you say no, or anything else stops Scout, the panel says so in red; nothing fails silently. If there's nothing to scout, the plan says why (for example, your saved people only have LinkedIn links).
-4. Scout opens one page at a time in a background tab inside a tab group named **StanLead Scout**, reads the visible text, closes the tab, and sends the text to StanLead (`POST /api/crm/ingest`). The live log shows every page and what changed ("1 new receipt", "org: Shopify → Lightspeed", nudges).
-5. **Pause**, **Resume** or **Stop** any time. Closing the panel stops it too.
+   > LinkedIn's terms forbid automated browsing, even in your own account. If LinkedIn acts, it's your account that's affected. StanLead only reads, never clicks Connect, Message or Follow.
 
-Limits: one page every 6–10 seconds, at most 30 pages a session. It stops at any login wall, captcha or rate-limit page and sends nothing from it. It never runs unless you press Start and never runs on a timer. StanLead keeps only quotes it finds in the page text. **Or let the StanLead server search the open web** (bottom of the panel) is the old server-side Scout; nothing opens in your browser.
+Why broad host access, asked once (founder decision, D55): the chat opens whatever public page an answer needs (a producer's own site, a podcast page, a team page), which isn't known in advance. Asking per site interrupted every answer. The manifest still requires nothing broad: required permissions are `activeTab`, `storage`, `sidePanel`, `scripting` and `http://localhost:3000/*`; `tabs`, `tabGroups`, `https://*/*` and `http://*/*` are optional and granted only by that one click (`BROWSE_PERMISSIONS` in `src/settings.ts`, tested against the manifest). Take it back any time in `chrome://extensions`. If you had the old Options set, your link and server carry over (you still see setup once, prefilled).
 
-**Site policy.** Scout opens the open web: personal sites, GitHub, Substack, Medium, beehiiv, YouTube channel and about pages, podcast and event pages. It skips **LinkedIn, Instagram, X / Twitter, TikTok and Facebook** unless you turn one on in Options.
+## Then just chat
 
-## Smart Scout: find leads, connections and updates (D53)
+- **Ask anything about people:** "Find casting producers at MrBeast", "Who do I know at Shopify?", "Get me a 20-minute chat with a PM at Shopify", "Check mutuals for my targets", "What changed in my network this week?" (the empty chat offers these).
+- **It works by itself.** No missions, no Start buttons: one **Working…** row shows the current step ("Searching 'casting producers at MrBeast'", "Reading rachelmills.com", "Checking 14 mutuals on LinkedIn"); open it to see every step. The send button turns into **Stop** while it works.
+- **Results are cards.** People (name, role and org, why, the quote and source link) with **Save** / **Know well** / **Know a bit** / **Dismiss**; warm paths (You → B → D, with the receipt) with **Write the messages**; messages with **Copy**; network changes (nudges). Every fact on a card comes from a page StanLead read, linked.
+- **Opening the panel greets you** with what changed in your network (no click), when something did.
+- The conversation is kept per StanLead link in this browser (`chrome.storage.local`, the newest 150 rows); the pencil icon (or **⋯ → New chat**) starts over.
 
-A goal-driven agent: a model picks each next step, and it browses in your own Chrome where you can watch it.
+### What the chat does in your browser (client tools)
 
-1. Save a few people first (for connections and updates), start StanLead, and open the side panel (**Scout** in the popup).
-2. Click **Smart Scout: find leads, connections and updates**. It opens `smart.html` in a tab; keep it open (closing it stops the session).
-3. Pick a mission: **Enrich my people** (current role and org, one recent thing each), **Find leads for a goal** (type the goal, e.g. "brand partnerships leads at indie skincare brands in Toronto"), or **Find connections around my people** (pick a person, or the stalest few). Choose 1–3 people or rounds.
-4. Press **Start**. Chrome asks once for tabs, tab groups and the first sites (none for a search: StanLead runs it). Later sites are asked for in the page (**Allow** / **Skip**), unless you ticked "any site, for this session only".
-5. Watch **What it's doing**: one line per step ("Searched 'casting producers at MrBeast': 8 results", "Opening rachelmills.com", "Recorded: Rachel Mills, Head of Casting & Talent at MrBeast (verified)"). **Pause**, **Resume**, **Stop** any time.
-6. In **Results**, each lead and connection has its quote and source: **Save** it (want to meet, know a bit or know well) or **Dismiss** it. The counter shows "N findings verified · M dropped".
+StanLead's server does the thinking; it asks the panel to act only for these, each in a background tab inside a visible tab group named **StanLead**:
 
-Rules: it only follows links; searches run on StanLead's server with its own search provider and come back as a results page (title, url and snippet per result), so no search engine opens in your browser. A LinkedIn result stays a snippet unless you allowed LinkedIn in Options. It never types into a page, logs in, or opens anything that submits, buys, follows, connects, messages or likes. One action every 3–6 s, at most 10 steps a task, 3 tasks and 40 page actions a session. It stops at a login wall, captcha or rate-limit page and sends nothing from it. Same site policy as Scout. Per page it sends the url, title, visible text (≤ 8,000 chars) and up to 60 visible links (text + href) in one `POST /api/crm/agent-step` (a search sends only the query); StanLead keeps a finding only when its quote is on that page, or in one result's snippet (then the result's url is its source). Leads are saved as people you want to meet and connections as "publicly connected to {name}": never as people you know until you Save them that way.
+- **browse(url)**: opens one public page, reads its visible text once (title, og tags, main text ≤ 12,000 chars, ≤ 100 links), closes the tab, and sends exactly that back (`POST /api/chat/tool-result`). StanLead keeps only quotes it finds in that text.
+- **linkedin_mutuals(targets)** and **linkedin_sync_connections()**, only with **Use my LinkedIn too** on (refused in the panel otherwise, and by the server): your own LinkedIn, signed in as you, in ONE LinkedIn tab, one step every 4 seconds. It opens only your connections list, a target's profile, and the "N mutual connections" people search; it only reads, scrolls, and presses LinkedIn's own **Show more results** / **Next**. It never types and never presses Connect, Message or Follow; it stops at any sign-in or security check and sends nothing from it. Mutuals go to `POST /api/run/:id/mutuals` and become labelled edges and taps ("LinkedIn mutual · from your LinkedIn"); connections go to `POST /api/crm/import`.
+
+Every tool checks Chrome's permissions first and fails in words; closing the panel stops it.
+
+## Save (one click, unchanged)
+
+1. On a creator's public page (a personal site, YouTube channel, LinkedIn profile…), press **Alt+Shift+S** or click the icon.
+2. The popup shows name, role, org and handle, read from this page only. Pick **Know well / Know a bit / Want to meet**, add a note; **What will be sent** shows the one record.
+3. **Save** → "Saved · 12 in your network". **Chat** in the popup opens the side panel.
+
+## Older flows
+
+Browser Scout (D52) and Smart Scout (D53) no longer have their own screens: the chat's `scout_refresh` and `web_leads` tools run them (Smart Scout's search and verification now run on the server). Their code stays (`src/scout-runner.ts`, `src/smart/`), and `smart.html` still opens if you go to it directly. Options keeps the base URL, your link, **Forget everything**, and the per-site helpers below.
 
 ## LinkedIn helpers (opt-in)
 
@@ -66,4 +70,5 @@ Turning any of these on shows this once:
 - Sends **one** request, `POST /api/crm/save`, only when you press Save, with exactly the JSON shown under "What will be sent". Then one `GET /api/crm/people` for the count.
 - On LinkedIn's mutual-connections list, Save reads each visible result card's name, headline and profile URL, and the "Connections of: …" filter.
 - Browser Scout reads, per page it opens: url, title, og tags, the main text (≤ 12,000 chars) and up to 100 links, and sends exactly that in one `POST /api/crm/ingest`. Nothing else: no cookies, history or other tabs.
-- No `<all_urls>`. The extension never requests a page with `fetch`; Scout opens pages as tabs you can see.
+- The chat sends, per message, one `POST /api/chat`: your link, your name (if set), the message, whether LinkedIn is on, and the last 20 turns of this conversation as text (each card as one line, e.g. "[person] Rachel Mills, Head of Casting at MrBeast"). Card buttons send one `POST /api/chat/act`; opening the panel sends one `GET /api/chat/hello`.
+- No required `<all_urls>`. The extension never requests a page with `fetch`; the chat and Scout open pages as tabs you can see.

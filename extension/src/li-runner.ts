@@ -38,6 +38,8 @@ export interface LiDeps {
 }
 
 export type LiMode = "sync" | "mutuals";
+/** What one target's check found, for the chat's tool result (D55). */
+export interface TargetResult { dId: string; name: string; found: number; paths: number; note?: string }
 export type LiEvent =
   | { type: "state"; state: RunState; mode: LiMode | null; status: string; read: number; saved: number; done: number; total: number }
   | { type: "log"; line: LogLine };
@@ -54,6 +56,8 @@ export class LinkedInRunner {
   saved = 0;
   done = 0;
   total = 0;
+  /** Per target, filled by mutuals(): what the chat reports back. */
+  results: TargetResult[] = [];
   private ctl = new AbortController();
   private resume: (() => void) | null = null;
 
@@ -99,7 +103,7 @@ export class LinkedInRunner {
     await this.deps.open(url);
   }
 
-  private async read(): Promise<PageRead> {
+  private async readPage(): Promise<PageRead> {
     const r = await this.deps.page({ op: "read" });
     if (!r.ok || !("kind" in r)) throw new Stop("stopped", `Couldn't read the LinkedIn page: ${r.ok ? "no text" : r.why}.`);
     const wall = detectLinkedInWall(r);
@@ -119,7 +123,7 @@ export class LinkedInRunner {
   private async begin(mode: LiMode, status: string, run: () => Promise<string>): Promise<void> {
     if (this.state === "running" || this.state === "paused") return;
     this.ctl = new AbortController();
-    this.mode = mode; this.read = 0; this.saved = 0; this.done = 0; this.total = 0;
+    this.mode = mode; this.read = 0; this.saved = 0; this.done = 0; this.total = 0; this.results = [];
     this.set("running", status);
     let end: { state: RunState; status: string };
     try {
@@ -156,7 +160,7 @@ export class LinkedInRunner {
         let stale = 0;
         for (;;) {
           await this.gate();
-          const page = await this.read();
+          const page = await this.readPage();
           if (page.kind !== "connections") throw new Stop("stopped", "LinkedIn didn't show your connections list. Is this browser signed in to LinkedIn?");
           const fresh = page.connections.filter(c => !seen.has(c.url)).slice(0, limit - seen.size);
           for (const c of fresh) { seen.add(c.url); pending.push(c); }
@@ -189,8 +193,10 @@ export class LinkedInRunner {
         try {
           const r = await this.mutualsFor(t);
           if (r) { found += r.found; paths += r.paths; }
+          this.results.push({ dId: t.dId, name: t.name, found: r?.found ?? 0, paths: r?.paths ?? 0, ...(r?.note ? { note: r.note } : {}) });
         } catch (err) {
           if (err instanceof Stop) throw err;
+          this.results.push({ dId: t.dId, name: t.name, found: 0, paths: 0, note: `StanLead couldn't take the mutuals: ${(err as Error).message}` });
           const status = (err as { status?: number }).status;
           this.log({ kind: "Error", cls: "error", text: `${t.name} · StanLead couldn't take the mutuals: ${(err as Error).message}` });
           if (status === 429) throw new Stop("stopped", "StanLead asked Scout to slow down (429). Try again in a minute.");
@@ -202,32 +208,32 @@ export class LinkedInRunner {
     });
   }
 
-  private async mutualsFor(t: LiTarget): Promise<{ found: number; paths: number } | null> {
+  private async mutualsFor(t: LiTarget): Promise<{ found: number; paths: number; note?: string }> {
     const who = t.org ? `${t.name} (${t.org})` : t.name;
     let profile = t.linkedinUrl ? profileUrl(t.linkedinUrl) : undefined;
     if (!profile) {
       const url = peopleSearchUrl(t.name, t.org);
       await this.open(url);
-      const page = await this.read();
+      const page = await this.readPage();
       const hit = page.results.find(c => normName(c.name) === normName(t.name));
-      if (!hit) { this.log({ kind: "Not found", cls: "", text: `${who} · no LinkedIn result with exactly that name`, url }); return null; }
+      if (!hit) { this.log({ kind: "Not found", cls: "", text: `${who} · no LinkedIn result with exactly that name`, url }); return { found: 0, paths: 0, note: "no LinkedIn result with exactly that name" }; }
       profile = hit.url;
       await this.step();
     }
     await this.open(profile);
-    const page = await this.read();
+    const page = await this.readPage();
     const shown = page.profile?.name ?? "";
     if (shown && normName(shown) !== normName(t.name) && !normName(shown).split(" ").some(w => normName(t.name).split(" ").includes(w))) {
-      this.log({ kind: "Skipped", cls: "", text: `${who} · that profile is ${shown}'s`, url: profile }); return null;
+      this.log({ kind: "Skipped", cls: "", text: `${who} · that profile is ${shown}'s`, url: profile }); return { found: 0, paths: 0, note: `that profile is ${shown}'s` };
     }
     const link = page.profile?.mutualsUrl;
-    if (!link) { this.log({ kind: "No mutuals", cls: "", text: `${who} · LinkedIn shows no mutual connections`, url: profile }); return { found: 0, paths: 0 }; }
+    if (!link) { this.log({ kind: "No mutuals", cls: "", text: `${who} · LinkedIn shows no mutual connections`, url: profile }); return { found: 0, paths: 0, note: "LinkedIn shows no mutual connections" }; }
     this.log({ kind: "Page", cls: "page", text: `${who} · ${page.profile?.mutualCount ?? "some"} mutual connection${page.profile?.mutualCount === 1 ? "" : "s"}`, url: profile });
     await this.step();
     await this.open(link);
     const people = new Map<string, LiPerson>();
     for (let n = 1; n <= MAX_RESULT_PAGES; n++) {
-      const res = await this.read();
+      const res = await this.readPage();
       const before = people.size;
       for (const c of res.results) if (normName(c.name) !== normName(t.name)) people.set(c.url, c);
       if (n > 1 && people.size === before) break;           // the same page again: the list ended
