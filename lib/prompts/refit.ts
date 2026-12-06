@@ -49,4 +49,27 @@ Return JSON {"checks":[{"id","stillFits","reason","kind","hookUrl"}]}, one per t
 TARGETS: ${JSON.stringify(targets)}`;
 }
 
+/**
+ * Deterministic backstop for the refit (live, Dec 6: the model kept a target whose own hook said
+ * "posted a farewell … from his past decade there" and whose own post said "thrilled to be joining
+ * … Lightspeed Golf"). Code flags left_org when the target's OWN words say they left: a farewell,
+ * a last day, "before {other org}", or joining a team at an org other than the one they were picked
+ * for. Only the target's own hooks and quotes from their own pages count. Returns the evidence.
+ */
+export function departureIn(org: string | null, texts: { text: string; url: string }[]): { reason: string; url: string } | null {
+  const o = (org ?? "").toLowerCase().trim();
+  const LEFT = /\b(farewell|my last day|last day at|saying goodbye|said goodbye|moving on from|left (?:my role|the team|the company)|after (?:\d+|a decade|ten|five|several) years at)\b/i;
+  const JOIN = /\b(?:thrilled|excited|happy|proud|delighted)\s+to\s+(?:be\s+)?(?:join(?:ing)?|start(?:ing)?\s+(?:at|with))\b([^.!?]{0,80})/i;
+  const BEFORE = /\bbefore\s+([A-Z][\w&.-]*(?:\s+[A-Z][\w&.-]*){0,3})/;
+  for (const { text, url } of texts) {
+    const t = text.trim();
+    if (LEFT.test(t)) return { reason: `their own post says they left${o ? ` ${org}` : ""}: "${t.slice(0, 80)}"`, url };
+    const b = t.match(BEFORE);
+    if (b && o && !b[1].toLowerCase().includes(o)) return { reason: `their own post places ${org} before ${b[1]}`, url };
+    const j = t.match(JOIN);
+    if (j && o && !j[1].toLowerCase().includes(o)) return { reason: `their own post says they joined${j[1].trim() ? ` ${j[1].trim().slice(0, 50)}` : " a new team"}`, url };
+  }
+  return null;
+}
+
 export const refitPrompt = { build, schema };

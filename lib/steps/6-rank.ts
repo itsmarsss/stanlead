@@ -7,7 +7,7 @@ import { buildGraph, findPaths } from "../graph";
 import { anySignal, timeoutSignal } from "../http";
 import { llm } from "../llm";
 import { applyMerge, indexFor } from "../people";
-import { refitPrompt, type RefitTarget } from "../prompts/refit";
+import { departureIn, refitPrompt, type RefitTarget } from "../prompts/refit";
 import type { RunHandle } from "../registry";
 import { orientLinks, RELATION_VERB, whyPrompt, type WhyOut, type WhyPath } from "../prompts/why";
 import { jargonIn, whyInverted, whyPronoun } from "../messages.lint";
@@ -87,6 +87,16 @@ const verdicts = new WeakMap<RunHandle, Map<string, TargetStale | null>>();
 
 const refitKey = (t: RefitTarget) => createHash("sha1").update(JSON.stringify(t)).digest("hex");
 
+/** The target's own words: their hooks, and quotes from edges whose evidence page is theirs. */
+function ownTexts(t: Target, snap: RunSnapshot): { text: string; url: string }[] {
+  const p = snap.people[t.person.id] ?? t.person;
+  const slug = p.name.toLowerCase().normalize("NFKD").replace(/[^a-z ]/g, "").split(/\s+/).filter(Boolean);
+  const own = (url: string) => { const u = url.toLowerCase(); return slug.length >= 2 && u.includes(slug[0]) && u.includes(slug[slug.length - 1]); };
+  const hooks = (snap.hooks[p.id] ?? []).map(h => ({ text: h.hook, url: h.url }));
+  const quotes = snap.edges.filter(e => (e.from === p.id || e.to === p.id) && own(e.evidenceUrl)).map(e => ({ text: e.evidenceQuote, url: e.evidenceUrl }));
+  return [...hooks, ...quotes];
+}
+
 export function refitInput(t: Target, snap: RunSnapshot): RefitTarget | null {
   const hooks = snap.hooks[t.person.id];
   if (!hooks?.length) return null;
@@ -106,11 +116,16 @@ async function refit(ctx: StepCtx) {
       tier: "fast", tag: "refit", temperature: 0, signal: anySignal(ctx.signal, timeoutSignal(REFIT_MS)), schema: refitPrompt.schema,
       prompt: refitPrompt.build({ intent: snap.normalized?.goal.intent ?? snap.goal, mustHave: snap.spec?.mustHave ?? [], targets: ask.map(x => x.input) }),
     }, ctx.run), null);
-    if (!out) return;             // failed or out of time: nothing changes
     for (const x of ask) {
-      const c = out.checks.find(c => c.id === x.input.id);
+      const c = out?.checks.find(c => c.id === x.input.id);
       if (c) memo.set(x.key, staleFrom(c, x.input));
     }
+  }
+  // Code backstop: the target's own words saying they left beat a model "still fits" (or no answer).
+  for (const x of keyed) {
+    if (memo.get(x.key)) continue;
+    const d = departureIn(x.input.org, ownTexts(x.t, snap));
+    if (d) memo.set(x.key, { reason: d.reason, kind: "left_org", hookUrl: d.url });
   }
   const flagged: string[] = [];
   for (const { t, key } of keyed) {
