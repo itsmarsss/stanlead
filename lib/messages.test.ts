@@ -391,7 +391,7 @@ describe("message truth (round three)", () => {
     const p = messagesPrompt.build(i);
     expect(p).toContain("Do NOT open on University of Toronto: it is a large institution");
     expect(p).not.toContain("name the shared thing: that Ivy Lao is at University of Toronto");
-    const small = messagesPrompt.build({ ...i, org: { ...i.org!, name: "Glow Recipe" }, d: { ...i.d, org: "Glow Recipe" } });
+    const small = messagesPrompt.build({ ...i, b: { ...i.b!, org: "Glow Recipe" }, org: { ...i.org!, name: "Glow Recipe" }, d: { ...i.d, org: "Glow Recipe" } });
     expect(small).toContain("name the shared thing: that Ivy Lao is at Glow Recipe with Hannes Röst");
   });
 
@@ -454,5 +454,37 @@ describe("message truth (round three)", () => {
     expect(writes(net)[1].prompt).toContain("toD: double_ask");
     expect(out?.messages.toD).toBe("Maya, your creator fund is why I'm writing. Could I send a sample review?\n\nThanks,\nKay");
     expect(out?.lint?.issues.some(i => i.rule === "double_ask" || i.rule === "sign_off")).toBeFalsy();
+  });
+});
+
+describe("round six: the prompt tells a stale D in the past and B at B's own org", () => {
+  const i: MessagesInput = {
+    pathId: "p_arina_dina", aName: "Erin Tremont", aboutA: "Toronto beauty creator", intent: "First paid brand deal with an indie skincare brand", kind: "company",
+    b: { name: "Arina Hemati", headline: "Creative Director", org: "Province Apothecary" },
+    d: { name: "Dina Lipton", headline: "Brand Manager", org: "Province Apothecary", stale: { kind: "left_org", reason: "Held Brand Manager role at Province Apothecary until November 2025" } },
+    sharedContext: null, closeness: 3, edges: [], org: { name: "Province Apothecary", quote: "Arina Hemati - Creative Director at Province Apothecary", url: "https://ca.linkedin.com/in/arina-hemati" },
+    hooks: [], styleSamples: [], style: "generic", today: "2026-12-06",
+  };
+  it("stale: past tense, where D used to work, never 'with D'", () => {
+    const p = messagesPrompt.build(i);
+    expect(p).toContain("D MAY HAVE MOVED ON (from Dina's own latest post): Held Brand Manager role at Province Apothecary until November 2025");
+    expect(p).toContain("that Arina Hemati is at Province Apothecary, where Dina Lipton used to work");
+    expect(p).not.toContain("both work at Province Apothecary:");
+    expect(p).toContain("WHERE B WORKS (the only employer the messages may give Arina): Province Apothecary; Creative Director");
+    expect(p).toContain('never state it ("I know you well"');
+  });
+  it("B's profile names another org: no 'you're at' the path's org", () => {
+    const p = messagesPrompt.build({ ...i, b: { name: "Arina Hemati", headline: "Founder, Barclay Media", org: "Barclay Media" }, d: { ...i.d, stale: undefined } });
+    expect(p).toContain("Arina Hemati's own profile doesn't say Arina works at Province Apothecary");
+    expect(p).not.toContain("name the shared thing: that Arina Hemati is at Province Apothecary");
+  });
+  it("messagesInput passes Target.stale, B's org and A's own words", () => {
+    const snap = snapshot();
+    const t = snap.targets.find(x => x.person.id === "maya-lee@glow-recipe")!;
+    t.stale = { kind: "left_org", reason: "Left Glow Recipe in 2025", hookUrl: "https://x.example/p" };
+    const got = messagesInput(snap, path("company", ["a", "priya-shah@glow-recipe", "maya-lee@glow-recipe"], snap), "generic");
+    expect(got.d.stale).toEqual({ kind: "left_org", reason: "Left Glow Recipe in 2025" });
+    expect(got.b?.org).toBe(snap.people["priya-shah@glow-recipe"].org);
+    expect(got.aOwn).toContain(snap.goal);
   });
 });

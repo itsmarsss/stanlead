@@ -9,7 +9,7 @@ import { msgKey, writeMessages } from "@/lib/messages";
 import { getRun } from "@/lib/registry";
 import "@/lib/runner";   // registers the SQLite run loader
 import { MessagesBody } from "@/lib/schemas";
-import { timeoutSignal, anySignal } from "@/lib/http";
+import { guard, timeoutSignal, anySignal } from "@/lib/http";
 
 const BUDGET_MS = 25_000;
 
@@ -18,6 +18,8 @@ const BUDGET_MS = 25_000;
 // snap.messages[pathId] (or pathId#generic). Words the proper-noun check couldn't place come
 // back as `flagged` next to the Messages fields, as in messages.ready, so the panel underlines them.
 export async function POST(req: Request) {
+  const limited = guard(req, "llm");
+  if (limited) return limited;
   const body = await parseBody(req, MessagesBody);
   if ("res" in body) return body.res;
   const { runId, pathId, tone, style = "mine" } = body.data;

@@ -206,7 +206,7 @@ describe("pinning and demo links", () => {
     expect((await pin(src.snap.id, "Not A Label!")).status).toBe(400);
     expect((await pin(src.snap.id, "demo")).status).toBe(200);
     const res = await demoGET(new Request("http://x/api/demo/demo"), params({ label: "demo" }));
-    expect(await res.json()).toEqual({ profile: PROFILE, goal: GOAL, runId: src.snap.id });
+    expect(await res.json()).toEqual({ profile: PROFILE, goal: GOAL });
     const missing = await demoGET(new Request("http://x/api/demo/nope"), params({ label: "nope" }));
     expect(missing.status).toBe(404);
     expect(await missing.json()).toEqual({ error: "No pinned demo with that label" });

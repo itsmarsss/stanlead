@@ -5,7 +5,9 @@
 // rules, then the better of the two drafts is kept. Unknown words come back as `flagged`. The
 // kept draft then gets a deterministic pass (repairMessages, round four): invented claims and
 // pronouns never ship, toB and toD greet the person by name, one "!" at most; round five adds one
-// ask, no upgraded link, no stale "recently", B in the first person and a named sign-off. Any other lint
+// ask, no upgraded link, no stale "recently", B in the first person and a named sign-off; round six
+// a stale D in the past tense, B's employer from B's own profile, no stated closeness, nobody
+// speaking as D's company, no reaction as a topic. Any other lint
 // failure is only logged (a debug event), never blocks the run.
 import { isPlaceholderName } from "./handles";
 import { hooksWithPlaces } from "./hooks";
@@ -61,6 +63,7 @@ export function messagesInput(
   const d = snap.people[dId];
   const b = path.kind === "known" ? undefined : snap.people[second];
   const n = snap.normalized;
+  const stale = snap.targets.find(t => t.person.id === dId)?.stale;
   const samples = n?.styleSamples ?? [];
   const mine = style === "mine" && samples.length > 0;
   const linkEdges = path.edges.filter(e => path.kind === "known"
@@ -74,12 +77,14 @@ export function messagesInput(
     // No name was given or read (D48): "" rather than "You" in a message someone else reads.
     aName: aNameOf(snap),
     aboutA: n?.aboutA ?? snap.profile.about ?? "",
+    // Round six: the model's ABOUT A said "She", and a forward shipped "she's looking". Only A's own words give A a pronoun.
+    aOwn: [snap.profile.about ?? "", snap.goal].filter(Boolean).join("\n"),
     intent: n?.goal.intent ?? snap.goal,
     ...(n?.goal.domain ? { domain: n.goal.domain } : {}),
     today,
     kind: path.kind,
-    b: b ? { name: b.name, headline: b.headline } : undefined,
-    d: { name: d?.name ?? dId, headline: d?.headline, org: d?.org },
+    b: b ? { name: b.name, headline: b.headline, ...(b.org ? { org: b.org } : {}) } : undefined,
+    d: { name: d?.name ?? dId, headline: d?.headline, org: d?.org, ...(stale ? { stale: { kind: stale.kind, reason: stale.reason } } : {}) },
     sharedContext: snap.parsedNotes[second]?.sharedContext ?? null,
     closeness: snap.knows[second] ? finalCloseness(snap.knows[second], snap.parsedNotes[second]) : undefined,
     edges: [...linkEdges].sort((x, y) => y.confidence - x.confidence)
