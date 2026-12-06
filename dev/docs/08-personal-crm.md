@@ -75,6 +75,29 @@ Scout is an agent that runs **inside the user's own Chrome**, in a visible side 
 - **Pace and limits:** at most one page every 5–10 seconds, at most 100 pages a session, stops on any login wall, captcha or rate-limit page, and respects `robots.txt` on the open web. (Built, D52: 6–10 s, 30 pages; it opens only pages she saved, so it doesn't crawl and doesn't read `robots.txt`.)
 - **Transparency:** the panel lists every page visited and what was learned, and every record carries `source: "scout"` and the URL it came from.
 
+## 5a. Smart Scout: a goal-driven agent in her browser (D53)
+
+Browser Scout (D52) re-reads pages she already saved. **Smart Scout** goes looking: a model in the loop chooses each next action, like Claude in Chrome, in her own browser, visibly, only while its page (`smart.html`, opened from the side panel) is open.
+
+**Missions** (she picks one):
+
+- **Enrich my people:** for each saved person, stalest first: their current role and org, and one recent thing they made, said or did.
+- **Find leads for a goal:** "brand partnerships leads at indie skincare brands in Toronto" → named people who can say yes, each with a source.
+- **Find connections around my people:** for a saved person (or the stalest few): other people publicly connected to them (co-authors, co-hosts, co-founders, teammates on a team page, panel co-speakers), the open-web version of mutuals.
+
+**Loop.** Per task: the first page is chosen by rule (a DuckDuckGo HTML search, or for connections the person's own saved page). Then: the extension reads the tab (url, title, visible text ≤ 8,000 chars, up to 60 visible links as text + href, no form fields) and posts it with the mission, the task and a short history to `POST /api/crm/agent-step`; the server asks the fast model for exactly one action (`open_link`, `search`, `scroll`, `back`, `record`, `done`); the extension carries it out in one tab of the "StanLead Scout" group, waits 3–6 s, and reads again. At most 10 steps a task, 3 tasks and 40 page actions a session.
+
+**Guardrails.**
+
+- It only follows links and opens search result pages. It never types into a page, never logs in, and never opens anything that submits, buys, follows, connects, messages or likes: `refusedLink` (`lib/agent-guard.ts`) hides such links from the model on the server, and the extension refuses them again whatever the model says (by link text, and by `/login|signin|auth|checkout|follow|connect|message…/` path segments).
+- Site policy is D52's: open web by default; LinkedIn, Instagram, X, TikTok and Facebook blocked unless she allowed one in Options. A redirect that lands on a blocked site is left without reading it.
+- It stops at a login wall, captcha or rate-limit page (browser Scout's `detectWall`, plus DuckDuckGo's own bot check) and on a 429 from StanLead, and sends nothing from that page.
+- Permissions: `tabs`, `tabGroups` and the first sites (duckduckgo.com included) are asked for in the Start click; each new site after that is asked for in the page (Allow / Skip), or she ticks "any site, for this session only", which is given back when the session ends.
+
+**Verification (rule 1).** A `record` action carries findings `{ kind, name, otherName?, org?, title?, quote }`. The server keeps one only when its quote is verbatim in the text her browser sent and the person is named in full beside it (`nameNearQuote`: findName forms, never a bare surname); a connection must pass `acceptEdge` on both names. Everything else is dropped and counted ("N findings verified · M dropped").
+
+**What is stored.** Role and post findings go through `ingestPage` (receipts, `new_post` / `job_change` nudges) plus the quote as a `via: "smart"` receipt. A lead becomes a `wantToMeet` row with `source: "smart"` and `suggested: true`: never a closeness, so it never glows in a run (rule 2), and it isn't added to a run's named targets until she saves it. A connection stores the quote on both people and the new person as a `suggested` row noted "publicly connected to {name}". In `smart.html` each lead and connection has **Save** (as want to meet, know a bit or know well, through `POST /api/crm/save`, which clears `suggested`) and **Dismiss** (forgets the row).
+
 ## 6. Data model
 
 `known_people` grows into the CRM. Changes are additive.
