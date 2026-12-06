@@ -96,7 +96,9 @@ export type RejectedEdge = {
   url: string; from: string; to: string; quote: string;
   reason: "quote_not_found" | "name_missing" | "names_far_from_quote" | "self_edge" | "quote_too_short"
     // A target candidate the goal doesn't name, found with no org (D30): from is "targets", to is the person.
-    | "target_no_org";
+    | "target_no_org"
+    // A link found on an A-side search page that names none of A's orgs, handles or own links (D35 follow-up).
+    | "not_about_a";
 };
 
 // Path Cards
