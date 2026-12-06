@@ -1,10 +1,11 @@
 # StanLead Chrome extension
 
-**Save** the person on the page you're looking at to your StanLead network, and watch **Scout** refresh your saved people from public pages. Design: `dev/docs/08-personal-crm.md` §4–§5.
+**Save** the person on the page you're looking at to your StanLead network, and run **Scout** in your own browser to refresh your saved people from their public pages. Design: `dev/docs/08-personal-crm.md` §4–§5 (D51, D52).
 
 - Build: `corepack pnpm ext:build` → `extension/dist/` and `extension/stanlead-extension.zip`.
 - Tests: `corepack pnpm exec vitest run extension` (also part of `pnpm test`). Extractors are pure (`src/extract.ts`) and run on saved HTML in `test/fixtures/`.
-- Permissions: `activeTab`, `storage`, `sidePanel`, `scripting`. Host access only to `http://localhost:3000`; any other StanLead address (your HTTPS deploy) is asked for once, for that origin only, when you set it in Options.
+- Required permissions: `activeTab`, `storage`, `sidePanel`, `scripting`, and host access to `http://localhost:3000` only; any other StanLead address (your HTTPS deploy) is asked for once, for that origin only, when you set it in Options.
+- Optional permissions, asked for only when you use the feature: `tabs` + `tabGroups` + the sites in that Scout session (first **Run Scout in this browser**); `https://www.linkedin.com/*` (only while the LinkedIn Save button is on).
 
 ## Load it (5 steps)
 
@@ -19,10 +20,37 @@
 1. (0–5 s) Open a creator's public page, e.g. a personal site or YouTube channel. "I just met her at a meetup."
 2. (5–15 s) Press **Alt+Shift+S**. The popup already shows her name, role, org and handle, read from this page only. Click **Know a bit**, type a note ("met at CreatorCon"), open **What will be sent** to show it's the one record and nothing else.
 3. (15–20 s) **Save** → "Saved · 12 in your network". Click the link: she's in the lab's People list.
-4. (20–30 s) Click **Scout** in the popup. The side panel opens: "Scout reads public pages only. It never logs in or browses social sites for you." Press **Refresh my people from the open web** and let the log scroll: pages visited, what changed, nudges.
+4. (20–30 s) Click **Scout** in the popup. The side panel shows the plan. Press **Run Scout in this browser** and let the log scroll while the "StanLead Scout" tab group opens and closes a tab: pages visited, what changed, nudges.
+
+## Run Scout in your browser
+
+1. Save a few people first (their own site, Substack, YouTube, GitHub or a podcast page is best).
+2. Click **Scout** in the popup to open the side panel. It shows the plan before anything opens: "12 pages for 7 of your 9 saved people, on 9 sites", and the list of sites.
+3. Press **Run Scout in this browser**. The first time, Chrome asks to let StanLead manage tabs and tab groups and to read those sites.
+4. Scout opens one page at a time in a background tab inside a tab group named **StanLead Scout**, reads the visible text, closes the tab, and sends the text to StanLead (`POST /api/crm/ingest`). The live log shows every page and what changed ("1 new receipt", "org: Shopify → Lightspeed", nudges).
+5. **Pause**, **Resume** or **Stop** any time. Closing the panel stops it too.
+
+Limits: one page every 6–10 seconds, at most 30 pages a session. It stops at any login wall, captcha or rate-limit page and sends nothing from it. It never runs unless you press Start and never runs on a timer. StanLead keeps only quotes it finds in the page text. **Or let the StanLead server search the open web** (bottom of the panel) is the old server-side Scout; nothing opens in your browser.
+
+**Site policy.** Scout opens the open web: personal sites, GitHub, Substack, Medium, beehiiv, YouTube channel and about pages, podcast and event pages. It skips **LinkedIn, Instagram, X / Twitter, TikTok and Facebook** unless you turn one on in Options.
+
+## LinkedIn helpers (opt-in)
+
+Both are off by default. In **Options → LinkedIn and other social sites**:
+
+- **Show a Save button on LinkedIn profiles.** Chrome asks for access to linkedin.com. Then every `linkedin.com/in/…` profile gets one "Save to StanLead" button by the profile's action buttons (or bottom-right). It reads nothing until you click it; the click opens the same form as the popup (closeness, want to meet, note, tags, mutuals) in a small panel on the page. Turning it off removes the button and gives linkedin.com access back. LinkedIn changes pages without reloading, so reload a profile if the button isn't there.
+- **Allow Scout on LinkedIn / Instagram / X / TikTok / Facebook**, one toggle per site.
+
+Turning any of these on shows this once:
+
+> This site's terms forbid automated browsing; your account could be restricted. StanLead can't protect you from that.
+
+**All mutuals** needs no setting: on a LinkedIn profile, click "N mutual connections", then open the popup (Alt+Shift+S) on that list. It reads every person shown on the page and whose list it is, and says "Saving 10 mutuals of {name} · page through and save again for the rest". If the person isn't one of your saves, pick them from the dropdown (save their profile first if they're not there).
 
 ## What it reads and sends
 
-- Reads the open tab **once, when you click**: title, URL, `og:title`, `og:description`, `og:site_name`, `meta description`, and the profile header on LinkedIn (name, headline, current company, the visible "N mutual connections" line), Instagram, TikTok, YouTube, X, Substack, Medium and beehiiv. Anything else falls back to og tags and the page's `h1`.
+- Save reads the open tab **once, when you click**: title, URL, `og:title`, `og:description`, `og:site_name`, `meta description`, and the profile header on LinkedIn (name, headline, current company, the visible "N mutual connections" line), Instagram, TikTok, YouTube, X, Substack, Medium and beehiiv. Anything else falls back to og tags and the page's `h1`.
 - Sends **one** request, `POST /api/crm/save`, only when you press Save, with exactly the JSON shown under "What will be sent". Then one `GET /api/crm/people` for the count.
-- No background page, no history, no `tabs` permission, no `<all_urls>`. The extension never requests a page itself; Scout's browsing happens on the StanLead server, over public pages only.
+- On LinkedIn's mutual-connections list, Save reads each visible result card's name, headline and profile URL, and the "Connections of: …" filter.
+- Browser Scout reads, per page it opens: url, title, og tags, the main text (≤ 12,000 chars) and up to 100 links, and sends exactly that in one `POST /api/crm/ingest`. Nothing else: no cookies, history or other tabs.
+- No `<all_urls>`. The extension never requests a page with `fetch`; Scout opens pages as tabs you can see.
