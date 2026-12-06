@@ -114,15 +114,44 @@ export function edgeKey(e: Pick<Edge, "from" | "to" | "relation" | "evidenceUrl"
   return quote ? `${k}\u0000${quoteKey(e.evidenceQuote)}` : k;
 }
 
-/** Edges with one record per edgeKey: the higher-confidence one, in first-seen order. */
+/**
+ * The same quote for the same pair on another page (05 § People index → Edge dedupe): a podcast
+ * syndicated to two hosts (live, Dec 6: vimmi.net/commerce-untold/126-… and
+ * commerce-untold.captivate.fm/episode/126-…) is one link. The unordered pair, the canonical
+ * relation and the first 120 characters of the normalised quote, whatever the url.
+ */
+export function mirrorKey(e: Pick<Edge, "from" | "to" | "relation" | "evidenceQuote">): string {
+  return `${pairKey(e.from, e.to)}\u0000${canonicalRelation(e.relation)}\u0000${quoteKey(e.evidenceQuote).slice(0, 120)}`;
+}
+
+/** The urls an edge's quote was checked on, the evidence url first (alsoAt: mirrors, D43). */
+export const edgeUrls = (e: Pick<Edge, "evidenceUrl" | "alsoAt">): string[] => [e.evidenceUrl, ...(e.alsoAt ?? [])];
+
+// `url` recorded on `e` as a mirror, unless it is already one of its urls (by edgeUrlKey).
+function withMirror<E extends Pick<Edge, "evidenceUrl" | "alsoAt">>(e: E, urls: string[]): E {
+  const have = new Set(edgeUrls(e).map(edgeUrlKey));
+  const add = urls.filter(u => !have.has(edgeUrlKey(u)) && have.add(edgeUrlKey(u)));
+  return add.length ? { ...e, alsoAt: [...(e.alsoAt ?? []), ...add] } : e;
+}
+
+/**
+ * Edges with one record per link: per edgeKey the higher-confidence one, in first-seen order;
+ * a mirror (same mirrorKey, another url) keeps the first record and adds its url to `alsoAt`.
+ */
 export function dedupeEdges(edges: Edge[]): Edge[] {
-  const best = new Map<string, number>();
+  const best = new Map<string, number>(), mirrors = new Map<string, number>();
   const out: Edge[] = [];
   for (const e of edges) {
-    const k = edgeKey(e);
-    const i = best.get(k);
-    if (i === undefined) { best.set(k, out.length); out.push(e); }
-    else if (e.confidence > out[i].confidence) out[i] = e;
+    const k = edgeKey(e), m = mirrorKey(e);
+    const i = best.get(k) ?? mirrors.get(m);
+    if (i === undefined) {
+      best.set(k, out.length); mirrors.set(m, out.length); out.push(e);
+    } else if (edgeUrlKey(e.evidenceUrl) === edgeUrlKey(out[i].evidenceUrl)) {
+      out[i] = e.confidence > out[i].confidence ? withMirror(e, out[i].alsoAt ?? []) : withMirror(out[i], e.alsoAt ?? []);
+    } else {
+      best.set(k, i);
+      out[i] = withMirror(out[i], edgeUrls(e));
+    }
   }
   return out;
 }
@@ -132,14 +161,15 @@ export function dedupeEdges(edges: Edge[]): Edge[] {
  * so duplicates and merges can't inflate them:
  * - edgesVerified: distinct (unordered pair, canonical relation, evidence url) over quote-checked
  *   edges (page or snippet); two quotes for one link on one page are one link, and so are
- *   guest_of(A→B) and hosted(B→A), or one page under www. and without. Imported / screenshot
+ *   guest_of(A→B) and hosted(B→A), or one page under www. and without. A mirror (the same quote
+ *   for the same pair on another host, mirrorKey) is the same link too. Imported / screenshot
  *   edges are A's own data, not verified, so they don't count.
  * - edgesRejected: distinct (from, candidate name, url) in snap.rejected.
  * - people: distinct people in any target's orbit (either ring), not A and not a target.
  */
 export function exactCounts(snap: Pick<RunSnapshot, "edges" | "rejected" | "near" | "targets">): Pick<RunStats, "edgesVerified" | "edgesRejected" | "people"> {
-  const verified = new Set(snap.edges
-    .filter(e => e.from !== e.to && (e.evidenceVia === "page" || e.evidenceVia === "snippet"))
+  const verified = new Set(dedupeEdges(snap.edges
+    .filter(e => e.from !== e.to && (e.evidenceVia === "page" || e.evidenceVia === "snippet")))
     .map(e => edgeKey(e, false)));
   const rejected = new Set(snap.rejected.map(r => [r.from, normName(r.to) || r.to.trim().toLowerCase(), r.url].join("\u0000")));
   const skip = new Set(["a", ...snap.targets.map(t => t.person.id)]);
