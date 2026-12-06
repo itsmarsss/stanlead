@@ -7,14 +7,14 @@
    (ink on paper 15.8:1, muted on paper 6.5:1, muted on soft 6.2:1, accent on paper 4.6:1,
    white on accent 4.9:1, ok on ok-soft 5.3:1, warn on warn-soft 5.4:1). */
 :root {
-  --bg: #FBF6EE;  --surface: #FFFFFF;  --ink: #1D1A2B;  --muted: #5B566A;  --line: #E4DBCC;
-  --soft: #F6F0E6;
+  --bg: #FFE8A0;  --surface: #FFFDF7;  --ink: #1D1A2B;  --muted: #5B566A;  --line: #E6D9B4;
+  --soft: #FBEFC8;
   --accent: #D61F69;  --accent-strong: #B5145A;  --accent-soft: #FDE7F0;
   --butter: #FFD86B;
   --ok: #13733A;  --ok-soft: #EAF5EC;  --warn: #A14A07;  --warn-soft: #FDF2E2;
   --radius: 20px;  --radius-sm: 14px;  --bubble: 22px;
   /* Halftone: dot colour, dot radius and grid. --dot is ink at low alpha, so it reads as texture. */
-  --dot: rgb(29 26 43 / .26);  --dot-soft: rgb(29 26 43 / .12);  --dot-accent: rgb(214 31 105 / .55);
+  --dot: rgb(29 26 43 / .38);  --dot-soft: rgb(29 26 43 / .12);  --dot-accent: rgb(214 31 105 / .55);
   --ht-r: 1.4px;  --ht-grid: 7px;
   --shadow: 0 1px 0 rgb(29 26 43 / .04);
   --spring: cubic-bezier(.34, 1.56, .64, 1);
@@ -56,6 +56,13 @@
 }
 
 html, body { background: var(--bg); color: var(--ink); font-family: var(--font); }
+body { background: transparent; }
+/* Every page sits on the guide's paper, with accent halftone printed into two corners (D34).
+   One fixed layer behind everything (app/layout.tsx), so it never sits under a card's text. */
+.page-ht { position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background-image: radial-gradient(circle, rgb(214 31 105 / .42) 2.2px, transparent 2.9px); background-size: 13px 13px;
+  -webkit-mask-image: radial-gradient(ellipse 40% 45% at 0% 100%, #000 5%, transparent 70%), radial-gradient(ellipse 35% 35% at 100% 0%, #000 0%, transparent 70%);
+  mask-image: radial-gradient(ellipse 40% 45% at 0% 100%, #000 5%, transparent 70%), radial-gradient(ellipse 35% 35% at 100% 0%, #000 0%, transparent 70%); }
 /* Projector sizes: body text at least 16 px. */
 body { font-size: 16px; line-height: 1.5; -webkit-tap-highlight-color: transparent; }
 h1, h2, h3 { letter-spacing: -0.01em; }
@@ -75,9 +82,9 @@ textarea:focus-visible, input:not([type=checkbox], [type=radio], [type=file]):fo
   /* Cards: white on paper, one ink outline, and a halftone dot shadow offset down-right (D34).
      The shadow is a pseudo-element clipped to the L-shaped strip outside the card, so it never
      sits under the card's own content and survives transforms. */
-  .card, .card-raised, .ht-shadow { position: relative; background: var(--surface); border: 1.5px solid var(--ink); border-radius: var(--radius); }
+  .card, .card-raised, .ht-shadow { position: relative; background: var(--surface); border: 2.5px solid var(--ink); border-radius: var(--radius); }
   .card::before, .card-raised::before, .ht-shadow::before {
-    content: ""; position: absolute; inset: -1.5px; z-index: 0; pointer-events: none; border-radius: inherit;
+    content: ""; position: absolute; inset: -2.5px; z-index: 0; pointer-events: none; border-radius: inherit;
     transform: translate(var(--ht-off, 7px), var(--ht-off, 7px));
     background-image: radial-gradient(circle, var(--ht-shadow, var(--dot)) var(--ht-r), transparent calc(var(--ht-r) + .7px));
     background-size: 5px 5px;

@@ -12,6 +12,8 @@ import { CardPanel } from "../CardPanel";
 import { FallbackPlan } from "../FallbackPlan";
 import { useRef } from "react";
 import { TopBar } from "../Brand";
+import { Bubble } from "../talk/TalkScene";
+import { Npc } from "../talk/Npc";
 import { useStaggerIn } from "../motion";
 
 export type ResultsHandlers = {
@@ -54,11 +56,18 @@ export function ResultsScreen({ s, h, regen, cardError }: {
         </main>
       ) : (
         <main className="page pt-6 lg:pt-8">
-          <div className="mb-6">
-            <h2 className="text-[22px] font-semibold leading-tight">
+          <div className="mb-6 flex flex-wrap items-end gap-x-6 gap-y-2">
+            <h2 className="font-display text-[28px] font-extrabold leading-tight">
               Your best {s.paths.length === 1 ? "path" : `${s.paths.length} paths`}
             </h2>
-            <p className="mt-1 text-[15px] text-muted">via people you know</p>
+            {/* The guide sums it up (D34). */}
+            <div className="flex min-w-0 max-w-[560px] flex-1 items-start gap-1 [&_.talk-bubble]:!px-5 [&_.talk-bubble]:!pb-4 [&_.talk-bubble]:!pt-5 [&_.talk-name]:!text-[13px] [&_.talk-text]:!min-h-0 [&_.talk-text]:!text-[17px]">
+              <Npc talking={false} emote={s.paths.length} className="mt-3 w-11 shrink-0" />
+              <div className="min-w-0 flex-1">
+                <Bubble speaker="Bridge" lineId="results-line" stepKey={`${s.paths.length}:${path.id}`}
+                  line={b ? `Start with **${firstName(b.name)}.** I wrote what to say, and a Path Card they can vouch on.` : `You can reach **${dName}** directly. I wrote the opener.`} />
+              </div>
+            </div>
           </div>
           <div className="grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start">
           <section aria-label="Paths" className="min-w-0">
