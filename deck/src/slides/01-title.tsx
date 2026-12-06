@@ -71,7 +71,7 @@ const def: SlideDef = {
   id: "title", title: "Title", section: "Intro", steps: 2, Slide,
   notes: `[s0] Your first brand deal is one friend away. You just don't know which one. This is StanLead.
 
-[s1] StanLead finds that friend. A creator pastes her Stan Store link and a goal. AI researches who at the brand can say yes, ranks the paths through people she already knows, and writes the ask in her voice, and code referees every link it shows. We built it at HackAI 3.0, here in Toronto, on Stan.
+[s1] StanLead finds that friend. A creator pastes her Stan Store link and a goal. AI researches who at the brand can say yes, ranks the paths through people she already knows, and writes the ask in her voice, and code referees every public link it shows. We built it at HackAI 3.0, here in Toronto, on Stan.
 
 [→ next] So why doesn't she just message the brand? Because she can't reach the person who can say yes.`,
 };
