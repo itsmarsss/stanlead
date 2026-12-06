@@ -6,16 +6,18 @@ import { getEnv, requireEnv } from "./env";
 import { anySignal, httpFetch, sleep, timeoutSignal } from "./http";
 import { pools } from "./limits";
 import type { RunHandle } from "./registry";
+import { profilePhoto, rememberProfilePhoto } from "./profile-photos";
 
 export type SearchResult = {
   url: string; title: string; snippet: string; publishedDate?: string;
   provider: string; snippetOnly: boolean;   // true for SNIPPET_ONLY_DOMAINS (linkedin.com): never fetch
+  image?: string;                            // additive: a LinkedIn profile result's own photo (Exa), see profile-photos.ts
 };
 
 export type Provider = "exa" | "tavily" | "brave";
 
 type Site = { domain: string; path: string };
-type Raw = { url: string; title: string; snippet: string; publishedDate?: string };
+type Raw = { url: string; title: string; snippet: string; publishedDate?: string; image?: string };
 
 const TIMEOUT_MS = 6_000;
 const BACKOFF_MS = [500, 1500];
@@ -86,8 +88,13 @@ function cached(provider: Provider, query: string, n: number, h?: RunHandle, obj
   const hit = get<SearchResult[]>(keyFor(provider, query, n, objective));
   if (!hit) return undefined;
   h?.emit({ type: "debug", kind: "search", detail: { tag: provider, cache: true, query } });
-  return hit.filter(r => !isBlocked(r.url));   // a domain blocked after the result was cached
+  const out = hit.filter(r => !isBlocked(r.url));   // a domain blocked after the result was cached
+  remember(out);
+  return out;
 }
+
+// Profile photos ride along with their results (cached ones too), for the people index to attach.
+const remember = (rs: SearchResult[]) => { for (const r of rs) if (r.image) rememberProfilePhoto(r.url, r.image); };
 
 // `retries` is 0 for a half-open probe: one attempt, so a still-broken primary costs little.
 async function searchWith(provider: Provider, query: string, n: number, signal?: AbortSignal, h?: RunHandle, objective?: string, retries = BACKOFF_MS.length): Promise<SearchResult[]> {
@@ -107,6 +114,7 @@ async function searchWith(provider: Provider, query: string, n: number, signal?:
     }
   }
   const results = clean(raw, provider, n, site);
+  remember(results);
   put(key, "search", results);
   h?.emit({ type: "debug", kind: "search", detail: { tag: provider, cache: false, ms: Date.now() - t0, query } });
   return results;
@@ -124,6 +132,7 @@ function clean(raw: Raw[], provider: Provider, n: number, site?: Site): SearchRe
       url, title: r.title.trim(), snippet: r.snippet.trim(),
       ...(toIsoDate(r.publishedDate) ? { publishedDate: toIsoDate(r.publishedDate) } : {}),
       provider, snippetOnly: isSnippetOnly(url),
+      ...(profilePhoto(url, r.image) ? { image: profilePhoto(url, r.image) } : {}),
     });
   }
   return out.slice(0, n);
@@ -157,11 +166,12 @@ async function callProvider(provider: Provider, q: string, n: number, site: Site
       ...(objective?.trim() ? { objective: objective.trim().slice(0, 4096) } : {}),
       ...(site ? { includeDomains: [site.domain] } : {}),
       contents: { highlights: true },
-    }, signal, provider) as { results?: { url: string; title?: string | null; highlights?: string[]; text?: string; publishedDate?: string | null }[] };
+    }, signal, provider) as { results?: { url: string; title?: string | null; highlights?: string[]; text?: string; publishedDate?: string | null; image?: string | null }[] };
     return (json.results ?? []).map(r => ({
       url: r.url, title: r.title ?? "",
       snippet: r.highlights?.length ? r.highlights.join(" … ") : r.text ?? "",
       publishedDate: r.publishedDate ?? undefined,
+      ...(r.image ? { image: r.image } : {}),
     }));
   }
   if (provider === "tavily") {

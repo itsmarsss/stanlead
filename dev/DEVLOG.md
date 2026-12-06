@@ -15,6 +15,10 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Claude: faces from Exa profile results 📸
+**Did:** Exa's `image` on a `linkedin.com/in/<slug>` result is that person's profile photo; `lib/search.ts` keeps it (only `profile-displayphoto` urls on media.licdn.com, never a post's image) and `lib/profile-photos.ts` remembers it by slug, so `PeopleIndex.add` gives anyone met through that profile url a `photoUrl`. Avatars are round everywhere, with initials when there's no photo.
+**Broke / learned:** cached searches from before this have no image, so the pinned demo needs a live re-run to show faces.
+
 ## Sun Dec 6 — Claude: one palette from #594DE5 (D63) 📸
 **Did:** collapsed four stacked palettes in `globals.css` into the one in `dev/brand/palette.md`; tokens replace every hex in app/ and components/ (except the mark, the unused `talk/Npc.tsx` illustration and dev/lab's Tailwind greys); outlines calmed to 1px/1.5px `--line` with soft shadows; dark mode now follows the system when nothing is saved.
 **Numbers:** `scripts/contrast.ts`: 46 text/UI pairs, all AA in both themes after three lightness fixes (dark accent 4.41 → 4.58:1 with white, dark accent-strong 3.24 → 5.55:1, light err on bg 4.48 → 4.78:1).
