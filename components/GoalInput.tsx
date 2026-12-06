@@ -14,6 +14,7 @@ import { suggestGoal } from "@/lib/client/suggest";
 import { LIMITS } from "@/lib/client/limit";
 import { dialogueReducer, firstInvalid, INPUT_STEPS, joinName, linkList, MAX_KNOWS, nameList, splitName, startDialogue } from "@/lib/client/dialogue";
 import { useDialogueKeys } from "./Dialogue";
+import { loadHistory, offer, rememberInputs, type InputHistory } from "@/lib/client/history";
 import { MiniBackdrop } from "./MiniBackdrop";
 
 export { EXAMPLE_GOALS } from "./Examples";
@@ -139,6 +140,10 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
   const lastLimit = useCharLimit(LIMITS.name, lastName, set("last"));
   const aboutLimit = useCharLimit(LIMITS.about, about, set("about"));
 
+  // Past goals and names, read once on mount (localStorage isn't there during the server render).
+  const [history, setHistory] = useState<InputHistory>({ goals: [], names: [] });
+  useEffect(() => setHistory(loadHistory()), []);
+
   // The remembered profile fills in once on mount and counts as answered; a ?demo= prefill
   // (initial) wins over it.
   useEffect(() => {
@@ -167,6 +172,8 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
     requestAnimationFrame(() => stage.current?.querySelector<HTMLElement>("[data-answer]")?.focus());
   }, [s.index]);
   const move = (a: Parameters<typeof dispatch>[0]) => { moved.current = true; dispatch(a); };
+  // After a chip, the cursor goes back to the field so Enter carries on.
+  const refocus = () => requestAnimationFrame(() => stage.current?.querySelector<HTMLElement>("[data-answer]")?.focus());
 
   const submit = () => {
     const bad = firstInvalid(INPUT_STEPS, s.values);
@@ -178,6 +185,7 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
     }
     const profile: Profile = { name: name.trim().slice(0, LIMITS.name), about: about.trim() || undefined, links: linkList(links) };
     saveProfile(profile);
+    rememberInputs(goal, nameList(s.values.knows ?? ""));
     onSubmit(profile, goal.trim(), nameList(s.values.knows ?? ""));
   };
 
@@ -340,6 +348,11 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
             ))}
           </ul>
         )}
+        {step.id === "goal" && <Recent label="Recent goals" items={offer(history.goals, [goal], 3)} onPick={g => { setGoal(g.slice(0, LIMITS.goal)); refocus(); }} />}
+        {step.id === "knows" && names.length < MAX_KNOWS && (
+          <Recent label="People you named before" items={offer(history.names, names, 6)} plus
+            onPick={n => { set("knows")([...names, n].join("\n")); if (s.error) dispatch({ type: "error" }); refocus(); }} />
+        )}
         <div className="mini-nav">
         {/* Back: always there after the first step, so earlier answers are one click away (the
             bar's finished segments and Alt+← go back too, and Enter after an edit returns here). */}
@@ -368,6 +381,21 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
     if (bad >= 0) { move({ type: "jump", index: Math.min(bad, s.furthest) }); return; }
     const profile: Profile = { name: name.trim().slice(0, LIMITS.name), about: about.trim() || undefined, links: step.id === "links" ? [] : linkList(links) };
     saveProfile(profile);
+    rememberInputs(goal, step.id === "knows" ? [] : nameList(s.values.knows ?? ""));
     onSubmit(profile, goal.trim(), step.id === "knows" ? [] : nameList(s.values.knows ?? ""));
   }
+}
+
+// Earlier answers as one-tap chips under the field: a past goal fills the field, a past name
+// joins the list. Nothing shows when there's nothing new to offer.
+function Recent({ label, items, onPick, plus }: { label: string; items: string[]; onPick(v: string): void; plus?: boolean }) {
+  if (!items.length) return null;
+  return (
+    <div className="mini-recent" role="group" aria-label={label}>
+      <span className="mini-recent-label">{label}</span>
+      {items.map(v => (
+        <button key={v} type="button" onClick={() => onPick(v)} title={v}>{plus && <span aria-hidden>+ </span>}{v}</button>
+      ))}
+    </div>
+  );
 }
