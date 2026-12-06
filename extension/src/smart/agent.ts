@@ -98,7 +98,7 @@ export class SmartAgent {
       : end ? { state: "stopped" as const, status: `${end} ${summary}.` }
       : this.ctl.signal.aborted ? { state: "stopped" as const, status: `Stopped. ${summary}.` }
       : { state: "done" as const, status: `Done: ${this.counts.actions} page action${this.counts.actions === 1 ? "" : "s"}, ${summary}.` };
-    this.line(final.status, "done");
+    this.line(final.status, final.state === "done" ? "done" : "error");
     this.set(final.state, final.status);
   }
 
