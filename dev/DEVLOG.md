@@ -5,6 +5,13 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 **Template**
 
 ```
+## Sun Dec 6, 3:30 AM — Mars + Claude: first real recognition test (#2)
+**Did:** a real teammate (Waterloo CS/BBA) ran his own goal, "Get a 20-minute chat with a product manager at Shopify about breaking into PM", with only his GitHub link. Run r_dbbaeb5f713f: 3 Shopify PM targets in 25 s (Cole Atkinson 0.85, Leonice Cheung 0.75, Paul Nuschke 0.60), 10 people around them, 58 pages read, 7 links verified, 1 rejected.
+**Result:** he recognised people in the orbit. First real evidence that recognition works; issue #2 was never run before tonight.
+**Broke / learned:** the first attempt found nothing because search failed over to a fallback with no key (fixed: f9c8f11). Cole's own post says he's joining Lightspeed Golf, so the step-6 refit should flag him as stale when paths are ranked.
+
+---
+
 ## Sat Dec 5, 7:40 PM — <name>
 **Did:** what got done (link issues: #13)
 **Numbers:** timings, edge counts, rejection rate, token use — anything measured
