@@ -29,7 +29,7 @@ export function Ladder({ rung, vouch, variant = "chips" }: {
 // Four equal columns so all four rungs fit at 375 px without scrolling.
 function Stepper({ at }: { at: number }) {
   return (
-    <ol aria-label="Path Card progress" className="grid grid-cols-4">
+    <ol aria-label="Lead progress" className="grid grid-cols-4">
       {RUNGS.map((r, i) => {
         const done = i < at, current = i === at;
         return (

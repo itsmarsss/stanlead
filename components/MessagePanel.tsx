@@ -42,7 +42,7 @@ export function flagParts(text: string, flagged: string[]): { text: string; flag
 }
 
 // A textarea over a mirrored backdrop that draws a red wavy underline under flagged words.
-function FlaggedTextarea({ value, flagged, onChange, label }: { value: string; flagged: string[]; onChange: (v: string) => void; label: string }) {
+export function FlaggedTextarea({ value, flagged, onChange, label }: { value: string; flagged: string[]; onChange: (v: string) => void; label: string }) {
   const back = useRef<HTMLDivElement>(null);
   const shared = "w-full whitespace-pre-wrap break-words rounded-ctl border px-4 py-3 text-[16px] leading-relaxed";
   return (
@@ -55,7 +55,7 @@ function FlaggedTextarea({ value, flagged, onChange, label }: { value: string; f
       </div>
       <textarea aria-label={label} value={value} onChange={e => onChange(e.target.value)}
         onScroll={e => { if (back.current) back.current.scrollTop = e.currentTarget.scrollTop; }}
-        className={`field-bare ${shared} relative h-full min-h-[220px] resize-y border-[#B0B0B0] bg-transparent outline-none transition focus:border-ink focus:shadow-[0_0_0_1px_var(--ink)]`} />
+        className={`field-bare ${shared} relative h-full min-h-[160px] resize-y border-[#B0B0B0] bg-transparent outline-none transition focus:border-ink focus:shadow-[0_0_0_1px_var(--ink)]`} />
     </div>
   );
 }

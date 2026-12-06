@@ -1,5 +1,5 @@
 "use client";
-// Create and share the Path Card (06 § Components → CardPanel): "Create Path Card" → the
+// Create and share the Path Card (06 § Components → CardPanel): "Create Lead" → the
 // bridge link with copy and share, and the live ladder (page.tsx polls every 2 s).
 import { useState } from "react";
 import type { CardRef } from "@/app/state";
@@ -23,17 +23,17 @@ export function CardPanel({ card, sendTo, target, statusError, onCreate }: {
 
   if (!card) {
     return (
-      <section aria-label="Path Card" className="card flex flex-wrap items-center gap-4 p-6">
+      <section aria-label="Lead" className="card flex flex-wrap items-center gap-4 p-6">
         <CardIcon />
         <div className="min-w-0 flex-1">
-          <h3 className="text-[18px] font-semibold">Path Card</h3>
+          <h3 className="text-[18px] font-semibold">Lead</h3>
           <p className="text-[15px] text-muted">
             {error ? <span className="font-medium text-warn">Couldn&apos;t create it: {error}</span>
               : <>A link {sendTo} opens to vouch for you by voice.</>}
           </p>
         </div>
         <button type="button" onClick={create} disabled={busy} className="btn btn-primary w-full sm:w-auto">
-          {busy ? "Creating…" : error ? "Try again" : "Create Path Card"}
+          {busy ? "Creating…" : error ? "Try again" : "Create Lead"}
         </button>
       </section>
     );
@@ -42,12 +42,12 @@ export function CardPanel({ card, sendTo, target, statusError, onCreate }: {
   const bridge = absolute(card.bridgeUrl);
   const share = async () => {
     const nav = navigator as Navigator & { share?: (d: ShareData) => Promise<void> };
-    if (nav.share) { try { await nav.share({ title: "Path Card", url: bridge }); return; } catch {} }
+    if (nav.share) { try { await nav.share({ title: "Lead", url: bridge }); return; } catch {} }
     window.open(bridge, "_blank", "noopener");
   };
   return (
-    <section aria-label="Path Card" className="card rise flex flex-col gap-5 p-6">
-      <h3 className="flex items-center gap-3 text-[18px] font-semibold"><CardIcon small />Path Card</h3>
+    <section aria-label="Lead" className="card rise flex flex-col gap-5 p-6">
+      <h3 className="flex items-center gap-3 text-[18px] font-semibold"><CardIcon small />Lead</h3>
       {card.card
         ? <Ladder rung={card.card.rung} vouch={card.card.vouch} />
         : statusError

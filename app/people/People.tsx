@@ -398,7 +398,7 @@ function GoalCard({ g }: { g: GoalGroup }) {
       )}
       <div className="pp-actions">
         <a className="btn btn-outline btn-sm" href={`/?run=${encodeURIComponent(r.runId)}`}>Open run</a>
-        {card && <a className="btn btn-ghost btn-sm" href={card}>Path Card</a>}
+        {card && <a className="btn btn-ghost btn-sm" href={card}>Lead</a>}
       </div>
       {g.earlier.length > 0 && (
         <details className="pp-earlier">

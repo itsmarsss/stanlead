@@ -7,13 +7,11 @@ import { msgKey } from "@/app/state";
 import { shownPaths } from "@/lib/client/people-list";
 import { firstName } from "@/lib/client/labels";
 import { PathItem } from "../PathItem";
-import { MessagePanel } from "../MessagePanel";
 import type { RegenStatus } from "../MessagePanel";
-import { CardPanel } from "../CardPanel";
 import { FallbackPlan } from "../FallbackPlan";
 import { useRef, useState } from "react";
 import { TopBar } from "../Brand";
-import { OutreachSteps } from "../OutreachSteps";
+import { PathFlow } from "../PathFlow";
 import { MiniBackdrop } from "../MiniBackdrop";
 import { useStaggerIn } from "../motion";
 
@@ -66,7 +64,7 @@ export function ResultsScreen({ s, h, regen, cardError }: {
         <main className="run-col pt-8 lg:pt-12">
           <div className="mb-6">
             <h2 className="run-h1">Your best {best === 1 ? "path" : `${best} paths`}</h2>
-            <p className="mt-2 text-[16px] text-muted">Pick one to see your messages and Path Card.</p>
+            <p className="mt-2 text-[16px] text-muted">Pick one to see your messages and create a Lead.</p>
           </div>
           <section aria-label="Paths" className="min-w-0">
             <ol ref={list} className="flex flex-col gap-3">
@@ -76,11 +74,9 @@ export function ResultsScreen({ s, h, regen, cardError }: {
                   <PathItem path={p} people={s.people} knows={s.knows} rank={i + 1} selected={p.id === opened} onSelect={() => pick(p.id)} />
                   {path && p.id === path.id && (
                     <div className="path-open">
-                      <OutreachSteps bName={bName} dName={dName} cardMade={!!s.cards[path.id]} />
-                      <MessagePanel key={path.id} messages={msgs} bName={bName} dName={dName} style={s.style} regen={regen[key]} ranking={s.ranking} mock={s.mock}
-                        onStyle={h.onStyle} onRegenerate={tone => h.onRegenerate(path.id, tone)} onEdit={(f, v) => h.onEdit(path.id, f, v)} />
-                      <CardPanel key={`card-${path.id}`} card={s.cards[path.id]} sendTo={bName ?? dName} target={bName ? dName : undefined} statusError={cardError}
-                        onCreate={() => h.onCreateCard(path.id)} />
+                      <PathFlow key={path.id} messages={msgs} bName={bName} dName={dName} style={s.style} regen={regen[key]} ranking={s.ranking} mock={s.mock}
+                        onStyle={h.onStyle} onRegenerate={tone => h.onRegenerate(path.id, tone)} onEdit={(f, v) => h.onEdit(path.id, f, v)}
+                        card={s.cards[path.id]} cardError={cardError} onCreateCard={() => h.onCreateCard(path.id)} />
                     </div>
                   )}
                 </li>

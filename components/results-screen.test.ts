@@ -94,7 +94,7 @@ describe("Ladder and CardPanel", () => {
     expect(html.match(/✓/g)).toHaveLength(3);
   });
   it("offers to create a card, then shows the bridge link", () => {
-    expect(renderToStaticMarkup(h(CardPanel, { sendTo: "Jordan", onCreate: async () => {} }))).toContain("Create Path Card");
+    expect(renderToStaticMarkup(h(CardPanel, { sendTo: "Jordan", onCreate: async () => {} }))).toContain("Create Lead");
     const html = renderToStaticMarkup(h(CardPanel, { sendTo: "Jordan", statusError: "Not found", onCreate: async () => {},
       card: { id: "c1", bridgeUrl: "https://bridge.example/c/c1?k=t", targetUrl: "https://bridge.example/c/c1" } }));
     expect(html).toContain("https://bridge.example/c/c1?k=t");
@@ -111,7 +111,7 @@ describe("ResultsScreen", () => {
     const html = renderToStaticMarkup(h(ResultsScreen, { s, h: hs, regen: {} }));
     expect(html.match(/data-path=/g)).toHaveLength(3);
     expect(html).not.toContain("Ask Sam");                    // messages open inside a picked path
-    expect(html).toContain("Pick one to see your messages and Path Card.");
+    expect(html).toContain("Pick one to see your messages and create a Lead.");
     expect(html).toContain("Tap more people");
   });
   it("with no paths, the fallback plan", () => {
@@ -120,5 +120,19 @@ describe("ResultsScreen", () => {
     const html = renderToStaticMarkup(h(ResultsScreen, { s, h: hs, regen: {} }));
     expect(html).toContain("No warm path to them yet");
     expect(html).toContain("Tap more people");               // never a dead end
+  });
+});
+
+describe("PathFlow", () => {
+  it("walks an intro in order, one step on screen at a time", async () => {
+    const { PathFlow, flowSteps } = await import("./PathFlow");
+    expect(flowSteps("Ricky", "John").map(st => st.title)).toEqual(["Ask Ricky", "Ricky forwards it", "What John sees"]);
+    expect(flowSteps(undefined, "John").map(st => st.title)).toEqual(["Your opener for John"]);
+    const html = renderToStaticMarkup(h(PathFlow, { bName: "Jordan", dName: "Maya", style: "mine", ranking: false,
+      onStyle: () => {}, onRegenerate: () => {}, onEdit: () => {}, onCreateCard: async () => {} }));
+    expect(html).toContain("Ask Jordan");
+    expect(html).toContain("Create Lead");
+    expect(html).toContain("Next: Jordan forwards");
+    expect(html).not.toContain("What Maya sees</h3>");
   });
 });

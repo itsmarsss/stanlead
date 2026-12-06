@@ -30,7 +30,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   const { card } = await load(props);
   const base: Metadata = { robots: { index: false, follow: false }, referrer: "no-referrer", metadataBase: await origin() };
   // `absolute`: these titles already end in "· StanLead", so the layout's template must not add it again.
-  if (!card) return { ...base, title: { absolute: "Path Card · StanLead" } };
+  if (!card) return { ...base, title: { absolute: "Lead · StanLead" } };
   const og = ogSummary(card);
   return {
     ...base,
