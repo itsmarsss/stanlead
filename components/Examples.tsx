@@ -97,10 +97,10 @@ export function ExampleCards({ onPick }: { onPick: (goal: string) => void }) {
     const id = setInterval(() => {
       const cards = list.current ? [...list.current.querySelectorAll<HTMLElement>("[data-example-body]")] : [];
       gsap.to(cards, {
-        opacity: 0, y: -8, duration: 0.2, stagger: 0.06, ease: "power2.in",
+        opacity: 0, y: -8, duration: 0.2, stagger: 0.03, ease: "power2.in",
         onComplete: () => {
           setStart(s => (s + 3) % EXAMPLES.length);
-          requestAnimationFrame(() => gsap.fromTo(cards, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.3, stagger: 0.06, ease: EASE, clearProps: "opacity,transform" }));
+          requestAnimationFrame(() => gsap.fromTo(cards, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.3, stagger: 0.03, ease: EASE, clearProps: "opacity,transform" }));
         },
       });
     }, 6000);
