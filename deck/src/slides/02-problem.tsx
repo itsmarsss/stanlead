@@ -8,15 +8,15 @@ import { Disc } from "./problem/Disc";
 // s0 Kay and Maya, far apart. s1 a real-looking iMessage goes to Maya: "Read 9:41", no reply.
 // s2 the camera leans in, Jordan appears between them, one purple line runs Kay → Jordan → Maya.
 
-const KAY = { x: 304, y: 760 };
-const MAYA = { x: 1600, y: 760 };
-const JORDAN = { x: 960, y: 515 };
-const ROUTE = `M${KAY.x} ${KAY.y} C520 520 760 ${JORDAN.y} ${JORDAN.x} ${JORDAN.y} C1160 ${JORDAN.y} 1400 520 ${MAYA.x} ${MAYA.y}`;
+const KAY = { x: 330, y: 600 };
+const MAYA = { x: 1590, y: 600 };
+const JORDAN = { x: 820, y: 800 };
+const ROUTE = `M${KAY.x} ${KAY.y} C560 ${KAY.y} 640 ${JORDAN.y} ${JORDAN.x} ${JORDAN.y} C1060 ${JORDAN.y} 1280 ${MAYA.y} ${MAYA.x} ${MAYA.y}`;
 const IMESSAGE = "#0A84FF";   // Apple's iMessage blue: the one place the slide steps outside the Stan palette
 
 const abs = (s: CSSProperties): CSSProperties => ({ position: "absolute", ...s });
-const name: CSSProperties = { fontSize: 30, fontWeight: 600, lineHeight: 1.25 };
-const sub: CSSProperties = { fontSize: 24, fontWeight: 500, color: "var(--muted)", lineHeight: 1.35 };
+const name: CSSProperties = { fontSize: 36, fontWeight: 600, lineHeight: 1.25 };
+const sub: CSSProperties = { fontSize: 26, fontWeight: 500, color: "var(--muted)", lineHeight: 1.35 };
 
 function Caption({ style, title, line, className }: { style: CSSProperties; title: string; line: ReactNode; className: string }) {
   return <div className={className} style={abs(style)}><div style={name}>{title}</div><div style={sub}>{line}</div></div>;
@@ -32,9 +32,9 @@ function Slide({ step }: SlideProps) {
     tl.addLabel("s0");
 
     // s1: the cold DM slides across to Maya. Read. No reply.
-    tl.from(".p2-msg", { x: -520, opacity: 0, duration: 1.0, ease: "out" }, "s0")
-      .from(".p2-bubble", { scale: 0.96, transformOrigin: "100% 100%", duration: 1.0, ease: "out" }, "s0");
-    rise(tl, ".p2-read", "s0+=0.9", { duration: 0.6, y: 8 });
+    tl.from(".p2-msg", { x: -420, opacity: 0, duration: 1.1, ease: "out" }, "s0")
+      .from(".p2-bubble", { scale: 0.96, transformOrigin: "100% 100%", duration: 1.1, ease: "out" }, "s0");
+    rise(tl, ".p2-read", "s0+=1.0", { duration: 0.6, y: 8 });
     tl.addLabel("s1");
 
     // s2: the camera leans in; Jordan was there all along, and one line runs through them
@@ -53,7 +53,7 @@ function Slide({ step }: SlideProps) {
         She can’t reach the person<br /><span className="hl">who can say yes.</span>
       </h2>
 
-      <p className="p2-close" style={abs({ left: 144, top: 432, width: 760, margin: 0, fontSize: 36, fontWeight: 500, lineHeight: 1.35 })}>
+      <p className="p2-close" style={abs({ right: 144, top: 884, width: 760, margin: 0, textAlign: "right", fontSize: 40, fontWeight: 500, lineHeight: 1.3 })}>
         She knows someone who knows them.<br />She just can’t remember who.
       </p>
 
@@ -62,23 +62,23 @@ function Slide({ step }: SlideProps) {
           <path className="p2-route" d={ROUTE} fill="none" stroke="var(--purple)" strokeWidth="4" strokeLinecap="round" />
         </svg>
 
-        <Disc className="p2-kay" x={KAY.x} y={KAY.y} size={128} initials="KB" />
-        <Disc className="p2-maya" x={MAYA.x} y={MAYA.y} size={128} initials="ML" />
-        <Disc className="p2-jordan" x={JORDAN.x} y={JORDAN.y} size={112} initials="JP" tone="accent" />
+        <Disc className="p2-kay" x={KAY.x} y={KAY.y} size={150} initials="KB" />
+        <Disc className="p2-maya" x={MAYA.x} y={MAYA.y} size={150} initials="ML" />
+        <Disc className="p2-jordan" x={JORDAN.x} y={JORDAN.y} size={184} initials="JP" tone="accent" />
 
-        <Caption className="p2-cap-kay" style={{ left: KAY.x - 64, top: KAY.y + 88 }} title="Kay Brooks" line="Creator, 40k followers" />
-        <Caption className="p2-cap-maya" style={{ right: 1920 - (MAYA.x + 64), top: MAYA.y + 88, textAlign: "right" }}
+        <Caption className="p2-cap-kay" style={{ left: KAY.x - 75, top: KAY.y + 97 }} title="Kay Brooks" line="Creator, 40k followers" />
+        <Caption className="p2-cap-maya" style={{ right: 1920 - (MAYA.x + 75), top: MAYA.y + 97, textAlign: "right" }}
           title="Maya Lee" line="Creator partnerships, Glow Recipe" />
-        <Caption className="p2-cap-jordan" style={{ left: JORDAN.x - 300, width: 600, top: JORDAN.y + 76, textAlign: "center" }}
+        <Caption className="p2-cap-jordan" style={{ left: JORDAN.x - 300, width: 600, top: JORDAN.y + 106, textAlign: "center" }}
           title="Jordan Park" line="Someone she already knows" />
 
         {/* the cold DM, sent and read */}
-        <div className="p2-msg" style={abs({ right: 1920 - 1490, top: 700, display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 10 })}>
-          <div className="p2-bubble" style={{ maxWidth: 470, padding: "20px 28px", borderRadius: "34px 34px 10px 34px",
-            background: IMESSAGE, color: "var(--paper)", fontSize: 30, fontWeight: 500, lineHeight: 1.3 }}>
-            Hi Maya! Huge fan of Glow Recipe. Open to a collab?
+        <div className="p2-msg" style={abs({ right: 1920 - 1480, top: 424, display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 10 })}>
+          <div className="p2-bubble" style={{ whiteSpace: "nowrap", padding: "24px 36px", borderRadius: "44px 44px 12px 44px",
+            background: IMESSAGE, color: "var(--paper)", fontSize: 36, fontWeight: 500, lineHeight: 1.3 }}>
+            Hi Maya! Huge fan of Glow Recipe.<br />Open to a collab?
           </div>
-          <div className="p2-read" style={{ ...sub, fontSize: 22, paddingRight: 8 }}>
+          <div className="p2-read" style={{ ...sub, fontSize: 24, paddingRight: 10 }}>
             <span style={{ fontWeight: 600 }}>Read</span> 9:41
           </div>
         </div>
