@@ -113,3 +113,15 @@ export function identities(ownerKey: string): { canonical: string; aliases: stri
   const canonical = canonicalOwner(ownerKey);
   return { canonical, aliases: listAliases(canonical).map(a => a.alias) };
 }
+
+/**
+ * Makes `key` the canonical key of its network (D65: a phone that just signed in). When a claim
+ * had made it an alias of another key, that key and all its aliases become aliases of `key` and
+ * the network's data moves to it. A no-op when it already is canonical.
+ */
+export function makeCanonical(key: string, now = Date.now()): { merged: number } {
+  const was = canonicalOwner(key);
+  if (was === key) return { merged: 0 };
+  putAlias(was, key, now);
+  return { merged: mergeOwnerData(was, key).people };
+}

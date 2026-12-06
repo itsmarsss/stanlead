@@ -5,7 +5,7 @@ import { notFound, parseBody } from "@/lib/apiUtil";
 import { linkedInMutualsRoute, mutualsRoute } from "@/lib/boosters";
 import { badOwner, preflight, withCors } from "@/lib/crm-http";
 import { guard } from "@/lib/http";
-import { ownerKeyForClaim } from "@/lib/memory";
+import { ownerFrom } from "@/lib/auth/session";
 import { getRun } from "@/lib/registry";
 import "@/lib/runner";   // registers the SQLite run loader
 import { LinkedInMutualsBody, MutualsBody } from "@/lib/schemas";
@@ -27,7 +27,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (raw && typeof raw === "object" && "mutuals" in raw) {
     const body = await parseBody(req, LinkedInMutualsBody);
     if ("res" in body) return withCors(req, body.res);
-    const owner = ownerKeyForClaim(body.data.owner);
+    const owner = ownerFrom(req, body.data.owner);
     if (!owner) return withCors(req, badOwner());
     const r = linkedInMutualsRoute(h, owner, body.data);
     return withCors(req, Response.json(r.body, { status: r.status }));
