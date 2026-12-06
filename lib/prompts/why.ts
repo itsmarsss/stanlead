@@ -74,6 +74,9 @@ from its quote ("Jordan Park collaborated with Maya Lee on a Creator Week panel"
 connects exactly those two people; never say the user worked or collaborated with anyone unless
 an edge between "You" and them says so. State each edge once.
 For a company path, say both work at the org; never call it a personal link.
+Never write he, she, his, her, him or hers for anyone unless an evidence quote or the shared
+context uses that word for that person: repeat the name instead ("both Jennifer and Aleksandrina
+work at…", never "both she and Aleksandrina").
 End with the weakest link in one clause, from "weakest", in plain words ("; the thinnest link is
 Jordan and Maya's single panel").
 Plain words only: never write "org evidence", "edge", "route", "direct", "path", "ring", "orbit".
