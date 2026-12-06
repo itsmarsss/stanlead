@@ -166,6 +166,7 @@ export function weakestLabel(path: Path, people: Record<string, Person>, knows: 
   const best = [...hopEdges(path, index)].sort((a, b) => b.confidence - a.confidence)[0];
   if (!best) return `${firstName(X)} → ${firstName(Y)}`;
   if (best.evidenceVia === "screenshot") return `${firstName(X)} → ${firstName(Y)}: mutual connection (your screenshot)`;   // D29
+  if (best.evidenceVia === "linkedin") return `${firstName(X)} → ${firstName(Y)}: LinkedIn mutual (your LinkedIn)`;   // D54
   return `${firstName(X)} → ${firstName(Y)}: ${RELATION_PHRASE[best.relation]} (${domainOf(best.evidenceUrl)})`;
 }
 

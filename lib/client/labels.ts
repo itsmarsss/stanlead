@@ -31,6 +31,7 @@ export function chipLabel(p: Person, dId: string, edges: Record<string, Edge>): 
   const e = edgesBetween(edges, p.id, dId)[0];
   if (e?.evidenceVia === "screenshot") return "mutual · your screenshot";
   if (e?.evidenceVia === "memory") return "you told StanLead";
+  if (e?.evidenceVia === "linkedin") return "LinkedIn mutual";   // D54: A's own LinkedIn, labelled as hers
   if (e) return `${RELATION_LABEL[e.relation]} · ${e.evidenceVia === "snippet" ? "LinkedIn" : e.evidenceVia === "import" ? "your LinkedIn" : domainOf(e.evidenceUrl) ?? "source"}`;
   if (p.headline) return p.headline;
   if (p.handles[0]) return p.handles[0];

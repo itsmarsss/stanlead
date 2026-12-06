@@ -209,6 +209,7 @@ export function relationLabel(edge: { from: string; to: string; relation: Edge["
 
 function labelOf(x: NearInfo, personId: string, targetName: string | undefined, res: (id: string) => string): string {
   if (x.edge) {
+    if (x.edge.evidenceVia === "linkedin") return "LinkedIn mutual";   // D54: from her own LinkedIn, never a public source
     const where = domainOf(x.edge.evidenceUrl);
     return clip(`${relationLabel(x.edge, personId, targetName, res)}${where ? ` (${where})` : ""}`, 48);
   }
