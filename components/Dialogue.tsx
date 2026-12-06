@@ -136,8 +136,8 @@ export function QuickReplies({ options, stepKey, label, role = "group", numbered
           className={`qr ${numbered ? "" : "qr-plain"} disabled:opacity-50`}>
           {numbered && <span className="k" aria-hidden>{i + 1}</span>}
           <span className="flex flex-col">
-            {o.label}
-            {o.sub && <span className={`text-[12px] font-bold ${o.pressed ? "text-white/80" : "text-muted"}`}>{o.sub}</span>}
+            <span>{o.label}</span>
+            {o.sub && <span className={`font-sans text-[12px] font-bold ${o.pressed ? "text-paper" : "text-muted"}`}>{o.sub}</span>}
           </span>
         </button>
       ))}
