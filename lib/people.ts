@@ -16,34 +16,86 @@ const words = (s: string) => fold(s).replace(/['’]/g, "").replace(/[^a-z0-9]+/
 // Live round 4 (Dec 6): "Dr. Michael Hoffman" became dr-michael-hoffman and "Selin Jessa, PhD"
 // selin-jessa-phd. A leading honorific and trailing credentials are not part of the name.
 const LEAD_HONORIFIC = /^((?:dr|prof|mr|mrs|ms|mx)\.?)\s+/i;
-// Duplicated from lib/linkedin.ts CREDENTIAL (not exported there): keep the two lists in step.
-const CREDENTIAL = /^(mba|cpa|ca|p\.?\s?eng|fec|icd\.d|ph\.?d|md|cfa|pmp|msc|bsc|esq\.?)$/i;
+// lib/linkedin.ts CREDENTIAL (not exported there) plus the health and therapy ones live round 6
+// met ("Eliana Petralito, Chn, Rhnp", "-msw-rsw" slugs): keep this a superset of that list.
+const CREDENTIAL = /^(mba|cpa|ca|p\.?\s?eng|fec|icd\.d|ph\.?d|md|cfa|pmp|msc|bsc|esq\.?|chn|rhn|rhnp|cnp|rn|np|rd|msw|rsw|lmft|lcsw|ma|ba)$/i;
 const isCredential = (w: string) => CREDENTIAL.test(w.replace(/\.$/, ""));
+const GENERATIONAL = /^(jr|sr|ii|iii|iv)\.?$/i;
+// After a comma, one short word that isn't Jr. / III is a credential the list doesn't know yet,
+// as long as a first and last name stay in front of it ("Name, Lmft"; not "Lee, Kim").
+const trailingCredential = (seg: string, before: string[]) =>
+  isCredential(seg) || (/^[A-Za-z.]{2,5}$/.test(seg) && !GENERATIONAL.test(seg) && before.join(" ").split(" ").length >= 2);
+const PRONOUN = "(?:she|he|they|her|him|them|hers|his|theirs|ze|zir|xe|xem|any|all)";
+const PRONOUNS = new RegExp(`^${PRONOUN}(?:\\s*/\\s*${PRONOUN})+$`, "i");
+const TRAILING_PRONOUNS = new RegExp(`(?:\\s*[,|·-]\\s*|\\s+)${PRONOUN}(?:\\s*/\\s*${PRONOUN})+$`, "i");
+
+// "marcello gortana" -> "Marcello Gortana", the rule lib/linkedin.ts cleanName uses; a handle
+// ("riya.makes") is left alone.
+const titleCase = (s: string) => /[A-Z]/.test(s) || !/^[\p{L}'’ -]+$/u.test(s) ? s : s.replace(/(^|[\s'’-])([a-z])/g, (_, b: string, c: string) => b + c.toUpperCase());
 
 /**
- * The display name without a leading honorific or trailing credentials, and the honorific as
- * the page wrote it ("Dr."), so a message can still use it: "Dr. Michael Hoffman" ->
- * { name: "Michael Hoffman", honorific: "Dr." }, "Selin Jessa, PhD" -> { name: "Selin Jessa" }.
- * Generational suffixes (Jr., III) stay. Never strips a name down to nothing.
+ * The display name without a leading honorific, trailing credentials, pronouns or a parenthetical,
+ * plus the honorific as the page wrote it ("Dr.") and a one-word parenthetical as a nickname:
+ * "Dr. Michael Hoffman" -> { name: "Michael Hoffman", honorific: "Dr." }, "Selin Jessa, PhD" ->
+ * { name: "Selin Jessa" }, "Rudrakshi Sheoran (rudy)" -> { name: "Rudrakshi Sheoran", alias: "Rudy" },
+ * "Jane Roe (she/her)" -> { name: "Jane Roe" }. An all-lowercase name is title-cased. Generational
+ * suffixes (Jr., III) and quoted nicknames (Ale "Gengis" Penno) stay. Never strips to nothing.
  */
-export function splitName(raw: string): { name: string; honorific?: string } {
+export function splitName(raw: string): { name: string; honorific?: string; alias?: string } {
   let s = raw.trim().replace(/\s+/g, " ");
-  let honorific: string | undefined;
+  let honorific: string | undefined, alias: string | undefined;
   for (let m = s.match(LEAD_HONORIFIC); m && s.slice(m[0].length).trim(); m = s.match(LEAD_HONORIFIC)) {
     honorific ??= m[1][0].toUpperCase() + m[1].slice(1).toLowerCase().replace(/\.?$/, ".");
     s = s.slice(m[0].length).trim();
   }
+  const bare = s.replace(/\s*[([]([^)\]]*)[)\]]\s*/g, (_, inner: string) => {
+    const t = inner.trim();
+    if (!alias && /^[\p{L}'’-]{2,}$/u.test(t) && !isCredential(t) && !PRONOUNS.test(t)) alias = titleCase(t.toLowerCase());
+    return " ";
+  }).replace(TRAILING_PRONOUNS, "").trim();
+  if (bare) s = bare; else alias = undefined;
   let segs = s.split(",").map(x => x.trim()).filter(Boolean);
-  while (segs.length > 1 && isCredential(segs.at(-1)!)) segs = segs.slice(0, -1);
+  while (segs.length > 1 && trailingCredential(segs.at(-1)!, segs.slice(0, -1))) segs = segs.slice(0, -1);
   const w = segs.join(", ").split(" ");
   while (w.length > 2 && isCredential(w.at(-1)!)) w.pop();
-  const name = w.join(" ").replace(/[,\s]+$/, "");
-  return { name: name || raw.trim(), ...(honorific ? { honorific } : {}) };
+  const name = titleCase(w.join(" ").replace(/[,\s]+$/, ""));
+  if (alias && words(name).includes(words(alias)[0])) alias = undefined;   // "Jane Roe (Jane)" adds nothing
+  return { name: name || raw.trim(), ...(honorific ? { honorific } : {}), ...(alias ? { alias } : {}) };
 }
 
+// Live round 6: a LinkedIn title's headline, "Marketing Manager at Province Apothecary", was used
+// as a name and became a person beside Claire Davidson (same profile url). A role word with
+// "at" / "of" / "@", or more than five words, is a job title or a sentence, never a name.
+const ROLE_WORD = /\b(manager|director|head|lead|founder|co-?founder|ceo|cto|vp|president|partner|officer|engineer|designer|specialist|coordinator|intern|assistant|professor|student)\b/i;
+const ROLE_LINK = /\b(?:at|of)\b|@/i;
+const MAX_NAME_WORDS = 5;
+const roleWords = (name: string) => ROLE_WORD.test(name);
+const titleOrSentence = (name: string) =>
+  name.split(" ").filter(Boolean).length > MAX_NAME_WORDS || (roleWords(name) && ROLE_LINK.test(name));
+
+/**
+ * Could this be a person's name? Not a job title or role phrase ("Marketing Manager at Province
+ * Apothecary", "Head of Growth @ Tiller"), at most five words, and shaped like a name: the first
+ * word starts with a capital letter (after an all-lowercase name is title-cased). Handles
+ * ("@kaybeauty") are not names; callers that accept a handle check it separately.
+ */
+export function isPersonName(raw: string): boolean {
+  const name = splitName(raw).name;
+  if (!name || titleOrSentence(name)) return false;
+  return /^\p{Lu}/u.test(name.replace(/^["'“‘]+/, ""));
+}
+
+// How good a display name is, so a merge or absorb keeps the better one: two or more capitalised
+// words with no role word (2), any other name (1), or not a name at all (0).
+const nameScore = (n: string) => !isPersonName(n) ? 0 : splitName(n).name.split(" ").length >= 2 && !roleWords(n) ? 2 : 1;
+
 // "Dr. Maya J. Lee PhD" -> "maya lee": no titles, suffixes, credentials, middle names or initials.
+// A job title or sentence ("Marketing Manager at Province Apothecary") has no name: "", so
+// hasFullName drops it everywhere and it never matches anyone.
 export function normName(s: string): string {
-  const w = words(splitName(s).name).filter(x => !TITLES.has(x) && !SUFFIXES.has(x));
+  const name = splitName(s).name;
+  if (titleOrSentence(name)) return "";
+  const w = words(name).filter(x => !TITLES.has(x) && !SUFFIXES.has(x));
   const full = w.filter(x => x.length > 1);
   const keep = full.length ? full : w;
   return keep.length <= 2 ? keep.join(" ") : `${keep[0]} ${keep.at(-1)}`;
@@ -116,6 +168,55 @@ export function slug(s: string): string {
   return words(s).join("-");
 }
 
+// Live round 6: one LinkedIn profile (claire-davidson-3289b7297) was two people. A person's own
+// profile url, canonical: a LinkedIn /in/ slug on any host (ca., www.), or a one-segment X,
+// Instagram, TikTok or Threads profile. Any other url (a post, an article) is not a profile.
+const SOCIAL = new Map([["x.com", "x.com"], ["twitter.com", "x.com"], ["instagram.com", "instagram.com"], ["tiktok.com", "tiktok.com"], ["threads.net", "threads.net"]]);
+const NOT_A_PROFILE = new Set(["explore", "home", "search", "hashtag", "i", "p", "reel", "reels", "stories", "about", "login", "share", "intent"]);
+export function profileKey(url: string): string | undefined {
+  let u: URL;
+  try { u = new URL(url); } catch { return undefined; }
+  const host = u.hostname.toLowerCase().replace(/^www\./, "");
+  const segs = u.pathname.split("/").filter(Boolean).map(x => { try { return decodeURIComponent(x).toLowerCase(); } catch { return x.toLowerCase(); } });
+  if (host === "linkedin.com" || host.endsWith(".linkedin.com")) return segs[0] === "in" && segs[1] ? `linkedin.com/in/${segs[1]}` : undefined;
+  const site = SOCIAL.get(host.replace(/^(?:m|mobile)\./, ""));
+  const handle = segs.length === 1 ? segs[0].replace(/^@/, "") : "";
+  return site && handle && !NOT_A_PROFILE.has(handle) ? `${site}/${handle}` : undefined;
+}
+
+// The profile is this person's: its slug is their first and last name joined (with anything after
+// a hyphen: "claire-davidson-3289b7297", "rudrakshisheoran"), or one of their handles.
+function ownsProfile(p: Person, key: string): boolean {
+  const seg = key.slice(key.lastIndexOf("/") + 1);
+  if (p.handles.some(h => normHandle(h) === seg)) return true;
+  return [p.name, ...p.aliases].some(n => { const w = nameWords(n); return w.length >= 2 && slugOwnedBy(seg, w); });
+}
+
+/**
+ * Same person by a shared profile url (live round 6): both list one profile (profileKey), it is
+ * one of theirs (ownsProfile), and the other's name doesn't say it's someone else: it isn't a name
+ * at all ("Marketing Manager at Province Apothecary"), it owns the slug too, or it has the owner's
+ * last name and first initial ("Rudy Sheoran" on rudrakshisheoran). "Michelle Obama" named on
+ * Michelle Massunken's own post is someone else.
+ * A page url shared by two different people (Rachel Kimel quoted on Deena DelZotto's profile) is
+ * no tie: Rachel's name shares nothing with the slug's owner.
+ */
+export function sameProfile(p: Person, q: Person): boolean {
+  const keys = new Set(q.urls.map(profileKey).filter(Boolean));
+  for (const key of new Set(p.urls.map(profileKey))) {
+    if (!key || !keys.has(key)) continue;
+    const pOwns = ownsProfile(p, key), qOwns = ownsProfile(q, key);
+    if (!pOwns && !qOwns) continue;
+    if (pOwns && qOwns) return true;
+    const [owner, other] = pOwns ? [p, q] : [q, p];
+    if (!isPersonName(other.name)) return true;
+    const ow = nameWords(owner.name), xw = nameWords(other.name);
+    if (ow.length < 2 || xw.length < 2) continue;
+    if (ow.at(-1) === xw.at(-1) && ow[0][0] === xw[0][0]) return true;
+  }
+  return false;
+}
+
 // Evidence that decides which person survives a merge.
 const evidence = (p: Person) => p.urls.length + p.handles.length + p.aliases.length + (p.orgEvidence ? 2 : 0) + (p.org ? 1 : 0);
 
@@ -123,6 +224,7 @@ export class PeopleIndex {
   private byHandle = new Map<string, string>();
   private byNameOrg = new Map<string, string>();
   private byName = new Map<string, Set<string>>();
+  private byProfile = new Map<string, Set<string>>();
   private seeds = new Set<string>();
 
   // Uses snap.people as its storage. A ("a") and every target are seeds.
@@ -160,13 +262,14 @@ export class PeopleIndex {
   private resolve(m: Mention): { id: string; isNew: boolean; merged?: Merge } {
     const handle = m.handle ? normHandle(m.handle) : undefined;
     const byHandle = handle ? this.byHandle.get(handle) : undefined;
+    const byProfile = this.matchProfile(m);
     const byName = this.matchName(m);
-    const found = byHandle ?? byName ?? this.pageAuthor(m);
+    const found = byHandle ?? byProfile ?? byName ?? this.pageAuthor(m);
 
     if (!found) {
-      const { name, honorific } = splitName(m.name);
+      const { name, honorific, alias } = splitName(m.name);
       const p: Person = {
-        id: this.newId(name, m.org), name, aliases: [], ...(honorific ? { honorific } : {}),
+        id: this.newId(name, m.org), name, aliases: alias ? [alias] : [], ...(honorific ? { honorific } : {}),
         handles: handle ? ["@" + handle] : [], urls: m.url ? [m.url] : [],
         ...(m.role ? { headline: m.role } : {}), ...(m.org ? { org: m.org } : {}),
       };
@@ -176,12 +279,26 @@ export class PeopleIndex {
     }
 
     this.absorb(found, m, handle);
-    // The mention's handle names one person and its name another: they're the same person.
-    if (byHandle && byName && byHandle !== byName && !(this.seeds.has(byHandle) && this.seeds.has(byName))) {
-      const merged = this.merge(byHandle, byName);
+    // The mention's handle (or own profile url) names one person and its name another: they're the
+    // same person. A profile tie keeps the better name.
+    const other = [byProfile, byName].find(id => id && id !== found);
+    if (other && !(this.seeds.has(found) && this.seeds.has(other))) {
+      const merged = byHandle ? this.merge(found, other) : this.mergeBetterName(found, other);
       return { id: merged.into, isNew: false, merged };
     }
     return { id: found, isNew: false };
+  }
+
+  // Rule 1b (live round 6): the mention's url is a profile (profileKey) and someone already listed
+  // there is the same person by sameProfile, whatever the two names say.
+  private matchProfile(m: Mention): string | undefined {
+    const key = m.url ? profileKey(m.url) : undefined;
+    if (!key) return undefined;
+    const probe: Person = { id: "", name: m.name, aliases: [], handles: m.handle ? ["@" + normHandle(m.handle)] : [], urls: [m.url] };
+    const fits = [...(this.byProfile.get(key) ?? [])].filter(id => this.snap.people[id] && sameProfile(this.snap.people[id], probe));
+    // A seed first, then the best name, so a stored title is folded into the real person, not the reverse.
+    const rank = (id: string) => (this.seeds.has(id) ? 3 : 0) + nameScore(this.snap.people[id].name);
+    return fits.sort((x, y) => rank(y) - rank(x))[0];
   }
 
   // Live round 5: on Michelle Massunken's own post, "my co-host Tina Wilston and I" came back as
@@ -270,9 +387,13 @@ export class PeopleIndex {
   // Folds what a mention adds into an existing person.
   private absorb(id: string, m: Mention, handle?: string) {
     const p = this.snap.people[id];
-    const { name, honorific } = splitName(m.name);
+    const { name, honorific, alias } = splitName(m.name);
     p.honorific ??= honorific;
-    if (name && name.toLowerCase() !== p.name.toLowerCase() && !p.aliases.some(a => a.toLowerCase() === name.toLowerCase())) p.aliases.push(name);
+    // A title stored as a name (an older snapshot) gives way to the real name; the id stays.
+    if (!this.seeds.has(id) && nameScore(p.name) === 0 && nameScore(name) > 0) p.name = name;
+    const known = (n: string) => n.toLowerCase() === p.name.toLowerCase() || p.aliases.some(a => a.toLowerCase() === n.toLowerCase());
+    if (name && !titleOrSentence(name) && !known(name)) p.aliases.push(name);
+    if (alias && !known(alias)) p.aliases.push(alias);
     if (handle) addAll(p.handles, ["@" + handle]);
     if (m.url) addAll(p.urls, [m.url]);
     if (p.org && m.org && !this.seeds.has(id) && sameOrg(p.org, m.org)) p.org = betterOrg(p.org, m.org);
@@ -293,12 +414,31 @@ export class PeopleIndex {
       const others = [...(this.byName.get(normName(p.name)) ?? [])].filter(q => q !== into && this.snap.people[q] && !(this.seeds.has(q) && this.seeds.has(into)));
       const other = others.find(q => samePerson(p, this.snap.people[q])) ?? others.find(q => this.orglessSame(p, this.snap.people[q]))
         ?? others.find(q => (this.seeds.has(q) || this.seeds.has(into)) && seedSame(p, this.snap.people[q]));
-      if (!other) break;
-      const m = this.merge(into, other);
+      const byUrl = other ? undefined : this.profileMate(p);
+      if (!other && !byUrl) break;
+      const m = other ? this.merge(into, other) : this.mergeBetterName(into, byUrl!);
       from.push(...m.from);
       into = m.into;
     }
     return from.length ? { into, from: from.filter(x => x !== into) } : undefined;
+  }
+
+  // Another person listed at one of this person's profile urls who is them (sameProfile).
+  private profileMate(p: Person): string | undefined {
+    for (const key of new Set(p.urls.map(profileKey))) {
+      if (!key) continue;
+      const hit = [...(this.byProfile.get(key) ?? [])].find(q => q !== p.id && this.snap.people[q]
+        && !(this.seeds.has(q) && this.seeds.has(p.id)) && sameProfile(p, this.snap.people[q]));
+      if (hit) return hit;
+    }
+    return undefined;
+  }
+
+  // A profile-url merge: the seed, else the better name ("Claire Davidson" over "Marketing Manager
+  // at Province Apothecary"), else the usual evidence rule.
+  private mergeBetterName(a: string, b: string): Merge {
+    const [sa, sb] = [nameScore(this.snap.people[a].name), nameScore(this.snap.people[b].name)];
+    return sa === sb ? this.merge(a, b) : sa > sb ? this.merge(a, b, true) : this.merge(b, a, true);
   }
 
   // Rule 2c for two existing ids where one has no org ("frank-spadafora@x" and
@@ -329,6 +469,11 @@ export class PeopleIndex {
 
   private register(p: Person) {
     for (const h of p.handles) this.byHandle.set(normHandle(h), p.id);
+    for (const key of p.urls.map(profileKey)) {
+      if (!key) continue;
+      if (!this.byProfile.has(key)) this.byProfile.set(key, new Set());
+      this.byProfile.get(key)!.add(p.id);
+    }
     for (const n of [p.name, ...p.aliases]) {
       const nn = normName(n);
       if (!nn) continue;
@@ -342,6 +487,7 @@ export class PeopleIndex {
     for (const [k, v] of this.byHandle) if (v === id) this.byHandle.delete(k);
     for (const [k, v] of this.byNameOrg) if (v === id) this.byNameOrg.delete(k);
     for (const set of this.byName.values()) set.delete(id);
+    for (const set of this.byProfile.values()) set.delete(id);
   }
 
   // slug(name) for the first person with that name, so the id doesn't depend on which mention
@@ -412,9 +558,12 @@ const FIRST_PERSON = /\b(?:I|[Mm]e|[Mm]y|[Mm]yself)\b/;
 function urlOwnedBy(url: string, nameW: string[]): boolean {
   let path = "";
   try { path = new URL(url).pathname.toLowerCase(); } catch { return false; }
+  return path.split("/").map(seg => seg.split("_")[0]).some(seg => slugOwnedBy(seg, nameW));
+}
+
+function slugOwnedBy(seg: string, nameW: string[]): boolean {
   const [f, l] = [nameW[0], nameW.at(-1)!];
-  return path.split("/").map(seg => seg.split("_")[0]).some(seg =>
-    [`${f}-${l}`, `${f}${l}`].some(form => seg === form || seg.startsWith(form + "-")));
+  return [`${f}-${l}`, `${f}${l}`].some(form => seg === form || seg.startsWith(form + "-"));
 }
 
 function addAll(list: string[], items: (string | undefined)[]) {
@@ -425,7 +574,9 @@ function addAll(list: string[], items: (string | undefined)[]) {
 function mergePerson(snap: RunSnapshot, into: string, from: string) {
   const a = snap.people[into], b = snap.people[from];
   if (!a || !b) return;
-  addAll(a.aliases, [b.name, ...b.aliases].filter(n => n.toLowerCase() !== a.name.toLowerCase()));
+  // A title stored as a name never survives a real name (live round 6); the kept id stays.
+  if (nameScore(a.name) === 0 && nameScore(b.name) > 0) [a.name, b.name] = [b.name, a.name];
+  addAll(a.aliases, [b.name, ...b.aliases].filter(n => n.toLowerCase() !== a.name.toLowerCase() && !titleOrSentence(n)));
   addAll(a.handles, b.handles);
   addAll(a.urls, b.urls);
   a.org ??= b.org;
