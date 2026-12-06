@@ -15,6 +15,14 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: the Save extension (08 §4)
+**Did:** a Manifest V3 extension in `extension/`: Save popup (toolbar or Alt+Shift+S) reads the open tab once with `activeTab`, shows what it found and the exact JSON it will send, and posts one record to `/api/crm/save` on Save; a Scout side panel streams `/api/crm/scout` as a live log; Options for the base URL, the owner link and Forget everything. Built with the repo's own esbuild (`pnpm ext:build`), no new dependencies.
+**Numbers:** 4 permissions (`activeTab`, `storage`, `sidePanel`, `scripting`), host access to the StanLead origin only. 15 extension tests on LinkedIn-, Instagram- and personal-site-shaped fixtures. Bundle ~26 KB.
+**Broke / learned:** a content script injected from a file can't return a value, so it parks the read on a global in the extension's isolated world and a second `executeScript` picks it up.
+📸 Alt+Shift+S on a creator's site → popup filled in → "Saved · N in your network".
+
+---
+
 ## Sun Dec 6 — Mars + Claude: People tab in /dev/lab (personal CRM)
 **Did:** `/dev/lab#people` shows the CRM (08 § 9 step 4) against `/api/crm/*`: owner key (the form's first link, #119), summary strip, nudges, people table with closeness, want-to-meet, evidence and in-page Forget, an Add person form, Scout's SSE as a live log with Stop, and Seed from this run (taps keep their closeness, targets become want-to-meet). A 404 shows "CRM API not available yet". Pure helpers in `app/dev/lab/crm.ts`.
 

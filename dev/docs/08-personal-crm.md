@@ -35,6 +35,16 @@ The user is on a page: a LinkedIn profile, an Instagram or YouTube channel, a pe
 
 Rules: one page, one click, one record. No background reads. "Want to meet" people become **saved targets**: next run, StanLead can aim at them directly.
 
+### Built: Save extension
+
+`extension/` (PR `crm-extension`), Manifest V3, built with `pnpm ext:build` into `extension/dist/` (load steps in `extension/README.md`).
+
+- **Permissions:** `activeTab`, `storage`, `sidePanel`, `scripting`. Host access only to the StanLead base URL (`http://localhost:3000` in the manifest; an HTTPS deploy is requested for that one origin from Options). No `<all_urls>`, no background page, no `tabs`.
+- **Save:** toolbar click or **Alt+Shift+S** opens the popup, which injects `content.js` into the active tab once. Pure extractors (`extension/src/extract.ts`, tested on saved HTML) read title, URL, og and meta tags, and the profile header on LinkedIn (name, headline, current company, the visible mutuals line), Instagram, TikTok, YouTube, X, Substack, Medium and beehiiv; anything else uses og + `h1`. The popup shows name, role, org (editable), handle, mutuals (checkboxes), **Know well / Know a bit / Want to meet** (closeness 3 / 2 / `null` + `wantToMeet`), note and tags, and the exact JSON that will be sent. Nothing leaves the browser until Save. Then "Saved · N in your network" links to `/dev/lab#people`.
+- **Scout panel:** for now Scout runs on the server, not in the extension (a change from §5 below). The side panel's one button calls `POST /api/crm/scout` and shows `scout.page` / `scout.update` / `scout.nudge` / `scout.done` as a live log, under "Scout reads public pages only. It never logs in or browses social sites for you."
+- **Options:** base URL, "Your StanLead link" (the owner key), and **Forget everything** (`DELETE /api/crm/people?owner=…&all=1`, confirmed in the page).
+- Reading a LinkedIn tab the user already has open isn't a request to linkedin.com (rule 6): the extension never fetches a page itself.
+
 ## 5. Capture mode 2: Scout (agent, in her browser)
 
 Scout is an agent that runs **inside the user's own Chrome**, in a visible side panel, only when she starts it. It never logs in as anyone, never stores passwords, and never runs on a server.
