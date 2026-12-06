@@ -27,7 +27,7 @@ export function CopyButton({ text, label = "Copy" }: { text: string; label?: str
   const [done, setDone] = useState<"ok" | "fail" | null>(null);
   return (
     <button type="button" data-copy onClick={async () => { setDone(await copyText(text) ? "ok" : "fail"); setTimeout(() => setDone(null), 1500); }}
-      className={`btn btn-sm ${done === "ok" ? "bg-ok-soft text-ok" : "btn-ink"}`} aria-live="polite">
+      className={`btn btn-sm ${done === "ok" ? "bg-ok-soft text-ok" : "btn-outline"}`} aria-live="polite">
       {done === "ok" ? "Copied ✓" : done === "fail" ? "Select and copy" : label}
     </button>
   );

@@ -9,7 +9,16 @@ import { currentTheme, watchTheme } from "@/lib/client/theme";
 function tokens() {
   const css = getComputedStyle(document.documentElement);
   const v = (n: string) => css.getPropertyValue(n).trim();
-  return { back: v("--bg"), colors: [v("--surface"), v("--accent-strong"), v("--soft"), v("--line")] };
+  // The accent at full strength floods the dark page; 60% of it over --bg keeps the glow calm.
+  return { back: v("--bg"), colors: [v("--surface"), mix(v("--accent-strong"), v("--bg"), 0.6), v("--soft"), v("--line")] };
+}
+
+// a·w + b·(1−w) for two #RRGGBB colours; anything else comes back as a unchanged.
+function mix(a: string, b: string, w: number) {
+  const hex = /^#[0-9a-f]{6}$/i;
+  if (!hex.test(a) || !hex.test(b)) return a;
+  const ch = (s: string, i: number) => parseInt(s.slice(1 + 2 * i, 3 + 2 * i), 16);
+  return "#" + [0, 1, 2].map(i => Math.round(ch(a, i) * w + ch(b, i) * (1 - w)).toString(16).padStart(2, "0")).join("");
 }
 
 export function MiniBackdrop() {
