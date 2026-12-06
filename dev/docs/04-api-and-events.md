@@ -24,7 +24,7 @@ Every event carries `seq` (global across phases) and `t` (milliseconds since the
 | `GET /api/demo/:label` | — | `{ profile, goal, runId }` | Used by `/?demo=<label>` |
 | `POST /api/cards` | `{ runId, pathId }` | `{ id, bridgeUrl, targetUrl }` | Returns the existing card if one exists for this path on this run **or its source run** (D25) |
 | `GET /api/cards?runId=…&pathId=…` | — | `{ id, bridgeUrl, targetUrl } \| 404` | Owner lookup |
-| `GET /api/cards/:id` | — (`?k=<token>` for the bridge view) | `PublicCard` JSON | Never includes the token |
+| `GET /api/cards/:id` | — (`?k=<token>` for the bridge view) | `PublicCard` JSON | Never includes the token. Both views carry the `creator` media kit (D45) when the card has one |
 | `POST /api/cards/:id/vouch` | `multipart/form-data`: `k`, `level`, `audio?` | `PublicCard` | Validates the token; audio ≤ 2 MB |
 | `GET /api/cards/:id/audio` | — | audio bytes | Supports `Range` (Safari needs it) |
 | `POST /api/cards/:id/accept` | — | `{ bookingUrl? }` | D pressed "Book a call" |
@@ -160,8 +160,24 @@ type PublicCard = {
   bridge: boolean;                     // true when the request had a valid token
   vouch?: { level: VouchLevel; hasAudio: boolean; at: number };
   acceptedAt?: number;
+  creator?: CardCreator;               // D45, additive; cards made before it omit it
+};
+
+// The media kit (D45): frozen from the run snapshot when the card is created (`creatorOf`,
+// lib/cards.ts), stored in the card's payload, served on the bridge and the target view.
+type CardCreator = {
+  name: string;                        // snap.profile.name
+  handle?: string;                     // normalized.handles[0], e.g. "@kaybeauty"
+  bookingUrl?: string;                 // normalized.bookingUrl (same as a.bookingUrl)
+  storeUrl?: string;                   // https://stan.store/<h> from A's links, booking link or offer urls
+  offers?: { title: string; kind: OfferKind; price?: string }[];   // normalized.offers: ≤ 3, freebies last; absent with no offers
+  audience?: string;                   // normalized.audience
+  platforms?: string[];                // normalized.platforms
+  proof: { label: string; url: string }[];   // ≤ 6, see below
 };
 ```
+
+**`creator.proof`** is only what the run verified, never model text (rule 3): first each edge on the card's path whose id is in `snap.edges` with the same `evidenceUrl` (so memory, import and screenshot edges, which have no url or aren't in `snap.edges`, drop out), labelled `"{from} and {to}: {relation label} ({domain})"`; then each `snap.places.shared` entry with D, labelled `"{A} and {D}: both at|on|in {place}"` with A's page (`urls[0]`) as the url. Duplicates are dropped; only `http(s)` urls.
 
 The run snapshot type (`RunSnapshot`) is in [03-architecture.md § Run snapshot](03-architecture.md#run-snapshot).
 
