@@ -1,19 +1,18 @@
 "use client";
-// The talk scene (D34): the whole screen becomes the guide's world, as in the user's own NPC
-// talk mode. A paper-coloured backdrop with halftone texture, the shout word in hopping dots
-// behind, the guide on the left, and a boiling hand-drawn speech bubble whose letters pop in
-// 30 ms apart. The answer (a text field, quick replies) sits under the bubble; earlier answers
-// stay above it as reply bubbles. Used full-page on the input screen and as an overlay (with an
-// iris wipe) for the questions asked later: do you know them, anyone at the org, the vouch.
+// The talk scene (D34): one question at a time, set large in a centred column on a paper
+// backdrop with halftone texture. The step's word sits low behind it in hopping dots and moves
+// sideways from step to step. The answer (a text field, quick replies) sits under the question;
+// earlier answers stay above it as reply bubbles. No avatar and no bubble around the question.
+// Used full-page on the input screen and as an overlay (with an iris wipe) for the questions
+// asked later: do you know them, anyone at the org, the vouch.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { bubblePath, DotWord, glyphs } from "./dotword";
-import { Npc } from "./Npc";
 import { gsap, reducedMotion } from "../motion";
 
 const SHOUT_COLOR = "rgb(29 26 43 / .13)";
 
-export function TalkScene({ speaker = "Bridge", shout, line, stepKey, dir = 1, lineId, transcript, children, footer, aside, top, overlay, label, portrait, onTyped }: {
-  speaker?: string; shout: string; line: string; stepKey: string; dir?: 1 | -1; lineId: string;
+export function TalkScene({ speaker = "Bridge", shout, shoutX = 0.5, line, stepKey, dir = 1, lineId, transcript, children, footer, aside, top, overlay, label, portrait, onTyped }: {
+  speaker?: string; shout: string; shoutX?: number; line: string; stepKey: string; dir?: 1 | -1; lineId: string;
   transcript?: ReactNode; children?: ReactNode; footer?: ReactNode; aside?: ReactNode; top?: ReactNode; portrait?: ReactNode;
   overlay?: boolean; label?: string; onTyped?: (done: boolean) => void;
 }) {
@@ -43,10 +42,11 @@ export function TalkScene({ speaker = "Bridge", shout, line, stepKey, dir = 1, l
   useEffect(() => {
     const dw = dots.current;
     if (!dw) return;
-    const place = narrow ? { y: 0.16, maxH: 0.2, maxW: 0.96 } : { y: 0.34, maxH: 0.42, maxW: 0.94 };
+    // Low on the page, out from under the question; each step moves it sideways.
+    const place = narrow ? { y: 0.88, maxH: 0.14, maxW: 0.96 } : { y: 0.87, maxH: 0.24, maxW: 0.56, x: shoutX };
     // Wait for the display font, or the first word samples the fallback.
     void (document.fonts?.ready ?? Promise.resolve()).then(() => dots.current?.set(shout, place));
-  }, [shout, narrow]);
+  }, [shout, shoutX, narrow]);
 
   // Overlays open with an iris wipe from the centre.
   useLayoutEffect(() => {
@@ -61,13 +61,10 @@ export function TalkScene({ speaker = "Bridge", shout, line, stepKey, dir = 1, l
       <div aria-hidden className="talk-ht" />
       {top}
       <div className="talk-stage">
-        <div className="talk-guide">
-          <NpcFor stepKey={stepKey} line={line} />
-        </div>
         <div className="talk-main">
           {transcript}
-          <div className="flex items-start gap-3">
-            <Bubble speaker={speaker} line={line} stepKey={stepKey} dir={dir} lineId={lineId} tail={narrow ? "up" : "left"} onTyped={onTyped} />
+          <div className="flex items-start gap-4">
+            <Question line={line} stepKey={stepKey} dir={dir} lineId={lineId} onTyped={onTyped} />
             {portrait}
           </div>
           {children}
@@ -79,18 +76,37 @@ export function TalkScene({ speaker = "Bridge", shout, line, stepKey, dir = 1, l
   );
 }
 
-// The guide talks while the line types out, and waves at each new question.
-function NpcFor({ stepKey, line }: { stepKey: string; line: string }) {
-  const [talking, setTalking] = useState(false);
-  const [emote, setEmote] = useState(0);
-  useEffect(() => {
-    if (reducedMotion()) return;
-    setEmote(e => e + 1);
-    setTalking(true);
-    const t = setTimeout(() => setTalking(false), glyphs(line).total * 1000);
+// The question, set large on the page (no avatar, no bubble). Letters pop in 30 ms apart.
+function Question({ line, stepKey, dir, lineId, onTyped }: { line: string; stepKey: string; dir: 1 | -1; lineId: string; onTyped?: (done: boolean) => void }) {
+  const el = useRef<HTMLDivElement>(null);
+  const [done, setDone] = useState(false);
+  const { words, total } = glyphs(line);
+  const cb = useRef(onTyped);
+  cb.current = onTyped;
+  useLayoutEffect(() => {
+    const instant = reducedMotion();
+    setDone(instant);
+    cb.current?.(instant);
+    if (instant || !el.current) return;
+    gsap.fromTo(el.current, { opacity: 0, y: 18 * dir }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out", clearProps: "opacity,transform" });
+    const t = setTimeout(() => { setDone(true); cb.current?.(true); }, total * 1000);
     return () => clearTimeout(t);
-  }, [stepKey, line]);
-  return <Npc talking={talking} emote={emote} className="talk-npc" />;
+  }, [stepKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div ref={el} className={`talk-q min-w-0 flex-1 ${done ? "typed" : ""}`} onClick={() => { if (!done) { setDone(true); cb.current?.(true); } }}>
+      <p id={lineId} className="talk-text" key={stepKey}>
+        <span aria-hidden>
+          {words.map((w, i) => w[0].ch === " "
+            ? <span key={i}> </span>
+            : <span key={i} className="w">{w.map((g, j) => (
+                <span key={j} className={`ch ${g.b ? "b" : ""}`} style={{ animationDelay: `${g.at.toFixed(3)}s` }}>{g.ch}</span>
+              ))}</span>)}
+        </span>
+        <span className="sr-only">{line.replace(/\*\*/g, "")}</span>
+      </p>
+      <span className="sr-only" aria-live="polite">{line.replace(/\*\*/g, "")}</span>
+    </div>
+  );
 }
 
 export function Bubble({ speaker, line, stepKey, dir = 1, lineId, tail = "left", onTyped }: {
