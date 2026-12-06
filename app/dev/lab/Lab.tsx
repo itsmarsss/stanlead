@@ -10,9 +10,11 @@ import { domainOf, edgesBetween } from "@/lib/client/labels";
 import type { RunEvent } from "@/lib/events";
 import { RunRequest } from "@/lib/schemas";
 import type { Edge, PublicCard, RunSnapshot } from "@/lib/types";
-import { runBody, summarize, type RunForm } from "./format";
+import { parseLinks, runBody, summarize, type RunForm } from "./format";
+import { People } from "./People";
 
-type Tab = "research" | "paths" | "snapshot" | "doctor";
+type Tab = "research" | "paths" | "snapshot" | "doctor" | "people";
+const TABS: Tab[] = ["research", "paths", "snapshot", "doctor", "people"];
 type CardView = { links: CardLinks; target?: PublicCard; bridge?: PublicCard; error?: string };
 
 const TERMINAL: RunEvent["type"][] = ["research.done", "run.completed"];
@@ -38,7 +40,21 @@ function Receipt({ e }: { e: Edge }) {
   );
 }
 
-export function Lab() {
+// Test profiles for the form, passed in by the page from dev/lab-profiles.local.json (gitignored):
+// real people's details never live in the repo. The generic one is the fallback.
+export type LabProfile = { label: string; goal: string; links: string; name: string; about: string; knows: string };
+export const GENERIC_PROFILE: LabProfile = {
+  label: "Example student",
+  goal: "Get a 20-minute chat with a product manager at Shopify about breaking into PM",
+  links: "https://github.com/yourname",
+  name: "Alex Chen",
+  about: "CS student",
+  knows: "",
+};
+
+export function Lab({ profiles: fromFile }: { profiles?: Record<string, LabProfile> }) {
+  const PROFILES: Record<string, LabProfile> = fromFile && Object.keys(fromFile).length ? fromFile : { generic: GENERIC_PROFILE };
+  const first = Object.values(PROFILES)[0];
   const [form, setForm] = useState<RunForm>({ goal: "", links: "", name: "", about: "", knows: "", live: true });
   const [mock, setMock] = useState(false);
   const [loadId, setLoadId] = useState("");
@@ -63,7 +79,12 @@ export function Lab() {
     if (q.get("mock") === "1") setMock(true);
     if (q.get("run")) setLoadId(q.get("run")!);
     if (q.get("go") === "1") setGo(q.get("mock") === "1" ? "start" : q.get("run") ? "load" : undefined);
+    // #people (or any tab name) opens that tab.
+    const h = window.location.hash.slice(1) as Tab;
+    if (TABS.includes(h)) setTab(h);
   }, []);
+
+  const pickTab = (t: Tab) => { setTab(t); window.history.replaceState(null, "", `#${t}`); };
 
   const api = (): Api => makeApi({ mock, speed: mock ? 0.2 : undefined });
 
@@ -221,18 +242,29 @@ export function Lab() {
         <span className="ml-1 rounded bg-blue-100 px-1 text-xs">we think you know them
           <button className="ml-1 underline" onClick={() => know(pid, { personId: pid, dismiss: true })}>dismiss</button></span>)}
       {(given.has(name(pid).toLowerCase()) || memoryEdges.some(e => e.from === pid || e.to === pid)) &&
-        <span className="ml-1 rounded bg-purple-100 px-1 text-xs">you told Bridge</span>}
+        <span className="ml-1 rounded bg-purple-100 px-1 text-xs">you told StanLead</span>}
     </>
   );
 
   return (
     <main className="min-h-screen bg-gray-50 p-3 font-mono text-sm text-gray-900">
       <header className="mb-2 flex flex-wrap items-center gap-3">
-        <h1 className="text-lg font-bold">Bridge lab</h1>
+        <h1 className="text-lg font-bold">StanLead lab</h1>
         <span>status: <b>{status}</b>{runId.current && <> · run <code>{runId.current}</code></>}{s.replay && " (replay)"}</span>
-        <a href="/dev/phone" className="text-blue-700 underline">Text Bridge (/dev/phone)</a>
+        <a href="/dev/phone" className="text-blue-700 underline">Text StanLead (/dev/phone)</a>
         {error && <span className="text-red-700">error: {error}</span>}
       </header>
+
+      <section className={`${box} mb-2 flex flex-wrap items-center gap-2`}>
+        <label htmlFor="lab-profile">Profile</label>
+        <select id="lab-profile" defaultValue="" className="border p-1"
+          onChange={e => { const p = PROFILES[e.target.value]; if (p) setForm({ ...form, goal: p.goal, links: p.links, name: p.name, about: p.about, knows: p.knows }); }}>
+          <option value="" disabled>Choose a profile…</option>
+          {Object.entries(PROFILES).map(([id, p]) => <option key={id} value={id}>{p.label}</option>)}
+        </select>
+        <button className={btn} onClick={() => { const p = first; setForm({ ...form, goal: p.goal, links: p.links, name: p.name, about: p.about, knows: p.knows }); }}>Default</button>
+        <button className={btn} onClick={() => setForm({ ...form, goal: "", links: "", name: "", about: "", knows: "" })}>Clear</button>
+      </section>
 
       <section className={`${box} mb-2 grid gap-2 lg:grid-cols-[2fr_1fr_1fr_1fr]`}>
         <label className="flex flex-col">goal
@@ -260,8 +292,8 @@ export function Lab() {
       </section>
 
       <nav className="mb-2 flex gap-1">
-        {(["research", "paths", "snapshot", "doctor"] as Tab[]).map(t => (
-          <button key={t} className={tab === t ? btnOn : btn} onClick={() => setTab(t)}>{t}</button>
+        {TABS.map(t => (
+          <button key={t} className={tab === t ? btnOn : btn} onClick={() => pickTab(t)}>{t}</button>
         ))}
       </nav>
 
@@ -368,7 +400,7 @@ export function Lab() {
                   <div className="mt-1 text-xs">
                     {card.error ? <span className="text-red-700">card: {card.error}</span> : <>
                       <a className="text-blue-700 underline" href={card.links.targetUrl} target="_blank" rel="noreferrer">target view {card.links.targetUrl}</a>{" · "}
-                      <a className="text-blue-700 underline" href={card.links.bridgeUrl} target="_blank" rel="noreferrer">bridge view {card.links.bridgeUrl}</a>
+                      <a className="text-blue-700 underline" href={card.links.bridgeUrl} target="_blank" rel="noreferrer">friend's view {card.links.bridgeUrl}</a>
                       <pre className="mt-1 max-h-96 overflow-auto bg-gray-100 p-1">{JSON.stringify({ links: card.links, target: card.target, bridge: card.bridge }, null, 2)}</pre></>}
                   </div>)}
               </div>
@@ -390,6 +422,10 @@ export function Lab() {
             <button className={btn} onClick={() => void navigator.clipboard.writeText(snapshotText)}>Copy</button></div>
           <pre className="max-h-[75vh] overflow-auto bg-gray-100 p-2 text-xs">{snapshotText}</pre>
         </section>
+      )}
+
+      {tab === "people" && (
+        <People defaultOwner={parseLinks(form.links)[0] ?? first.links} run={{ knows, people: s.people, targets: s.targets }} />
       )}
 
       {tab === "doctor" && (

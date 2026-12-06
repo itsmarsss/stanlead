@@ -71,7 +71,7 @@ Return JSON:
   "relation": "cofounded|worked_with|same_team|hosted|guest_of|coauthored|
                sponsored|collaborated|invested_in|mentored|other",
   "direction": "focal_to_other" | "other_to_focal" | null,
-  "quote": "the exact sentence from the page that proves it, copied verbatim"
+  "quote": "the whole sentence that proves it, at least 8 words, as it appears on the page (on a list: the whole line)"
 }],
 "places":[{
   "name": "Creator Week 2025",
@@ -87,8 +87,19 @@ Return JSON:
   ${orgRingRule(f, i.allowOrgRing)}
 - On a case study, client list or partner page, the people named as working with
   ${f.name} on it count as "linked" (relation worked_with / collaborated).
-- On a podcast, interview or event page, the host, interviewer, co-guests and co-panelists
-  of ${f.name} count as "linked" (relation hosted / guest_of / collaborated).
+- On a podcast, interview or event page, the host or interviewer of ${f.name} (or the guest
+  ${f.name} hosted) counts as "linked" (relation hosted / guest_of); co-guests and co-panelists
+  count as "linked" with relation other.
+- "relation" is what the quote itself says, never what the page is about (D50 follow-up):
+  * hosted / guest_of: the quote says one hosted, interviewed or had the other on a show, podcast,
+    stream or episode ("Jane Roe sits down with…", "my guest this week, Sam Lee"). A future-tense
+    announcement ("every week, Sam Lee will share the news"), a newsletter or masthead naming a
+    contributor, or a show's description is not hosting.
+  * collaborated: the quote says they made, built, wrote, filmed or launched something together.
+    Speaking at or attending the same event, appearing in the same recap or list, or being tagged
+    in one post is not collaboration.
+  * worked_with: the quote says they worked together, or on the same project or client.
+  * If the quote doesn't say it, use other.
 - "direction" says who did a directional relation (hosted, guest_of, invested_in, mentored,
   sponsored): "focal_to_other" when ${f.name} did it to this person, "other_to_focal" when this
   person did it to ${f.name}. Read it from the page, never from whose page it is:

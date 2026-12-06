@@ -8,17 +8,17 @@ import type { Rung } from "@/lib/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const alt = "A Bridge Path Card";
+export const alt = "A StanLead Lead";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-const C = { bg: "#FFFFFF", surface: "#FFFFFF", ink: "#222222", muted: "#6A6A6A", line: "#EBEBEB", accent: "#D61F69", soft: "#F7F7F7", ok: "#15803D" };
+const C = { bg: "#FFFFFF", surface: "#FFFFFF", ink: "#16142B", muted: "#5D5A73", line: "#E1E0EE", accent: "#594DE5", soft: "#EFEEF8", ok: "#13733A" };
 const RUNGS = Object.keys(RUNG_LABEL) as Rung[];
 
 export default async function Image({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const card = id === DEMO_CARD_ID ? await demoCard() : getPublicCard(id);
-  if (!card) return new ImageResponse(<Frame><div style={{ display: "flex", fontSize: 64, color: C.ink }}>A Path Card on Bridge</div></Frame>, size);
+  if (!card) return new ImageResponse(<Frame><div style={{ display: "flex", fontSize: 64, color: C.ink }}>A Lead on StanLead</div></Frame>, size);
   const s = ogSummary(card);
   const at = RUNGS.indexOf(s.rung);
   return new ImageResponse(
@@ -51,7 +51,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
           </div>
         ))}
       </div>
-      {s.vouchedBy && <div style={{ display: "flex", alignSelf: "flex-start", marginTop: 28, padding: "8px 22px", borderRadius: 999, background: "#EDF7F0", fontSize: 34, color: C.ok }}>{`Vouched by ${s.vouchedBy}`}</div>}
+      {s.vouchedBy && <div style={{ display: "flex", alignSelf: "flex-start", marginTop: 28, padding: "8px 22px", borderRadius: 999, background: "#E8F5EC", fontSize: 34, color: C.ok }}>{`Vouched by ${s.vouchedBy}`}</div>}
     </Frame>,
     size,
   );
@@ -72,8 +72,8 @@ function Frame({ children, footer = "Every link backed by a public source." }: {
     <div style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", background: C.bg, padding: 56, fontFamily: "Noto Sans" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 16, fontSize: 34, color: C.ink, flexShrink: 0 }}>
         <BridgeMark />
-        <div style={{ display: "flex", fontWeight: 700 }}>Bridge</div>
-        <div style={{ display: "flex", marginLeft: 4, fontSize: 26, color: C.muted }}>Path Card</div>
+        <div style={{ display: "flex", fontWeight: 700 }}>StanLead</div>
+        <div style={{ display: "flex", marginLeft: 4, fontSize: 26, color: C.muted }}>Lead</div>
       </div>
       <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", flexGrow: 1, overflow: "hidden" }}>{children}</div>
       <div style={{ display: "flex", fontSize: 24, color: C.muted, flexShrink: 0 }}>{footer}</div>
@@ -84,11 +84,9 @@ function Frame({ children, footer = "Every link backed by a public source." }: {
 // The app's mark (components/Brand.tsx), as an inline SVG next/og can draw.
 function BridgeMark({ size = 44 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 64 64">
-      <rect width="64" height="64" rx="18" fill={C.accent} />
-      <path d="M14 42c4-13 10-19 18-19s14 6 18 19" fill="none" stroke="#fff" strokeWidth="6" strokeLinecap="round" />
-      <circle cx="14" cy="44" r="5.5" fill="#fff" />
-      <circle cx="50" cy="44" r="5.5" fill="#fff" />
+    <svg width={size} height={size} viewBox="0 0 128 128">
+      <rect width="128" height="128" rx="28" fill={C.accent} />
+      <path d="M74 100.66A38 38 0 1 0 54 100.66V66a10 10 0 0 1 20 0Z" fill="#fff" />
     </svg>
   );
 }

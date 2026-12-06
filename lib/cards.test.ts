@@ -10,7 +10,7 @@ import { GET as cardGET } from "../app/api/cards/[id]/route";
 import { POST as vouchPOST } from "../app/api/cards/[id]/vouch/route";
 import { GET as lookupGET, POST as createPOST } from "../app/api/cards/route";
 import { DEMO_TAPS, GOAL, PROFILE, world } from "../eval/fixtures/research/world";
-import { creatorOf, freezePayload, isCardError, parseRange, rungAfterVouch, tokenOk } from "./cards";
+import { companyProof, creatorOf, freezePayload, isCardError, parseRange, rungAfterVouch, tokenOk } from "./cards";
 import { db, saveSnapshot } from "./db";
 import { resetEnvForTests } from "./env";
 import { loadCard } from "./mock/fixtures";
@@ -19,7 +19,7 @@ import { applyKnow, createRun, phase2, startOrReplay } from "./runner";
 import { PublicCardSchema } from "./schemas";
 import { emptySnapshot } from "./testing/ctx";
 import { fakeNet, resetNet, stubKeys } from "./testing/fakeNet";
-import type { Edge, RunSnapshot } from "./types";
+import type { Edge, Path, RunSnapshot } from "./types";
 
 const BASE = "http://cards.test";
 const params = (id: string) => ({ params: Promise.resolve({ id }) });
@@ -222,6 +222,63 @@ describe("D45: the media kit", () => {
   });
 });
 
+describe("proof on a company path (the real demo card zcbf-LQGr0)", () => {
+  // Inputs from run r_dbbaeb5f713f: Kenny Wu → Nicolas Grasset (tapped) → Leonice Cheung, both at
+  // Shopify. The card had proof: [] because the path has no edges and nothing was shared.
+  const POST = "https://www.linkedin.com/posts/paul-nuschke-11a6a34_product-careers-internships-and-jobs-activity-7387914975073431552-kFMd";
+  const LEONICE_POST = "https://www.linkedin.com/posts/leonicecheung_shopify-coverletters-activity-6476851642661769216-jcld";
+  const orgEvidence = { url: POST, quote: "Work with Nicolas Grasset on our analytics product and how we enable developers to leverage it for great merchant experiences." };
+  const path: Path = {
+    id: "p_nicolas-grasset_leonice-cheung", kind: "company", nodes: ["a", "nicolas-grasset", "leonice-cheung"], edges: [], orgEvidence,
+    fit: 0.75, linkStrengths: [0.7, 0.12], score: 0.09, weakest: { index: 1, label: "Nicolas and Leonice are both at Shopify, a large organisation" }, flags: [], why: "",
+  };
+  const kenny = (extra: Partial<RunSnapshot> = {}): RunSnapshot => ({
+    ...emptySnapshot({ name: "Kenny Wu", about: "Waterloo CS/BBA double degree student", links: ["https://github.com/itsmarsss"] }, "Get a 20-minute chat with a product manager at Shopify"),
+    people: {
+      a: { id: "a", name: "Kenny Wu", aliases: ["itsmarsss", "Kenny"], handles: ["@itsmarsss"], urls: ["https://github.com/itsmarsss"] },
+      "nicolas-grasset": { id: "nicolas-grasset", name: "Nicolas Grasset", aliases: [], handles: [], urls: [POST], org: "Shopify", orgEvidence },
+      "leonice-cheung": { id: "leonice-cheung", name: "Leonice Cheung", aliases: [], handles: [], urls: ["https://ca.linkedin.com/in/leonicecheung"], headline: "Product Manager, Talent", org: "Shopify" },
+      "paul-nuschke": { id: "paul-nuschke", name: "Paul Nuschke", aliases: [], handles: [], urls: ["https://unofficialshopifypodcast.com/episodes/shopify-flow-pmflpn67"], headline: "Senior Product Lead", org: "Shopify" },
+    },
+    paths: [path],
+    places: {
+      found: {
+        a: [
+          { name: "University of Waterloo", type: "school", quote: "University of Waterloo CS/BBA", url: "https://devpost.com/kennyxwu" },
+          { name: "University of Waterloo", type: "school", quote: "University of Waterloo CS/BBA", url: "https://devpost.com/software/aloso" },
+          { name: "BorderHacks 2021", type: "event", quote: "BorderHacks 2021 Winner Best Unfinished Hack", url: "https://devpost.com/software/aloso" },
+          { name: "Waterloo", type: "school", quote: "Waterloo CS/BBA double degree student", url: "", fromProfile: true },
+        ],
+      },
+      shared: [],
+    },
+    ...extra,
+  });
+
+  it("adds the org evidence that puts B at D's org and A's own checked places, each with its url", () => {
+    expect(creatorOf(kenny(), path).proof).toEqual([
+      { label: "Nicolas works at Shopify (Paul Nuschke's post)", url: POST },
+      { label: "Kenny Wu: University of Waterloo CS/BBA (devpost.com)", url: "https://devpost.com/kennyxwu" },
+      { label: "Kenny Wu: BorderHacks 2021 Winner Best Unfinished Hack (devpost.com)", url: "https://devpost.com/software/aloso" },
+    ]);
+  });
+
+  it("a school shared from A's own words cites the target's checked page; A's own words are never a proof url", () => {
+    const shared = { personId: "leonice-cheung", place: { name: "Waterloo", type: "school" as const }, aQuote: "Waterloo CS/BBA double degree student", theirQuote: "…the Working Centre in Waterloo…", urls: ["", LEONICE_POST] };
+    const { proof } = creatorOf(kenny({ places: { ...kenny().places!, shared: [shared] } }), path);
+    expect(proof).toContainEqual({ label: "Kenny Wu and Leonice Cheung: both at Waterloo", url: LEONICE_POST });
+    expect(proof.every(x => /^https:\/\//.test(x.url))).toBe(true);
+  });
+
+  it("no org proof for an import row, an unknown author falls back to the domain", () => {
+    expect(companyProof(kenny(), { ...path, orgEvidence: { ...orgEvidence, url: "", via: "import" } })).toBeUndefined();
+    const s = kenny();
+    delete s.people["paul-nuschke"];
+    expect(companyProof(s, path)).toEqual({ label: "Nicolas works at Shopify (linkedin.com)", url: POST });
+    expect(companyProof(s, { ...path, kind: "direct" })).toBeUndefined();
+  });
+});
+
 describe("D25: cards follow replays", () => {
   it("a replay gets the source's card; a card made on a replay is found from the source", async () => {
     const src = await completedRun("r_src");
@@ -304,6 +361,34 @@ describe("GET /api/cards/:id", () => {
     expect((await (await getCard("demo", "demo")).json()).bridge).toBe(true);
     vi.stubEnv("ALLOW_MOCK", "0"); resetEnvForTests();
     expect((await getCard("demo")).status).toBe(404);
+  });
+});
+
+describe("the owner's edits on the card", () => {
+  const edit = (runId: string, pathId: string, edits: unknown) => createPOST(post(`${BASE}/api/cards`, { runId, pathId, edits }));
+
+  it("a new card freezes the edited text; blank fields keep the run's", async () => {
+    const snap = await completedRun();
+    const pathId = snap.paths![0].id;
+    const { id, bridgeUrl } = await (await edit(snap.id, pathId, { toD: "  My own note  ", forwardable: "Fwd text", toB: "Hi B" })).json();
+    const card = await (await getCard(id)).json();
+    expect(card).toMatchObject({ toD: "My own note", forwardable: "Fwd text" });
+    expect(card.toB).toBeUndefined();
+    expect((await (await getCard(id, tokenOf(bridgeUrl))).json()).toB).toBe("Hi B");
+    expect((await edit(snap.id, pathId, { toD: "" })).status).toBe(400);
+    expect((await edit(snap.id, pathId, { toD: "x", extra: "y" })).status).toBe(400);
+  });
+
+  it("an existing card takes edits until someone vouches on it", async () => {
+    const { snap, links, k } = await newCard();
+    const pathId = snap.paths![0].id;
+    const again = await edit(snap.id, pathId, { toD: "Edited after create" });
+    expect(again.status).toBe(200);
+    expect(await again.json()).toEqual(links);
+    expect((await (await getCard(links.id)).json()).toD).toBe("Edited after create");
+    await vouchReq(links.id, { k, level: "intro" });
+    await edit(snap.id, pathId, { toD: "Too late" });
+    expect((await (await getCard(links.id)).json()).toD).toBe("Edited after create");
   });
 });
 

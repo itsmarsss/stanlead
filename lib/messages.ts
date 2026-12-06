@@ -7,17 +7,19 @@
 // pronouns never ship, toB and toD greet the person by name, one "!" at most; round five adds one
 // ask, no upgraded link, no stale "recently", B in the first person and a named sign-off; round six
 // a stale D in the past tense, B's employer from B's own profile, no stated closeness, nobody
-// speaking as D's company, no reaction as a topic. Any other lint
+// speaking as D's company, no reaction as a topic; round seven the hook that fits the goal leads,
+// the real ask (never permission to ask), and Your voice's greeting and sign-off from the style
+// card ("Leonice," with no "Hi" when A never writes one). Any other lint
 // failure is only logged (a debug event), never blocks the run.
 import { isPlaceholderName } from "./handles";
 import { hooksWithPlaces } from "./hooks";
 import { llm } from "./llm";
-import { BLOCKING, lintLines, lintMessages, repairMessages, sourcedPoints, WORD_LIMITS, type LintResult } from "./messages.lint";
+import { BLOCKING, goalTerms, lintLines, lintMessages, repairMessages, sourcedPoints, WORD_LIMITS, type LintResult } from "./messages.lint";
 import { messagesPrompt, VOICE_SAMPLES, type MessagesInput, type MessagesOut } from "./prompts/messages";
 import { orientLinks } from "./prompts/why";
 import { styleCardPrompt, type StyleCardOut } from "./prompts/styleCard";
 import type { RunHandle } from "./registry";
-import { finalCloseness } from "./score";
+import { finalCloseness, hopEdges } from "./score";
 import { canonicalUrl } from "./search";
 import type { Hook, Messages, Offer, Path, RunSnapshot, StyleCard } from "./types";
 import { norm, tok } from "./verify";
@@ -36,7 +38,7 @@ const COMMON_CAPS = new Set(["I", "I'm", "I'd", "I've", "I'll", "Hi", "Hey", "He
 export function unknownProperNouns(m: Messages, inputs: string): string[] {
   const allowed = new Set(tok(norm(inputs)));
   const tp = [...m.talkingPoints.withB, ...m.talkingPoints.withD.map(p => p.point)];
-  const text = [m.toB, m.forwardable, m.toD, m.subjectLine, ...tp].filter(Boolean).join("\n");
+  const text = [m.toB, m.forwardable, m.forwardableToD, m.toD, m.subjectLine, ...tp].filter(Boolean).join("\n");
   const out = new Set<string>();
   for (const sentence of text.split(/(?<=[.!?])\s+|\n/)) {
     sentence.split(/\s+/).forEach((w, i) => {
@@ -66,12 +68,17 @@ export function messagesInput(
   const stale = snap.targets.find(t => t.person.id === dId)?.stale;
   const samples = n?.styleSamples ?? [];
   const mine = style === "mine" && samples.length > 0;
-  const linkEdges = path.edges.filter(e => path.kind === "known"
+  const chain = path.kind === "chain";
+  // A chain's (D50) B-side evidence is B–C; C–D goes in cEdges.
+  const linkEdges = chain ? hopEdges(path, 1) : path.edges.filter(e => path.kind === "known"
     ? [e.from, e.to].includes("a") && [e.from, e.to].includes(dId)
     : [e.from, e.to].includes(second) && [e.from, e.to].includes(dId));
-  const org = path.kind === "company" && path.orgEvidence
-    ? { name: b?.org ?? d?.org ?? "", quote: path.orgEvidence.quote, url: path.orgEvidence.url }
+  const c = chain ? snap.people[path.nodes[2]] : undefined;
+  const ev = path.orgEvidence;
+  const org = path.kind === "company" && ev ? { name: b?.org ?? d?.org ?? "", quote: ev.quote, url: ev.url }
+    : chain && path.orgLink === 1 && ev ? { name: b?.org ?? c?.org ?? "", quote: ev.quote, url: ev.url }
     : undefined;
+  const says = (e: Path["edges"][number]) => ({ relation: e.relation, quote: e.evidenceQuote, url: e.evidenceUrl, says: linkSays(snap, path, e) });
   return {
     pathId: path.id,
     // No name was given or read (D48): "" rather than "You" in a message someone else reads.
@@ -81,14 +88,23 @@ export function messagesInput(
     aOwn: [snap.profile.about ?? "", snap.goal].filter(Boolean).join("\n"),
     intent: n?.goal.intent ?? snap.goal,
     ...(n?.goal.domain ? { domain: n.goal.domain } : {}),
+    // Round seven: the hooks are ranked by these for the opener (Paul's careers post over a Flow API bump).
+    goalTerms: goalTerms({
+      intent: n?.goal.intent ?? snap.goal, domain: n?.goal.domain, roles: snap.spec?.roles, aOwn: snap.profile.about,
+      exclude: [d?.name ?? "", d?.org ?? "", b?.name ?? "", aNameOf(snap)],
+    }),
     today,
     kind: path.kind,
     b: b ? { name: b.name, headline: b.headline, ...(b.org ? { org: b.org } : {}) } : undefined,
+    ...(c ? {
+      c: { name: c.name, headline: c.headline, ...(c.org ? { org: c.org } : {}) },
+      cEdges: [...hopEdges(path, 2)].sort((x, y) => y.confidence - x.confidence).map(says),
+      ...(path.orgLink === 2 && ev ? { cOrg: { name: c.org ?? d?.org ?? "", quote: ev.quote, url: ev.url } } : {}),
+    } : {}),
     d: { name: d?.name ?? dId, headline: d?.headline, org: d?.org, ...(stale ? { stale: { kind: stale.kind, reason: stale.reason } } : {}) },
     sharedContext: snap.parsedNotes[second]?.sharedContext ?? null,
     closeness: snap.knows[second] ? finalCloseness(snap.knows[second], snap.parsedNotes[second]) : undefined,
-    edges: [...linkEdges].sort((x, y) => y.confidence - x.confidence)
-      .map(e => ({ relation: e.relation, quote: e.evidenceQuote, url: e.evidenceUrl, says: linkSays(snap, path, e) })),
+    edges: [...linkEdges].sort((x, y) => y.confidence - x.confidence).map(says),
     org,
     hooks: hooksWithPlaces(snap, dId),     // shared places too (D39), so talking points can cite them
     // With no samples, "Your voice" has nothing to copy: it is the generic prompt (and so the
@@ -120,6 +136,21 @@ export function topOffers(offers: Offer[]): Pick<Offer, "title" | "kind" | "pric
 
 /** Whether "Your voice" has anything to go on: A's links gave verified writing samples. */
 export const hasVoice = (snap: RunSnapshot) => (snap.normalized?.styleSamples.length ?? 0) > 0;
+
+export const WEAK_VOICE = { samples: 2, chars: 200 };
+
+/**
+ * How much "Your voice" has to go on (round seven: two GitHub repo blurbs, 305 characters): "weak"
+ * with 2 or fewer samples or under 200 characters in all, so the UI can say "voice from 2 short
+ * samples". null with no samples (Your voice is the generic style then).
+ */
+export function voiceStrength(snap: RunSnapshot): { strength: "weak" | "ok"; samples: number; chars: number } | null {
+  const samples = snap.normalized?.styleSamples ?? [];
+  if (!samples.length) return null;
+  const chars = samples.reduce((n, x) => n + x.length, 0);
+  const strength = samples.length <= WEAK_VOICE.samples || chars < WEAK_VOICE.chars ? "weak" : "ok";
+  return { strength, samples: samples.length, chars };
+}
 
 // One style card per run; the three paths written in parallel share the call.
 const cards = new WeakMap<RunSnapshot, Promise<StyleCard | null>>();
@@ -174,9 +205,10 @@ export function toMessages(out: MessagesOut, kind: Path["kind"], style: Messages
   const subject = str(out.subjectLine);
   if (subject) m.subjectLine = subject;
   if (!known) {
-    const toB = str(out.toB), fw = str(out.forwardable);
+    const toB = str(out.toB), fw = str(out.forwardable), fwD = str(out.forwardableToD);
     if (toB) m.toB = toB;
     if (fw) m.forwardable = fw;
+    if (fwD && kind === "chain") m.forwardableToD = fwD;     // C's note to D (D50)
   }
   return m;
 }
@@ -277,8 +309,9 @@ export async function writeMessages(
     h?.emit({ type: "debug", kind: "messages", detail: {
       tag: "messages.lint", cache: false, note: `${path.id} (${o.style}) kept with: ${lintLines(best.lint).join(" | ")}` } });
   }
+  const voice = input.style === "mine" ? voiceStrength(snap) : null;
   return {
-    messages: best.messages,
+    messages: voice ? { ...best.messages, voiceStrength: voice.strength } : best.messages,
     ...(best.unknown.length ? { flagged: best.unknown } : {}),
     ...(best.lint.ok ? {} : { lint: best.lint }),
   };

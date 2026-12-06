@@ -56,8 +56,8 @@ const pad = (s: string | number, n: number) => String(s).padEnd(n);
 export function format(r: Report): string {
   const out: string[] = [];
   out.push(r.synthetic
-    ? "Bridge eval · OFFLINE · SYNTHETIC: the hand-written fake world (eval/fixtures/research/world.ts) on a fake network.\nNo live run happened; no number below is a live measurement."
-    : "Bridge eval · LIVE");
+    ? "StanLead eval · OFFLINE · SYNTHETIC: the hand-written fake world (eval/fixtures/research/world.ts) on a fake network.\nNo live run happened; no number below is a live measurement."
+    : "StanLead eval · LIVE");
   for (const g of r.goals) {
     out.push("", `Goal ${g.id}: "${g.goal}" → ${g.status}${g.error ? ` (${g.error})` : ""}, run ${g.runId ?? "-"}, ${g.paths} paths, ${g.modelCalls} model calls`);
     if (g.corrupted) out.push(`  --corrupt: overwrote the cached page ${g.corrupted}`);

@@ -16,7 +16,8 @@ Every event carries `seq` (global across phases) and `t` (milliseconds since the
 | `POST /api/run/:id/know-name` | `{ dId, name }` (name 3–80 characters) | `{ ok: true, person, near, know, events } \| { ok: false, reason }` | #29 "Know anyone at {org}?". 2 searches (`"{name}" "{org}"`, `site:linkedin.com/in "{name}" "{org}"`, 7 s budget); the person is added to D's org ring and tapped (closeness 2) **only** if a LinkedIn title (name + org match) or a snippet sentence passes `orgEvidenceOk`. `events` are `person.near` / `people.merged` without `seq`, applied by the client (the phase-1 stream may be closed). 404 unknown run or target, 409 while ranking, 503 without a search key |
 | `POST /api/run/:id/connections` | `{ connections: { name, company?, position?, connectedOn?, url? }[] }` (≤ 30,000, strict: any other field, e.g. an email, is a 400) | `{ ok: true, events, matched, added }` | #31. The browser parses `Connections.csv` (skipping the "Notes:" lines) and sends only these fields. Stored in `snap.connections`. Orbit people matching a connection (name + org) glow (`person.suggested`, A-side edge `evidenceVia: "import"`); connections at a target's org (≤ 15 per target) join its org ring with `orgEvidence.via: "import"` (D29). From Dec 20, 2026 LinkedIn's export drops the Company and Position columns: the parser accepts both headers, and a row with no company only glows an orbit person whose normalised full name (two or more tokens) matches exactly, labelled "your LinkedIn connection (no company in export)"; it never joins an org ring. 409 while ranking |
 | `POST /api/run/:id/mutuals` | `{ dId, image }` (a base64 PNG / JPEG / WebP / GIF data URL, ≤ 4 MB of image) | `{ ok: true, platform, names, events, matched, added }` | #30. One vision call (`llm({ images })`, `MODEL_VISION`, never cached) reads `{ platform, people: { name, handle? }[] }`; the image is never written to disk and is dropped after extraction. Each name is resolved against the people index: matches glow, the rest are added; everyone gets a B–D edge `{ relation: "other", evidenceVia: "screenshot", confidence: 0.5, evidenceQuote: "Shown as a mutual connection of {D} on {platform} (your screenshot)" }` in D's linked ring and an A–B screenshot edge for the glow (D29). 404 unknown run or target, 409 while ranking, 502 unreadable, 503 without `MODEL_VISION` |
-| `POST /api/run/:id/paths` | `{ focusD?: string }` | SSE · phase 2 | Stops research if it's still running. Allowed in `researching`, `ready`, `completed` |
+| `POST /api/run/:id/paths` | `{ focusD?: string }` | SSE · phase 2 | Stops research if it's still running, and a go-deeper pass that is running (what it found is kept). Allowed in `researching`, `ready`, `completed` |
+| `POST /api/run/:id/deeper` | `{}` or `{ dId }` | SSE, ends with `deeper.done` | D50, on demand only (never part of phase 1). One bounded pass one step further out (`DEEPER_MS` = 30 s, [05 § Go deeper](05-pipeline.md#go-deeper-d50)): `deeper.started`, then ring-2 people as `person.near` / `edge.added` with `via` and `depth: 2`, then, on a `completed` run whose top paths changed, steps 6 and 7 again (`step.*`, `path.ranked`, `messages.ready`, no `run.started` / `run.completed`), then `deeper.done`. On a `ready` run it only researches; **Find my path** ranks afterwards. Rate-limited with `/paths` (`guard(req, "paths")`). Allowed in `ready` and `completed`, one pass at a time; 404 unknown run or `dId` not a target, 409 otherwise, 400 any other field |
 | `GET /api/run/:id/events?after=N` | — | SSE | Re-attach after a dropped connection |
 | `GET /api/run/:id` | — | `RunSnapshot` JSON | Reload, debugging |
 | `POST /api/messages` | `{ runId, pathId, tone?: "casual" \| "formal", style?: "mine" \| "generic" }` | `Messages` JSON | Regenerate, or write paths 4–5 on first open |
@@ -30,31 +31,65 @@ Every event carries `seq` (global across phases) and `t` (milliseconds since the
 | `POST /api/cards/:id/accept` | — | `{ bookingUrl? }` | D pressed "Book a call" |
 | `GET /api/health` | — | `{ ok, db, version }` | Deploy check |
 | `GET /api/mock-run?phase=1\|2` | — | SSE | Streams `eval/fixtures/demo-phase{1,2}.jsonl` with their timings. Frontend dev without keys |
-| `POST /api/sms/sim` | `{ from, text }` (from 1–64, text 1–1,000 characters) | `{ ok: true }` | Text Bridge (#58): a text to Bridge from the `/dev/phone` fake phone. The conversation engine (`lib/messaging/conversation.ts`, one state machine per `from`, stored in `conversations`) replies only to `from`, never to B or D. ALLOW_MOCK=1 and `MESSAGING=sim` only, else 404 |
+| `POST /api/sms/sim` | `{ from, text }` (from 1–64, text 1–1,000 characters) | `{ ok: true }` | Text StanLead (#58): a text to StanLead from the `/dev/phone` fake phone. The conversation engine (`lib/messaging/conversation.ts`, one state machine per `from`, stored in `conversations`) replies only to `from`, never to B or D. ALLOW_MOCK=1 and `MESSAGING=sim` only, else 404 |
 | `GET /api/sms/sim/stream?from=` | — | SSE | The fake phone's thread for one handle: `data: { dir: "in" \| "out", text, at }` per text, the thread so far and then live. ALLOW_MOCK=1 and `MESSAGING=sim` only. Real iMessage is the next row |
 | `POST /api/sms/inbound?secret=` | A BlueBubbles `new-message` webhook payload | `{ ok: true, handled, reason? }` (403 on a bad secret) | Real iMessage (#59). `secret` must equal `SMS_WEBHOOK_SECRET` (constant-time compare). Maps `data.handle.address` (or the sender in `data.chats[0].guid`), `data.text`, `data.guid`; ignores `isFromMe`, other event types, group chats and empty texts; dedupes on `guid` (`inbound_messages` table), so a webhook delivered twice gets one reply. Answers at once and hands `(from, text)` to the same conversation engine as `/api/sms/sim`; replies go out through `lib/messaging/bluebubbles.ts` (split at 600 characters, ~1 text per second per chat). The first payload it can't map is logged as a key/type shape at `LOG_LEVEL=debug`. `MESSAGING=bluebubbles` only, else 404 |
+| `POST /api/sms/pingram` | A Pingram event webhook (`SMS_INBOUND`, `SMS_UNSUBSCRIBE`, `SMS_SUBSCRIBE`), signed | `{ ok: true, handled, reason? }` (401 bad signature or timestamp, 403 no secret set, 413 over 256 KB) | Real SMS (D64). Verifies `X-Pingram-Signature` against `PINGRAM_WEBHOOK_SECRET` (SDK `verify`, 5-minute tolerance), dedupes on `X-Pingram-Id`. STOP/START/HELP are answered here and stored in `sms_optouts`; other texts from a number not opted out go to the same conversation engine as `/api/sms/inbound`, keyed by the E.164 `from`. Replies go out through `lib/messaging/pingram.ts`. `MESSAGING=pingram` only, else 404 |
 
-Pages: `/` (the app: input → orbit → results), `/c/[id]` (Path Card: bridge view with a valid `?k=`, target view without), `/dev/phone` (Text Bridge fake phone, ALLOW_MOCK=1 only).
+| `POST /api/crm/save` | `{ owner, person: { name, headline?, org?, url, handles?, mutuals?, photo? }, closeness?: 1 \| 2 \| 3 \| null, wantToMeet?, note?, tags? }` | `{ ok: true, personKey, merged }` | Personal CRM (D51). The Save extension's one record. `owner` is the user's own link or Text StanLead handle, keyed by `ownerKeyForClaim` exactly as a run keys its first link (`https://github.com/itsmarsss` → `web:github.com/itsmarsss`); a claim, not a login (#119). Matches an existing row by profile url or handle first, then name + org (D43), never surname-only. `closeness` omitted keeps what was known; `null` is "want to meet, don't know them" (never glows in a run). Each full name in `mutuals` becomes its own row, closeness 1, note "mutual connection shown on {name}'s page", source `save` (D29). A mutual is a name, or (D52, LinkedIn's mutual-connections list) a card `{ name, headline?, url?, photo? }`: its url matches an existing row first and is kept with the headline. `photo` (D62): a LinkedIn photo url (`https://media.licdn.com/dms/image/…`, ≤ 1,000) her browser read; anything else is dropped, never a 400; the newest non-empty one is kept. Name 2–100, url http(s), ≤ 50 mutuals, ≤ 20 tags, note ≤ 1,000 |
+| `GET /api/crm/people?owner=` | — | `{ people: CrmPerson[] }` | Newest first, with receipts and nudges. `CrmPerson.photoUrl?` (D62, additive): their LinkedIn photo url, loaded by her browser only |
+| `PATCH /api/crm/people/:personKey` | `{ owner, note?: string \| null, tags?: string[] ≤ 20, closeness?: 1 \| 2 \| 3 \| null, wantToMeet?: boolean, contacted?: boolean }` | `{ ok: true, person: CrmPerson }` | D57: the People page's inline edits. `null` clears a field; tags are replaced (deduplicated); `contacted: true` sets `lastContact` to now (`false` clears it). A closeness, a `contacted` or `wantToMeet: true` makes a Smart Scout suggestion hers (`suggested` cleared). 404 when she has no such row. `CrmPerson` gains `lastContact?` (additive) |
+| `GET /api/crm/goals?owner=` | — | `{ runs: GoalRun[] }` | D57: her runs (web app or chat, ≤ 60), newest first, her linked identities' included; a run still in memory is read live. `GoalRun = { runId, goal, status, stage: active \| done \| failed, createdAt, replay, targets: { name, org?, headline?, fit, sourceUrl? }[], tapped, paths, best?: { pathId, kind, names, score, why, cardUrl? }, cards: { id, pathId, rung, url }[], stats }`. Card links are the public `/c/<id>` view, never the bridge token (`lib/goals.ts`) |
+| `GET /api/crm/aliases?owner=` | — | `{ canonical, aliases: string[] }` | D57: the owner keys that are her |
+| `POST /api/crm/aliases` | `{ owner, alias }` (both claims) | `{ ok: true, canonical, alias, merged }` \| 400 `{ ok: false, error }` | D57: "this link is also me". `alias`'s key (and any aliases it had) now resolves to `owner`'s canonical key in every route (`ownerKeyForClaim`, `ownerKeyFor`); its CRM rows merge into hers (url/handle, then name rules; closest closeness, lists unioned, receipts and nudges re-keyed), her LinkedIn graph moves (closest degree wins). Idempotent. 400 for the same key or a bad claim. Still a claim, not a login (#119). D65: signed in, `owner` is her session's phone whatever the body says; a phone `alias` is 403 (a phone joins only by signing in with it) |
+| `POST /api/auth/phone/start` | `{ phone }` (E.164, or 10 digits = +1) | `{ ok, phone: "+1 •••• 0123", expiresAt, resendAfterMs, devCode? }` \| 400 \| 429 `{ error, retryAfterMs? }` \| 502 | D65: texts "Your StanLead code is 123456. Reply STOP to opt out." (`lib/auth/sms.ts`: Pingram `sendSms` when the build has it, else the Text StanLead transport). 6 digits, 10 min, a new code replaces the old; per phone 30 s apart and 5 an hour, per IP 5 a minute. `devCode` only with `ALLOW_MOCK=1` outside production. The code is never logged |
+| `POST /api/auth/phone/verify` | `{ phone, code }` | `{ ok, phone, merged }` + `Set-Cookie: stanlead_session` (HttpOnly, SameSite=Lax, Secure on https/production, 30 days sliding) \| 401 `{ error }` | D65: constant-time HMAC compare; 5 wrong tries burn the code; 20 guesses a minute per IP. Her owner key is `sms:+…` (Text StanLead's), made canonical: a link that had claimed the phone as its alias becomes an alias of the phone, its data merged in |
+| `GET /api/auth/me` | — | `{ signedIn: false }` \| `{ signedIn: true, phone, masked, ownerKey, aliases }` | D65 |
+| `POST /api/auth/logout` | — | `{ ok: true }`, cookie cleared, session row deleted | D65 |
+| `GET /api/extension` | — | the extension zip \| 404 | D57: `extension/stanlead-extension.zip` when this server has a build (`corepack pnpm ext:build`); the People page links it in its install steps. `HEAD` answers the same status |
+| `DELETE /api/crm/people/:personKey?owner=` | — | `{ ok: true }` | Forgets one person, their receipts and nudges. `DELETE /api/crm/people?owner=…&all=1` forgets everyone (without `all=1`: 400) |
+| `POST /api/crm/scout` | `{ owner, limit?: 1–25 }` (default 10) | SSE · `scout.*` | Refreshes the most stale saved people from the open web (`lib/crm-scout.ts`, `SCOUT_BUDGET_MS` 60 s, aborted when the client leaves). Rate-limited like a run |
+| `POST /api/crm/ingest` | `{ owner, personKey, url, title?, text, links?, photo? }` (photo, D62: kept only from their own LinkedIn profile page) | `{ updated, changes: string[], nudges: CrmNudge[], skipped? }` | Browser Scout (D52): one public page the user's own Chrome read. The server never requests `url`; it runs Scout's per-page step (`learnFromPages`) on `text`: the page must name the person and be theirs or name their org (else `skipped`, no model call); a LinkedIn `/in/` page is read like their own profile result (org and headline); the hooks prompt gives receipts and `new_post` / `job_change` nudges; every quote passes `verifyQuote` on `text`. 400 when `publicUrlBlockReason` blocks `url`, 404 for an unknown `personKey`. `text` 1–16,000 chars (the extension sends ≤ 12,000), ≤ 200 links, body ≤ 128 KB; `crm` bucket |
+| `POST /api/crm/agent-step` | `{ owner, mission: "enrich" \| "leads" \| "connections", task: { goal? \| personKey? }, observation?: { url, title, text ≤ 8,000, links: { i, text, href }[] ≤ 60 }, search?: string (2–200), history: string[], step? }`, exactly one of `observation` / `search` | `{ action: AgentAction, kept: Kept[], dropped: { kind, name, why }[], page?: { url, title, text, links } }` | Smart Scout (D53): one step of the goal-driven browser agent. With `observation`, the user's own Chrome sent the page it shows; the server never requests `url`. With `search` (a task's first step, or after the model's `search` action), the server runs `search(query, 8)` from `lib/search.ts` (cache, breaker, blocked domains, snippet-only LinkedIn unchanged) and the model reads a results page (title "Search: {query}", numbered results with title, url and snippet ≤ 700 chars, links = the result urls), returned as `page`; a failed search ends the task (`done`). A finding on a results page must also pass the checks inside one result's own block, and its evidence url is that result's url (`via: "smart-search"`). The fast model (`lib/prompts/scoutAgent.ts`, temperature 0) returns exactly one action: `open_link {index}` \| `search {query}` \| `scroll` \| `back` \| `record {findings}` \| `done {reason}`. Links that act (`refusedLink` in `lib/agent-guard.ts`: submit, buy, follow, connect, message, like, login, checkout…) are hidden from the model. On `record`, each finding `{ kind: role \| post \| lead \| connection, name, otherName?, org?, title?, quote }` is kept only when the quote is verbatim in `text` with the person named in full beside it (`nameNearQuote`), and a connection passes `acceptEdge` on both names; kept role/post → `ingestPage` + a `via: "smart"` receipt (a new org named in the quote updates the row with a `job_change` nudge); kept lead → a new `wantToMeet`, `suggested` row, never a closeness (rule 2); kept connection → receipts on both people and the new person as a `suggested` row noted "publicly connected to {name}". `leads` needs `task.goal`, the others `task.personKey` (404 if unknown). 400 when `publicUrlBlockReason` blocks `url`; body ≤ 64 KB; `crm` bucket |
+| `POST /api/crm/import` | `{ owner, people: { name, headline?, url (linkedin.com/in/), photo? }[] (1–200), source: "linkedin" }` | `{ ok: true, saved, added, merged }` | D54: a batch of the user's own LinkedIn connections, read in her own browser (chat tool `linkedin_sync_connections`). Merged by profile url first, then the full-name rule; closeness 1 unless she said more; labelled "your LinkedIn connection"; one `via: "linkedin"` receipt each. LinkedIn rows have their own cap (5,000) so a big sync never pushes out people she saved. The server never requests linkedin.com |
+| `GET /api/crm/targets?owner=` | — | `{ runs: { runId, goal, status, createdAt, targets: { dId, name, org?, linkedinUrl? }[] }[] }` | D54: the owner's 3 newest runs with targets (by the indexed `runs.owner_key` column), and each target's own LinkedIn url when the run knows it (their url, or a `/in/` url whose slug carries their surname) |
+| `POST /api/run/:id/mutuals` (LinkedIn body) | `{ owner, dId, profileUrl?, mutuals: { name, headline?, url (linkedin.com/in/) }[] ≤ 1000 }` | `{ ok: true, added, matched, tapped, paths, saved }` | D54: the mutuals LinkedIn showed her for target D, read in her own browser. Each becomes a labelled B–D edge (`evidenceVia: "linkedin"`, "LinkedIn shows B as a mutual connection with D", never counted as verified), an A–B receipt, a tap (closeness 1, "LinkedIn mutual connection") unless she already tapped B, and a CRM connection. 403 when the run isn't hers; 409 while ranking; a ranked run re-ranks. CORS for the extension. The `{ dId, image }` body (#30) is unchanged |
+| `POST /api/li/ingest` | `{ owner, people: { url (linkedin.com/in/), name, headline?, org?, location?, degree: 1\|2\|3, photo? }[] ≤ 200, links?: { a (url), b? (url) \| bName?, via: "shared" \| "connection" }[] ≤ 1,000, jobId? }` (≤ 256 KB) | `{ ok: true, people, links, newLinks, runs }` | D56: what her browser read on her own LinkedIn (a people search with the 2nd- or 3rd-degree filter). A shared link: LinkedIn named b, her 1st-degree connection, on a's insight line; b without a url is kept as `name:{normName}` and resolved against her connections at lookup. The closest degree seen wins. Her live runs' targets get any new bridges at once (`runs` = runs that gained taps). Owner-scoped |
+| `GET /api/li/graph?owner=&q=` (or `&url=`) | — | `{ people: { name, url, headline?, org?, location?, degree, bridges: { name, url?, headline?, photoUrl? }[], seenAt, photoUrl? }[] }` | D56: her graph by name / org words (every word), or one profile url; closest degree first, ≤ 25. Bridges: her 1st-degree connections LinkedIn showed as connected to a 2nd-degree person. 400 without `q` or `url` |
+| `GET /api/li/status?owner=` | — | `{ people: { 1, 2, 3 }, links, lastSync?, lastIndex?, queued, running, jobs: JobView[], recent: JobView[] }` | D56: counts by degree, the last sync, the jobs waiting or running and the last 5 finished. `JobView = { id, kind, state: pending\|claimed\|running\|done\|failed, keyword?, degree?, target?, pages, maxPages, found, source, note?, label, createdAt, updatedAt }`; `label` is the line to show ("Indexing your network around Shopify: 3 of 5 pages") |
+| `POST /api/li/jobs` | `{ owner, kind: "sync_connections" }` \| `{ owner, kind: "index", keyword, degree?: 2\|3, target?, maxPages? (1–10, default 5), source? }` | `{ ok: true, queued: true, job }` \| `{ ok: true, queued: false, why, job? }` | D56: asks her extension to read her LinkedIn. Not queued twice (an index once a week per keyword + degree, a sync once an hour), ≤ 20 waiting, ≤ 40 a day. The same route takes the extension's progress: `{ owner, id, state: "pending" \| "running" \| "done" \| "failed", pages?, found?, note? }` → `{ ok, job }` (404 when the job isn't hers) |
+| `GET /api/li/jobs?owner=` (`&claim=1–5`) | — | `{ jobs: JobView[] }` | D56: her jobs of the last 3 days; with `claim`, the extension claims her oldest waiting jobs (a claim with no progress for 30 min goes back to waiting) |
+| `POST /api/chat` | `{ owner, name?, chatId, message (1–2,000), history: { role: "user" \| "assistant", text }[] ≤ 20, linkedin: boolean }` | SSE · `ChatEvent` | D55: one chat turn (see § Chat). `llm` bucket; body ≤ 128 KB; CORS for the extension |
+| `POST /api/chat/tool-result` | `{ owner, callId, ok, result?, error? }` | `{ ok: true }` \| 404 | D55: what a client tool returned. 404 when no turn of this owner waits for `callId` |
+| `POST /api/chat/act` | `{ owner, act: "tap", runId, personId, closeness }` \| `{ owner, act: "dismiss", runId?, personId?, personKey? }` \| `{ owner, act: "save", person, personKey?, wantToMeet?, closeness? }` \| `{ owner, act: "messages", runId, pathId }` | `{ ok: true, text?, card? }` | D55: one card button, no model. Run acts only on the owner's runs (403). Dismiss of a CRM row only for a `suggested` one (409 otherwise). `know` bucket |
+| `GET /api/chat/hello?owner=&hour=&name=` | — | `{ text, cards: NudgeCard[], suggestions }` | D55: the greeting the side panel shows on open, from this week's nudges ("Good morning, Kenny. 2 changes in your network this week."). No model |
 
-### Text Bridge states (`lib/messaging/conversation.ts`)
+The `/api/crm/*`, `/api/li/*` and `/api/chat/*` routes (and the LinkedIn body of `/api/run/:id/mutuals`) answer CORS for any `chrome-extension://` origin and the app's own origin (`lib/crm-http.ts`, `OPTIONS` preflight 204), and use the `crm` rate-limit bucket (12× the run budget; scout uses the run bucket; ingest uses `crm`, so a 30-page browser session fits).
+
+Pages: `/` (the app: input → orbit → results), `/chat` (D55), `/people` (goals, leads, network, D57), `/c/[id]` (Path Card: bridge view with a valid `?k=`, target view without), `/dev/phone` (Text StanLead fake phone, ALLOW_MOCK=1 only).
+
+### Text StanLead states (`lib/messaging/conversation.ts`)
 
 One conversation per sender handle, in the `conversations` table: `new → profile → knows → researching → numbers → done`. The profile is kept across goals. `knows` (D49) is stored as state `profile` with the new profile saved (the states are fixed in `lib/db.ts`).
 
-| State | A text that is… | Bridge does |
+| State | A text that is… | StanLead does |
 |---|---|---|
 | any | `new`, `reset`, `start over` | Stops the run being watched, goes to `new` **keeping the saved profile**, replies "Fresh start. {ASK_GOAL}" |
 | any | `profile`, `change profile`, `new profile`, `update profile` | Forgets the saved profile. While a goal is in progress (`researching`, `numbers`, `profile`) that run is dropped and the goal waits in `profile` ("Send your Stan Store or link-in-bio, or tell me who you are in one line."); otherwise back to `new` |
 | `new` | a goal (5+ characters) | With no saved profile: `profile`, asks for it. With one: starts the run at once ("New goal: {goal}. Using your saved profile. Reply \"profile\" to change it." then "Looking for who can say yes…") |
-| `profile` | anything | Parses the profile line, saves it, asks "Anyone you already know in this world? Send names, or 'skip'." (`knows`) |
+| `profile` | anything | Parses the profile line, saves it, asks "Anyone you already know in this area? Send names, or 'skip'." (`knows`) |
 | `knows` | full names (comma, semicolon, newline or "and" separated, 2+ capitalised words each; "know well" / "close" after one = closeness 3) | Starts the run with them as `knows` (at most 10) |
 | `knows` | `skip`, `no`, `none`, `nobody`, `pass`, … | Starts the run with no names |
 | `knows` | anything else | Asks again with an example; still skippable |
 | `researching` | anything | "Still looking…" |
 | `numbers` | numbers or `none` | Taps, then phase 2 |
 | `done` | thanks or OK ("thanks", "ok", "got it", …) | "Anytime. Text me your next goal anytime." |
+| `done` | `deeper`, `go deeper`, `look further`, … (D50) | Runs the go-deeper pass on the conversation's run ("Looking one step further out. This takes about 30 seconds…"). After `deeper.done`: a better path found through someone already tapped is texted like a result ("One step further, I found a better way in:"); the new ring-2 people go out as a numbered list ("One step further out:\n1. Omar Diaz: co-authored with Priya, near Leonice") and the state moves to `numbers` with those picks, so a reply taps them and ranks again; with neither, "I looked one step further and found nobody new with a link I could prove." Once per run |
 | `done` | anything else | **The next goal**, exactly as in `new` (live round 4: a goal sent right after the card used to be dropped) |
 
-The result ends "Text me your next goal anytime." The numbered list labels a one-way link from the listed person's side of the stored edge, with the why prompt's verbs (`RELATION_VERB`): "Rose Hamilton: hosted Oyéta" when Rose is the edge's `from`, "was hosted by Oyéta" when she is its `to` (likewise `guest_of`, `sponsored`, `invested_in`, `mentored`); two-way relations keep their short label ("worked together").
+**The vouch text.** When B records a vouch on a Path Card (`vouch()` in `lib/cards.ts`), StanLead texts the handle whose conversation's run owns that card, in any state and through the same per-handle queue and splitting: the conversation's run is the card's run, its replay, or its source (cards are shared by a run and its replays, D25). Intro: "{B} just vouched for you (intro). Send {D} this: {PUBLIC_BASE_URL}/c/{id}" then "{B} offered to introduce you; they'll reach out to {D}."; Mention me: the first line with "(mention me)". Advice only and Not now send nothing (they don't make the card Vouched). The link is always the target view, never the bridge's `?k=` link. Web runs have no conversation, so nothing is sent; B and D are never texted. At most once per card per level (a repeat of the stored level, or a level already texted in this process, is skipped). A failed send is logged and never fails the vouch. A conversation that has moved on to a new goal no longer matches the old run's card.
+
+The result ends "Text me your next goal anytime." When the best path scores under `DEEPER_BELOW` (0.2) or there is none, the run has targets and no go-deeper pass yet, the line before it is "Reply 'deeper' and I'll look one step further." (D50). The numbered list labels a one-way link from the listed person's side of the stored edge, with the why prompt's verbs (`RELATION_VERB`): "Rose Hamilton: hosted Oyéta" when Rose is the edge's `from`, "was hosted by Oyéta" when she is its `to` (likewise `guest_of`, `sponsored`, `invested_in`, `mentored`); two-way relations keep their short label ("worked together").
 
 ### `POST /api/run/:id/know` bodies
 
@@ -65,6 +100,10 @@ The result ends "Text me your next goal anytime." The numbered list labels a one
 ```
 
 `personId` must exist in the run's `people`, otherwise 404. Taps on D itself are allowed ("I know them already").
+
+### Who the owner is (D65, `lib/auth/session.ts` `ownerFrom`)
+
+Every route that takes an `owner` (`/api/chat*`, `/api/crm/*`, `/api/li/*`, `/api/run/:id/mutuals`) resolves it with `ownerFrom(req, claimed)`: with a valid `stanlead_session` cookie, the session's owner (her phone's key through D57 aliases) and the claim is ignored; without one, the claim as before (D51/D57), except a phone number that has signed in once, which is refused (400) so only its session reads it. `POST /api/run` uses the session's owner for network memory when signed in, else the profile's first link. The extension sends no cookie (no credentialed CORS), so it keeps working by its link.
 
 ### Abuse limits (public host)
 
@@ -103,7 +142,7 @@ type Edge = {
   id: string; from: string; to: string;          // Person ids
   relation: Relation;
   evidenceUrl: string; evidenceQuote: string;    // the quote passed verifyQuote on that page
-  evidenceVia: "page" | "snippet" | "import" | "screenshot" | "memory";   // snippet = search result only (e.g. LinkedIn); import / screenshot = A's own data (D29); memory = A's earlier tap, suggestion only (D40)
+  evidenceVia: "page" | "snippet" | "import" | "screenshot" | "memory" | "linkedin";   // snippet = search result only (e.g. LinkedIn); import / screenshot = A's own data (D29); memory = A's earlier tap, suggestion only (D40); linkedin = a mutual LinkedIn showed in A's own browser (D54), A's own data, never counted as verified
   pageDate: string | "unknown";
   confidence: number;                            // RELATION_WEIGHT × recency
   foundVia: string[];                            // query ids that surfaced the page (debug)
@@ -123,7 +162,7 @@ type TargetSpec = {
 type Target = { person: Person; fit: number; fitReason: string; sourceUrl: string; sourceQuote: string; named: boolean };
 
 type Ring = "linked" | "org";
-type Near = { personId: string; ring: Ring };
+type Near = { personId: string; ring: Ring; via?: string; depth?: 2 };   // D50: ring 2, found around `via` (a ring-1 person of this target); additive
 
 type Know = { personId: string; closeness: 1 | 2 | 3; voiceNote?: string; at: number };
 
@@ -137,10 +176,11 @@ type ParsedNote = {
 
 type Path = {
   id: string;
-  kind: "known" | "direct" | "company";
-  nodes: string[];           // [A, D] | [A, B, D]
-  edges: Edge[];             // B–D edges (direct) or A–D edges (known); public A–B edges as receipts
-  orgEvidence?: { url: string; quote: string; via?: "import" };   // company paths
+  kind: "known" | "direct" | "company" | "chain";   // chain (D50), additive
+  nodes: string[];           // [A, D] | [A, B, D] | [A, B, C, D] (chain)
+  edges: Edge[];             // B–D edges (direct) or A–D edges (known); chain: B–C then C–D edges; public A–B edges as receipts
+  orgEvidence?: { url: string; quote: string; via?: "import" };   // company paths; a chain's shared-org hop
+  orgLink?: 1 | 2;           // chain only: which hop is a shared org (1 = B–C, 2 = C–D); orgEvidence is nodes[orgLink]'s
   fit: number; linkStrengths: number[]; score: number;
   weakest: { index: number; label: string };      // "Jordan → Maya: panel at Creator Week (creatorweek.com)"
   flags: ("unsure" | "dormant")[];
@@ -153,9 +193,12 @@ type TalkingPoints = { withB: string[]; withD: { point: string; url: string | nu
 
 type Messages = {
   toB?: string; forwardable?: string; toD: string; subjectLine?: string;
+  forwardableToD?: string;   // chain only (D50): the short note C sends D; `forwardable` is then B's note to C. Additive
   talkingPoints: TalkingPoints;
   style: "mine" | "generic";
 };
+// RunSnapshot gains `deeper?: { at, added: string[], queries, ms, partial? }`: the last go-deeper pass (D50).
+// PublicCard gains `forwardableToD?` (a card frozen from a chain).
 
 type Fallback = { dId: string; steps: { action: string; where: string; url: string; why: string }[] };
 
@@ -171,7 +214,7 @@ type RejectedEdge = {
 // Shared places (D39, additive). The quote passed verifyQuote on url and names the place;
 // the person is named within 600 characters of it. Matching is code only (lib/places.ts).
 type PlaceType = "event" | "org" | "school" | "show" | "campaign";
-type Place = { name: string; type: PlaceType; quote: string; url: string };
+type Place = { name: string; type: PlaceType; quote: string; url: string; fromProfile?: true };   // fromProfile: A's own words (a school, Step 1 → 5b), url ""
 type SharedPlace = { personId: string; place: { name: string; type: PlaceType }; aQuote: string; theirQuote: string; urls: string[] };   // urls: [A's page, their page]
 type Places = { found: Record<string, Place[]>; shared: SharedPlace[] };   // RunSnapshot.places?
 
@@ -207,7 +250,7 @@ type CardCreator = {
 };
 ```
 
-**`creator.proof`** is only what the run verified, never model text (rule 3): first each edge on the card's path whose id is in `snap.edges` with the same `evidenceUrl` (so memory, import and screenshot edges, which have no url or aren't in `snap.edges`, drop out), labelled `"{from} and {to}: {relation label} ({domain})"`; then each `snap.places.shared` entry with D, labelled `"{A} and {D}: both at|on|in {place}"` with A's page (`urls[0]`) as the url. Duplicates are dropped; only `http(s)` urls.
+**`creator.proof`** is only what the run verified, never model text (rule 3): first each edge on the card's path whose id is in `snap.edges` with the same `evidenceUrl` (so memory, import and screenshot edges, which have no url or aren't in `snap.edges`, drop out), labelled `"{from} and {to}: {relation label} ({domain})"`; then, on a company path, the org evidence that puts B at D's org (`path.orgEvidence`, checked by the org-evidence rule before the path was built; an `import` row gives nothing), labelled `"{B's first name} works at {org} ({owner}'s post|profile)"` when the LinkedIn url's slug spells the full name of someone in the run, else `"… ({domain})"`, e.g. "Nicolas works at Shopify (Paul Nuschke's post)"; then each `snap.places.shared` entry with D, labelled `"{A} and {D}: both at|on|in {place}"` with A's page (`urls[0]`) as the url, or their page when A's side is A's own words (url ""); then A's own places from public pages (`places.found.a` with an `http(s)` url, not `fromProfile`), one per place, labelled `"{A}: {quote} ({domain})"` (the quote when ≤ 80 characters, else "at {place}"), e.g. "Kenny Wu: BorderHacks 2021 Winner Best Unfinished Hack (devpost.com)". Duplicates are dropped; only `http(s)` urls.
 
 The run snapshot type (`RunSnapshot`) is in [03-architecture.md § Run snapshot](03-architecture.md#run-snapshot).
 
@@ -221,9 +264,13 @@ type RunEvent = { seq: number; t: number } & (
   | { type: "step.completed"; step: StepId; summary: string; ms: number; partial?: boolean }
   | { type: "spec.ready"; spec: TargetSpec }
   | { type: "target.found"; target: Target }
-  | { type: "person.near"; dId: string; ring: Ring; person: Person; edge?: Edge; orgEvidence?: { url: string; quote: string; via?: "import" } }
-  | { type: "edge.added"; dId: string; personId: string; edge: Edge }              // D43: a later edge for someone already near
-  | { type: "person.suggested"; personId: string; dId: string; edgeId: string }   // "we think you know them"
+  | { type: "person.near"; dId: string; ring: Ring; person: Person; edge?: Edge; orgEvidence?: { url: string; quote: string; via?: "import" };
+      via?: string; depth?: 2 }                                                    // D50: ring 2, linked to `via`, not to dId
+  | { type: "edge.added"; dId: string; personId: string; edge: Edge; via?: string; depth?: 2 }   // D43: a later edge for someone already near; D50: via/depth as above
+  | { type: "deeper.started"; dIds: string[]; around: string[]; queries: number }  // D50
+  | { type: "deeper.done"; added: number; paths: number; ms: number; partial?: boolean }   // D50: ends the /deeper stream
+  | { type: "person.seen"; dId: string; seen: Seen }                             // D60: an unverified name, listed only
+  | { type: "person.suggested"; personId: string; dId: string; edgeId: string; person?: Person }   // "we think you know them"; person (D62): sent again when the match added their LinkedIn photo
   | { type: "people.merged"; into: string; from: string[] }
   | { type: "place.shared"; personId: string; place: { name: string; type: PlaceType }; aQuote: string; theirQuote: string; urls: string[] }   // D39
   | { type: "stats"; stats: RunStats }                                             // honesty counter, ≤ 2/s
@@ -236,7 +283,9 @@ type RunEvent = { seq: number; t: number } & (
   | { type: "error"; step?: StepId; message: string; recoverable: boolean }
 );
 
-type DebugInfo = { tag: string; cache: boolean; ms?: number; model?: string; inTok?: number; outTok?: number; url?: string; query?: string };
+type DebugInfo = { tag: string; cache: boolean; ms?: number; model?: string; inTok?: number; outTok?: number; url?: string; query?: string; note?: string };
+// Step 4 tags every name the orbit model returned that gets neither a person.near nor a rejection:
+// "drop:<reason>" (no-name, no-quote, no-org-ring, cap, focal, is-a, no-full-name, dup), note = the name.
 ```
 
 | Event | Emitted by | What the UI does |
@@ -246,7 +295,11 @@ type DebugInfo = { tag: string; cache: boolean; ms?: number; model?: string; inT
 | `spec.ready` | step 2 | Read-only role and org chips |
 | `target.found` | step 3 | Adds a target tab; the first one becomes the orbit's centre |
 | `person.near` | step 4 | A chip appears in that target's orbit (`linked` = inner ring, `org` = outer ring). Sent once per (person, target), and once more with `linked` when an org chip moves inward (D43) |
-| `edge.added` | step 4 (D43) | Another verified edge for someone already in that target's orbit: the reducer adds it to `edges`, so the chip's label (strongest edge) and receipts update. No feed line |
+| `edge.added` | step 4 (D43) | Another verified edge for someone already in that target's orbit: the reducer adds it to `edges`, so the chip's label (strongest edge) and receipts update. No feed line. With `via` (D50) the edge joins this person to `via`, not to the target |
+| `deeper.started` | go-deeper pass (D50) | "Looking one step further" state; `around` are the ring-1 people being expanded (their chips can pulse) |
+| `person.near` with `depth: 2` | go-deeper pass (D50) | A ring-2 chip, drawn outside `via`'s chip (its edge joins it to `via`); tappable like any chip |
+| `deeper.done` | go-deeper pass (D50) | Ends the pass and the `/deeper` stream: "{added} more people one step further out"; any `path.ranked` before it already replaced the results |
+| `person.seen` | step 4 (D60) | An unverified name (`Seen { name, role?, url, quote, why: "org_check" \| "cap" }`), at most 12 per target, once per name. The reducer keeps it in `seen[dId]`; the people list shows it last, "unverified · seen on {host}". Never a person, chip, edge, path or count. A tap calls `know-name` with `{ dId, name }` |
 | `person.suggested` | step 4 (A side) | The chip glows: "We think you know them" (with the A-side receipt) |
 | `people.merged` | step 4 / step 6 | Collapses duplicate chips; moves taps to the kept id |
 | `place.shared` | step 4 (D39) | A and this person share a checked place: a cue chip "You and Maya: Creator Week 2025" (not built yet; the reducer ignores it). Both quotes are on their pages. `snap.places.shared` holds the same entries |
@@ -258,7 +311,72 @@ type DebugInfo = { tag: string; cache: boolean; ms?: number; model?: string; inT
 | `debug` | llm / search / fetchPage / step 7 | Debug overlay only. Stored, **not re-emitted during replay**. Step 7's `kind: "messages"` (D38) carries a `note`: the Your-voice fallback, or the lint result of a message kept despite failing |
 | `error` | any | Recoverable: a small note in the feed. Fatal: Error screen with "Use cached demo" |
 
-A phase-1 stream ends after `research.done` or a fatal `error`. A phase-2 stream ends after `run.completed` or a fatal `error`.
+A phase-1 stream ends after `research.done` or a fatal `error`. A phase-2 stream ends after `run.completed` or a fatal `error`. A `/deeper` stream (D50) ends after `deeper.done` or a fatal `error`.
+
+### Chat (`lib/chat.ts`, `lib/chat-tools.ts`, `lib/prompts/chat.ts`, D55)
+
+One user message is one turn. The strong model (`chatPrompt`, temperature 0, JSON) returns one move at a time: `{ action: "tool", tool, args, say? }` or `{ action: "reply", text, suggestions? (≤ 3) }`. StanLead runs the tool and shows the model its result (JSON, cut at 3,500 chars) until it replies; at most `MAX_TOOL_CALLS` = 8 tool calls a turn, then a plain reply. A call is checked first (`parseToolCall`): an unknown tool, bad arguments, a repeated identical call, or a LinkedIn tool with LinkedIn off comes back to the model as an error, never runs. Run tools only touch the owner's own runs. The model never writes a card: cards are built from tool results, each person with the quote and url that proved them (rule 1).
+
+| Tool | Where | What it reuses |
+|---|---|---|
+| `start_run(goal, links?, knows?)` | server | `startOrReplay` exactly as `POST /api/run`, profile = her link + name from setup (a goal she already ran reuses that run's profile, so it replays). Streams the run's step labels, progress and "Found X at Y" as `progress`; then target and near-people cards. With LinkedIn on: checks her mutuals with the top 2 targets by itself and ranks (auto work) |
+| `run_status(runId)`, `tap(runId, personId, closeness)`, `find_paths(runId)`, `messages(runId, pathId)`, `go_deeper(runId)` | server | the run snapshot; `applyKnow`; `phase2` (path cards); `writeMessages` (messages card, cached on the run); `deeper` |
+| `crm_people(query?)`, `crm_save(...)`, `crm_nudges()`, `scout_refresh()` | server | `listPeople`; `savePerson`; nudges; server Scout (5 stalest) |
+| `web_leads(goal)` | server | Smart Scout's `agentStep` (D53) with `search`, then pages the model opens read by `fetchPage` (≤ 4 steps); leads stored as `suggested`, `wantToMeet` rows |
+| `browse(url, goal?)` | client | her browser reads the page; a saved person's page goes through `ingestPage` (D52); with a goal, one `agentStep` on it |
+| `linkedin_mutuals(runId?, target?)`, `linkedin_sync_connections(cap?)` | client, LinkedIn on only | D54: the extension reads her LinkedIn and posts to `/api/run/:id/mutuals` and `/api/crm/import`; mutuals then rank into paths. `linkedin_mutuals` shows each mutual as a person card (their LinkedIn as the source) and returns `checked[].people: { name, linkedin, role? }[]` |
+| `run_mutuals(runId?, target?)` | server | The LinkedIn mutuals a run already holds per target, by name with their LinkedIn link (person cards); no browsing |
+| `person_links(name, runId?)` | server | The urls StanLead holds for a person in the newest run (or runId) and her network, LinkedIn first; none → says so. Never a built url |
+| `network_lookup(name?, org?)`, `network_status()`, `index_network(keyword, degree?)` | server (`lib/chat-network.ts`) | D56: her LinkedIn graph (`lookup`, `status`); person cards with degree and bridges ("2nd degree: Cole Atkinson and Ana de la Cruz know them (your LinkedIn)"). `index_network` (LinkedIn on only) queues a job her extension runs. The prompt calls `network_lookup` first for "who do I know at X" |
+
+```ts
+type ChatEvent =                                   // `data:` frames, no ids, pings like a run
+  | { type: "turn"; turnId: string }
+  | { type: "progress"; text: string }             // the Working row: "Searching 'casting producers at MrBeast'"
+  | { type: "say"; text: string }                  // an interim line: "Checking your LinkedIn mutuals with Leonice and Paul…"
+  | { type: "client_tool"; callId: string; tool: "browse" | "linkedin_mutuals" | "linkedin_sync_connections"; args: object }
+  | { type: "card"; card: Card }
+  | { type: "reply"; text: string; suggestions?: string[] }
+  | { type: "error"; message: string }
+  | { type: "done" };
+
+type Card =
+  | { kind: "person"; id; name; role?; org?; why?; quote?; sourceUrl?; sourceLabel?; runId?; personId?; personKey?;
+      status?: "lead" | "target" | "near" | "known" | "saved"; actions: ("save" | "know_well" | "know_bit" | "dismiss")[] }
+  | { kind: "path"; id; runId; pathId; nodes: string[]; receipt: string; receiptUrl?; why?; own?: true }   // own: a LinkedIn-mutual hop
+  | { kind: "messages"; id; runId; pathId; items: { label: string; text: string }[] }
+  | { kind: "nudge"; id; name; text; url };
+```
+
+A `client_tool` waits (≤ 5 min) for `POST /api/chat/tool-result` with its `callId` from the same owner; Stop (the client closing the stream) settles it as stopped. Waiting calls live in memory: the app is one process (D18). Client results: `browse` → `{ url, title, text, links }`; `linkedin_mutuals` → `{ targets: { dId, name, found, paths, note?, mutuals?: { name, headline?, location?, url }[], profileUrl? }[], status }`; `linkedin_sync_connections` → `{ read, saved, status }`.
+
+**Two clients, one contract.** The extension's side panel and the web app's `/chat` page (`app/chat/Chat.tsx`, `lib/client/chat.ts`; 06 § /chat) call the same four routes with the same bodies; no route is web-only. The web page sends `linkedin: true` and can't run client tools: it answers every `client_tool` with `ok: false` and an error that tells the model to say "That needs the StanLead extension: install it to let me browse and check LinkedIn." (`noExtensionResult`), so browsing and LinkedIn asks end in that sentence instead of a pointer to a menu the web app doesn't have. Handing the tool to an installed extension waits on a job route (`/api/li/jobs`, not on main yet).
+
+### Personal CRM types and scout events (`lib/crm.ts`, `lib/crm-scout.ts`, D51)
+
+```ts
+type CrmPerson = {
+  personKey: string; name: string; org?: string; headline?: string; closeness?: 1 | 2 | 3; wantToMeet: boolean;
+  note?: string; tags: string[]; source: string;   // tap | text | import | save | scout | smart | linkedin
+  urls: string[]; handles: string[]; firstSeen: number; lastSeen: number;
+  evidence: { url: string; quote: string; at: number; via: "save" | "scout" | "run" | "smart" | "smart-search" | "linkedin" }[];
+  nudges: { kind: "job_change" | "new_post"; text: string; url: string; at: number }[];
+  suggested?: true;   // D53, additive: found by Smart Scout (a lead or a public connection), not yet saved by her
+};
+
+// POST /api/crm/agent-step (D53)
+type Kept = { kind: "role" | "post" | "lead" | "connection"; name: string; otherName?: string; org?: string; title?: string;
+  quote: string; url: string; personKey: string; status: "saved" | "updated" | "already_known" | "already_saved" };
+
+// POST /api/crm/scout streams these as `data:` frames (no ids, same pings as a run), then closes.
+type ScoutEvent =
+  | { type: "scout.page"; personKey: string; url: string }            // a page read and accepted as about them
+  | { type: "scout.update"; personKey: string; changes: string[] }    // "org: Shopify → Lightspeed", "2 new receipts"
+  | { type: "scout.nudge"; personKey: string; nudge: CrmPerson["nudges"][number] }
+  | { type: "scout.done"; updated: number; nudges: number };
+```
+
+Scout events are not `RunEvent`s and never reach a run's stream. `via: "save"` evidence is what the user's page showed (her own data, D29); `via: "scout"` quotes were each found on the page they cite (`verifyQuote`).
 
 ## Server: streaming a run
 
@@ -347,6 +465,7 @@ One module the components use, so mock mode is a single switch (`?mock=1`).
 startRun(profile, goal, mode, onEvent, signal)      // POST /api/run (mock: GET /api/mock-run?phase=1)
 know(runId, body)                                    // POST /api/run/:id/know (mock: no-op)
 findPaths(runId, focusD, onEvent, signal)            // POST /api/run/:id/paths (mock: GET /api/mock-run?phase=2)
+goDeeper(runId, dId, onEvent, signal)                // POST /api/run/:id/deeper (D50; not in lib/client/api.ts yet: the frontend adds it, streamEvents like findPaths)
 regenerate(runId, pathId, opts): Promise<Messages>   // POST /api/messages
 createCard(runId, pathId)                            // POST /api/cards (mock: returns the "demo" card)
 getCard(id, token?): Promise<PublicCard>             // GET /api/cards/:id

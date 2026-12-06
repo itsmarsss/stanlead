@@ -1,6 +1,6 @@
-# Bridge — HackAI 3.0 docs
+# StanLead — HackAI 3.0 docs
 
-**Bridge** (working name): say a goal, and it finds the person who can say yes. It shows you the people around them, each linked by a public source, and you tap the ones you know. One tap becomes a warm path, things to talk about, the messages for each step, and a Path Card your friend can vouch on with their voice.
+**StanLead** (working name): say a goal, and it finds the person who can say yes. It shows you the people around them, each linked by a public source, and you tap the ones you know. One tap becomes a warm path, things to talk about, the messages for each step, and a Path Card your friend can vouch on with their voice.
 
 > **The insight:** you already know someone who knows them. You just can't remember who. Recall is hard; recognition is easy.
 
@@ -17,6 +17,7 @@ Spec **v3 (recognition flow)**, Sat Dec 5, 2026. **Work is tracked in [GitHub is
 | [05-pipeline.md](05-pipeline.md) | Runner, LLM, search, LinkedIn results, pages, quote checks, steps 1–8 with prompts, people index, graph, scoring | Pipeline + prompts |
 | [06-frontend.md](06-frontend.md) | Screens, state, reducer, components, the orbit view, receipts, voice, Path Card pages, visual design | Frontend |
 | [07-cache-ops-testing.md](07-cache-ops-testing.md) | Database, replay, hosting, limits and timeouts, errors, config, spike, eval, unit tests, milestones, demo-day ops | Infra + demo |
+| [08-personal-crm.md](08-personal-crm.md) | Design: StanLead as a personal CRM; Save and Scout capture (D51; backend slice built) | Product + backend |
 
 Decisions **D14 onwards** are in [../DECISIONS.md](../DECISIONS.md). The diagrams in [`images/`](images/) are from the v2 plan and are **out of date**. The mermaid diagrams in these docs are current.
 

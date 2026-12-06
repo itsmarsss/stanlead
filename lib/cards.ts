@@ -9,13 +9,14 @@ import { db, loadSnapshot } from "./db";
 import { getEnv } from "./env";
 import { storefrontUrl } from "./handles";
 import { topOffers } from "./messages";
+import { textVouch } from "./messaging/conversation";
 import { loadCard } from "./mock/fixtures";
 import { registry } from "./registry";
 import type { CardCreator, Path, Person, PlaceType, PublicCard, Rung, RunSnapshot, VouchLevel } from "./types";
 
 // What a card freezes at creation, so a later re-rank never changes a card someone already got.
 // `toB` lives here but only reaches a request that carries the bridge token.
-export type CardPayload = Pick<PublicCard, "a" | "goal" | "people" | "path" | "forwardable" | "toD" | "talkingPointsWithD" | "toB" | "creator">;
+export type CardPayload = Pick<PublicCard, "a" | "goal" | "people" | "path" | "forwardable" | "forwardableToD" | "toD" | "talkingPointsWithD" | "toB" | "creator">;
 
 export type CardLinks = { id: string; bridgeUrl: string; targetUrl: string };
 
@@ -65,9 +66,11 @@ export const rungIndex = (r: Rung) => ORDER.indexOf(r);
 const MAX_PROOF = 6;
 const PREP: Record<PlaceType, string> = { event: "at", org: "at", school: "at", show: "on", campaign: "in" };
 
-// Who A is and what they sell, for the card. Proof is only what the run verified: an edge on the
-// path that is in snap.edges with the same source (memory and other url-less edges drop out),
-// then the places A shares with D. Nothing here is written by a model.
+// Who A is and what they sell, for the card. Proof is only what the run verified, each with its
+// url: an edge on the path that is in snap.edges with the same source (memory and other url-less
+// edges drop out), the org evidence that puts B at D's org on a company path, the places A
+// shares with D, then A's own places from public pages (places.found.a: a hackathon on Devpost).
+// Nothing here is written by a model.
 export function creatorOf(snap: RunSnapshot, p: Path): CardCreator {
   const n = snap.normalized;
   const nameOf = (id: string) => (id === "a" ? snap.profile.name : snap.people[id]?.name ?? id);
@@ -81,11 +84,25 @@ export function creatorOf(snap: RunSnapshot, p: Path): CardCreator {
   for (const e of p.edges) {
     const v = verified.get(e.id);
     if (!v || v.evidenceUrl !== e.evidenceUrl) continue;
+    if (v.evidenceVia === "linkedin") continue;   // D54: her own LinkedIn, never shown as public proof
     const where = domainOf(v.evidenceUrl);
     add(`${nameOf(v.from)} and ${nameOf(v.to)}: ${RELATION_LABEL[v.relation]}${where ? ` (${where})` : ""}`, v.evidenceUrl);
   }
+  const org = companyProof(snap, p);
+  if (org) add(org.label, org.url);
   for (const sp of snap.places?.shared ?? []) {
-    if (sp.personId === dId && sp.urls[0]) add(`${nameOf("a")} and ${nameOf(dId)}: both ${PREP[sp.place.type]} ${sp.place.name}`, sp.urls[0]);
+    // A's side from A's own words has no page (url ""): their checked page is the proof then.
+    const url = sp.urls.find(u => /^https?:\/\//i.test(u));
+    if (sp.personId === dId && url) add(`${nameOf("a")} and ${nameOf(dId)}: both ${PREP[sp.place.type]} ${sp.place.name}`, url);
+  }
+  const seen = new Set<string>();
+  for (const pl of snap.places?.found.a ?? []) {
+    const key = `${pl.type}:${pl.name.trim().toLowerCase()}`;
+    if (pl.fromProfile || !/^https?:\/\//i.test(pl.url) || seen.has(key)) continue;
+    seen.add(key);
+    const where = domainOf(pl.url);
+    const what = pl.quote.length <= MAX_QUOTE_LABEL ? pl.quote : `${PREP[pl.type]} ${pl.name}`;
+    add(`${nameOf("a")}: ${what}${where ? ` (${where})` : ""}`, pl.url);
   }
   const handle = n?.handles[0] ?? snap.people.a?.handles[0];
   const storeUrl = storefrontUrl([...snap.profile.links, ...(n?.bookingUrl ? [n.bookingUrl] : []), ...(n?.offers ?? []).flatMap(o => (o.url ? [o.url] : []))]);
@@ -99,6 +116,43 @@ export function creatorOf(snap: RunSnapshot, p: Path): CardCreator {
     ...(n?.platforms?.length ? { platforms: n.platforms } : {}),
     proof: proof.slice(0, MAX_PROOF),
   };
+}
+
+const MAX_QUOTE_LABEL = 80;
+
+/**
+ * The org evidence on a company path, as proof: "Nicolas works at Shopify (Paul Nuschke's post)".
+ * It passed the org-evidence check before the path was built (rule 1); an import row (A's own
+ * LinkedIn export, no url) gives nothing. Whose post comes from the LinkedIn url's slug when it
+ * spells the full name of someone in the run, else the page's domain.
+ */
+export function companyProof(snap: RunSnapshot, p: Path): { label: string; url: string } | undefined {
+  const ev = p.kind === "company" ? p.orgEvidence : undefined;
+  if (!ev || ev.via === "import" || !/^https?:\/\//i.test(ev.url)) return undefined;
+  const b = snap.people[p.nodes[1]], d = snap.people[p.nodes.at(-1)!];
+  const org = b?.org?.trim() || d?.org?.trim();
+  if (!b || !org) return undefined;
+  const first = b.name.trim().split(/\s+/)[0];
+  const owner = linkedInOwner(snap, ev.url);
+  const where = owner ? `${owner.name}'s ${owner.kind}` : domainOf(ev.url);
+  return { label: `${first} works at ${org}${where ? ` (${where})` : ""}`, url: ev.url };
+}
+
+// The person a LinkedIn /posts/<slug>_… or /in/<slug> url belongs to: the slug (an id suffix
+// aside) is someone's full name joined, first-last or last-first.
+function linkedInOwner(snap: RunSnapshot, url: string): { name: string; kind: "post" | "profile" } | undefined {
+  let u: URL;
+  try { u = new URL(url); } catch { return undefined; }
+  if (!/(^|\.)linkedin\.com$/i.test(u.hostname)) return undefined;
+  const segs = u.pathname.split("/").filter(Boolean);
+  const raw = segs[0] === "posts" && segs[1]?.includes("_") ? segs[1].split("_")[0] : segs[0] === "in" ? segs[1] : undefined;
+  if (!raw) return undefined;
+  const slug = raw.toLowerCase().replace(/-[0-9a-z]*\d[0-9a-z]*$/, "").replace(/[^a-z]/g, "");
+  const person = Object.values(snap.people).find(x => {
+    const parts = x.name.toLowerCase().normalize("NFKD").replace(/[^a-z\s]/g, "").split(/\s+/).filter(Boolean);
+    return parts.length >= 2 && slug.length >= 6 && [parts.join(""), parts[0] + parts.at(-1)!, parts.at(-1)! + parts[0]].includes(slug);
+  });
+  return person ? { name: person.name, kind: segs[0] === "posts" ? "post" : "profile" } : undefined;
 }
 
 // ---- Freezing a card ----
@@ -119,9 +173,10 @@ export function freezePayload(snap: RunSnapshot, pathId: string): CardPayload | 
   const n = snap.normalized;
   return {
     a: { name: snap.profile.name, about: n?.aboutA ?? snap.profile.about ?? "", ...(n?.bookingUrl ? { bookingUrl: n.bookingUrl } : {}) },
-    goal: n?.goal.intent || snap.goal,
+    goal: (n?.goal.intent || snap.goal).trim().replace(/[.!?。]+$/, ""),   // the card writes its own full stop
     people, path: p,
     ...(m.forwardable ? { forwardable: m.forwardable } : {}),
+    ...(m.forwardableToD ? { forwardableToD: m.forwardableToD } : {}),
     toD: m.toD,
     talkingPointsWithD: m.talkingPoints.withD,
     ...(m.toB ? { toB: m.toB } : {}),
@@ -146,15 +201,38 @@ export function findCard(runId: string, pathId: string, base: string): CardLinks
   return row ? cardLinks(base, row.id, row.bridge_token) : fail(404, "Card not found");
 }
 
+export type CardEdits = { toB?: string; forwardable?: string; toD?: string };
+
+// The owner's edits over the run's text. Blank or missing fields keep the run's version.
+export function withEdits(p: CardPayload, e?: CardEdits): CardPayload {
+  if (!e) return p;
+  const keep = (v?: string) => (v && v.trim() ? v.trim() : undefined);
+  return {
+    ...p,
+    ...(keep(e.toB) ? { toB: keep(e.toB) } : {}),
+    ...(keep(e.forwardable) ? { forwardable: keep(e.forwardable) } : {}),
+    ...(keep(e.toD) ? { toD: keep(e.toD)! } : {}),
+  };
+}
+
 // Returns the existing card when there is one (D25). A card made from a replay is stored
 // against the source run, so the live run and every replay of it share one card and one vouch.
-export function createCard(runId: string, pathId: string, base: string): (CardLinks & { created: boolean }) | CardError {
+// With `edits`, a new card freezes the edited text, and an existing one takes it as long as
+// nobody has vouched on it or accepted it yet (after that, what B and D saw stays put).
+export function createCard(runId: string, pathId: string, base: string, edits?: CardEdits): (CardLinks & { created: boolean }) | CardError {
   const snap = snapOf(runId);
   if (!snap) return fail(404, "Run not found");
   const existing = findRow(runIdsFor(snap), pathId);
-  if (existing) return { ...cardLinks(base, existing.id, existing.bridge_token), created: false };
-  const payload = freezePayload(snap, pathId);
-  if (isCardError(payload)) return payload;
+  if (existing) {
+    if (edits && !existing.accepted_at && !vouchOf(existing.id)) {
+      const next = withEdits(JSON.parse(existing.payload) as CardPayload, edits);
+      db().prepare("UPDATE cards SET payload = ? WHERE id = ?").run(JSON.stringify(next), existing.id);
+    }
+    return { ...cardLinks(base, existing.id, existing.bridge_token), created: false };
+  }
+  const frozen = freezePayload(snap, pathId);
+  if (isCardError(frozen)) return frozen;
+  const payload = withEdits(frozen, edits);
   const id = newCardId(), token = newBridgeToken();
   db().prepare(`INSERT INTO cards (id, run_id, path_id, bridge_token, rung, payload, created_at, accepted_at)
     VALUES (?, ?, ?, ?, 'confirmed', ?, ?, NULL)`)
@@ -175,6 +253,7 @@ function toPublic(row: CardRow, bridge: boolean): PublicCard {
     id: row.id, rung: row.rung, createdAt: row.created_at,
     a: p.a, goal: p.goal, people: p.people, path: p.path,
     ...(p.forwardable ? { forwardable: p.forwardable } : {}),
+    ...(p.forwardableToD ? { forwardableToD: p.forwardableToD } : {}),
     toD: p.toD, talkingPointsWithD: p.talkingPointsWithD,
     ...(bridge && p.toB ? { toB: p.toB } : {}),
     bridge,
@@ -215,7 +294,9 @@ export function vouch(id: string, k: string, level: VouchLevel, audio?: { bytes:
       .run(id, level, audioPath, audio?.mime ?? null, Date.now());
     conn.prepare("UPDATE cards SET rung = ? WHERE id = ?").run(rungAfterVouch(row.rung, level), id);
   })();
-  return toPublic(rowOf(id)!, true);
+  const card = toPublic(rowOf(id)!, true);
+  textVouch(card, row.run_id, level, old?.level);   // Text StanLead runs only; never throws
+  return card;
 }
 
 // D pressed Book a call. Accepting twice keeps the first time.

@@ -69,7 +69,7 @@ describe("writeMessages", () => {
     const snap = snapshot();
     const out = await writeMessages(undefined, snap, path("direct", JM, snap), { style: "mine" });
     expect(out?.flagged).toBeUndefined();
-    expect(out?.messages.toD).toBe("Maya, your creator fund is why I'm writing. Could I send a sample review?");
+    expect(out?.messages.toD).toBe("Hey Maya, your creator fund is why I'm writing. Could I send a sample review?");
   });
 
   it("null when the model fails; nothing is invented", async () => {
@@ -110,7 +110,7 @@ describe("writeMessages", () => {
     expect(writes(net)).toHaveLength(2);
     expect(writes(net)[1].prompt).toContain("Your last draft broke these rules; fix every one: toD: banned (I hope this finds you well)");
     // The second draft fixed the opener but broke the ask: still one issue fewer, so it is kept.
-    expect(out?.messages.toD).toBe("Maya, your creator fund is why I'm writing. Could I send a sample review?");
+    expect(out?.messages.toD).toBe("Hey Maya, your creator fund is why I'm writing. Could I send a sample review?");
     expect(out?.lint?.issues.map(i => i.rule)).toEqual(["banned", "shared_ref"]);
     const dbg = events.filter(e => e.type === "debug" && e.kind === "messages");
     expect(dbg).toHaveLength(1);
@@ -168,7 +168,10 @@ describe("step 7", () => {
     await messagesStep.run(ctx);
     expect(net.llm.filter(x => x.prompt.startsWith("Describe how"))).toHaveLength(1);
     expect(events.some(e => e.type === "messages.ready")).toBe(true);
-    expect(events.some(e => e.type === "debug" && e.kind === "messages")).toBe(false);
+    // One 50-character sample: the voice is weak, and the messages say so (round seven).
+    expect(events.filter(e => e.type === "debug" && e.kind === "messages").map(e => e.type === "debug" && e.detail.note))
+      .toEqual(["Your voice is from 1 short sample (50 characters): weak"]);
+    expect(events.find(e => e.type === "messages.ready" && e.messages.voiceStrength === "weak")).toBeTruthy();
 
     const bare = snapshot();
     bare.normalized!.styleSamples = [];
@@ -203,7 +206,7 @@ describe("prompt variants", () => {
     const direct = messagesPrompt.build(messagesInput(snap, path("direct", JM, snap), "mine", undefined, "2026-12-05"));
     expect(direct).toContain('Maya Lee collaborated with Jordan Park: "Panel: Building brand-creator trust, with Maya Lee (Glow Recipe) and Jordan Park"');
     expect(direct).toContain("LINKS (the only way to describe how these people are connected; use these verbs, never stronger ones): Maya Lee collaborated with Jordan Park");
-    expect(direct).toContain(`HOOKS ABOUT D: Launched a creator fund (https://glowrecipe.example/blog/creator-fund, 2026-01-20, already happened: past tense; over 6 months ago: say the year with its month ("in January 2026"), NEWEST: lead with this one)`);
+    expect(direct).toContain(`HOOKS ABOUT D: Launched a creator fund (https://glowrecipe.example/blog/creator-fund, 2026-01-20, already happened: past tense; over 6 months ago: say the year with its month ("in January 2026"), LEAD: open with this one)`);
     expect(direct).toContain("TODAY: 2026-12-05");
     expect(direct).toContain("creator brand deals");
     expect(direct).not.toContain("card link below");
@@ -349,7 +352,7 @@ describe("message truth (round three)", () => {
     expect(writes(net)).toHaveLength(2);
     expect(writes(net)[1].prompt).toMatch(/toD: invented_fact .*I watched her launch video twice/);
     expect(writes(net)[1].prompt).toContain("forwardable: pronoun");
-    expect(out?.messages.toD).toBe("Maya, your creator fund is why I'm writing. Could I send a sample review?");
+    expect(out?.messages.toD).toBe("Hey Maya, your creator fund is why I'm writing. Could I send a sample review?");
     expect(out?.messages.forwardable).toBe("Kay Brooks reviews oily skin care. Kay fits Maya's creator fund. Want an intro by email?");
     expect(out?.lint?.issues.some(i => i.rule === "pronoun" || i.rule === "invented_fact")).toBeFalsy();
   });
@@ -360,7 +363,7 @@ describe("message truth (round three)", () => {
     const snap = snapshot();
     const out = await writeMessages(undefined, snap, path("direct", JM, snap), { style: "mine" });
     expect(out?.messages.toB).toBe("Hey Jordan,\n\nSaw your brand-creator trust panel with Maya! Could you intro me? If it's not a fit, no worries.");
-    expect(out?.messages.toD).toBe("Maya, your creator fund is why I'm writing! Could I send a sample review?");
+    expect(out?.messages.toD).toBe("Hey Maya, your creator fund is why I'm writing! Could I send a sample review?");
   });
 
   it("old hooks are labelled history only; the newest recent hook is marked to lead", () => {
@@ -372,12 +375,12 @@ describe("message truth (round three)", () => {
     ];
     const p = messagesPrompt.build(messagesInput(snap, path("direct", JM, snap), "mine", undefined, "2026-12-05"));
     expect(p).toContain("(https://glowrecipe.example/2020, 2020, OLD (over 18 months ago): history only, never the lead or the thing to act on)");
-    expect(p).toContain("(https://glowrecipe.example/pod, 2026-10-02, already happened: past tense, RECENT, NEWEST: lead with this one)");
+    expect(p).toContain("(https://glowrecipe.example/pod, 2026-10-02, already happened: past tense, RECENT, LEAD: open with this one)");
     expect(p).toContain(`(https://glowrecipe.example/blog/creator-fund, 2026-01-20, already happened: past tense; over 6 months ago: say the year with its month ("in January 2026"))`);
     // An upcoming event beats a past one.
     snap.hooks["maya-lee@glow-recipe"].push({ hook: "Speaks at Indie Beauty Expo on January 20, 2027", url: "https://glowrecipe.example/expo", date: "2026-11-30" });
     const q = messagesPrompt.build(messagesInput(snap, path("direct", JM, snap), "mine", undefined, "2026-12-05"));
-    expect(q).toContain("2027-01-20, upcoming, NEWEST: lead with this one)");
+    expect(q).toContain("2027-01-20, upcoming, LEAD: open with this one)");
   });
 
   it("a company path at a university doesn't open on the shared employer", () => {
@@ -390,9 +393,9 @@ describe("message truth (round three)", () => {
     };
     const p = messagesPrompt.build(i);
     expect(p).toContain("Do NOT open on University of Toronto: it is a large institution");
-    expect(p).not.toContain("name the shared thing: that Ivy Lao is at University of Toronto");
+    expect(p).not.toContain("the reason A is asking B: that Ivy Lao is at University of Toronto");
     const small = messagesPrompt.build({ ...i, b: { ...i.b!, org: "Glow Recipe" }, org: { ...i.org!, name: "Glow Recipe" }, d: { ...i.d, org: "Glow Recipe" } });
-    expect(small).toContain("name the shared thing: that Ivy Lao is at Glow Recipe with Hannes Röst");
+    expect(small).toContain("the reason A is asking B: that Ivy Lao is at Glow Recipe with Hannes Röst");
   });
 
   it("the prompt forbids invented audience details and unsupported pronouns", () => {
@@ -423,7 +426,7 @@ describe("message truth (round three)", () => {
     expect(writes(net)).toHaveLength(2);
     expect(writes(net)[1].prompt).toMatch(/toD: length \(\d+ words, limit 60: cut at least \d+ words\)/);
     expect(out!.messages.toD.split(/\s+/).length).toBeLessThanOrEqual(60);
-    expect(out!.messages.toD).toMatch(/^Maya, your creator fund is why I'm writing\..*Could I send a sample review\?$/s);
+    expect(out!.messages.toD).toMatch(/^Hey Maya, your creator fund is why I'm writing\..*Could I send a sample review\?$/s);
     expect(out?.lint?.issues.some(i => i.rule === "length")).toBeFalsy();
   });
 
@@ -437,7 +440,7 @@ describe("message truth (round three)", () => {
     const p = messagesPrompt.build(messagesInput(snap, path("direct", JM, snap), "mine", undefined, "2026-12-05"));
     expect(p).toContain("(https://glowrecipe.example/jobs, 2026-11-20, already happened: past tense, RECENT, JOB AD: never the opener)");
     expect(p).toContain("TAGGED: someone else's post, not D's work");
-    expect(p).toContain("(https://glowrecipe.example/blog/creator-fund, 2026-10-02, already happened: past tense, RECENT, NEWEST: lead with this one)");
+    expect(p).toContain("(https://glowrecipe.example/blog/creator-fund, 2026-10-02, already happened: past tense, RECENT, LEAD: open with this one)");
     expect(p).toContain("Never upgrade a");
     expect(p).toContain("never a second request joined on");
     expect(p).toContain("never B's own name in it");
@@ -449,10 +452,10 @@ describe("message truth (round three)", () => {
   it("round five: a double ask and a bare sign-off still there after the regeneration are repaired", async () => {
     const net = fakeNet({ llm: replies(() => msgs("Maya, your creator fund is why I'm writing. Could I send a sample review, and would you share your creator brief in return?\n\nThanks,")) });
     const snap = snapshot();
-    const out = await writeMessages(undefined, snap, path("direct", JM, snap), { style: "mine" });
+    const out = await writeMessages(undefined, snap, path("direct", JM, snap), { style: "generic" });
     expect(writes(net)).toHaveLength(2);
     expect(writes(net)[1].prompt).toContain("toD: double_ask");
-    expect(out?.messages.toD).toBe("Maya, your creator fund is why I'm writing. Could I send a sample review?\n\nThanks,\nKay");
+    expect(out?.messages.toD).toBe("Hi Maya, your creator fund is why I'm writing. Could I send a sample review?\n\nThanks,\nKay");
     expect(out?.lint?.issues.some(i => i.rule === "double_ask" || i.rule === "sign_off")).toBeFalsy();
   });
 });
@@ -476,7 +479,7 @@ describe("round six: the prompt tells a stale D in the past and B at B's own org
   it("B's profile names another org: no 'you're at' the path's org", () => {
     const p = messagesPrompt.build({ ...i, b: { name: "Arina Hemati", headline: "Founder, Barclay Media", org: "Barclay Media" }, d: { ...i.d, stale: undefined } });
     expect(p).toContain("Arina Hemati's own profile doesn't say Arina works at Province Apothecary");
-    expect(p).not.toContain("name the shared thing: that Arina Hemati is at Province Apothecary");
+    expect(p).not.toContain("the reason A is asking B: that Arina Hemati is at Province Apothecary");
   });
   it("messagesInput passes Target.stale, B's org and A's own words", () => {
     const snap = snapshot();

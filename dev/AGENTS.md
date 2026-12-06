@@ -1,6 +1,6 @@
 # AGENTS.md — instructions for coding agents
 
-You're helping build **Bridge** at a hackathon (HackAI 3.0, submit **Sun Dec 6, 4 PM**). Bridge takes a goal, finds the person who can say yes, shows the people around them (every link backed by a quote-checked public source), lets the user **tap the ones they know**, then writes the path, things to talk about and the messages, and makes a **Path Card** a friend can vouch on by voice.
+You're helping build **StanLead** at a hackathon (HackAI 3.0, submit **Sun Dec 6, 4 PM**). StanLead takes a goal, finds the person who can say yes, shows the people around them (every link backed by a quote-checked public source), lets the user **tap the ones they know**, then writes the path, things to talk about and the messages, and makes a **Path Card** a friend can vouch on by voice.
 
 The spec is in `dev/docs/` (v3, recognition flow). **The spec is the source of truth.** If code and spec disagree, fix the code or ask. If the spec is wrong, update it in the same PR and add a decision to `dev/DECISIONS.md`.
 
@@ -31,7 +31,7 @@ The spec is in `dev/docs/` (v3, recognition flow). **The spec is the source of t
 
 ## Non-negotiable rules
 
-1. **No invented connections.** Every `Edge` (and every org-ring entry) passes `acceptEdge()` / the org-evidence check in `lib/verify.ts` before it's stored, emitted or shown. Never bypass, loosen or "temporarily disable" this. If recall is too low, fix prompts or sources.
+1. **No invented connections.** Every `Edge` (and every org-ring entry) passes `acceptEdge()` / the org-evidence check in `lib/verify.ts` before it's stored, emitted or shown. Never bypass, loosen or "temporarily disable" this. If recall is too low, fix prompts or sources. The one exception is D60: a name from a fetched page that failed only the org check (or the per-page cap) may be listed as **seen**, labelled unverified, with its quote; it is never a person, drawn, scored, counted or in a path, and a tap runs the known-name check.
 2. **Paths only go through people the user tapped.** Suggestions ("we think you know them") never create a path by themselves.
 3. **Never hard-code demo output.** No fake people, edges, paths or messages in app code. Fixtures live only in `eval/fixtures/` and are used only by tests, `/api/mock-run` and the `demo` mock card.
 4. **The UI never calls an LLM or a search API.** Only server code in `lib/` does, through `llm()`, `search()` and `fetchPage()`, which go through the cache.

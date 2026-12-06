@@ -6,7 +6,7 @@ import type { KnowBody, RunRequest } from "../schemas";
 import { emptySnapshot } from "../testing/ctx";
 import type { Person } from "../types";
 import { ASK_GOAL, ASK_KNOWS, ASK_PROFILE, LOOKING, handleText, type BridgeDeps } from "./conversation";
-import { ASK_KNOWS_AGAIN, ASK_PROFILE_AGAIN, NEXT_GOAL } from "./text";
+import { ASK_KNOWS_AGAIN, ASK_PROFILE_AGAIN, DEEPER_LINE, DEEPER_WORKING, NEXT_GOAL } from "./text";
 import { createSim } from "./sim";
 
 afterEach(() => { db().exec("DELETE FROM conversations;"); });
@@ -265,7 +265,7 @@ describe("conversation", () => {
     await handleText(f.deps, "+1", "get a skincare brand deal");
     await handleText(f.deps, "+1", "Kay Brooks, beauty creator");
     expect(loadConversation("+1")).toMatchObject({ state: "profile", profile: { name: "Kay Brooks", about: "beauty creator", links: [] } });
-    expect(textsTo(f, "+1").at(-1)).toBe("Anyone you already know in this world? Send names, or 'skip'.");
+    expect(textsTo(f, "+1").at(-1)).toBe("Anyone you already know in this area? Send names, or 'skip'.");
     await handleText(f.deps, "+1", "maybe a couple people");
     expect(textsTo(f, "+1").at(-1)).toBe(ASK_KNOWS_AGAIN);
     expect(f.reqs).toEqual([]);
@@ -304,6 +304,69 @@ describe("conversation", () => {
     f.runs[0].emit({ type: "error", message: "OPENROUTER_API_KEY is not set", recoverable: false });
     await until(() => loadConversation("+1")?.state === "done");
     expect(textsTo(f, "+1").at(-1)).toMatch(/Something went wrong: OPENROUTER_API_KEY is not set/);
+  });
+});
+
+describe("go deeper (D50)", () => {
+  // A weak result offers "deeper"; the reply runs the pass, texts the new people as a list, and a
+  // number taps one and ranks again.
+  it("offers deeper after a weak result, lists the ring-2 people, and taps a number", async () => {
+    let ranks = 0;
+    const f = fake({
+      rank: async h => {
+        ranks++;
+        const score = ranks === 1 ? 0.09 : 0.3;
+        h.snap.paths = [{ id: `p${ranks}`, kind: "company", nodes: ["a", "jordan", "maya"], edges: [], fit: 1, linkStrengths: [], score, weakest: { index: 0, label: "" }, flags: [], why: "Jordan works at Glow Recipe." }];
+        h.snap.messages[`p${ranks}`] = { toB: "Hey Jordan, would you intro me to Maya?", toD: "Hi Maya", style: "generic", talkingPoints: { withB: [], withD: [] } };
+        h.emit({ type: "run.completed" });
+      },
+      deeper: async h => {
+        queueMicrotask(() => {
+          h.snap.people.omar = person("omar", "Omar Diaz");
+          h.snap.edges.push({ ...edge("omar", "p1"), relation: "coauthored" });
+          h.snap.near.maya = [...(h.snap.near.maya ?? []), { personId: "omar", ring: "linked", via: "p1", depth: 2 }];
+          h.snap.deeper = { at: 1, added: ["omar"], queries: 3, ms: 10 };
+          h.emit({ type: "deeper.done", added: 1, paths: 1, ms: 10 });
+        });
+        return true;
+      },
+    });
+    await handleText(f.deps, "+1", "get a skincare brand deal");
+    await handleText(f.deps, "+1", "Kay Brooks");
+    await handleText(f.deps, "+1", "skip");
+    const h = f.runs[0];
+    research(h, 2);
+    h.snap.targets = [{ person: h.snap.people.maya, fit: 0.9, fitReason: "", sourceUrl: "", sourceQuote: "", named: false }];
+    await until(() => loadConversation("+1")?.state === "numbers");
+    await handleText(f.deps, "+1", "1");
+    await until(() => textsTo(f, "+1").at(-1) === NEXT_GOAL);
+    const out = textsTo(f, "+1");
+    expect(out.at(-2)).toBe(DEEPER_LINE);
+
+    await handleText(f.deps, "+1", "deeper");
+    expect(textsTo(f, "+1").at(-1)).toBe(DEEPER_WORKING);
+    await until(() => loadConversation("+1")?.state === "numbers");
+    const list = textsTo(f, "+1").at(-1)!;
+    expect(list).toContain("One step further out:\n1. Omar Diaz: co-authored with Sam, near Maya");
+    expect(loadConversation("+1")?.picks).toEqual(["omar"]);
+
+    await handleText(f.deps, "+1", "1");
+    expect(f.taps.at(-1)).toEqual({ personId: "omar", closeness: 2 });
+    await until(() => ranks === 2 && textsTo(f, "+1").at(-1) === NEXT_GOAL);
+    // Once looked further, a result never offers it again.
+    expect(textsTo(f, "+1").filter(t => t === DEEPER_LINE)).toHaveLength(1);
+  });
+
+  it("a strong result never offers deeper, and without the pass wired it is never offered", async () => {
+    const f = fake();
+    await handleText(f.deps, "+1", "get a skincare brand deal");
+    await handleText(f.deps, "+1", "Kay Brooks");
+    await handleText(f.deps, "+1", "skip");
+    research(f.runs[0], 2);
+    await until(() => loadConversation("+1")?.state === "numbers");
+    await handleText(f.deps, "+1", "1");
+    await until(() => textsTo(f, "+1").at(-1) === NEXT_GOAL);
+    expect(textsTo(f, "+1")).not.toContain(DEEPER_LINE);
   });
 });
 

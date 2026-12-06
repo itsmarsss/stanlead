@@ -6,6 +6,7 @@ import * as store from "./db";
 import { exactCounts } from "./graph";
 import { normName } from "./people";
 import { A_PLACEHOLDER, isPlaceholderName } from "./handles";
+import { watchGraph } from "./li-graph";
 import { isFatal } from "./llm";
 import { ownerKeyFor, rememberTap, watchMemory } from "./memory";
 import { onVoiceNote } from "./notes";
@@ -15,9 +16,12 @@ import type { KnowBody, RunRequest } from "./schemas";
 import { canonicalUrl } from "./search";
 import { PHASE1, PHASE2 } from "./steps";
 import { givenFor, unmatchedKnows } from "./steps/4-orbit";
+import { rank, rankPaths } from "./steps/6-rank";
+import { messages } from "./steps/7-messages";
+import { DEEPER_MS, deeperResearch, planDeeper } from "./steps/deeper";
 import type { Step, StepCtx } from "./steps/types";
 import type { KnownName, Profile, ProfileInput, RunSnapshot, RunStats, StepId } from "./types";
-import { timeoutSignal, anySignal } from "./http";
+import { anySignal, extendableTimeout, timeoutSignal } from "./http";
 
 // ---- Keys and creation ----
 
@@ -86,7 +90,7 @@ export function createReplay(profile: ProfileInput, goal: string, sourceId: stri
 
 // `auto` (the default) replays the newest completed run for this (profile, goal), a pinned one
 // first, else runs live. `live` always runs live. `replay` returns null (404) if nothing is cached.
-// `ownerKey` names whose network memory the run uses (Text Bridge: the sender's handle);
+// `ownerKey` names whose network memory the run uses (Text StanLead: the sender's handle);
 // by default it comes from the profile (D40).
 export async function startOrReplay(body: RunRequest, ownerKey?: string): Promise<RunHandle | null> {
   if (body.mode !== "live") {
@@ -110,6 +114,7 @@ function withMemory(h: RunHandle, ownerKey?: string) {
   const key = ownerKey ?? ownerKeyFor(h.snap.profile);
   if (key) h.snap.ownerKey = key;
   watchMemory(h);
+  watchGraph(h);   // D56: her LinkedIn graph turns a 1st/2nd-degree target into a path as it's found
 }
 
 // ---- Names the user said they know (D49) ----
@@ -174,6 +179,9 @@ export async function phase2(h: RunHandle, opts: { focusD?: string } = {}, steps
   ranking.add(h);
   try {
     if (h.snap.status === "researching" || h.snap.status === "created") { h.research.abort(); await h.phase1Done; }
+    // Find my path during a go-deeper pass stops it (what it found is kept) and ranks with that.
+    const deep = deepening.get(h);
+    if (deep) { deep.stop.abort(); await deep.done; }
     if (h.snap.status === "failed") return;
     h.phase = 2;
     h.snap.status = "ranking";
@@ -244,9 +252,10 @@ function overdue(signal: AbortSignal): Promise<"overdue"> {
 
 async function runStep(h: RunHandle, step: Step, phaseSignal: AbortSignal) {
   const t0 = Date.now();
-  const signal = anySignal(phaseSignal, timeoutSignal(step.timeoutMs));
+  const budget = extendableTimeout(step.timeoutMs);
+  const signal = anySignal(phaseSignal, budget.signal);
   h.emit({ type: "step.started", step: step.id, label: step.label });
-  const { ctx, flush } = makeCtx(h, step, signal);
+  const { ctx, flush } = makeCtx(h, step, signal, budget.extend);
   let partial = false;
   try {
     // A step that ignores its signal can't hold the run: past the grace it's left behind
@@ -305,7 +314,7 @@ const throttles = new WeakMap<RunHandle, Throttle>();
 
 // bumpStats adds to snap.stats at once but emits `stats` at most every 500 ms per run
 // (a trailing emit carries the latest numbers). flush() sends any pending update now.
-export function makeCtx(h: RunHandle, step: Step, signal: AbortSignal): { ctx: StepCtx; flush: () => void } {
+export function makeCtx(h: RunHandle, step: Step, signal: AbortSignal, extend?: (ms: number) => void): { ctx: StepCtx; flush: () => void } {
   let th = throttles.get(h);
   if (!th) { th = { last: 0 }; throttles.set(h, th); }
   const state = th;
@@ -319,6 +328,7 @@ export function makeCtx(h: RunHandle, step: Step, signal: AbortSignal): { ctx: S
     run: h,
     snap: h.snap,
     signal,
+    ...(extend ? { extend } : {}),
     progress: (message, url) => {
       h.emit(url ? { type: "step.progress", step: step.id, message, url } : { type: "step.progress", step: step.id, message });
     },
@@ -356,6 +366,96 @@ export function summarize(id: StepId, s: RunSnapshot): string {
   }
 }
 
+// ---- Go deeper (D50) ----
+
+// Runs with a go-deeper pass in progress: its stop switch, and the promise phase 2 waits on.
+const deepening = new WeakMap<RunHandle, { stop: AbortController; done: Promise<void> }>();
+
+/** A pass may start once research is over (ready or completed), one at a time, never while ranking. */
+export function canStartDeeper(h: RunHandle): boolean {
+  return !ranking.has(h) && !deepening.has(h) && (h.snap.status === "ready" || h.snap.status === "completed") && h.snap.targets.length > 0;
+}
+
+export const isDeepening = (h: RunHandle) => deepening.has(h);
+
+// The pass's research has no Step of its own (the UI's step list is fixed): its feed lines are orbit lines.
+const DEEPER_STEP: Step = { id: "orbit", label: "Looking one step further", timeoutMs: DEEPER_MS, run: async () => {} };
+
+const pathIds = (paths: { id: string }[]) => paths.map(p => p.id).join("\n");
+
+/**
+ * The go-deeper pass (05 § Step 4 → Go deeper, D50): deeper.started, the bounded research
+ * (DEEPER_MS, abortable, partial results kept), then, on a run that was already ranked, step 6 and
+ * step 7 again when the top paths changed, and deeper.done last. On a ready run phase 2 ranks later.
+ */
+export function deeper(h: RunHandle, opts: { dId?: string } = {}, after: Step[] = [rank, messages]): Promise<void> {
+  const stop = new AbortController();
+  const done = runDeeper(h, opts, after, stop.signal);
+  deepening.set(h, { stop, done });
+  return done;
+}
+
+async function runDeeper(h: RunHandle, opts: { dId?: string }, after: Step[], stopSignal: AbortSignal): Promise<void> {
+  const t0 = Date.now();
+  const ranked = h.snap.status === "completed" ? [...(h.snap.paths ?? [])] : undefined;
+  try {
+    const plan = planDeeper(h.snap, opts.dId);
+    h.emit({ type: "deeper.started", dIds: plan.dIds, around: [...new Set(plan.beam.map(b => b.cId))], queries: plan.pairs.length + plan.beam.reduce((n, b) => n + b.queries.length, 0) });
+    const signal = anySignal(stopSignal, timeoutSignal(DEEPER_MS));
+    const { ctx, flush } = makeCtx(h, DEEPER_STEP, signal);
+    ctx.progress(plan.beam.length || plan.pairs.length ? "Looking one step further out" : "Nobody to look further from yet");
+    let out = { added: [] as string[], queries: 0, partial: false };
+    try {
+      out = await deeperResearch(ctx, plan);
+    } catch (err) {
+      if (!signal.aborted) h.emit({ type: "error", step: "orbit", message: `The deeper search stopped: ${errorMessage(err)}`, recoverable: true });
+      out.partial = true;
+    }
+    flush();
+    Object.assign(h.snap.stats, exactCounts(h.snap));
+    h.snap.deeper = { at: Date.now(), added: out.added, queries: out.queries, ms: Date.now() - t0, ...(out.partial ? { partial: true as const } : {}) };
+    save(h);
+    const next = rankPaths(h.snap);
+    if (ranked && !stopSignal.aborted && pathIds(next) !== pathIds(ranked)) await rerank(h, after);
+    h.emit({ type: "deeper.done", added: out.added.length, paths: ranked ? h.snap.paths?.length ?? 0 : next.length, ms: Date.now() - t0, ...(out.partial ? { partial: true } : {}) });
+  } catch (err) {
+    h.emit({ type: "error", step: "orbit", message: `The deeper search failed: ${errorMessage(err)}`, recoverable: true });
+    h.emit({ type: "deeper.done", added: 0, paths: h.snap.paths?.length ?? 0, ms: Date.now() - t0, partial: true });
+  } finally {
+    deepening.delete(h);
+    save(h);
+  }
+}
+
+// Steps 6 and 7 again on a ranked run, without a new phase: the paths change in place and the run stays completed.
+async function rerank(h: RunHandle, steps: Step[]) {
+  ranking.add(h);
+  h.snap.status = "ranking";
+  try {
+    const never = new AbortController().signal;
+    for (const step of steps) {
+      await runStep(h, step, never);
+      save(h);
+      if (h.snap.partial) break;
+    }
+  } finally {
+    ranking.delete(h);
+    if (h.snap.status === "ranking") h.snap.status = "completed";
+  }
+}
+
+/**
+ * A booster changed who A knows after the run was ranked (D54: LinkedIn mutuals): steps 6 and 7
+ * again, in place, when the top paths changed. Nothing while ranking, deepening or before phase 2.
+ */
+export async function rerankIfRanked(h: RunHandle, steps: Step[] = [rank, messages]): Promise<void> {
+  if (h.snap.status !== "completed" || ranking.has(h) || deepening.has(h)) return;
+  if (pathIds(rankPaths(h.snap)) === pathIds(h.snap.paths ?? [])) return;
+  try { await rerank(h, steps); } catch (err) {
+    h.emit({ type: "error", step: "rank", message: `Re-ranking failed: ${errorMessage(err)}`, recoverable: true });
+  } finally { save(h); }
+}
+
 // ---- Taps ----
 
 export type KnowResult = { ok: true } | { ok: false; status: 404 | 409; error: string };
@@ -375,7 +475,7 @@ export function applyKnow(h: RunHandle, body: KnowBody): KnowResult {
   if (!tapsOpen(h)) return { ok: false, status: 409, error: tapsClosedReason(h) };
   if ("remove" in body) delete h.snap.knows[pid];
   else if ("dismiss" in body) { if (!h.snap.dismissed.includes(pid)) h.snap.dismissed.push(pid); }
-  else h.snap.knows[pid] = { personId: pid, closeness: body.closeness, ...(body.voiceNote ? { voiceNote: body.voiceNote } : {}), at: Date.now() };
+  else h.snap.knows[pid] = { personId: pid, closeness: body.closeness, ...(body.level ? { level: body.level } : {}), ...(body.voiceNote ? { voiceNote: body.voiceNote } : {}), at: Date.now() };
   store.saveSnapshot(h.snap);
   rememberTap(h, pid, "closeness" in body);          // D40: memory hook
   if ("closeness" in body && body.voiceNote) onVoiceNote(h, pid);

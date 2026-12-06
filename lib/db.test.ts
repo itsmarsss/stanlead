@@ -16,7 +16,7 @@ describe("db", () => {
     expect(dbOk()).toBe(true);
   });
 
-  it("round-trips a Text Bridge conversation and updates it in place", () => {
+  it("round-trips a Text StanLead conversation and updates it in place", () => {
     expect(loadConversation("+15550001")).toBeUndefined();
     saveConversation({ handle: "+15550001", state: "profile", goal: "a brand deal", updatedAt: 1 });
     expect(loadConversation("+15550001")).toEqual({ handle: "+15550001", state: "profile", goal: "a brand deal", updatedAt: 1 });

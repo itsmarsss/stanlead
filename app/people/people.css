@@ -1,0 +1,179 @@
+/* /people (app/people/People.tsx): goals, leads and the personal CRM in the run-screen look, like
+   /chat. Everything sits inside .run, so it takes the run tokens (--surface, --ink, --muted,
+   --line, --accent…) in both themes, the .card panel and .btn buttons. Page parts are prefixed pp-. */
+
+.pp-page { display: flex; min-height: 100dvh; flex-direction: column; }
+.pp-main { flex: 1; width: min(880px, 100% - 32px); margin: 0 auto; padding: 28px 0 64px; }
+.pp-head { display: flex; flex-direction: column; gap: 8px; margin-bottom: 18px; }
+.pp-sub { margin: 0; color: var(--muted); font-size: 16px; line-height: 1.5; }
+.pp-muted { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.45; }
+.pp-error { margin: 0; color: var(--err); font-size: 14px; }
+.pp-hint { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.5; flex-basis: 100%; }
+.pp-link { color: var(--muted); font-size: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.pp-link:hover { color: var(--ink); }
+.pp-eyebrow { margin: 0; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.pp-h2 { margin: 0 0 10px; font-size: 18px; font-weight: 500; letter-spacing: -.01em; }
+.pp-h2 .pp-muted { display: inline; font-size: 15px; }
+.pp-why { margin: 0; font-size: 15px; line-height: 1.5; }
+.pp-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.pp-field { min-width: 0; padding: .6rem .9rem; background: transparent; color: var(--ink); border: 1px solid var(--line); border-radius: 12px; font-size: 16px; }
+.pp-field:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.pp-row .pp-field { flex: 1 1 240px; }
+.pp-select { width: auto; padding-right: .6rem; background: var(--surface); }
+.pp-select option { background: var(--bg); color: var(--ink); }
+.pp-skel { height: 96px; border-radius: 16px; }
+
+/* ---- Setup ---- */
+.pp-setup { display: grid; place-items: start center; min-height: calc(100dvh - 80px); padding: clamp(32px, 14vh, 140px) 16px 48px; }
+.pp-setup-card { display: flex; width: min(560px, 100%); flex-direction: column; gap: 14px; padding: 28px; }
+
+/* ---- Her identity and the extension's ---- */
+.pp-ident { display: flex; flex-direction: column; gap: 10px; }
+.pp-ident-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin: 0; font-size: 14px; }
+.pp-ident-line b { font-weight: 600; overflow-wrap: anywhere; }
+.pp-also { padding: 12px; border: 1px solid var(--line); border-radius: 14px; }
+.pp-offer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin-bottom: 18px; padding: 16px 18px;
+  border-color: var(--accent) !important; }
+.pp-offer > div { display: flex; min-width: 0; flex: 1 1 320px; flex-direction: column; gap: 4px; }
+.pp-offer-title { margin: 0; font-size: 15.5px; overflow-wrap: anywhere; }
+
+/* ---- Tabs ---- */
+.pp-tabs { display: flex; gap: 4px; margin: 0 -4px 18px; padding: 4px; overflow-x: auto; scrollbar-width: none;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--surface); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.pp-tabs::-webkit-scrollbar { display: none; }
+.pp-tab { display: inline-flex; flex: 1 0 auto; align-items: center; justify-content: center; gap: 7px; min-height: 38px; padding: 0 14px; border-radius: 999px;
+  color: var(--muted); font-size: 14.5px; font-weight: 500; white-space: nowrap; cursor: pointer; transition: background .15s, color .15s; }
+.pp-tab:hover { color: var(--ink); }
+.pp-tab[aria-selected="true"] { color: var(--ink); }
+.pp-count { min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--soft); color: inherit; font-size: 12px; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
+.pp-tab[aria-selected="true"] .pp-count { background: var(--accent-soft); }
+.pp-panel { animation: fold-in .3s var(--ease-out); }
+
+/* ---- Lists and cards ---- */
+.pp-stack { display: flex; flex-direction: column; gap: 22px; }
+.pp-section { display: flex; flex-direction: column; }
+.pp-list { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.pp-card { display: flex; min-width: 0; flex-direction: column; gap: 10px; padding: 16px 18px; }
+.pp-compact { gap: 6px; padding: 12px 16px; }
+.pp-empty { align-items: flex-start; }
+.pp-fresh { border-color: var(--ok) !important; box-shadow: 0 0 0 3px var(--ok-soft); }
+.pp-top { display: flex; align-items: center; gap: 12px; }
+.pp-avatar { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 50%; background: var(--accent-soft); color: var(--ink); font-size: 14px; font-weight: 600; }
+.pp-who { min-width: 0; flex: 1; }
+.pp-name { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.pp-role { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.pp-pill { flex: none; padding: 2px 10px; border-radius: 999px; background: var(--soft); color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.pp-pill-active { background: var(--accent-soft); color: var(--ink); }
+.pp-pill-done, .pp-pill-new { background: var(--ok-soft); color: var(--ok); }
+.pp-pill-failed { background: color-mix(in srgb, var(--err) 12%, transparent); color: var(--err); }
+.pp-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.pp-chip { padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; font-size: 14px; }
+.pp-tagchip { padding: 1px 9px; border-radius: 999px; background: var(--soft); font-size: 12.5px; }
+.pp-path { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 12px; background: var(--soft); }
+.pp-chain { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 14.5px; font-weight: 500; }
+.pp-chain li { display: inline-flex; align-items: center; gap: 6px; }
+.pp-node { padding: 3px 11px; border: 1px solid var(--line); border-radius: 999px; }
+.pp-node.me { background: var(--ink); color: var(--bg); border-color: transparent; }
+.pp-node.goal { border-color: var(--accent); }
+.pp-arrow { color: var(--muted); }
+.pp-path .pp-why { color: var(--muted); font-size: 14px; }
+.pp-from { margin: 0; font-size: 14.5px; }
+.pp-from a, .pp-receipts a, .pp-earlier a, .pp-nudge a, .pp-steps a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.pp-receipts { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 14px; line-height: 1.45; }
+.pp-receipts li { padding-left: 12px; border-left: 2px solid var(--accent); overflow-wrap: anywhere; }
+.pp-receipts q { display: block; color: var(--muted); font-style: italic; }
+.pp-receipts .pp-muted { display: inline; font-size: 13px; }
+.pp-done { margin: 0; color: var(--ok); font-size: 14px; }
+.pp-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.pp-earlier > summary { color: var(--muted); font-size: 13.5px; cursor: pointer; }
+.pp-earlier > summary:hover { color: var(--ink); }
+.pp-earlier ul { display: flex; flex-direction: column; gap: 4px; margin: 8px 0 0; padding: 0 0 0 16px; font-size: 14px; }
+.pp-earlier .pp-receipts { margin-top: 8px; }
+.pp-earlier .pp-muted { display: inline; }
+
+/* ---- Network ---- */
+.pp-stats { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--muted); font-size: 14px; }
+.pp-stats b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.pp-filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.pp-filters input { flex: 1 1 260px; }
+.pp-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.pp-meta .pp-muted { font-size: 13.5px; }
+.pp-close select { padding: 4px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font-size: 13.5px; cursor: pointer; }
+.pp-close select option { background: var(--bg); }
+.pp-note { margin: 0; font-size: 15px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pp-nudge { display: flex; align-items: baseline; gap: 8px; margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.pp-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--accent); }
+.pp-edit { display: flex; flex-direction: column; gap: 6px; }
+.pp-edit textarea { resize: vertical; }
+.pp-add-btn { align-self: flex-start; }
+.pp-add { gap: 12px; }
+.pp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pp-grid .pp-select { width: 100%; }
+.pp-more { align-self: center; margin-top: 12px; }
+.pp-net .pp-actions .btn-sm { min-height: 32px; padding-inline: 10px; font-size: 13.5px; }
+
+/* ---- Extension ---- */
+.pp-steps { margin: 0; padding-left: 20px; font-size: 15px; line-height: 1.65; list-style: decimal; }
+.pp-steps code, .pp-why code { padding: 1px 5px; border-radius: 5px; background: var(--soft); color: var(--ink); font: 500 13px/1.4 var(--mono); overflow-wrap: anywhere; }
+.pp-live { display: inline-flex; align-items: center; gap: 7px; color: var(--ok); font-size: 13px; font-weight: 600; }
+.pp-dot-live { background: var(--ok); animation: pp-pulse 1.6s ease-in-out infinite; }
+@keyframes pp-pulse { 50% { opacity: .35; } }
+
+.pp-toast { position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); z-index: 40; max-width: calc(100% - 32px); margin: 0; padding: 10px 16px;
+  transform: translateX(-50%); border-radius: 999px; background: var(--ink); color: var(--bg); font-size: 14px; box-shadow: var(--shadow-lift); animation: fold-in .25s var(--ease-out); }
+
+@media (max-width: 560px) {
+  .pp-main { width: calc(100% - 32px); padding-top: 18px; }
+  .pp-tabs { border-radius: 16px; }
+  .pp-tab { padding: 0 12px; font-size: 14px; }
+  .pp-card { padding: 14px; }
+  .pp-grid { grid-template-columns: 1fr; }
+  .pp-setup-card { padding: 22px 18px; }
+  .pp-actions .btn-sm { min-height: 34px; padding-inline: 10px; font-size: 13.5px; }
+}
+@media (prefers-reduced-motion: reduce) { .pp-panel, .pp-toast { animation: none; } .pp-dot-live { animation: none; } }
+
+/* The app styles every [role=tab] as a card with a violet ring when selected (globals.css); these
+   tabs keep that look, so the strip itself is just the page background. */
+.pp-tabs { gap: 8px; background: transparent; border-color: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+/* ---- Layout: title and the setup chip on one line, the tabs sticky under the top bar, each
+   list's own actions in a toolbar right above it ---- */
+.pp-head { flex-direction: row; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; margin-bottom: 14px; }
+.pp-head-text { display: flex; min-width: 0; flex: 1 1 360px; flex-direction: column; gap: 6px; }
+
+.pp-me { position: relative; flex: none; }
+.pp-me > summary { display: inline-flex; align-items: center; gap: 7px; max-width: min(320px, calc(100vw - 32px)); height: 36px; padding: 0 12px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 13.5px; font-weight: 500;
+  list-style: none; cursor: pointer; }
+.pp-me > summary::-webkit-details-marker { display: none; }
+.pp-me > summary:hover, .pp-me[open] > summary { color: var(--ink); }
+.pp-me > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pp-me-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-me-caret { flex: none; transition: transform .15s; }
+.pp-me[open] .pp-me-caret { transform: rotate(180deg); }
+.pp-me-pop { position: absolute; top: calc(100% + 8px); right: 0; z-index: 25; display: flex; width: min(400px, calc(100vw - 32px)); flex-direction: column; gap: 12px;
+  padding: 16px; box-shadow: var(--shadow-lift) !important; animation: fold-in .2s var(--ease-out); }
+.pp-me-pop .pp-offer { margin: 0; padding: 12px; }
+
+.pp-tabs-bar { position: sticky; top: 63px; z-index: 20; margin: 0 -8px 16px; padding: 8px; border-radius: 0 0 20px 20px;
+  background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.pp-tabs-bar .pp-tabs { margin: 0; padding: 2px; }
+@media (min-width: 768px) { .pp-tabs-bar { top: 71px; } }
+.pp-dot-on { background: var(--ok); }
+
+.pp-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.pp-toolbar > .pp-muted, .pp-toolbar > .pp-stats { min-width: 0; flex: 1 1 160px; }
+.pp-toolbar > form { flex: 1 1 100%; }
+.pp-stack-tight { gap: 14px; }
+.pp-panel > .pp-offer { margin-bottom: 16px; }
+
+@media (max-width: 560px) {
+  .pp-head { align-items: flex-start; }
+  .pp-me-pop { right: auto; left: 0; }
+  .pp-tabs-bar { margin-inline: -16px; padding: 8px 16px; border-radius: 0; }
+  .pp-tabs { gap: 6px; }
+  .pp-tab { flex: 1 1 auto; min-width: 0; padding: 0 6px; gap: 4px; font-size: 13px; }
+  .pp-tab .pp-count { min-width: 18px; padding: 0 5px; font-size: 11.5px; line-height: 18px; }
+}
+@media (prefers-reduced-motion: reduce) { .pp-me-pop { animation: none; } .pp-me-caret { transition: none; } }

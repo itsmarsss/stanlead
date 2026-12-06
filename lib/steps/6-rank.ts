@@ -7,11 +7,11 @@ import { buildGraph, findPaths } from "../graph";
 import { anySignal, timeoutSignal } from "../http";
 import { llm } from "../llm";
 import { applyMerge, indexFor } from "../people";
-import { refitPrompt, type RefitTarget } from "../prompts/refit";
+import { departureIn, refitPrompt, type RefitTarget } from "../prompts/refit";
 import type { RunHandle } from "../registry";
 import { orientLinks, RELATION_VERB, whyPrompt, type WhyOut, type WhyPath } from "../prompts/why";
 import { jargonIn, whyInverted, whyPronoun } from "../messages.lint";
-import { linkEdges, pickTop, ratePath, RELATION_PHRASE, weakOrgPath } from "../score";
+import { hopEdges, linkEdges, pickTop, ratePath, RELATION_PHRASE, weakOrgPath } from "../score";
 import { canonicalUrl, domainOf } from "../search";
 import type { Path, Person, RunSnapshot, Target, TargetStale } from "../types";
 import { soft } from "./shared";
@@ -64,6 +64,45 @@ export function rankPaths(snap: RunSnapshot): Path[] {
     fit: fit.get(p.nodes.at(-1)!) ?? 0, people: snap.people, knows: snap.knows, notes: snap.parsedNotes,
     dSourceUrl: source.get(p.nodes.at(-1)!),
   })).filter(p => p.score > 0);
+  const named = snap.targets.filter(t => t.named && !t.stale).map(t => t.person.id);
+  return withEveryTap(withNamed(pickTopFor(rated, stale), rated, named), rated);
+}
+
+/**
+ * A target the goal names is the goal: its best path always leads, even when the per-introducer
+ * limit (2 each) spent every slot on others (live, Dec 6: Kenny → Ricky reached two of John Hu's
+ * staff, and the path to John Hu himself was cut).
+ */
+export function withNamed(top: Path[], rated: Path[], named: string[]): Path[] {
+  const lead: Path[] = [];
+  for (const d of named) {
+    if (top.some(p => p.nodes.at(-1) === d)) continue;
+    const best = rated.filter(p => p.nodes.at(-1) === d).sort((a, b) => b.score - a.score)[0];
+    if (best) lead.push(best);
+  }
+  return lead.length ? [...lead, ...top].slice(0, Math.max(TOP, lead.length)) : top;
+}
+
+// The first person you go through: B, or the target itself on a direct path.
+export const viaOf = (p: Path) => (p.kind === "known" ? p.nodes.at(-1)! : p.nodes[1]);
+
+/**
+ * Everyone you tapped keeps their best path, even when it ranks below the top: you named them, so
+ * the results answer for them. Their extra paths go after the top, best first.
+ */
+export function withEveryTap(top: Path[], rated: Path[]): Path[] {
+  const have = new Set(top.map(viaOf));
+  const extra: Path[] = [];
+  for (const p of [...rated].sort((a, b) => b.score - a.score)) {
+    const via = viaOf(p);
+    if (have.has(via)) continue;
+    have.add(via);
+    extra.push(p);
+  }
+  return [...top, ...extra];
+}
+
+function pickTopFor(rated: Path[], stale: Set<string>): Path[] {
   if (!stale.size) return pickTop(rated, TOP);
   // Every path to a stale target ranks below every path to one that still fits, whatever its score.
   const isStale = (p: Path) => stale.has(p.nodes.at(-1)!);
@@ -87,6 +126,16 @@ const verdicts = new WeakMap<RunHandle, Map<string, TargetStale | null>>();
 
 const refitKey = (t: RefitTarget) => createHash("sha1").update(JSON.stringify(t)).digest("hex");
 
+/** The target's own words: their hooks, and quotes from edges whose evidence page is theirs. */
+function ownTexts(t: Target, snap: RunSnapshot): { text: string; url: string }[] {
+  const p = snap.people[t.person.id] ?? t.person;
+  const slug = p.name.toLowerCase().normalize("NFKD").replace(/[^a-z ]/g, "").split(/\s+/).filter(Boolean);
+  const own = (url: string) => { const u = url.toLowerCase(); return slug.length >= 2 && u.includes(slug[0]) && u.includes(slug[slug.length - 1]); };
+  const hooks = (snap.hooks[p.id] ?? []).map(h => ({ text: h.hook, url: h.url }));
+  const quotes = snap.edges.filter(e => (e.from === p.id || e.to === p.id) && own(e.evidenceUrl)).map(e => ({ text: e.evidenceQuote, url: e.evidenceUrl }));
+  return [...hooks, ...quotes];
+}
+
 export function refitInput(t: Target, snap: RunSnapshot): RefitTarget | null {
   const hooks = snap.hooks[t.person.id];
   if (!hooks?.length) return null;
@@ -106,11 +155,16 @@ async function refit(ctx: StepCtx) {
       tier: "fast", tag: "refit", temperature: 0, signal: anySignal(ctx.signal, timeoutSignal(REFIT_MS)), schema: refitPrompt.schema,
       prompt: refitPrompt.build({ intent: snap.normalized?.goal.intent ?? snap.goal, mustHave: snap.spec?.mustHave ?? [], targets: ask.map(x => x.input) }),
     }, ctx.run), null);
-    if (!out) return;             // failed or out of time: nothing changes
     for (const x of ask) {
-      const c = out.checks.find(c => c.id === x.input.id);
+      const c = out?.checks.find(c => c.id === x.input.id);
       if (c) memo.set(x.key, staleFrom(c, x.input));
     }
+  }
+  // Code backstop: the target's own words saying they left beat a model "still fits" (or no answer).
+  for (const x of keyed) {
+    if (memo.get(x.key)) continue;
+    const d = departureIn(x.input.org, ownTexts(x.t, snap));
+    if (d) memo.set(x.key, { reason: d.reason, kind: "left_org", hookUrl: d.url });
   }
   const flagged: string[] = [];
   for (const { t, key } of keyed) {
@@ -215,9 +269,22 @@ export function templateWhy(p: Path, snap: RunSnapshot): string {
   const how = shared ? `(${shared})` : know?.closeness === 3 ? "well" : "a bit";
   if (p.kind === "known") return `You already know ${D?.name ?? "them"} ${how}.`;
   const ab = `You know ${first(B)} ${how}`;
+  if (p.kind === "chain") return `${ab}; ${hopTemplate(p, 1, snap)}; ${hopTemplate(p, 2, snap)}.`;
   if (p.kind === "company" && weakOrg(p, snap)) return `${ab}, and ${first(B)} and ${first(D)} are both at ${D?.org ?? B?.org ?? "the same org"}, though maybe not on the same team.`;
   if (p.kind === "company") return `${ab}, and ${first(B)} works at ${D?.org ?? B?.org ?? "the same org"} with ${first(D)}.`;
   const best = [...linkEdges(p)].sort((x, y) => y.confidence - x.confidence)[0];
   if (!best) return `${ab}, and ${first(B)} is publicly linked to ${first(D)}.`;
   return `${ab}, and ${first(B)} and ${first(D)}: ${RELATION_PHRASE[best.relation]} (${domainOf(best.evidenceUrl)}).`;
+}
+
+// One hop of a chain (D50) for the template why: "Nicolas and Priya: co-authored (arxiv.org)", or
+// "Priya works at Shopify with Leonice" for the shared-org hop. Direction-safe like the rest.
+function hopTemplate(p: Path, i: number, snap: RunSnapshot): string {
+  const X = snap.people[p.nodes[i]], Y = snap.people[p.nodes[i + 1]];
+  if (p.orgLink === i) {
+    const org = Y?.org ?? X?.org ?? "the same org";
+    return weakOrg(p, snap) ? `${first(X)} and ${first(Y)} are both at ${org}` : `${first(X)} works at ${org} with ${first(Y)}`;
+  }
+  const best = [...hopEdges(p, i)].sort((x, y) => y.confidence - x.confidence)[0];
+  return best ? `${first(X)} and ${first(Y)}: ${RELATION_PHRASE[best.relation]} (${domainOf(best.evidenceUrl)})` : `${first(X)} is publicly linked to ${first(Y)}`;
 }

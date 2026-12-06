@@ -1,4 +1,4 @@
-// Three runs at once in one process (stage two: judges texting Bridge while the web demo runs),
+// Three runs at once in one process (stage two: judges texting StanLead while the web demo runs),
 // on three renamed copies of the fake world. Each concurrent run must end exactly as it does
 // alone: its own people, edges, events, stats and memory rows, on the shared pools and breaker,
 // and a run stopped by the client (Find my path aborts research) leaves the others running.

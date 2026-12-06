@@ -14,7 +14,7 @@
 git clone https://github.com/itsmarsss/hackaistan3.0.git
 cd hackaistan3.0
 pnpm install
-cp dev/env.example .env.local      # then fill in the keys
+cp .env.example .env.local      # then fill in the keys
 mkdir -p data/audio
 pnpm dev                           # http://localhost:3000
 ```
@@ -69,7 +69,7 @@ Details and the reasons are in [docs/07 § Hosting](docs/07-cache-ops-testing.md
 **Steps (once, by a person with the team's Railway account)**
 1. Railway → **New project** → **Deploy from GitHub repo** → this repo. In the service's **Settings → Source**, set the branch to `main` and keep "deploy on push" on. Railway picks up `railway.json` and builds with the Dockerfile.
 2. Service → **Volumes → New volume**, mount path **`/data`**. (Volumes can't be declared in `railway.json`.)
-3. Service → **Variables**: everything in `dev/env.example` with real values, plus:
+3. Service → **Variables**: everything in `.env.example` with real values, plus:
    - `DATA_DIR=/data`
    - `CACHE_PATH=/data/bridge.db`
    - `PUBLIC_BASE_URL=https://<app>.up.railway.app` (fill in after step 4)

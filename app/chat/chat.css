@@ -1,0 +1,141 @@
+/* /chat (app/chat/Chat.tsx): the chat in the app's run-screen look. Everything sits inside .run,
+   so it takes the run tokens (--surface, --ink, --muted, --line, --accent…) in both themes, the
+   .card panel, .btn buttons and the top bar. Only chat-specific parts live here, prefixed sc-. */
+
+.sc-page { display: flex; min-height: 100dvh; flex-direction: column; --sc-go: var(--accent); --sc-go-ink: var(--on-accent); --sc-me: var(--accent-soft); }
+.sc-main { flex: 1; width: min(760px, 100% - 32px); margin: 0 auto; padding: 28px 0 24px; }
+
+/* ---- Setup: one field ---- */
+.sc-setup { display: grid; place-items: start center; min-height: calc(100dvh - 80px); padding: clamp(32px, 14vh, 140px) 16px 48px; }
+.sc-setup-card { display: flex; width: min(560px, 100%); flex-direction: column; gap: 14px; padding: 28px; }
+.sc-setup-card .sc-mark { width: 40px; height: 40px; }
+.sc-setup-sub { margin: 0 0 6px; color: var(--muted); font-size: 15px; line-height: 1.5; }
+.sc-setup-row { display: flex; gap: 10px; }
+.sc-setup-row .field { flex: 1; min-width: 0; background: transparent; color: var(--ink); border: 1px solid var(--line); border-radius: 12px; font-size: 16px; }
+.sc-setup-row .field:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+@media (max-width: 480px) { .sc-setup-row { flex-direction: column; } .sc-setup-card { padding: 22px 18px; } }
+
+/* ---- The mark (components/Brand.tsx) ---- */
+.sc-mark { width: 30px; height: 30px; flex: none; }
+
+/* ---- Empty chat: the greeting and the starters ---- */
+.sc-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding-top: clamp(8px, 8vh, 88px); }
+.sc-empty .sc-mark { width: 44px; height: 44px; margin-bottom: 4px; }
+.sc-empty-title { margin: 0; font-size: clamp(26px, 3.6vw, 36px); font-weight: 500; line-height: 1.15; letter-spacing: -.025em; text-wrap: balance; }
+.sc-empty-sub { margin: 0 0 10px; max-width: 34rem; color: var(--muted); font-size: 16px; }
+.sc-starters { display: flex; flex-wrap: wrap; gap: 8px; }
+.sc-starter, .sc-chip { padding: 9px 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink);
+  font-size: 14.5px; line-height: 1.3; text-align: left; cursor: pointer; transition: border-color .15s, background .15s; }
+.sc-starter:hover, .sc-chip:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
+.sc-chip { padding: 6px 13px; font-size: 14px; }
+.sc-chip:disabled { opacity: .5; cursor: default; }
+
+/* ---- The thread ---- */
+.sc-thread { display: flex; flex-direction: column; gap: 14px; }
+.sc-row { display: flex; min-width: 0; gap: 12px; animation: fold-in .3s var(--ease-out); }
+.sc-row-user { justify-content: flex-end; }
+.sc-bubble { max-width: min(560px, 85%); padding: 10px 16px; border-radius: 18px 18px 6px 18px; background: var(--sc-me); color: var(--ink);
+  font-size: 16px; line-height: 1.45; overflow-wrap: anywhere; }
+.sc-row-assistant { align-items: flex-start; }
+.sc-row-assistant .sc-mark { margin-top: 1px; }
+.sc-say { display: flex; min-width: 0; flex-direction: column; gap: 10px; }
+.sc-say-text { font-size: 16px; line-height: 1.55; overflow-wrap: anywhere; }
+.sc-say-text a, .sc-msg-text a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.sc-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.sc-row-card { padding-left: 42px; }
+.sc-row-card > * { flex: 1; min-width: 0; max-width: 620px; }
+.sc-chat-error { margin: 0 0 0 42px; padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--err) 10%, transparent); color: var(--err); font-size: 15px; }
+
+/* ---- The working row: one line, opens to every step ---- */
+.sc-work { margin-left: 42px; min-width: 0; max-width: 620px; flex: 1; }
+.sc-work > summary { display: inline-flex; max-width: 100%; align-items: center; gap: 10px; padding: 6px 12px 6px 10px; border-radius: 999px;
+  border: 1px solid var(--line); color: var(--muted); font-size: 14px; cursor: pointer; list-style: none; }
+.sc-work > summary::-webkit-details-marker { display: none; }
+.sc-work > summary:hover { color: var(--ink); }
+.sc-work-working > summary { color: var(--ink); }
+.sc-work-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-chev { width: 14px; height: 14px; flex: none; transition: transform .2s var(--ease-out); }
+.sc-work[open] .sc-chev { transform: rotate(180deg); }
+.sc-spinner { width: 14px; height: 14px; flex: none; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: sc-spin .8s linear infinite; }
+.sc-work-dot { width: 8px; height: 8px; flex: none; margin: 0 3px; border-radius: 50%; background: var(--ok); }
+.sc-work-stopped .sc-work-dot { background: var(--muted); }
+.sc-work-error .sc-work-dot { background: var(--err); }
+.sc-steps { margin: 8px 0 0; padding: 0 0 0 30px; color: var(--muted); font-size: 14px; line-height: 1.6; list-style: decimal; }
+@keyframes sc-spin { to { transform: rotate(360deg); } }
+
+/* ---- Cards ---- */
+.sc-card { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; }
+.sc-top { display: flex; align-items: center; gap: 12px; }
+.sc-avatar { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 50%; background: var(--accent-soft); color: var(--ink); font-size: 14px; font-weight: 600; }
+.sc-who { min-width: 0; flex: 1; }
+.sc-name { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.3; }
+.sc-role { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.35; }
+.sc-tag { flex: none; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--soft); color: var(--muted); white-space: nowrap; }
+.sc-tag-lead, .sc-tag-target { background: var(--accent-soft); color: var(--ink); }
+.sc-tag-known, .sc-tag-saved { background: var(--ok-soft); color: var(--ok); }
+.sc-why { margin: 0; font-size: 15px; line-height: 1.5; }
+.sc-quote { margin: 0; padding-left: 12px; border-left: 2px solid var(--accent); color: var(--muted); font-size: 14.5px; font-style: italic; line-height: 1.5; }
+.sc-src { display: inline-flex; align-self: flex-start; max-width: 100%; align-items: center; gap: 5px; color: var(--muted); font-size: 13px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+a.sc-src:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.sc-ico { width: 14px; height: 14px; flex: none; }
+.sc-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 2px; }
+.sc-done { margin: 0; color: var(--ok); font-size: 14px; font-weight: 500; }
+.sc-error { margin: 0; color: var(--err); font-size: 14px; }
+.sc-eyebrow { margin: 0; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.sc-chain { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.sc-node { padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; font-size: 14.5px; font-weight: 500; }
+.sc-node.me { background: var(--ink); color: var(--bg); border-color: transparent; }
+.sc-node.goal { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.sc-arrow { color: var(--muted); }
+.sc-receipt { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--soft); font-size: 14.5px; line-height: 1.45; }
+.sc-receipt-k { color: var(--muted); font-size: 12px; font-weight: 600; }
+.sc-msg { display: flex; flex-direction: column; gap: 4px; padding-top: 10px; border-top: 1px solid var(--line); }
+.sc-msg:first-of-type { border-top: 0; padding-top: 0; }
+.sc-msg-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sc-msg-label { margin: 0; font-size: 14px; font-weight: 600; }
+.sc-msg-text { margin: 0; font-size: 15px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sc-nudge { flex-direction: row; align-items: flex-start; gap: 12px; }
+.sc-nudge-dot { width: 8px; height: 8px; flex: none; margin-top: 8px; border-radius: 50%; background: var(--accent); }
+.sc-nudge-body { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
+.sc-nudge-body p { margin: 0; font-size: 15px; }
+.sc-install { border-color: var(--accent) !important; }
+.sc-install-steps { margin: 0; padding-left: 20px; color: var(--muted); font-size: 14px; line-height: 1.6; list-style: decimal; }
+.sc-install code { padding: 1px 5px; border-radius: 5px; background: var(--soft); color: var(--ink); font: 500 12.5px/1.4 var(--mono); }
+
+/* ---- The composer: pinned to the bottom of the window ---- */
+.sc-dock { position: sticky; bottom: 0; z-index: 20; padding: 12px 16px max(12px, env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, var(--bg) 34%); }
+.sc-composer { display: flex; width: min(760px, 100%); margin: 0 auto; align-items: flex-end; gap: 8px; padding: 8px 8px 8px 18px;
+  border: 1px solid var(--line); border-radius: 22px; background: var(--surface); box-shadow: 0 16px 40px -18px color-mix(in srgb, var(--shade) 60%, transparent);
+  transition: border-color .15s, box-shadow .15s; }
+[data-theme="light"] .sc-composer { background: var(--surface); border-color: var(--line); box-shadow: 0 1px 2px color-mix(in srgb, var(--shade) 4%, transparent), 0 12px 32px -16px color-mix(in srgb, var(--shade) 18%, transparent); }
+.sc-composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+.sc-composer textarea { flex: 1; min-width: 0; min-height: 40px; max-height: 160px; padding: 8px 0; resize: none; field-sizing: content;
+  background: transparent; color: var(--ink); font-size: 16px; line-height: 24px; outline: none; }
+.sc-send { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 999px; background: var(--sc-go); color: var(--sc-go-ink); cursor: pointer; transition: opacity .15s, transform .1s; }
+.sc-send svg { width: 20px; height: 20px; }
+.sc-send:disabled { opacity: .35; cursor: default; }
+.sc-send:active:not(:disabled) { transform: scale(.94); }
+.sc-send.stop { background: var(--ink); color: var(--bg); }
+.sc-foot { display: flex; width: min(760px, 100%); margin: 8px auto 0; align-items: center; justify-content: center; gap: 8px; color: var(--muted); font-size: 12.5px; }
+.sc-owner { max-width: 50vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.sc-link { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.sc-link:hover { color: var(--ink); }
+
+@media (max-width: 560px) {
+  .sc-main { width: calc(100% - 32px); padding-top: 18px; }
+  .sc-row-card, .sc-chat-error { padding-left: 0; margin-left: 0; }
+  .sc-work { margin-left: 0; }
+  .sc-row-assistant .sc-mark { width: 26px; height: 26px; }
+  .sc-row-assistant { gap: 10px; }
+  .sc-bubble { max-width: 90%; }
+}
+@media (prefers-reduced-motion: reduce) { .sc-row { animation: none; } .sc-spinner { animation-duration: 2.4s; } }
+/* Phones: the four person buttons fit one row. */
+@media (max-width: 440px) {
+  .sc-card { padding: 14px; }
+  .sc-actions { gap: 6px; }
+  .sc-actions .btn-sm { min-height: 36px; padding-inline: 10px; font-size: 13.5px; }
+  .sc-actions .btn-ghost { padding-inline: 6px; }
+}

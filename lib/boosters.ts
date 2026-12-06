@@ -3,21 +3,26 @@
 // there (the org-ring rule, 05 § Step 4); #31 (LinkedIn connections) and #30 (a mutuals
 // screenshot) add A's own data, always labelled as such (D29). The results go back to the
 // client as events, since the phase-1 stream may already be closed.
-import { saveSnapshot } from "./db";
+import { importConnections } from "./crm";
+import { ingest as graphIngest } from "./li-store";
+import { listRunsByOwner, sameOwner, saveSnapshot } from "./db";
 import { requireEnv } from "./env";
 import type { DistributiveOmit, RunEvent } from "./events";
 import { linkedInEvidenceText, parseLinkedInTitle, snippetHeadline } from "./linkedin";
-import { edgeKey } from "./graph";
+import { edgeKey, exactCounts } from "./graph";
 import { isFatal, llm } from "./llm";
-import { applyMerge, indexFor, normHandle, normName, normOrg } from "./people";
+import { adoptPhoto } from "./li-photo";
+import { noteHash } from "./notes";
+import { applyMerge, indexFor, normHandle, normName, normOrg, profileKey } from "./people";
 import { mutualsPrompt, type MutualsOut } from "./prompts/mutuals";
 import type { RunHandle } from "./registry";
-import { applyKnow, tapsClosedReason, tapsOpen } from "./runner";
-import type { ConnectionsBody, KnowNameBody, MutualsBody } from "./schemas";
+import { applyKnow, rerankIfRanked, tapsClosedReason, tapsOpen } from "./runner";
+import type { ConnectionsBody, KnowNameBody, LinkedInMutualsBody, LinkedInPerson, MutualsBody } from "./schemas";
+import { rankPaths } from "./steps/6-rank";
 import { canonicalUrl, search, toIsoDate, type SearchResult } from "./search";
 import { headlineOrgs, linkedInColleague } from "./steps/extract";
 import { edgeId, hasFullName, newMid } from "./steps/shared";
-import type { Connection, Edge, KnownName, Near, Person } from "./types";
+import type { Connection, Edge, KnownName, Near, Person, RunSnapshot } from "./types";
 import { escapeRe, norm, orgEvidenceOk } from "./verify";
 import { knowNameObjective } from "./objectives";
 import { timeoutSignal, anySignal } from "./http";
@@ -482,4 +487,139 @@ export async function mutualsRoute(h: RunHandle, body: MutualsBody, signal?: Abo
   const r = applyMutuals(h, body.dId, out);
   saveSnapshot(h.snap);
   return { status: 200, body: { ok: true, ...r, names: out.people.length } };
+}
+
+// ---- D54: LinkedIn mutuals, read in A's own browser ----
+
+const LINKEDIN_IN = /^https:\/\/([a-z]+\.)?linkedin\.com\/in\/[^/?#]+/i;
+const surname = (name: string) => normName(name).split(" ").filter(w => w.length >= 3).at(-1) ?? "";
+
+/**
+ * D's own LinkedIn profile url, if the run knows one: one of D's urls, else a /in/ url among D's
+ * source, org evidence or edges whose slug carries D's surname (a profile seen on someone else's
+ * page is not theirs).
+ */
+export function linkedInUrlFor(snap: RunSnapshot, dId: string): string | undefined {
+  const d = snap.people[dId];
+  if (!d) return undefined;
+  const own = d.urls.find(u => LINKEDIN_IN.test(u));
+  if (own) return own;
+  const last = surname(d.name).replace(/\s/g, "");
+  const slugHas = (u: string) => !!last && (profileKey(u) ?? "").replace(/[^a-z]/g, "").includes(last.replace(/[^a-z]/g, ""));
+  const t = snap.targets.find(x => x.person.id === dId);
+  const cands = [t?.sourceUrl, d.orgEvidence?.url, ...snap.edges.filter(e => e.from === dId || e.to === dId).map(e => e.evidenceUrl)];
+  return cands.find((u): u is string => !!u && LINKEDIN_IN.test(u) && slugHas(u));
+}
+
+export type RunTargets = { runId: string; goal: string; status: string; createdAt: number; targets: { dId: string; name: string; org?: string; linkedinUrl?: string }[] };
+
+/** GET /api/crm/targets: the owner's 3 newest runs with targets, newest first. */
+export function runTargets(ownerKey: string, limit = 3): RunTargets[] {
+  return listRunsByOwner(ownerKey, 20).filter(s => s.targets.length).slice(0, limit).map(s => ({
+    runId: s.id, goal: s.goal, status: s.status, createdAt: s.createdAt,
+    targets: s.targets.map(t => {
+      const url = linkedInUrlFor(s, t.person.id);
+      return { dId: t.person.id, name: t.person.name, ...(t.person.org ? { org: t.person.org } : {}), ...(url ? { linkedinUrl: url } : {}) };
+    }),
+  }));
+}
+
+export const LINKEDIN_MUTUAL_NOTE = "LinkedIn mutual connection";
+export const linkedInMutualQuote = (b: string, d: string) => `LinkedIn shows ${b} as a mutual connection with ${d}`;
+
+/** How the edges and the tap of a LinkedIn mutual are worded: "Check mutuals" (D54) or her graph (D56). */
+export type LinkedInLabel = { bd: (b: string, d: string) => string; ab: (b: string, d: string) => string; note: string };
+const MUTUAL_LABEL: LinkedInLabel = {
+  bd: linkedInMutualQuote, ab: (b, d) => `${b} is your LinkedIn connection (a mutual with ${d})`, note: LINKEDIN_MUTUAL_NOTE,
+};
+
+export function linkedInEdge(h: RunHandle, from: string, to: string, url: string, quote: string): Edge {
+  return storeBoostEdge(h, { id: edgeId(from, to, "linkedin", quote), from, to, relation: "other", evidenceUrl: url,
+    evidenceQuote: quote, evidenceVia: "linkedin", pageDate: "unknown", confidence: 0.5, foundVia: ["linkedin"] });
+}
+
+export type LinkedInMutualsResult = { events: BoostEvent[]; matched: number; added: number; tapped: number; people: string[]; accepted: LinkedInPerson[] };
+
+/**
+ * Applies the mutuals LinkedIn showed A for target D (D54, A's own data labelled as hers, D29).
+ * Each is A's 1st-degree connection and D's: a labelled B–D edge in D's linked ring ("LinkedIn
+ * shows B as a mutual connection with D", evidenceVia "linkedin", never counted as verified), an
+ * A–B receipt, and a tap (closeness 1, "LinkedIn mutual connection") unless A already tapped B,
+ * so A → B → D forms (rule 2: B is A's own connection). People already in the index are matched
+ * by profile url, then name. The caller saves, emits and re-ranks.
+ */
+export function applyLinkedInMutuals(h: RunHandle, dId: string, mutuals: LinkedInPerson[], profileUrl?: string, label: LinkedInLabel = MUTUAL_LABEL): LinkedInMutualsResult {
+  const d = h.snap.people[dId];
+  const events: BoostEvent[] = [];
+  const seen = new Set<string>();
+  const people: string[] = [];
+  const accepted: LinkedInPerson[] = [];
+  let matched = 0, added = 0, tapped = 0;
+  const dUrl = profileUrl && LINKEDIN_IN.test(profileUrl) ? profileUrl : linkedInUrlFor(h.snap, dId) ?? "";
+  const aKeys = new Set((h.snap.people.a?.urls ?? []).map(u => profileKey(u)).filter(Boolean));
+  for (const m of mutuals) {
+    const name = m.name.trim();
+    if (!hasFullName(name) || isAName(h, name) || aKeys.has(profileKey(m.url))) continue;
+    if (normName(name) === normName(d.name) || d.urls.some(u => profileKey(u) && profileKey(u) === profileKey(m.url))) continue;
+    const r = indexFor(h).add({ mid: newMid(), name, url: m.url, quote: "", ...(m.headline ? { role: m.headline } : {}) });
+    if (r.merged) {
+      applyMerge(h.snap, r.merged.into, r.merged.from);
+      events.push({ type: "people.merged", into: r.merged.into, from: r.merged.from });
+    }
+    const pid = r.id;
+    if (pid === "a" || pid === dId || seen.has(pid) || h.snap.targets.some(t => t.person.id === pid)) continue;
+    seen.add(pid);
+    people.push(pid);
+    accepted.push(m);
+    if (r.isNew) added++; else matched++;
+    const p = h.snap.people[pid];
+    adoptPhoto(h.snap, pid, m.photo);   // D62: her LinkedIn's photo of them, on the person.near below
+    const bd = linkedInEdge(h, dId, pid, dUrl || m.url, label.bd(p.name, d.name));
+    const list = (h.snap.near[dId] ??= []);
+    const near = list.find(n => n.personId === pid);
+    if (!near) list.push({ personId: pid, ring: "linked" });
+    else { near.ring = "linked"; delete near.via; delete near.depth; }
+    events.push({ type: "person.near", dId, ring: "linked", person: structuredClone(p), edge: bd });
+    const ab = linkedInEdge(h, "a", pid, m.url, label.ab(p.name, d.name));
+    h.snap.aLinked[pid] ??= ab.id;
+    suggest(h, pid, dId, ab, events);   // glows live in an open app; the tap below shows on its next load
+    if (!h.snap.knows[pid] && !h.snap.dismissed.includes(pid)) {
+      // The note is a label, not a voice note to read: parsed here, so no model call (D54).
+      h.snap.parsedNotes[pid] = { closenessAdjust: 0, sharedContext: label.note, lastContact: "unknown", willingToAsk: true, hash: noteHash(label.note) };
+      const tap = applyKnow(h, { personId: pid, closeness: 1, voiceNote: label.note });
+      if (tap.ok) tapped++;
+      else delete h.snap.parsedNotes[pid];
+    }
+  }
+  return { events, matched, added, tapped, people, accepted };
+}
+
+/**
+ * POST /api/run/:id/mutuals with { owner, dId, mutuals } (D54), minus the HTTP plumbing. Only the
+ * run's owner may add to it. The mutuals also join her CRM as LinkedIn connections. Saves, emits
+ * the events on the run (so an open app or lab updates), refreshes the honesty counter (unchanged
+ * by these edges) and re-ranks a run that was already ranked.
+ */
+export function linkedInMutualsRoute(h: RunHandle, ownerKey: string, body: LinkedInMutualsBody): RouteResult {
+  if (!sameOwner(h.snap.ownerKey, ownerKey)) return { status: 403, body: { error: "This run belongs to someone else" } };
+  if (!isTarget(h, body.dId)) return { status: 404, body: { error: `Unknown target: ${body.dId}` } };
+  if (!tapsOpen(h)) return { status: 409, body: { error: tapsClosedReason(h) } };
+  const r = applyLinkedInMutuals(h, body.dId, body.mutuals, body.profileUrl);
+  const crm = r.accepted.length ? importConnections(ownerKey, r.accepted) : { saved: 0 };
+  // D56: LinkedIn showed D as a connection of each mutual: D joins her graph (2nd degree) with those links.
+  const dUrl = body.profileUrl && LINKEDIN_IN.test(body.profileUrl) ? body.profileUrl : linkedInUrlFor(h.snap, body.dId);
+  const d = h.snap.people[body.dId];
+  if (dUrl && r.accepted.length) {
+    graphIngest(ownerKey, {
+      people: [{ url: dUrl, name: d.name, degree: 2, ...(d.headline ? { headline: d.headline } : {}), ...(d.org ? { org: d.org } : {}) }],
+      links: r.accepted.map(m => ({ a: dUrl, b: m.url, bName: m.name, via: "shared" as const })),
+    });
+  }
+  for (const e of r.events) h.emit(e);
+  Object.assign(h.snap.stats, exactCounts(h.snap));
+  h.emit({ type: "stats", stats: { ...h.snap.stats } });
+  saveSnapshot(h.snap);
+  const paths = rankPaths(h.snap).filter(p => p.nodes.at(-1) === body.dId && p.nodes.length === 3 && r.people.includes(p.nodes[1])).length;
+  void rerankIfRanked(h);
+  return { status: 200, body: { ok: true, added: r.added, matched: r.matched, tapped: r.tapped, paths, saved: crm.saved } };
 }

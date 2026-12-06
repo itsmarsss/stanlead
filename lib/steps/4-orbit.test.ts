@@ -7,10 +7,12 @@ import { fakeNet, htmlPage, orbitKey, resetNet, stubKeys, type FakeWorld } from 
 import { profile } from "./1-profile";
 import { spec } from "./2-spec";
 import { targets } from "./3-targets";
-import { givenFor, knownQueries, leadOnTarget, orbit, waveQueries } from "./4-orbit";
+import { PHASE1_MAX_MS, givenFor, knownFound, knownQueries, leadOnTarget, orbit, thinTargets, topUpMs, waveQueries } from "./4-orbit";
 import { createRun, phase2 } from "../runner";
 import { recall } from "../memory";
 import { MAX_ORG_PER_PAGE, linkedInColleague } from "./extract";
+import { checkEdges } from "../../eval/checks";
+import { cachedPageText } from "../../eval/harness";
 
 beforeEach(() => stubKeys());
 afterEach(() => resetNet());
@@ -244,7 +246,7 @@ describe("names the user said they know (D49)", () => {
   const knownWorld: FakeWorld = {
     ...world,
     search: (q, d) => {
-      if (/^"Nora Fields" "Glow Recipe"$/.test(q)) return [{ url: WORKSHOP, title: "Glow Recipe creator workshop" }];
+      if (/^"Nora Fields" "Glow Recipe"$/.test(q)) return [{ url: WORKSHOP, title: "Glow Recipe creator workshop", text: "Nora Fields and Maya Lee ran the Glow Recipe creator workshop together." }];
       if (/^"Ivy Liar" "Glow Recipe"$/.test(q)) return [{ url: LIAR, title: "Glow Recipe gossip" }];
       if (/"(Nora Fields|Ivy Liar|Zed Quill)"/.test(q)) return [];
       return world.search!(q, d);
@@ -315,6 +317,31 @@ describe("names the user said they know (D49)", () => {
     await phase2(h);
     expect(h.snap.paths?.some(p => p.nodes.join(">") === `a>${nora.id}>${maya}`)).toBe(true);
     expect(h.snap.paths?.some(p => declared.some(d => p.nodes.includes(d.id)))).toBe(false);
+  });
+
+  // D58: r_cbb7d407ebf7 ran ~22 known-name searches (4 names x 3 targets) and none named both.
+  it("searches each name against each org once, and against a target's name only when the org search named both", async () => {
+    const net = fakeNet(knownWorld);
+    const h = createRun(PROFILE, GOAL, undefined, "owner:d58", KNOWS);
+    await h.phase1Done;
+    const asked = (name: string) => net.queries.filter(q => q.startsWith(`"${name}" `));
+    const orgs = h.snap.targets.map(t => t.person.org).filter((o): o is string => !!o);
+    // Nora's "Glow Recipe" result names her and the org: Maya's own name search runs too.
+    expect(asked("Nora Fields")).toContain('"Nora Fields" "Maya Lee"');
+    // Zed's and Ivy's org searches named nobody: no per-target name searches at all.
+    for (const name of ["Zed Quill", "Ivy Liar"]) {
+      expect(asked(name).sort()).toEqual([...new Set(orgs)].map(o => `"${name}" "${o}"`).sort());
+    }
+    // Before D58 every name searched every target's org and name: 2 per target here.
+    expect(net.queries.filter(q => /^"(Zed Quill|Ivy Liar)" /.test(q)).length).toBeLessThan(2 * 2 * h.snap.targets.length);
+  });
+
+  it("knownFound needs a result naming the person in full and the org", () => {
+    const r = (title: string, snippet = "") => ({ url: "https://x.example/", title, snippet });
+    expect(knownFound("Nicolas Grasset", "Shopify", [r("Better context for your store's data", "Work with Nicolas Grasset on analytics at Shopify.")])).toBe(true);
+    expect(knownFound("Kenny Wu", "Atlassian", [r("Atlassian Team '25 sessions", "Hear from the Jira team.")])).toBe(false);
+    expect(knownFound("Kenny Wu", "Atlassian", [r("Kenny Wu's portfolio", "Projects in React and Go.")])).toBe(false);
+    expect(knownFound("Jack Le", "Shopify", [r("Jack Lee joins Shopify")])).toBe(false);
   });
 
   it("builds the name queries from the target's org, name and a different headline company", () => {
@@ -413,4 +440,55 @@ describe("known names, whatever search returns first (D49 follow-up)", () => {
     }
     expect(new Set(sigs).size).toBe(1);
   }, 30_000);
+});
+
+describe("short quotes widened to the page's sentence (MrBeast run, Dec 6)", () => {
+  // Nine orbit mentions came back with a bare name as the quote and were thrown out as too short.
+  it("stores the whole sentence naming both people; keeps rejecting when no sentence does or the fragment isn't there", async () => {
+    const url = "https://short.example/ep-7";
+    const both = "Maya Lee was a guest on the Glow Recipe Talks show hosted by Omar Haddad this spring.";
+    const page = htmlPage("Glow Recipe Talks, episode 7", [both, "The episode covers creator briefs and how brands choose partners.", "Priya Nand produced every episode of the series."]);
+    const w: FakeWorld = {
+      ...world,
+      search: (q, d) => (/"Maya Lee" "Glow Recipe" interview/.test(q) ? [{ url, title: "Episode 7" }] : world.search!(q, d)),
+      pages: { ...PAGES, [url]: page },
+      llm: p => {
+        const k = orbitKey(p);
+        if (k?.url === url && k.focal === "Maya Lee") {
+          const m = (name: string, quote: string) => ({ name, handle: null, role: null, org: null, ring: "linked", relation: "collaborated", quote });
+          return { people: [m("Omar Haddad", "Omar Haddad"), m("Priya Nand", "Priya Nand"), m("Zed Quill", "Zed Quill")] };
+        }
+        return llmReply(p);
+      },
+    };
+    const { ctx } = await research(w);
+    const omar = Object.values(ctx.snap.people).find(p => p.name === "Omar Haddad")!;
+    const edge = ctx.snap.edges.find(e => [e.from, e.to].includes(omar.id))!;
+    expect(edge).toMatchObject({ evidenceUrl: url, evidenceQuote: both, quoteWidened: true });
+    const rej = ctx.snap.rejected.filter(r => r.url === url);
+    expect(rej.map(r => [r.to, r.reason, r.quote])).toEqual([["Priya Nand", "quote_too_short", "Priya Nand"], ["Zed Quill", "quote_too_short", "Zed Quill"]]);
+    expect(Object.values(ctx.snap.people).some(p => p.name === "Priya Nand" || p.name === "Zed Quill")).toBe(false);
+    expect(ctx.snap.edges.filter(e => e.quoteWidened)).toEqual([edge]);
+    // The eval re-runs the unchanged acceptEdge on the widened quote from the cached page.
+    const checked = checkEdges(ctx.snap, cachedPageText);
+    expect(checked.failures).toEqual([]);
+    expect(checked.checked).toBeGreaterThan(0);
+  });
+});
+
+describe("top-up for thin targets (D58)", () => {
+  it("is for targets with fewer than 3 people near them", () => {
+    const p = (id: string) => ({ id, name: id, aliases: [], handles: [], urls: [] });
+    const t = (id: string) => ({ person: p(id), fit: 1, fitReason: "", sourceUrl: "" });
+    const n = (k: number) => Array.from({ length: k }, (_, i) => ({ personId: `x${i}`, ring: "linked" as const }));
+    const snap = { targets: [t("d1"), t("d2"), t("d3")], people: { d1: p("d1"), d2: p("d2") }, near: { d1: n(3), d2: n(2) } };
+    expect(thinTargets(snap as never)).toEqual(["d2"]);   // d3 was merged away
+  });
+
+  it("takes only the time steps 1-3 left unused in phase 1", () => {
+    expect(PHASE1_MAX_MS).toBe(8_000 + 12_000 + 24_000 + 40_000);
+    expect(topUpMs(1_000_000 + 7_000, 1_000_000)).toBe(20_000);   // a fast start: the full 20 s
+    expect(topUpMs(1_000_000 + 29_000, 1_000_000)).toBe(15_000);  // r_cbb7d407ebf7: orbit at 29 s
+    expect(topUpMs(1_000_000 + 40_000, 1_000_000)).toBe(0);       // 4 s left: not worth a read
+  });
 });

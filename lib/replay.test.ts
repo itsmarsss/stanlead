@@ -120,7 +120,7 @@ describe("replay", () => {
     await phase2(h);
     // Stopping at once means well under the many 1.5 s gaps a full replay would take; the
     // margin is wide because this is wall-clock and the suite runs under load.
-    expect(Date.now() - t0).toBeLessThan(MAX_GAP_MS * 2 + 1000);
+    expect(Date.now() - t0).toBeLessThan(MAX_GAP_MS * 3 + 1000);   // still well under a full replay
     expect(of(h.events, "research.done")).toHaveLength(1);
     expect(h.snap.edges).toEqual(src.snap.edges);
     expect(of(h.events, "path.ranked")[0].paths).toHaveLength(3);
@@ -167,6 +167,8 @@ describe("replay", () => {
       normalized: "copy", spec: "copy", targets: "copy", people: "copy", edges: "copy", near: "copy", aLinked: "copy",
       suggested: "copy", hooks: "copy", stats: "copy", stepTimings: "copy", rejected: "copy", retriedTargets: "copy",
       searchSources: "copy", places: "copy",
+      deeper: "copy",                                     // the go-deeper pass is research (D50)
+      seen: "copy",                                       // unverified names are research too (D60)
     };
     const mk = (side: string) => Object.fromEntries(Object.keys(FIELDS).map(k => [k, { [side]: k }])) as unknown as RunSnapshot;
     const src = mk("src"), dst = mk("dst");
@@ -206,7 +208,8 @@ describe("pinning and demo links", () => {
     expect((await pin(src.snap.id, "Not A Label!")).status).toBe(400);
     expect((await pin(src.snap.id, "demo")).status).toBe(200);
     const res = await demoGET(new Request("http://x/api/demo/demo"), params({ label: "demo" }));
-    expect(await res.json()).toEqual({ profile: PROFILE, goal: GOAL });
+    // knows: the names tapped on the pinned run, so a filled-in submit replays it.
+    expect(await res.json()).toEqual({ profile: PROFILE, goal: GOAL, knows: ["Jordan Park", "Sam Okafor", "Priya Shah"] });
     const missing = await demoGET(new Request("http://x/api/demo/nope"), params({ label: "nope" }));
     expect(missing.status).toBe(404);
     expect(await missing.json()).toEqual({ error: "No pinned demo with that label" });

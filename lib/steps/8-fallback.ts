@@ -9,6 +9,7 @@
 // rank done in 1 ms, no refit), so the chosen target is re-checked here first (lateRefit).
 // With no target at all, the plan says how to find who can say yes, from the spec and the pages
 // step 3 read (snap.searchSources); with none of those either, one honest sentence (`note`).
+import { isHiringHook } from "../messages.lint";
 import { createHash } from "node:crypto";
 import { hooksFor } from "../hooks";
 import { anySignal, timeoutSignal } from "../http";
@@ -42,7 +43,11 @@ async function run(ctx: StepCtx) {
   const dId = await pickTarget(ctx);
   if (!dId) return noTarget(ctx);
   const d = snap.people[dId];
-  const hooks = await hooksFor(ctx.run, dId, ctx.signal);
+  const intent = snap.normalized?.goal.intent ?? snap.goal;
+  // A job ad can't be planned on unless the goal is a job (round five), so it doesn't count as a hook
+  // here: with only a job ad, the plan falls back to the target's checked sources (live, Dec 6: a
+  // casting lead whose one hook was a job ad got an empty plan).
+  const hooks = (await hooksFor(ctx.run, dId, ctx.signal)).filter(h => !isHiringHook(h, intent));
   if (!d) return emit(ctx, { dId, steps: [] });
   const sources = hooks.length ? [] : targetSources(snap, dId);
 
@@ -59,7 +64,7 @@ async function run(ctx: StepCtx) {
       aName: snap.people.a?.name ?? snap.profile.name,
       aboutA: snap.normalized?.aboutA || snap.profile.about || "",
       d: { name: d.name, headline: d.headline, org: d.org, ...(why ? { why } : {}) },
-      intent: snap.normalized?.goal.intent ?? snap.goal,
+      intent,
       hooks,
       ...(sources.length ? { sources } : {}),
       ...(snap.normalized?.offers?.length ? { offers: snap.normalized.offers, audience: snap.normalized.audience } : {}),
@@ -67,7 +72,9 @@ async function run(ctx: StepCtx) {
   }, ctx.run);
   // Round six: every date in a step carries its source's year.
   const dated = hooks.length ? hooks.map(h => ({ url: h.url, text: h.hook, date: h.date })) : sources.map(s => ({ url: s.url, text: s.quote, date: s.date }));
-  const steps = datePlan(keepSourced(out?.steps, dated.map(s => s.url)), dated, new Date().toISOString().slice(0, 10));
+  const kept = datePlan(keepSourced(out?.steps, dated.map(s => s.url)), dated, new Date().toISOString().slice(0, 10));
+  // Never an empty plan when there is something sourced to act on: code writes plain steps from it.
+  const steps = kept.length ? kept : targetSteps(d.name, dated);
   emit(ctx, { dId, steps, ...(note ? { note } : {}) });
 }
 
@@ -134,7 +141,7 @@ function keepSourced(steps: Step8[] | undefined, allowed: string[]): Step8[] {
     .slice(0, MAX_STEPS);
 }
 
-export const NO_SOURCES_NOTE = "Bridge found no public pages for this goal, so there's nothing sourced to plan from yet: try naming an organisation or a person in the goal.";
+export const NO_SOURCES_NOTE = "StanLead found no public pages for this goal, so there's nothing sourced to plan from yet: try naming an organisation or a person in the goal.";
 
 /** No target at all: how to find who can say yes this week, from the spec and the pages step 3 read. Never empty. */
 async function noTarget(ctx: StepCtx) {
@@ -155,6 +162,15 @@ async function noTarget(ctx: StepCtx) {
   }, ctx.run);
   const steps = keepSourced(out?.steps, sources.map(s => s.url));
   emit(ctx, { dId: "", steps: steps.length ? steps : findSteps(sources, spec?.roles[0]) });
+}
+
+/** The model gave nothing usable for a target: one plain step per sourced item about them, nothing invented. */
+export function targetSteps(name: string, items: { url: string; text: string }[]): Step8[] {
+  const first = name.split(/\s+/)[0] || name;
+  return items.slice(0, MAX_STEPS).map(s => {
+    const what = s.text.length > 70 ? `${s.text.slice(0, 67).trimEnd()}…` : s.text;
+    return { action: `Read ${first}'s post ("${what}") and reply with one specific, relevant thought`, where: domainOf(s.url) || "the page", url: s.url, why: `So ${first} has seen your name before you ask` };
+  });
 }
 
 /** When the model gives nothing usable: one plain step per page read, from code, nothing invented. */

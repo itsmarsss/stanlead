@@ -2,7 +2,7 @@
 // recorded demo messages passing the rules that need no inputs.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { askIsQuestion, balanceParens, whyStale, bFirstPerson, bThirdPerson, doubleAsk, oneAsk, overstatedLinks, staleRecent, BLOCKING, citedUrls, fixPronouns, greetsByName, hookWhen, inventedAudience, inventedClaims, jargonIn, lintMessages, offersIn, offerTitlesIn, repairMessages, sourcedPoints, unclaim, unknownOffers, whyPronoun, type LintRule } from "./messages.lint";
+import { askIsQuestion, balanceParens, whyStale, bFirstPerson, bThirdPerson, doubleAsk, oneAsk, overstatedLinks, staleRecent, BLOCKING, citedUrls, fixPronouns, greetsByName, hookWhen, inventedAudience, inventedClaims, inventedDeeds, jargonIn, lintMessages, offersIn, offerTitlesIn, repairMessages, sourcedPoints, unclaim, unknownOffers, whyPronoun, type LintRule } from "./messages.lint";
 import type { MessagesInput } from "./prompts/messages";
 import type { Messages } from "./types";
 
@@ -289,7 +289,7 @@ describe("round four: no invented claims, courtesy, real asks", () => {
     m.talkingPoints.withB = ["Lea and Nina's existing connection and recent conversations", "The intro to Anthony", "Cibele"];
     const bad = lintMessages(m, i).issues.filter(x => x.rule === "invented_fact").map(x => x.field);
     expect(bad).toEqual(["toB", "withB"]);
-    expect(BLOCKING).toEqual(["pronoun", "invented_fact"]);
+    expect(BLOCKING).toEqual(["pronoun", "invented_fact", "b_knows_d"]);
     // A's own voice note saying so makes it true.
     expect(inventedClaims("I watched your interview with Anthony.", nina({ sharedContext: "I watched Nina's GDC talk and we met after" }))).toEqual([]);
     expect(inventedClaims("As we discussed, could you intro me?", nina({ sharedContext: "we talked at GDC" }))).toEqual([]);
@@ -645,5 +645,60 @@ describe("round six: stale targets, B's org, closeness, brand voice, reactions",
     expect(whyStale("You know Arina Hemati. Dina Lipton, Brand Manager, also works at Province Apothecary, so both work at the same company.", p)).toMatch(/also works at Province Apothecary/);
     expect(whyStale("You know Arina Hemati, who works at Province Apothecary, where Dina Lipton was Brand Manager until November 2025.", p)).toBeNull();
     expect(whyStale("Dina Lipton also works at Province Apothecary.", { ...p, stale: undefined })).toBeNull();
+  });
+});
+
+// D50 live: C's note to D said Kenny "wrote about your Shopify Foundations role". The hook was
+// Paul's own post; Kenny wrote nothing.
+describe("invented deeds of A (D50 follow-up)", () => {
+  const kenny = (over: Partial<MessagesInput> = {}) => input({
+    aName: "Kenny Lin", aboutA: "Kenny Lin is a CS student breaking into product management.",
+    aOwn: "CS student at Waterloo, want to break into product management\nA 20-minute chat with a PM at Shopify",
+    intent: "A 20-minute chat with a product manager at Shopify about breaking into PM", kind: "chain", sharedContext: "we were in the same lab",
+    b: { name: "Victoria Beal" }, c: { name: "Gavin Ballard" }, d: { name: "Paul Nuschke", headline: "Product Manager", org: "Shopify" },
+    edges: [], hooks: [{ hook: "Wrote about the Shopify Foundations role", url: "https://example.com/paul/foundations", date: "2026-11-20" }],
+    ...over,
+  });
+  const live = "Kenny wrote about your Shopify Foundations role and would value 20 minutes on how you broke into PM.";
+
+  it("catches the live sentence in C's note to D, in every field and person", () => {
+    const i = kenny();
+    expect(inventedDeeds(live, "forwardableToD", i)).toEqual([live]);
+    expect(inventedDeeds(live, "forwardable", i)).toEqual([live]);
+    expect(inventedDeeds("I wrote about your Shopify Foundations role last month.", "toD", i)).toHaveLength(1);
+    expect(inventedDeeds("I've commented on your posts about PM careers.", "toD", i)).toHaveLength(1);
+    expect(inventedDeeds("We met at Shopify Editions last spring.", "toB", i)).toHaveLength(1);
+    expect(inventedDeeds("Kenny Lin has also posted about your product-careers piece.", "forwardable", i)).toHaveLength(1);
+    expect(inventedDeeds("Kenny, who reached out to Gavin last week, is a CS student.", "forwardableToD", i)).toHaveLength(1);
+    expect(inventedDeeds("Kenny Lin is a CS student at Waterloo. He's written about your Foundations role.", "forwardableToD", i))
+      .toEqual(["He's written about your Foundations role."]);
+    expect(inventedDeeds("Kenny attended your talk at Shopify Editions.", "withD", i)).toHaveLength(1);
+  });
+
+  it("leaves D's own deeds, this message and A's own words alone", () => {
+    const i = kenny();
+    expect(inventedDeeds("You wrote about the Shopify Foundations role.", "toD", i)).toEqual([]);
+    expect(inventedDeeds("I'm writing because your Foundations post is the clearest map of PM I've found.", "toD", i)).toEqual([]);
+    expect(inventedDeeds("I wrote a short note below you can forward.", "toB", i)).toEqual([]);
+    // "he" after Paul is Paul, not Kenny.
+    expect(inventedDeeds("Kenny Lin is breaking into PM. Paul Nuschke is a PM at Shopify, and he wrote about the Foundations role.", "forwardableToD", i)).toEqual([]);
+    // "I" in B's forward is B.
+    expect(inventedDeeds("I met Gavin at a Disco Labs offsite.", "forwardable", i)).toEqual([]);
+    expect(inventedDeeds(live, "forwardableToD", kenny({ aOwn: "I write a weekly newsletter on PM careers" }))).toEqual([]);
+    expect(inventedDeeds("We met at Shopify Editions last spring.", "toB", kenny({ sharedContext: "we met at Shopify Editions" }))).toEqual([]);
+  });
+
+  it("blocks with invented_fact, and the repair drops the sentence", () => {
+    const i = kenny();
+    const m: Messages = {
+      toD: "Hi Paul, your post on the Shopify Foundations role is why I'm writing. Could we do a 20-minute chat?",
+      forwardableToD: `Victoria asked me to pass this along. ${live} Would you be open to a short chat with Kenny?`,
+      talkingPoints: { withB: [], withD: [] }, style: "generic",
+    };
+    expect(lintMessages(m, i).issues.filter(x => x.rule === "invented_fact").map(x => x.field)).toEqual(["forwardableToD"]);
+    const fixed = repairMessages(m, i);
+    expect(fixed.forwardableToD).toBe("Victoria asked me to pass this along. Would you be open to a short chat with Kenny?");
+    const pron = repairMessages({ ...m, forwardableToD: "Kenny Lin is a CS student at Waterloo. He's written about your Foundations role. Would you be open to a chat?" }, i);
+    expect(pron.forwardableToD).toBe("Kenny Lin is a CS student at Waterloo. Would you be open to a chat?");
   });
 });

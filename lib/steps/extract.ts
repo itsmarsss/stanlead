@@ -14,12 +14,13 @@ import type { RunHandle } from "../registry";
 import { canonicalEdge, edgeKey, edgeUrlKey, edgeUrls, mirrorKey } from "../graph";
 import { edgeConfidence } from "../score";
 import { canonicalUrl } from "../search";
-import type { AuthorMatch, Edge, Page, Person, Place, Relation, Ring } from "../types";
-import { acceptEdge, escapeRe, findName, isTeamPage, norm, orgEvidenceOk, pageAuthorMatch, pageNamesOrg, tok, verifyQuote, type NameRef } from "../verify";
+import type { AuthorMatch, Edge, Page, Person, Place, Relation, Ring, Seen } from "../types";
+import { MIN_QUOTE, WIDEN_MAX, acceptEdge, escapeRe, findName, firstPersonByAuthor, isTeamPage, norm, orgEvidenceOk, pageAuthorMatch, pageNamesOrg, sentenceSpans, tok, verifyQuote, widenQuote, type NameRef, type Span } from "../verify";
 import { addMention, edgeId, hasFullName, isA, reject, soft } from "./shared";
 import type { StepCtx } from "./types";
 
 export const MAX_ORG_PER_PAGE = 12;
+export const MAX_SEEN_PER_TARGET = 12;
 const NEAR = 600;
 // Roles worth keeping when a team page lists more people than the org-ring cap.
 // People who can decide or deliver, whatever the goal; the spec's own roles rank first (D34).
@@ -61,6 +62,9 @@ export type PageOpts = {
   // A-side pages only: is this page about A (D35 follow-up)? A page that isn't is still extracted,
   // so the links it would have given land in snap.rejected, but none is stored.
   about?: (page: Page, url: string) => boolean | Promise<boolean>;
+  // The go-deeper pass (D50): the focal person is a ring-1 person of target `dId`. A person linked
+  // to them goes into dId's list as ring 2 (via the focal person), never into a list of their own.
+  ring2?: { dId: string };
 };
 
 /**
@@ -96,7 +100,7 @@ export async function processResult(ctx: StepCtx, st: OrbitState, focal: Focal, 
     const c = linkedInColleague(title, page.url, r.snippet ?? "", focal.org);
     if (c && !isFocal(focal, c.name)) {
       const evidencePage = { ...page, text: linkedInEvidenceText(title, r.snippet ?? "") };
-      onOrg(ctx, focal, evidencePage, { name: c.name, handle: null, role: c.headline ?? null, org: focal.org, ring: "org", relation: "other", quote: c.quote });
+      onOrg(ctx, focal, evidencePage, o.foundVia, { name: c.name, handle: null, role: c.headline ?? null, org: focal.org, ring: "org", relation: "other", quote: c.quote });
       return true;
     }
   }
@@ -177,18 +181,27 @@ export async function extractPage(ctx: StepCtx, focal: Focal, page: Page, o: Pag
     prompt: orbitPrompt.build({ focal, allowOrgRing: o.allowOrgRing, url: page.url, date: page.date, text: page.text }),
   }, ctx.run);
   if (!out || ctx.signal.aborted) return;
-  const people = out.people.filter(p => p.name.trim() && p.quote.trim());
+  const people: Extracted[] = [];
+  for (const p of out.people) {
+    if (p.name.trim() && p.quote.trim()) people.push(p);
+    else drop(ctx, page, p.name.trim() ? "no-quote" : "no-name", p.name);
+  }
   const orgRing = o.allowOrgRing && focal.id !== "a" && !!focal.org;
   // A roster line ("Vishu Mahajan, Head of Design") that never names the focal person proves a
   // colleague, not a link: it goes to the org-ring check, or is rejected where there's no org ring.
   const linked: Extracted[] = [], listed: Extracted[] = [];
   for (const p of people.filter(p => p.ring === "linked")) (rosterNotLink(p.quote, p.name, focal, page) ? listed : linked).push(p);
-  for (const p of orgRing ? [] : listed) reject(ctx, { url: page.url, from: focal.id, to: p.name.trim(), quote: p.quote, reason: "name_missing" });
+  for (const p of orgRing ? [] : listed) reject(ctx, { url: page.url, from: focal.id, to: p.name.trim(), quote: p.quote, reason: "name_missing" }, page.text, refOf(focal), { name: p.name.trim(), aliases: p.handle?.trim() ? [p.handle.trim()] : [] });
   const routed = listed.map(p => ({ ...p, ring: "org" as const, relation: "other" }));
-  const org = orgRing ? capOrg([...people.filter(p => p.ring === "org"), ...routed], ctx.snap.spec?.roles) : [];
-  const author = pageAuthorMatch(page, { ...refOf(focal), handles: focal.handles, urls: focal.urls ?? [] });
-  for (const p of linked) onLinked(ctx, focal, page, p, o.foundVia, about, author);
-  for (const p of org) onOrg(ctx, focal, page, p);
+  const orgListed = people.filter(p => p.ring === "org");
+  if (!orgRing) for (const p of orgListed) drop(ctx, page, "no-org-ring", p.name);
+  const pool = orgRing ? [...orgListed, ...routed] : [];
+  const org = capOrg(pool, ctx.snap.spec?.roles);
+  for (const p of pool) if (!org.includes(p)) drop(ctx, page, "cap", p.name);
+  const author = ownVoice(page) ? pageAuthorMatch(page, { ...refOf(focal), handles: focal.handles, urls: focal.urls ?? [] }) : null;
+  for (const p of linked) onLinked(ctx, focal, page, p, o.foundVia, about, author, o.ring2);
+  for (const p of org) onOrg(ctx, focal, page, o.foundVia, p);
+  for (const p of pool) if (!org.includes(p)) addSeen(ctx, focal, page, p, "cap");
   if (about) onPlaces(ctx, focal, page, out.places ?? []);
 }
 
@@ -243,7 +256,19 @@ function shareWith(ctx: StepCtx, pid: string) {
   }
 }
 
-type Extracted = OrbitOut["people"][number];
+type Extracted = OrbitOut["people"][number] & { widened?: true };
+
+/**
+ * A quote under MIN_QUOTE (live, MrBeast run: nine bare names) widened to the page's own
+ * sentence(s) that hold it and name both ends (widenQuote). The unchanged acceptEdge or
+ * orgEvidenceOk then checks the widened text; when nothing fits, the quote stays as given and
+ * is rejected as quote_too_short as before.
+ */
+function widen(p: Extracted, page: Page, ends: NameRef[], acrossLines = false): Extracted {
+  if (norm(p.quote).length >= MIN_QUOTE) return p;
+  const quote = widenQuote(p.quote, page.text, ends, { acrossLines });
+  return quote ? { ...p, quote, widened: true } : p;
+}
 
 const HONORIFIC = /^(?:(?:dr|prof|mr|mrs|ms|mx)\.?\s+)+/;
 
@@ -282,52 +307,72 @@ export function notAName(name: string, handle?: string): boolean {
   return normName(name) === "" || (!handle && !isPersonName(name));
 }
 
+export type DropReason = "no-name" | "no-quote" | "no-org-ring" | "cap" | "focal" | "is-a" | "no-full-name" | "dup";
+
+/**
+ * Orbit coverage fix 1: a name the orbit model returned that leaves with neither a person.near nor
+ * a rejection says why in the debug feed (tag "drop:<reason>"), so a thin run shows where its
+ * names went. Debug only; nothing else changes.
+ */
+function drop(ctx: StepCtx, page: Page, reason: DropReason, name: string) {
+  ctx.run.emit({ type: "debug", kind: "page", detail: { tag: `drop:${reason}`, cache: false, url: page.url, note: name.trim() } });
+}
+
 function dropNotAName(ctx: StepCtx, page: Page, name: string, handle?: string): boolean {
   if (!notAName(name, handle)) return false;
   ctx.run.emit({ type: "debug", kind: "page", detail: { tag: "skip:not-a-name", cache: false, url: page.url, note: name } });
   return true;
 }
 
-function onLinked(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, foundVia: string[], about = true, author: AuthorMatch | null = null) {
+function onLinked(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, foundVia: string[], about = true, author: AuthorMatch | null = null, ring2?: PageOpts["ring2"]) {
   const name = p.name.trim();
   const handle = p.handle?.trim() || undefined;
-  if (isFocal(focal, name) || dropNotAName(ctx, page, name, handle) || (!hasFullName(name) && !handle)) return;
+  if (isFocal(focal, name)) return drop(ctx, page, "focal", name);
+  if (dropNotAName(ctx, page, name, handle)) return;
+  if (!hasFullName(name) && !handle) return drop(ctx, page, "no-full-name", name);
   const fRef = refOf(focal);
 
   // A on a target's page: an A–D link, shown as "We think you know them" on D itself.
   if (focal.id !== "a" && isA(ctx, name, handle)) {
     const a = ctx.snap.people.a;
-    const ok = acceptEdge(p.quote, fRef, refOf(a), page.text, author);
+    const pa = widen(p, page, [fRef, refOf(a)]);
+    const ok = acceptEdge(pa.quote, fRef, refOf(a), page.text, author);
     // D42 follow-up: A's own post naming D ("I was on Maya Lee's show") is A speaking.
-    const byA = ok.ok ? null : byOther(page, p.quote, a, fRef);
-    if (!ok.ok && !byA) { reject(ctx, { url: page.url, from: focal.id, to: "a", quote: p.quote, reason: ok.reason }); return; }
-    const edge = storeLink(ctx, focal, "a", p, page, foundVia, byA, ok.ok ? ok.authorMatch : undefined);
-    if (edge) { ctx.snap.aLinked[focal.id] ??= edge.id; suggestFor(ctx, focal.id); }
+    const byA = ok.ok ? null : byOther(page, pa.quote, a, fRef);
+    if (!ok.ok && !byA) { reject(ctx, { url: page.url, from: focal.id, to: "a", quote: pa.quote, reason: ok.reason }, page.text, fRef, refOf(a)); return; }
+    const edge = storeLink(ctx, focal, "a", pa, page, foundVia, byA, ok.ok ? ok.authorMatch : undefined);
+    if (!edge) return drop(ctx, page, "dup", name);
+    ctx.snap.aLinked[focal.id] ??= edge.id;
+    suggestFor(ctx, focal.id);
     return;
   }
-  if (focal.id === "a" && isA(ctx, name, handle)) return;
+  if (focal.id === "a" && isA(ctx, name, handle)) return drop(ctx, page, "is-a", name);
 
   const pRef: NameRef = { name, aliases: handle ? [handle] : [] };
+  p = widen(p, page, [fRef, pRef]);
   const ok = acceptEdge(p.quote, fRef, pRef, page.text, author);
   // D42 follow-up: the other person wrote the page ("I just sat down with Ale Penno …" on their
   // own post). Tried only with what the mention itself would store; re-derived below once stored.
   const mention = { name, aliases: pRef.aliases, handles: handle ? [handle] : [], urls: [page.url] };
   const failed = ok.ok ? null : ok.reason;
   const tentative = failed ? byOther(page, p.quote, mention, fRef) : null;
-  if (failed && !tentative) { reject(ctx, { url: page.url, from: focal.id, to: name, quote: p.quote, reason: failed }); return; }
+  if (failed && !tentative) { reject(ctx, { url: page.url, from: focal.id, to: name, quote: p.quote, reason: failed }, page.text, fRef, pRef); return; }
   // The quote names A in full, but the page may be about a namesake (D35 follow-up).
   if (!about) { reject(ctx, { url: page.url, from: focal.id, to: name, quote: p.quote, reason: "not_about_a" }); return; }
   const { id: pid } = addMention(ctx, {
     name, ...(handle ? { handle } : {}), ...(p.role ? { role: p.role } : {}), ...(p.org ? { org: p.org } : {}),
     url: page.url, quote: p.quote,
   });
-  if (pid === focal.id) return;
-  if (pid === "a") { if (focal.id !== "a") onLinked(ctx, focal, page, { ...p, name: ctx.snap.people.a.name }, foundVia, about, author); return; }
+  if (pid === focal.id) return drop(ctx, page, "focal", name);
+  if (pid === "a") {
+    if (focal.id === "a") return drop(ctx, page, "is-a", name);
+    return onLinked(ctx, focal, page, { ...p, name: ctx.snap.people.a.name }, foundVia, about, author, ring2);
+  }
   // The eval re-derives the author from the stored person, so the stored person must reproduce it.
   const byP = tentative ? byOther(page, p.quote, ctx.snap.people[pid], fRef, name) : null;
-  if (failed && !byP) { reject(ctx, { url: page.url, from: focal.id, to: name, quote: p.quote, reason: failed }); return; }
+  if (failed && !byP) { reject(ctx, { url: page.url, from: focal.id, to: name, quote: p.quote, reason: failed }, page.text, fRef, pRef); return; }
   const edge = storeLink(ctx, focal, pid, p, page, foundVia, byP, ok.ok ? ok.authorMatch : undefined);
-  if (!edge) return;
+  if (!edge) return drop(ctx, page, "dup", name);
   // Before person.near goes out, so the chip arrives with its photo (#27).
   attachPhoto(ctx.snap.people[pid], page, name);
   if (focal.id === "a") {
@@ -336,7 +381,34 @@ function onLinked(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, foundVia
     return;
   }
   const [from, to] = edge.from === focal.id ? [refOf(focal), refOfPerson(ctx, pid, pRef)] : [refOfPerson(ctx, pid, pRef), refOf(focal)];
-  addNear(ctx, focal.id, pid, "linked", { edge, check: () => acceptEdge(edge.evidenceQuote, from, to, page.text, edge.authorMatch).ok });
+  const check = () => acceptEdge(edge.evidenceQuote, from, to, page.text, edge.authorMatch).ok;
+  if (ring2) addRing2(ctx, ring2.dId, focal.id, pid, edge, check);
+  else addNear(ctx, focal.id, pid, "linked", { edge, check });
+}
+
+/**
+ * D50: someone linked to `via`, a ring-1 person of target `dId`. A new person joins dId's list as
+ * ring 2 (person.near with via and depth 2); someone already around dId, a target or A gets only
+ * the edge (edge.added with via, so the UI can draw the link to `via`). The edge itself is stored
+ * already, through acceptEdge like every other (rule 1).
+ */
+function addRing2(ctx: StepCtx, dId: string, via: string, pid: string, edge: Edge, check: () => boolean) {
+  if (process.env.NODE_ENV !== "production" && !check()) {
+    ctx.run.emit({ type: "error", step: "orbit", message: `Dev check: an unverified ring-2 link to ${pid} was blocked`, recoverable: true });
+    return;
+  }
+  const list = (ctx.snap.near[dId] ??= []);
+  const targets = new Set(ctx.snap.targets.map(t => t.person.id));
+  const have = list.find(n => n.personId === pid);
+  if (have || pid === "a" || targets.has(pid)) {
+    if (have && !targets.has(pid)) ctx.run.emit({ type: "edge.added", dId, personId: pid, edge, via, depth: 2 });
+    return;
+  }
+  list.push({ personId: pid, ring: "linked", via, depth: 2 });
+  const st = states.get(ctx.run);
+  if (st && !st.inOrbit.has(pid)) { st.inOrbit.add(pid); ctx.bumpStats({ people: 1 }); }
+  ctx.run.emit({ type: "person.near", dId, ring: "linked", person: structuredClone(ctx.snap.people[pid]), edge, via, depth: 2 });
+  suggestFor(ctx, pid);
 }
 
 /**
@@ -347,33 +419,91 @@ function onLinked(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, foundVia
  * the author when a merge stored them under another spelling.
  */
 function byOther(page: Page, quote: string, who: { name: string; aliases: string[]; handles: string[]; urls?: string[] }, focalRef: NameRef, mentionName?: string): AuthorMatch | null {
-  const author = pageAuthorMatch(page, { name: who.name, aliases: who.aliases, handles: who.handles, urls: who.urls ?? [] });
+  const author = ownVoice(page) ? pageAuthorMatch(page, { name: who.name, aliases: who.aliases, handles: who.handles, urls: who.urls ?? [] }) : null;
   if (!author) return null;
   const ref: NameRef = { name: mentionName ?? who.name, aliases: [...who.aliases, ...who.handles, who.name] };
   const ok = acceptEdge(quote, ref, focalRef, page.text, author);
   return ok.ok && ok.authorMatch ? author : null;
 }
 
-function onOrg(ctx: StepCtx, focal: Focal, page: Page, p: Extracted) {
+function onOrg(ctx: StepCtx, focal: Focal, page: Page, foundVia: string[], p: Extracted) {
   const name = p.name.trim();
   const handle = p.handle?.trim() || undefined;
   const org = focal.org!;
-  if (isFocal(focal, name) || isA(ctx, name, handle) || dropNotAName(ctx, page, name, handle) || (!hasFullName(name) && !handle)) return;
+  if (isFocal(focal, name)) return drop(ctx, page, "focal", name);
+  if (isA(ctx, name, handle)) return drop(ctx, page, "is-a", name);
+  if (dropNotAName(ctx, page, name, handle)) return;
+  if (!hasFullName(name) && !handle) return drop(ctx, page, "no-full-name", name);
   const pRef: NameRef = { name, aliases: handle ? [handle] : [] };
+  // A roster prints one name per line, so the widened run may span lines; it must still name
+  // the target too, and orgEvidenceOk (unchanged) still wants the org within 600 characters.
+  p = widen(p, page, [refOf(focal), pRef], true);
   if (!orgEvidenceOk(p.quote, pRef, org, page.text)) {
-    reject(ctx, { url: page.url, from: focal.id, to: name, quote: p.quote, reason: orgRejectReason(p.quote, pRef, page.text) });
+    reject(ctx, { url: page.url, from: focal.id, to: name, quote: p.quote, reason: orgRejectReason(p.quote, pRef, page.text) }, page.text, null, pRef);
+    addSeen(ctx, focal, page, p, "org_check");
     return;
   }
   const { id: pid } = addMention(ctx, {
     name, ...(handle ? { handle } : {}), ...(p.role ? { role: p.role } : {}), org, url: page.url, quote: p.quote,
   });
-  if (pid === focal.id || pid === "a") return;
+  if (pid === focal.id || pid === "a") return drop(ctx, page, pid === "a" ? "is-a" : "focal", name);
   const person = ctx.snap.people[pid];
   attachPhoto(person, page, name);
-  const evidence = { url: page.url, quote: p.quote };
+  const evidence = { url: page.url, quote: p.quote, ...(p.widened ? { quoteWidened: true as const } : {}) };
   person.orgEvidence ??= evidence;
   person.org ??= org;
-  addNear(ctx, focal.id, pid, "org", { orgEvidence: evidence, check: () => orgEvidenceOk(evidence.quote, refOfPerson(ctx, pid, pRef), org, page.text) });
+  // The target's own words naming them: an edge as well, so the person.near goes out once, linked.
+  const author = teammateOnOwnPage(p.quote, focal, refOfPerson(ctx, pid, pRef), page);
+  const edge = author ? storeEdge(ctx, focal.id, pid, "worked_with", page, p.quote, foundVia, { authorMatch: author, focalId: focal.id, speaker: focal.id, widened: p.widened }) : undefined;
+  if (edge) addNear(ctx, focal.id, pid, "linked", { edge, check: () => acceptEdge(edge.evidenceQuote, refOf(focal), refOfPerson(ctx, pid, pRef), page.text, edge.authorMatch).ok });
+  else addNear(ctx, focal.id, pid, "org", { orgEvidence: evidence, check: () => orgEvidenceOk(evidence.quote, refOfPerson(ctx, pid, pRef), org, page.text) });
+}
+
+/**
+ * D60: a name on a fetched page about the target's org that failed only the org check, or was cut
+ * by the per-page cap, is listed as seen: unverified, with its url and quote. The quote must be on
+ * the page and name them (verifyQuote, unchanged), so the only thing unproven is the org. A seen
+ * name is never a Person, never near, never an edge and never counted (rules 1 and 2); tapping it
+ * runs the known-name check (#29), and only what that proves joins the orbit. One entry per name
+ * per run, none for someone already in the index, at most MAX_SEEN_PER_TARGET per target.
+ */
+function addSeen(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, why: Seen["why"]) {
+  if (page.via === "snippet" || !ctx.snap.targets.some(t => t.person.id === focal.id)) return;
+  const name = p.name.trim();
+  if (!hasFullName(name) || notAName(name) || isFocal(focal, name) || isA(ctx, name)) return;
+  if (!verifyQuote(p.quote, page.text).ok || findName(name, [], p.quote) < 0) return;
+  const key = normName(name);
+  const known = (n: string) => normName(n) === key;
+  if (Object.values(ctx.snap.people).some(x => [x.name, ...x.aliases].some(known))) return;
+  const all = (ctx.snap.seen ??= {});
+  if (Object.values(all).some(list => list.some(s => known(s.name)))) return;
+  const list = (all[focal.id] ??= []);
+  if (list.length >= MAX_SEEN_PER_TARGET) return;
+  const role = p.role?.trim();
+  const seen: Seen = { name, ...(role ? { role } : {}), url: page.url, quote: p.quote.trim(), why };
+  list.push(seen);
+  ctx.run.emit({ type: "person.seen", dId: focal.id, seen: structuredClone(seen) });
+}
+
+// A reshare or repost carries someone else's post under the sharer's name and URL, so its "I"
+// and "we" may be the original author's (live: Paul Nuschke's reshare of Eytan Seidman's hiring
+// post). Such a page is nobody's own voice: no D42 author match, either end.
+const RESHARE = /\b(?:reshared|reposted) from\b|\breposted this\b/i;
+export const ownVoice = (page: Pick<Page, "text">) => !RESHARE.test(page.text);
+
+/**
+ * D42 follow-up 2: an org-ring quote on the target's own page, in the target's own voice, that
+ * names the colleague ("I work with Nicolas Grasset on analytics", "my teammate Jo Roe") is a
+ * direct link, not only a shared employer. Returns the author match when the quote passes
+ * acceptEdge exactly as D42 defines it (pageAuthorMatch on the target, first person, no other
+ * voice, the colleague named inside the quote); never on a team page (pageAuthorMatch), a roster
+ * line (no first person) or a reshare. The person keeps their orgEvidence as well.
+ */
+export function teammateOnOwnPage(quote: string, focal: Focal, mention: NameRef, page: Pick<Page, "url" | "title" | "text">): AuthorMatch | null {
+  if (!ownVoice(page)) return null;
+  const author = pageAuthorMatch(page, { ...refOf(focal), handles: focal.handles, urls: focal.urls ?? [] });
+  if (!author || !firstPersonByAuthor(quote) || findName(mention.name, mention.aliases, quote) < 0) return null;
+  return acceptEdge(quote, refOf(focal), mention, page.text, author).ok ? author : null;
 }
 
 function orgRejectReason(quote: string, who: NameRef, text: string) {
@@ -399,11 +529,27 @@ export function orient(focalId: string, pid: string, relation: string, direction
   return byOtherAuthor ? [pid, focalId] : [focalId, pid];
 }
 
+// D50 follow-up: the orbit model read "Every week, Nathan Bush … will share the news" as Gavin
+// hosting Nathan, and a town-hall recap as "collaborated". The quote must carry the verb: a
+// hosting word for hosted / guest_of, a making-together word for collaborated / worked_with.
+const HOSTING = /\b(?:host(?:s|ed|ing)?|co-?host(?:s|ed)?|interview(?:s|ed|ing)?|sits? down with|sat down with|joined (?:us|me)|joins (?:us|me)|guests?|on the (?:show|podcast|pod|stream|livestream|channel)|episodes?|podcast|having me|had me on)\b/i;
+const MAKING = /\b(?:built|build(?:s|ing)?|made|launch(?:ed|es|ing)?|co-?found(?:ed|ers?|ing)|co-?wr(?:ote|itten|iting)|co-?author(?:s|ed)?|co-?creat(?:ed|ors?)|co-?produc(?:ed|ers?)|work(?:s|ed|ing)? (?:on|with|together|alongside)|partner(?:s|ed|ing|ship)?|collab\w*|teamed up|(?:filmed|recorded|shot|created|wrote|produced|designed|developed|ran|organi[sz]ed|started)\b.{0,80}\btogether)\b/i;
+const NEEDS: Partial<Record<Relation, RegExp>> = { hosted: HOSTING, guest_of: HOSTING, collaborated: MAKING, worked_with: MAKING };
+// A downgraded link is a mention, not a tie: it scores like a weak "other".
+export const DOWNGRADE_FACTOR = 0.6;
+
+/** The relation the quote supports: the model's, or "other" when the quote has no verb for it. */
+export function groundRelation(relation: Relation, quote: string): { relation: Relation; downgraded: boolean } {
+  const re = NEEDS[relation];
+  return re && !re.test(quote) ? { relation: "other", downgraded: true } : { relation, downgraded: false };
+}
+
 // One link from this page between the focal person and `pid`, oriented and stored.
 function storeLink(ctx: StepCtx, focal: Focal, pid: string, p: Extracted, page: Page, foundVia: string[], byOtherAuthor: AuthorMatch | null, focalAuthor?: AuthorMatch): Edge | undefined {
-  const [from, to] = orient(focal.id, pid, p.relation, p.direction, !!byOtherAuthor);
+  const g = groundRelation(toRelation(p.relation), p.quote);
+  const [from, to] = orient(focal.id, pid, g.relation, p.direction, !!byOtherAuthor);
   const speaker = byOtherAuthor ? pid : focalAuthor ? focal.id : undefined;
-  return storeEdge(ctx, from, to, p.relation, page, p.quote, foundVia, { authorMatch: byOtherAuthor ?? focalAuthor, focalId: focal.id, speaker });
+  return storeEdge(ctx, from, to, g.relation, page, p.quote, foundVia, { authorMatch: byOtherAuthor ?? focalAuthor, focalId: focal.id, speaker, widened: p.widened, downgraded: g.downgraded });
 }
 
 const refById = (ctx: StepCtx, id: string): NameRef => {
@@ -427,7 +573,7 @@ export function directedEdge(quote: string, e: { from: string; to: string; relat
 // replaces the stored fields in place (the id other records point at stays); the same quote for
 // the same pair on a mirror host only adds that url to `alsoAt`. Either way it returns
 // undefined, so no second person.near or edge.added goes out.
-type StoreOpts = { authorMatch?: AuthorMatch; focalId: string; speaker?: string };
+type StoreOpts = { authorMatch?: AuthorMatch; focalId: string; speaker?: string; widened?: true; downgraded?: boolean };
 
 function storeEdge(ctx: StepCtx, from: string, to: string, relation: string, page: Page, quote: string, foundVia: string[], o: StoreOpts): Edge | undefined {
   const rel = toRelation(relation);
@@ -442,10 +588,11 @@ function storeEdge(ctx: StepCtx, from: string, to: string, relation: string, pag
     evidenceUrl: page.url, evidenceQuote: quote.trim(),
     evidenceVia: page.via === "snippet" ? "snippet" : "page",
     pageDate: page.date,
-    confidence: Math.round(edgeConfidence(rel, page.date) * 1000) / 1000,
+    confidence: Math.round(edgeConfidence(rel, page.date) * (o.downgraded ? DOWNGRADE_FACTOR : 1) * 1000) / 1000,
     foundVia: [...foundVia],
     ...(o.authorMatch ? { authorMatch: o.authorMatch } : {}),
     ...(display && display !== quote.trim() ? { displayQuote: display } : {}),
+    ...(o.widened ? { quoteWidened: true as const } : {}),
   };
   const key = edgeKey(edge);
   const have = ctx.snap.edges.find(e => edgeKey(e) === key);
@@ -513,7 +660,6 @@ export function suggestFor(ctx: StepCtx, pid: string) {
 
 // ---- Direction and receipts (D43 follow-up 2) ----
 
-type Span = { at: number; end: number };
 
 // Where the quote names this person: a full form first (name, alias, first + last, honorific
 // and credentials stripped); only if none, a first or last name of 3+ letters ("Ale with Glen
@@ -598,28 +744,6 @@ export function hostOf(quote: string, a: NameRef, b: NameRef, speaker?: "a" | "b
   return "unknown";
 }
 
-const DISPLAY_MAX = 320;
-// "Dr." / "St." / an initial is not a sentence end.
-const ABBREV = /(?:^|[^a-z])(?:dr|mr|mrs|ms|mx|prof|st|jr|sr|vs|etc|inc|ltd|co|no|fig|e\.g|i\.e|[a-z])\.$/i;
-
-// Sentence spans of the page text, original characters, split at . ! ? (plus closing quotes) or a newline.
-function sentenceSpans(text: string): Span[] {
-  const out: Span[] = [];
-  let start = 0;
-  const push = (end: number) => {
-    const raw = text.slice(start, end);
-    const lead = raw.length - raw.trimStart().length, trail = raw.length - raw.trimEnd().length;
-    if (raw.trim()) out.push({ at: start + lead, end: end - trail });
-    start = end;
-  };
-  for (const m of text.matchAll(/[.!?]+["'”’)\]]*(?=\s)|\n+/g)) {
-    if (m[0][0] !== "\n" && ABBREV.test(text.slice(Math.max(start, m.index! - 6), m.index! + 1))) continue;
-    push(m.index! + m[0].length);
-  }
-  push(text.length);
-  return out;
-}
-
 // The quote's place in the original text: exact, or ignoring case and runs of whitespace.
 function locate(quote: string, text: string): Span | null {
   const q = quote.trim();
@@ -658,7 +782,7 @@ export function displayQuoteFor(quote: string, text: string, other: NameRef, foc
     for (let k = i; k < Math.min(spans.length, i + 4); k++) {
       if (at!.at - spans[j].at > NEAR || spans[k].end - at!.at > NEAR) continue;
       const run = text.slice(spans[j].at, spans[k].end).replace(/\s+/g, " ").trim();
-      if (run.length > DISPLAY_MAX || (best && run.length >= best.length)) continue;
+      if (run.length > WIDEN_MAX || (best && run.length >= best.length)) continue;
       if (named(run, other) && named(run, focal)) best = run;
     }
   }

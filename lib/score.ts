@@ -71,8 +71,13 @@ export type OrgLink = { strength: number; weakOrg: boolean };
 
 // Is this a company path through a university or very large org? (Path has no field for it, so
 // step 6 asks again when it explains the path.)
-export const weakOrgPath = (path: Path, people: Record<string, Person>, dSourceUrl?: string) =>
-  path.kind === "company" && companyLink(people[path.nodes[1]], people[path.nodes.at(-1)!], people, dSourceUrl).weakOrg;
+export const weakOrgPath = (path: Path, people: Record<string, Person>, dSourceUrl?: string) => {
+  if (path.kind === "chain" && path.orgLink) {
+    const i = path.orgLink;
+    return companyLink(people[path.nodes[i]], people[path.nodes[i + 1]], people, i === path.nodes.length - 2 ? dSourceUrl : undefined).weakOrg;
+  }
+  return path.kind === "company" && companyLink(people[path.nodes[1]], people[path.nodes.at(-1)!], people, dSourceUrl).weakOrg;
+};
 
 // The B–D strength of a shared org. Full weight for a normal company, or when B's org evidence
 // is the very page D was found on (a lab's team page: they are on the same team). A very large
@@ -93,16 +98,23 @@ export const closenessStrength = (c: 1 | 2 | 3) => ({ 3: 1, 2: .7, 1: .45 } as c
 export const finalCloseness = (k: Know, n?: ParsedNote) =>
   Math.max(1, Math.min(3, k.closeness + (n?.closenessAdjust ?? 0))) as 1 | 2 | 3;
 
+// Each hop past B → D costs this much (D50, the v2 value): a chain A → B → C → D outranks a
+// one-hop path only when that path is weak (a 0.12 same-company link), never a strong one.
+export const HOP_PENALTY = 0.6;
+
+/** score = fit × weakest link × HOP_PENALTY per hop past the second × 0.5 when hesitant. */
 export function scorePath(fit: number, s: number[], hesitant: boolean) {
-  return fit * Math.min(...s) * (hesitant ? .5 : 1);
+  return fit * Math.min(...s) * HOP_PENALTY ** Math.max(0, s.length - 2) * (hesitant ? .5 : 1);
 }
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 
-// Ties: higher sum of link strengths, then fewer nodes. Variety: ≤ 2 per D and ≤ 2 per B.
+// Ties: a chain after a shorter path (its extra hop would win the sum), then higher sum of link
+// strengths, then fewer nodes. Variety: ≤ 2 per D and ≤ 2 per B.
+const isChain = (p: Path) => (p.kind === "chain" ? 1 : 0);
 export function pickTop(paths: Path[], n = 5): Path[] {
   const sorted = [...paths].sort((a, b) =>
-    b.score - a.score || sum(b.linkStrengths) - sum(a.linkStrengths) || a.nodes.length - b.nodes.length);
+    b.score - a.score || isChain(a) - isChain(b) || sum(b.linkStrengths) - sum(a.linkStrengths) || a.nodes.length - b.nodes.length);
   const perD = new Map<string, number>(), perB = new Map<string, number>();
   const out: Path[] = [];
   for (const p of sorted) {
@@ -116,11 +128,14 @@ export function pickTop(paths: Path[], n = 5): Path[] {
   return out;
 }
 
-// Edges that join B and D (a path's edges also carry A–B receipts, which don't count here).
-export const linkEdges = (path: Path) => {
-  const [x, y] = path.nodes.slice(-2);
+// Edges that join nodes[i] and nodes[i + 1] (a path's edges also carry A–B receipts).
+export const hopEdges = (path: Path, i: number) => {
+  const [x, y] = [path.nodes[i], path.nodes[i + 1]];
   return path.edges.filter(e => (e.from === x && e.to === y) || (e.from === y && e.to === x));
 };
+
+// Edges that join the last two people: B and D, or C and D on a chain.
+export const linkEdges = (path: Path) => hopEdges(path, path.nodes.length - 2);
 
 export const RELATION_PHRASE: Record<Relation, string> = {
   cofounded: "co-founded together", worked_with: "worked together", same_team: "on the same team",
@@ -134,6 +149,7 @@ const domainOf = (url: string) => { try { return new URL(url).hostname.replace(/
 
 // The label for the weakest link (05 § Step 6). Uses path.linkStrengths, so rate the path first.
 // weakOrg (D46): a company path through a very large org reads "both at", never "works at".
+// A chain (D50) labels its weakest hop the same way: "Nicolas → Priya: co-authored (arxiv.org)".
 export function weakestLabel(path: Path, people: Record<string, Person>, knows: Record<string, Know>, weakOrg = false): string {
   const s = path.linkStrengths;
   const index = s.length ? s.indexOf(Math.min(...s)) : 0;
@@ -142,14 +158,16 @@ export function weakestLabel(path: Path, people: Record<string, Person>, knows: 
     const how = knows[first]?.closeness === 3 ? "well" : "a bit";
     return `You → ${firstName(people[first])}: you know them ${how}`;
   }
-  const [, B, D] = path.nodes;
-  const org = people[D]?.org ?? people[B]?.org ?? "the same org";
-  if (path.kind === "company" && weakOrg) return `${firstName(people[B])} and ${firstName(people[D])} are both at ${org}, a large organisation`;
-  if (path.kind === "company") return `${firstName(people[B])} works at ${org}`;
-  const best = [...linkEdges(path)].sort((a, b) => b.confidence - a.confidence)[0];
-  if (!best) return `${firstName(people[B])} → ${firstName(people[D])}`;
-  if (best.evidenceVia === "screenshot") return `${firstName(people[B])} → ${firstName(people[D])}: mutual connection (your screenshot)`;   // D29
-  return `${firstName(people[B])} → ${firstName(people[D])}: ${RELATION_PHRASE[best.relation]} (${domainOf(best.evidenceUrl)})`;
+  const [X, Y] = [people[path.nodes[index]], people[path.nodes[index + 1]]];
+  const orgHop = path.kind === "company" || (path.kind === "chain" && path.orgLink === index);
+  const org = Y?.org ?? X?.org ?? "the same org";
+  if (orgHop && weakOrg) return `${firstName(X)} and ${firstName(Y)} are both at ${org}, a large organisation`;
+  if (orgHop) return `${firstName(X)} works at ${org}`;
+  const best = [...hopEdges(path, index)].sort((a, b) => b.confidence - a.confidence)[0];
+  if (!best) return `${firstName(X)} → ${firstName(Y)}`;
+  if (best.evidenceVia === "screenshot") return `${firstName(X)} → ${firstName(Y)}: mutual connection (your screenshot)`;   // D29
+  if (best.evidenceVia === "linkedin") return `${firstName(X)} → ${firstName(Y)}: LinkedIn mutual (your LinkedIn)`;   // D54
+  return `${firstName(X)} → ${firstName(Y)}: ${RELATION_PHRASE[best.relation]} (${domainOf(best.evidenceUrl)})`;
 }
 
 export type RateCtx = {
@@ -168,18 +186,30 @@ export function ratePath(path: Path, ctx: RateCtx): Path {
   const know = ctx.knows[first];
   const note = ctx.notes?.[first];
   const a = know ? closenessStrength(finalCloseness(know, note)) : 0;
-  const [B, D] = [ctx.people[first], ctx.people[path.nodes.at(-1)!]];
-  const org = path.kind === "known" ? null : companyLink(B, D, ctx.people, ctx.dSourceUrl);
-  // A verified edge and a shared org are not added together (D46): the edge decides, and the
-  // shared org is only a floor, so a direct path never rates below the company path it replaced.
-  const link = path.kind === "company" ? org!.strength
-    : Math.max(publicStrength(linkEdges(path)), sharesOrg(B, D) ? org!.strength : 0);
-  const linkStrengths = path.kind === "known" ? [a] : [a, link];
+  let links: number[], weakOrg = false;
+  if (path.kind === "known") links = [];
+  else if (path.kind === "chain") {
+    // Each hop on its own: the edge, with a shared org as its floor, or the org link itself (D46).
+    links = path.nodes.slice(1, -1).map((_, k) => {
+      const i = k + 1, [X, Y] = [ctx.people[path.nodes[i]], ctx.people[path.nodes[i + 1]]];
+      const org = companyLink(X, Y, ctx.people, i === path.nodes.length - 2 ? ctx.dSourceUrl : undefined);
+      if (path.orgLink === i) { weakOrg ||= org.weakOrg; return org.strength; }
+      return Math.max(publicStrength(hopEdges(path, i)), sharesOrg(X, Y) ? org.strength : 0);
+    });
+  } else {
+    const [B, D] = [ctx.people[first], ctx.people[path.nodes.at(-1)!]];
+    const org = companyLink(B, D, ctx.people, ctx.dSourceUrl);
+    // A verified edge and a shared org are not added together (D46): the edge decides, and the
+    // shared org is only a floor, so a direct path never rates below the company path it replaced.
+    links = [path.kind === "company" ? org.strength : Math.max(publicStrength(linkEdges(path)), sharesOrg(B, D) ? org.strength : 0)];
+    weakOrg = path.kind === "company" && org.weakOrg;
+  }
+  const linkStrengths = [a, ...links];
   const hesitant = note?.willingToAsk === false;
   const flags: Path["flags"] = [];
   if (hesitant) flags.push("unsure");
   if (note?.lastContact === "years_ago") flags.push("dormant");     // a badge only (D22)
   const rated = { ...path, fit: ctx.fit, linkStrengths, score: scorePath(ctx.fit, linkStrengths, hesitant), flags };
   const index = linkStrengths.indexOf(Math.min(...linkStrengths));
-  return { ...rated, weakest: { index, label: weakestLabel(rated, ctx.people, ctx.knows, path.kind === "company" && org!.weakOrg) } };
+  return { ...rated, weakest: { index, label: weakestLabel(rated, ctx.people, ctx.knows, weakOrg) } };
 }

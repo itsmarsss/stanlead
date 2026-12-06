@@ -3,6 +3,7 @@
 // 90: A's links plus 2-3 searches, at most 8 pages, extracted with the orbit prompt (focal = A,
 // no org ring). A checked A-person edge goes into snap.aLinked; when that person is also in a
 // target's orbit, extract.ts emits person.suggested. It only suggests: a path needs a tap.
+import { fetchPage, retryViaJina } from "../fetchPage";
 import { isLinkInBio } from "../handles";
 import { normHandle, normName, normOrg } from "../people";
 import { registerOrbitWork, type OrbitQueue } from "../queue";
@@ -95,6 +96,18 @@ async function ownUrls(st: OrbitState, links: string[]): Promise<Set<string>> {
   return new Set([...links, ...linked].map(canonicalUrl));
 }
 
+/**
+ * One of A's own links, read (usually a cache hit from step 1) and, when that read failed, tried
+ * once more through Jina alone (D58), so processResult finds the page in the cache. Never for a
+ * snippet-only domain such as linkedin.com (rule 6): retryViaJina refuses those.
+ */
+export async function ownPageOrJina(ctx: StepCtx, url: string): Promise<void> {
+  const focal = [ctx.snap.people.a?.name ?? ctx.snap.profile.name];
+  const got = await soft(() => fetchPage(url, undefined, { signal: ctx.signal, focal, h: ctx.run }), null);
+  if (got || ctx.signal.aborted) return;
+  await soft(() => retryViaJina(url, { signal: ctx.signal, focal, h: ctx.run }), null);
+}
+
 export function asideWork(q: OrbitQueue, ctx: StepCtx) {
   const st = orbitState(ctx);
   const a = ctx.snap.people.a;
@@ -104,7 +117,10 @@ export function asideWork(q: OrbitQueue, ctx: StepCtx) {
   const about = async (p: Page, url: string) => pageAboutA(ctx.snap, p, url, await ownUrls(st, links));
   const page = (r: { url: string; snippet?: string; title?: string; publishedDate?: string }, via: string, own = false) => ({
     priority: ASIDE_PRIORITY, kind: "aside" as const,
-    run: async () => { await processResult(ctx, st, focal(), r, { capKey: "aside", allowOrgRing: false, foundVia: [via], ...(own ? {} : { about }) }); },
+    run: async () => {
+      if (own) await ownPageOrJina(ctx, r.url);
+      await processResult(ctx, st, focal(), r, { capKey: "aside", allowOrgRing: false, foundVia: [via], ...(own ? {} : { about }) });
+    },
   });
 
   // A's own links were read (and cached) in step 1, so these cost one extraction each.

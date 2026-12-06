@@ -1,23 +1,50 @@
 @import "tailwindcss";
 
-/* Tokens (06 § Visual design, D32). Calm and modern: a white page, one sans (Inter), hairline
-   borders and soft shadows, one radius for cards (16 px) and one for controls (12 px), and an
-   8 px spacing scale. The accent is used sparingly: the chosen path, known chips, the ladder's
-   current rung and the primary button. Every text colour pair meets WCAG AA (accent on white
-   4.9:1, muted on white 5.4:1, muted on soft 5.0:1). */
+/* Tokens: ONE palette, built from #594DE5 (dev/brand/palette.md is the source of truth; checked
+   for WCAG AA by scripts/contrast.ts). Light by default; dark follows the OS unless the user picked
+   light ([data-theme="light"]), and [data-theme="dark"] forces it (lib/client/theme.ts). Older
+   token names (--paper, --cream, --butter, --dot*, --g-*) are aliases onto the palette. */
 :root {
-  --bg: #FFFFFF;  --surface: #FFFFFF;  --ink: #222222;  --muted: #6A6A6A;  --line: #EBEBEB;
-  --soft: #F7F7F7;
-  --accent: #D61F69;  --accent-strong: #B5145A;  --accent-soft: #FDECF3;
-  --ok: #15803D;  --ok-soft: #EDF7F0;  --warn: #B45309;  --warn-soft: #FDF4E7;
-  --radius: 16px;  --radius-sm: 12px;
-  --shadow: 0 1px 2px rgb(0 0 0 / .04), 0 2px 8px rgb(0 0 0 / .05);
+  --accent: #594DE5;  --accent-strong: #4638C9;  --accent-soft: #EEECFD;  --accent-text: #4F43D6;  --on-accent: #FFFFFF;
+  --bg: #F6F6FB;  --surface: #FFFFFF;  --soft: #EFEEF8;  --ink: #16142B;  --muted: #5D5A73;  --line: #E1E0EE;
+  --ok: #13733A;  --ok-soft: #E8F5EC;  --warn: #A14A07;  --warn-soft: #FDF2E2;  --err: #D12B1F;
+  --shade: #16142B;   /* shadows only, always at low alpha */
+  color-scheme: light;
+  /* Aliases kept for the code that uses them: no other hues. */
+  --paper: var(--bg);  --cream: var(--surface);  --butter: var(--accent-soft);  --lime: var(--accent-soft);
+  --g-base: var(--bg);  --g-ink: var(--ink);  --g-dim: var(--muted);  --g-faint: color-mix(in srgb, var(--ink) 30%, transparent);
+  --g-indigo: var(--accent);  --g-mint: var(--accent);  --g-err: var(--err);
+  /* Halftone: dots tinted from the ink and the accent, texture only. */
+  --dot: color-mix(in srgb, var(--ink) 22%, transparent);  --dot-soft: color-mix(in srgb, var(--ink) 8%, transparent);
+  --dot-accent: color-mix(in srgb, var(--accent) 45%, transparent);
+  --ht-r: 1.4px;  --ht-grid: 7px;
+  /* Outlines (palette.md): hairlines in --line, soft --shade shadows, no hard offset shadows. */
+  --shadow: 0 1px 2px color-mix(in srgb, var(--shade) 5%, transparent);
+  --shadow-lift: 0 1px 2px color-mix(in srgb, var(--shade) 4%, transparent), 0 16px 36px -20px color-mix(in srgb, var(--shade) 18%, transparent);
+  --radius: 20px;  --radius-sm: 14px;  --bubble: 22px;
   --spring: cubic-bezier(.34, 1.56, .64, 1);
   --ease-out: cubic-bezier(.22, 1, .36, 1);   /* every entrance eases out (no overshoot) */
-  --shadow-lift: 0 2px 4px rgb(0 0 0 / .04), 0 8px 24px rgb(0 0 0 / .10);
   --font: var(--font-body), Inter, system-ui, sans-serif;
+  --round: var(--font);  --shout: var(--font);
+  --serif: var(--font-serif), "Playfair Display", Georgia, serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   --page: 1280px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --accent: #6C61EE;  --accent-strong: #5D51E6;  --accent-soft: rgb(89 77 229 / .20);  --accent-text: #A59EF8;  --on-accent: #FFFFFF;
+    --bg: #0E0D1A;  --surface: #17162A;  --soft: #1F1D35;  --ink: #F2F1FA;  --muted: #A6A3BD;  --line: #2C2A44;
+    --ok: #4ADE80;  --ok-soft: rgb(74 222 128 / .14);  --warn: #FBBF24;  --warn-soft: rgb(251 191 36 / .14);  --err: #F87171;
+    --shade: #000000;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --accent: #6C61EE;  --accent-strong: #5D51E6;  --accent-soft: rgb(89 77 229 / .20);  --accent-text: #A59EF8;  --on-accent: #FFFFFF;
+  --bg: #0E0D1A;  --surface: #17162A;  --soft: #1F1D35;  --ink: #F2F1FA;  --muted: #A6A3BD;  --line: #2C2A44;
+  --ok: #4ADE80;  --ok-soft: rgb(74 222 128 / .14);  --warn: #FBBF24;  --warn-soft: rgb(251 191 36 / .14);  --err: #F87171;
+  --shade: #000000;
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -30,6 +57,9 @@
   --color-accent: var(--accent);
   --color-accent-strong: var(--accent-strong);
   --color-accent-soft: var(--accent-soft);
+  --color-accent-text: var(--accent-text);
+  --color-on-accent: var(--on-accent);
+  --color-err: var(--err);
   --color-ok: var(--ok);
   --color-ok-soft: var(--ok-soft);
   --color-warn: var(--warn);
@@ -39,11 +69,21 @@
   --shadow-card: var(--shadow);
   --shadow-lift: var(--shadow-lift);
   --font-sans: var(--font);
-  --font-display: var(--font);
+  --font-display: var(--round);
+  --color-butter: var(--butter);
+  --color-paper: var(--paper);
+  --color-cream: var(--cream);
   --font-mono: var(--mono);
 }
 
 html, body { background: var(--bg); color: var(--ink); font-family: var(--font); }
+body { background: transparent; }
+/* Every page sits on the guide's paper, with accent halftone printed into two corners (D34).
+   One fixed layer behind everything (app/layout.tsx), so it never sits under a card's text. */
+.page-ht { position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--accent) 42%, transparent) 2.2px, transparent 2.9px); background-size: 13px 13px;
+  -webkit-mask-image: radial-gradient(ellipse 40% 45% at 0% 100%, #000 5%, transparent 70%), radial-gradient(ellipse 35% 35% at 100% 0%, #000 0%, transparent 70%);
+  mask-image: radial-gradient(ellipse 40% 45% at 0% 100%, #000 5%, transparent 70%), radial-gradient(ellipse 35% 35% at 100% 0%, #000 0%, transparent 70%); }
 /* Projector sizes: body text at least 16 px. */
 body { font-size: 16px; line-height: 1.5; -webkit-tap-highlight-color: transparent; }
 h1, h2, h3 { letter-spacing: -0.01em; }
@@ -62,8 +102,14 @@ h1, h2, h3 { letter-spacing: -0.01em; }
   @media (min-width: 640px) { .page { padding-inline: 24px; } }
   @media (min-width: 1024px) { .page { padding-inline: 40px; } }
 
-  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
-  .card-raised { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-lift); }
+  /* Cards: white on paper, one ink outline, and a halftone dot shadow offset down-right (D34).
+     The shadow is a pseudo-element clipped to the L-shaped strip outside the card, so it never
+     sits under the card's own content and survives transforms. */
+  .card, .card-raised, .ht-shadow { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .card-raised { box-shadow: var(--shadow-lift); }
+  .card::before, .card-raised::before, .ht-shadow::before { content: none; }
+  /* Cards that must clip their content (the orbit, scrolling lists) keep room for the shadow. */
+  .card.overflow-hidden, .card-raised.overflow-hidden { overflow: clip; overflow-clip-margin: 12px; }
   .btn {
     display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
     min-height: 44px; padding: .5rem 1rem; border-radius: var(--radius-sm);
@@ -72,27 +118,36 @@ h1, h2, h3 { letter-spacing: -0.01em; }
   }
   .btn:active:not(:disabled) { transform: scale(.98); }
   .btn:disabled { opacity: .5; cursor: not-allowed; }
-  .btn-primary { background: var(--accent); color: #fff; }
+  /* Primary and ink buttons are toon plates: an ink outline and a hard ink shadow they press into. */
+  .btn-primary, .btn-ink { border: 1.5px solid transparent; box-shadow: var(--shadow); }
+  .btn-outline { border: 1.5px solid var(--line); box-shadow: var(--shadow); }
+  .btn-outline:hover:not(:disabled) { border-color: color-mix(in srgb, var(--ink) 35%, transparent); }
+  .btn-primary:active:not(:disabled), .btn-ink:active:not(:disabled), .btn-outline:active:not(:disabled) { box-shadow: none; }
+  .btn-primary { background: var(--accent); color: var(--on-accent); }
   .btn-primary:hover:not(:disabled) { background: var(--accent-strong); }
-  .btn-ink { background: var(--ink); color: #fff; }
-  .btn-ink:hover:not(:disabled) { background: #000; }
-  .btn-outline { background: var(--surface); color: var(--ink); border: 1px solid var(--ink); }
+  .btn-ink { background: var(--ink); color: var(--bg); }
+  .btn-ink:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 85%, var(--bg)); }
+  .btn-outline { background: var(--surface); color: var(--ink); }
   .btn-outline:hover:not(:disabled) { background: var(--soft); }
   .btn-ghost { color: var(--ink); padding-inline: .75rem; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: transparent; }
   .btn-ghost:hover:not(:disabled) { background: var(--soft); }
   .btn-sm { min-height: 36px; padding: .375rem .875rem; font-size: 14px; }
   .btn-lg { min-height: 52px; padding: .75rem 1.5rem; font-size: 16px; }
   .field {
-    width: 100%; background: var(--surface); border: 1px solid #B0B0B0; border-radius: var(--radius-sm);
+    width: 100%; background: var(--surface); border: 1.5px solid color-mix(in srgb, var(--ink) 22%, transparent); border-radius: var(--radius-sm);
     padding: .75rem 1rem; outline: none; transition: border-color .2s, box-shadow .2s;
   }
   .field:focus { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
-  .field::placeholder { color: #6A6A6A; }
+  .field::placeholder { color: var(--muted); }
   .label { display: block; font-size: 14px; font-weight: 600; }
   .eyebrow { font-size: 13px; font-weight: 600; color: var(--muted); }
   .section-title { font-size: 22px; font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; }
-  /* Skeletons: grey blocks that stand in for content while it loads. */
-  .skeleton { background: linear-gradient(90deg, var(--soft) 0%, #EFEFEF 50%, var(--soft) 100%); background-size: 200% 100%; animation: sheen 1.4s ease-in-out infinite; border-radius: 8px; }
+  /* Skeletons: soft blocks with a halftone sheen that drifts across while content loads. */
+  .skeleton { position: relative; overflow: hidden; background-color: var(--soft); border-radius: 8px; }
+  .skeleton::after { content: ""; position: absolute; inset: 0; background-image: radial-gradient(circle, var(--dot-soft) 1.3px, transparent 2px);
+    background-size: 7px 7px; -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 40%, #000 60%, transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0%, #000 40%, #000 60%, transparent 100%); mask-size: 200% 100%; -webkit-mask-size: 200% 100%;
+    animation: ht-sheen 1.6s ease-in-out infinite; }
   .hover-lift { transition: box-shadow .2s ease, transform .35s var(--spring); }
   .hover-lift:hover { box-shadow: var(--shadow-lift); transform: translateY(-2px); }
   /* Playful but quiet hover states (D33): a springy lift, an icon that pops like a sticker, a
@@ -106,6 +161,68 @@ h1, h2, h3 { letter-spacing: -0.01em; }
   @media (hover: none) { .reveal { opacity: 1; transform: none; } }
   .nudge { display: inline-block; transition: transform .3s var(--spring); }
   .group:hover .nudge, .group:focus-visible .nudge { transform: translateX(3px); }
+  /* Halftone (D34). .ht-dots is a flat dot field in --ht-color; .ht-fade-* fade it out so it reads
+     as a printed gradient. .ht-grade is a true halftone: dots that grow toward one edge (a
+     screen-blended dot tile thresholded with contrast()), for big decorative areas only. */
+  .ht-dots { background-image: radial-gradient(circle, var(--ht-color) var(--ht-r), transparent calc(var(--ht-r) + .7px));
+    background-size: var(--ht-grid) var(--ht-grid); }
+  .ht-fade-b { -webkit-mask-image: linear-gradient(#000, transparent); mask-image: linear-gradient(#000, transparent); }
+  .ht-fade-t { -webkit-mask-image: linear-gradient(transparent, #000); mask-image: linear-gradient(transparent, #000); }
+  .ht-fade-r { -webkit-mask-image: linear-gradient(90deg, #000, transparent); mask-image: linear-gradient(90deg, #000, transparent); }
+  .ht-fade-edges { -webkit-mask-image: radial-gradient(ellipse 70% 80% at 50% 40%, transparent 35%, #000 80%); mask-image: radial-gradient(ellipse 70% 80% at 50% 40%, transparent 35%, #000 80%); }
+  .ht-grade { background: radial-gradient(circle, #000 0, #fff 70%) 0 0 / 12px 12px, linear-gradient(var(--ht-dir, 180deg), #000 0%, #fff 90%);
+    background-blend-mode: screen; filter: contrast(28); mix-blend-mode: multiply; opacity: var(--ht-alpha, .09); }
+  /* The old hero dot grid, now halftone dots that fade out around the form. */
+  .dot-grid { --ht-color: var(--dot); background-image: radial-gradient(circle, var(--ht-color) 1.4px, transparent 2.1px); background-size: 14px 14px;
+    mask-image: radial-gradient(ellipse 75% 85% at 50% 20%, transparent 30%, #000 55%, transparent 85%); -webkit-mask-image: radial-gradient(ellipse 75% 85% at 50% 20%, transparent 30%, #000 55%, transparent 85%); }
+  /* A section divider: a strip of dots that fades out at both ends. */
+  .ht-rule { height: 9px; border: 0; background-image: radial-gradient(circle, var(--dot) 1.5px, transparent 2.2px); background-size: 9px 9px;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 20%, #000 80%, transparent); mask-image: linear-gradient(90deg, transparent, #000 20%, #000 80%, transparent); }
+
+  /* ---- Dialogue (D34): Bridge's guide asks, the user answers in bubbles ---- */
+  .name-plate { display: inline-block; padding: 3px 14px 2px; border-radius: 9px; background: var(--ink); color: var(--butter);
+    font: 800 13px/1.4 var(--round); letter-spacing: .08em; text-transform: uppercase; transform: rotate(-4deg); }
+  .bubble { position: relative; background: var(--surface); color: var(--ink); border: 1.5px solid var(--line); border-radius: var(--bubble);
+    padding: 16px 20px; font: 700 20px/1.35 var(--round); box-shadow: var(--shadow); }
+  @media (min-width: 640px) { .bubble { font-size: 23px; padding: 18px 24px; } }
+  /* The tail points up at the guide's face. */
+  .bubble::before { content: ""; position: absolute; left: 18px; top: -10px; width: 18px; height: 18px; background: var(--surface);
+    border-left: 1.5px solid var(--line); border-top: 1.5px solid var(--line); border-top-left-radius: 4px; transform: rotate(45deg) skew(10deg, 10deg); }
+  .bubble .w { display: inline-block; white-space: pre; }
+  .bubble b, .bubble strong { color: var(--accent-text); font-weight: 800; }
+  /* The user's own answers: accent bubbles on the right, like a reply in a chat. */
+  .reply { display: inline-flex; max-width: 100%; align-items: center; gap: .5rem; border-radius: var(--bubble) var(--bubble) 6px var(--bubble);
+    background: var(--accent); color: var(--on-accent); border: 1.5px solid transparent; box-shadow: var(--shadow); padding: 6px 14px; font: 800 15px/1.35 var(--round); text-align: left; }
+  .reply-empty { background: var(--cream); color: var(--ink); font-style: italic; }
+  button.reply { transition: transform .3s var(--spring), box-shadow .2s; }
+  button.reply:hover { transform: translateY(-1px); box-shadow: var(--shadow-lift); }
+  /* The answer field: the user's next bubble, cream with a thick ink outline, as the choices. */
+  .composer { position: relative; background: var(--cream); border: 1.5px solid var(--line); border-radius: var(--bubble) var(--bubble) 8px var(--bubble);
+    box-shadow: var(--shadow); transition: box-shadow .2s, transform .2s; }
+  .composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  /* A field with an error: red outline and shadow, the message in place of its label. Each
+     failed Next shakes it once and flashes it once (err-go); the red stays until it's fixed. */
+  .composer.err, .composer.err:focus-within { border-color: var(--err); box-shadow: 0 0 0 3px color-mix(in srgb, var(--err) 18%, transparent); }
+  .composer.err-go { animation: field-shake .36s cubic-bezier(.36, .07, .19, .97), field-flash .7s ease-out; }
+  /* The inline autocomplete: a soft highlight, lighter than what's typed, set a little apart. */
+  .sugg { margin-left: 2px; padding: 1px 6px; border-radius: 6px; background: color-mix(in srgb, var(--accent) 10%, transparent); color: color-mix(in srgb, var(--accent) 75%, transparent); font-weight: 500; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  .field-err { display: inline-flex; align-items: center; gap: 6px; color: var(--err); font-weight: 800; animation: rise .25s var(--ease-out) both; }
+  .field-err i { display: inline-grid; width: 16px; height: 16px; flex: none; place-items: center; border-radius: 50%; background: var(--err); color: var(--bg); font: 900 11px/1 var(--font-sans, system-ui); font-style: normal; }
+  /* Quick replies: the NPC choice pills, each with a keycap number. */
+  .qr { display: inline-flex; min-height: 46px; align-items: center; gap: .6rem; padding: 7px 20px 5px 8px; border-radius: 999px;
+    background: var(--cream); color: var(--ink); border: 1.5px solid var(--line); box-shadow: var(--shadow);
+    font: 800 19px/1.1 var(--shout); text-align: left; transition: transform .3s var(--spring), background-color .12s, color .12s; }
+  .qr:hover:not(:disabled), .qr:focus-visible { transform: translateX(-6px) rotate(-1deg); }
+  .qr[aria-pressed=true], .qr[aria-checked=true] { background: var(--accent); color: var(--on-accent); transform: translateX(-10px) rotate(-1.5deg); }
+  .qr .k { display: grid; width: 28px; height: 28px; flex-shrink: 0; place-items: center; border-radius: 999px; background: var(--soft); color: var(--ink);
+    border: 1.5px solid var(--line); font: 900 14px/1 var(--round); }
+  .qr-plain { padding-left: 20px; }
+  /* Step dots: one per step, the current one long, answered ones filled. Clickable when reachable. */
+  .step-dot { height: 10px; width: 10px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--surface); transition: width .3s var(--ease-out), background-color .2s; }
+  .step-dot[data-done=true] { background: var(--ink); }
+  .step-dot[aria-current=step] { width: 26px; background: var(--accent); }
+  .kbd { display: inline-block; min-width: 1.6em; padding: 0 .35em; border: 1.5px solid var(--line); border-bottom-width: 2.5px; border-radius: 6px;
+    background: var(--surface); color: var(--ink); font: 700 11px/1.5 var(--font); text-align: center; }
   .sup-count { margin-left: .25em; font-size: .55em; font-weight: 500; vertical-align: super; color: var(--muted); font-variant-numeric: tabular-nums; }
 }
 
@@ -119,6 +236,15 @@ h1, h2, h3 { letter-spacing: -0.01em; }
 @keyframes sheen { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 @keyframes sheet-up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes caret { 50% { opacity: 0; } }
+@keyframes field-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-7px); } 40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(2px); } }
+@keyframes field-flash { from { background-color: color-mix(in srgb, var(--err) 15%, transparent); } to { background-color: var(--cream); } }
+@keyframes ht-sheen { from { mask-position: 150% 0; -webkit-mask-position: 150% 0; } to { mask-position: -50% 0; -webkit-mask-position: -50% 0; } }
+@keyframes ch-pop { from { opacity: 0; transform: scale(0) translateY(.3em); } }
+@keyframes npc-bob { 50% { transform: translateY(-5px) scaleY(1.012); } }
+@keyframes npc-blink { 0%, 92%, 100% { transform: none; } 95% { transform: scaleY(.1); } }
+@keyframes npc-talk { 0%, 100% { transform: scaleY(.35); } 50% { transform: scaleY(1); } }
+@keyframes npc-wave { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-14deg); } 75% { transform: rotate(10deg); } }
+@keyframes talk-nudge { 50% { transform: translateY(4px); } }
 @keyframes indeterminate { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 
 .chip-in { animation: chip-in 320ms var(--ease-out) both; }
@@ -132,8 +258,856 @@ h1, h2, h3 { letter-spacing: -0.01em; }
 .caret { display: inline-block; width: 2px; height: 1.1em; margin-left: 1px; vertical-align: -0.15em; background: var(--ink); animation: caret 1s steps(1) infinite; }
 .indeterminate { animation: indeterminate 1.4s ease-in-out infinite; }
 
-@media (prefers-reduced-motion: reduce) {
-  .chip-in, .chip-out, .draw, .rise, .shimmer, .sheet-up, .skeleton, .indeterminate, .caret { animation: none !important; }
-  .chip-out { opacity: 0; }
-  .slot, .btn, .progress-bar, .hover-lift, .lift, .pop, .reveal, .nudge { transition: none !important; }
+/* ---- The talk scene (D34), after the user's own NPC talk mode ---- */
+.talk { position: relative; isolation: isolate; display: flex; min-height: 100dvh; flex-direction: column; overflow: hidden; background: var(--paper); color: var(--ink); }
+.talk-overlay { position: fixed; inset: 0; z-index: 50; overflow-y: auto; overscroll-behavior: contain; }
+.talk-shout { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; pointer-events: none; }
+/* Halftone in two corners, in the accent: printed texture, never behind the bubble's text. */
+.talk-ht { position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--accent) 55%, transparent) 2.3px, transparent 3px); background-size: 13px 13px;
+  -webkit-mask-image: radial-gradient(ellipse 55% 55% at 0% 100%, #000 5%, transparent 70%), radial-gradient(ellipse 45% 45% at 100% 0%, #000 0%, transparent 70%);
+  mask-image: radial-gradient(ellipse 55% 55% at 0% 100%, #000 5%, transparent 70%), radial-gradient(ellipse 45% 45% at 100% 0%, #000 0%, transparent 70%); }
+.talk-top { position: relative; z-index: 2; display: flex; width: 100%; max-width: var(--page); margin-inline: auto; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 16px 0; }
+@media (min-width: 640px) { .talk-top { padding: 20px 40px 0; } }
+/* One centred column; with no avatar, the space around it is the layout. */
+.talk-stage { position: relative; z-index: 1; display: flex; flex: 1; width: 100%; margin-inline: auto; align-items: center; justify-content: center; padding: 24px 40px 18vh; }
+.talk-main { display: flex; width: 100%; min-width: 0; max-width: 640px; flex-direction: column; gap: 22px; }
+@media (max-width: 767px) {
+  .talk-stage { align-items: start; padding: 20px 16px 28px; }
+  .talk-main { gap: 18px; }
 }
+.talk-q { cursor: default; }
+.talk-q .talk-text { min-height: 0; font-size: 34px; line-height: 1.12; letter-spacing: -.01em; }
+@media (min-width: 1024px) { .talk-q .talk-text { font-size: 46px; } }
+.talk-bubble { position: relative; isolation: isolate; min-width: 0; flex: 1; margin-top: 14px; padding: 32px 32px 30px; cursor: default; }
+@media (max-width: 767px) { .talk-bubble { padding: 28px 22px 26px; } }
+.talk-bubble-svg { position: absolute; left: 0; top: 0; z-index: -1; overflow: visible; }
+.talk-bubble-svg .fill { fill: var(--cream); stroke: var(--line); stroke-width: 2; stroke-linejoin: round; }
+.talk-bubble-svg .shadow { display: none; }
+.talk-name { position: absolute; left: 22px; top: -20px; padding: 4px 14px 1px; transform: rotate(-5deg); border-radius: 10px;
+  background: var(--ink); color: var(--paper); font: 800 19px/1.3 var(--shout); letter-spacing: .04em; text-transform: uppercase; }
+.talk-bubble[data-tail=up] .talk-name { left: auto; right: 18px; transform: rotate(4deg); }
+.talk-text { margin: 0; min-height: 2.6em; font: 900 22px/1.32 var(--round); text-wrap: balance; }
+@media (min-width: 1024px) { .talk-text { font-size: 25px; } }
+.talk-text .w { display: inline-block; white-space: nowrap; }
+.talk-text .ch { display: inline-block; animation: ch-pop .28s cubic-bezier(.22, 1, .36, 1) both; }
+.talk-text .b { color: var(--accent-text); text-decoration: underline wavy color-mix(in srgb, var(--accent) 45%, transparent) 2px; text-underline-offset: 5px; }
+.talk-bubble.typed .ch { animation: none; }
+.talk-next { position: absolute; right: 26px; bottom: 9px; font-size: 16px; opacity: 0; transition: opacity .16s; }
+.talk-bubble.typed .talk-next { opacity: 1; animation: talk-nudge .7s ease-in-out infinite; }
+.npc .npc-body { animation: npc-bob 2.6s ease-in-out infinite; transform-origin: 120px 320px; }
+.npc .npc-eyes { animation: npc-blink 4.2s infinite; }
+.npc .npc-mouth { display: none; }
+.npc.talking .npc-mouth { display: inline; animation: npc-talk .2s ease-in-out infinite; }
+.npc.talking .npc-smile { display: none; }
+.npc .npc-arm { animation: npc-wave .45s ease-in-out 2; }
+/* A small person card beside the bubble (who the question is about). */
+.talk-card { flex-shrink: 0; transform: rotate(3deg); border: 1px solid var(--line); border-radius: 16px; background: var(--cream); box-shadow: var(--shadow-lift); }
+.talk-panel { border: 1px solid var(--line); border-radius: 18px; background: var(--cream); box-shadow: var(--shadow-lift); }
+
+@media (prefers-reduced-motion: reduce) {
+  .talk-text .ch, .npc .npc-body, .npc .npc-eyes, .npc .npc-arm, .npc.talking .npc-mouth, .talk-bubble.typed .talk-next { animation: none !important; }
+  .chip-in, .chip-out, .draw, .rise, .shimmer, .sheet-up, .skeleton, .skeleton::after, .indeterminate, .caret, .composer.err-go, .field-err { animation: none !important; }
+  .chip-out { opacity: 0; }
+  .slot, .btn, .progress-bar, .hover-lift, .lift, .pop, .reveal, .nudge, .qr, button.reply, .step-dot, .composer { transition: none !important; }
+  .qr:hover:not(:disabled), button.reply:hover { transform: none; }
+}
+
+/* ==== Theme 4 (soon-theme): editorial white ====
+   After the feel of an editorial event page (no code or assets copied): a white page, a big
+   high-contrast serif for the question with the key words in italic on an accent-soft highlight, Inter
+   for everything else, grey fields, an accent action button, and the step label in a design-tool
+   selection frame with corner handles. No dots, halftone or drop shadows. */
+.page-ht, .talk-ht, .talk-shout { display: none !important; }
+.talk { background: var(--surface); }
+.talk-top { border-bottom: 1px solid var(--line); padding-bottom: 14px; }
+
+/* The step label in a selection frame. */
+.talk-frame { position: relative; align-self: flex-start; margin: 0 0 4px 4px; padding: 6px 14px; border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent);
+  font: 500 12px/1.2 var(--font); letter-spacing: .08em; text-transform: uppercase; color: var(--ink); background: var(--surface); }
+.talk-frame::before, .talk-frame::after, .talk-frame i::before, .talk-frame i::after { content: ""; position: absolute; width: 6px; height: 6px;
+  border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); background: var(--surface); }
+.talk-frame::before { left: -4px; top: -4px; } .talk-frame::after { right: -4px; top: -4px; }
+.talk-frame i::before { left: -4px; bottom: -4px; } .talk-frame i::after { right: -4px; bottom: -4px; }
+
+.talk-q .talk-text { font: 400 44px/1.06 var(--serif); letter-spacing: -.015em; }
+@media (min-width: 1024px) { .talk-q .talk-text { font-size: 64px; } }
+.talk-text .ch { animation-name: ch-fade; }
+.talk-text .b { color: var(--ink); font-style: italic; text-decoration: none; }
+/* One accent-soft band under the stressed words: each word carries it, stretched over the space after it. */
+.talk-text .w:has(.b) { padding-right: .26em; margin-right: -.26em; background: linear-gradient(var(--lime), var(--lime)) 0 64% / 100% 72% no-repeat; }
+@keyframes ch-fade { from { opacity: 0; transform: translateY(.18em); } to { opacity: 1; transform: none; } }
+
+/* Fields: grey, flat, a hairline; accent ring on focus. */
+.composer { background: var(--soft); border: 1px solid var(--line); border-radius: 10px; box-shadow: none; }
+.composer:focus-within { box-shadow: 0 0 0 3px var(--accent-soft); border-color: var(--accent); }
+.composer.err, .composer.err:focus-within { border-color: var(--err); box-shadow: 0 0 0 3px color-mix(in srgb, var(--err) 18%, transparent); }
+@keyframes field-flash { from { background-color: color-mix(in srgb, var(--err) 15%, transparent); } to { background-color: var(--soft); } }
+.label { font-weight: 500; color: var(--muted); }
+.sugg { background: var(--lime); color: var(--ink); font-weight: 400; opacity: .75; }
+
+/* Buttons: square action, plain text back. */
+.btn { border-radius: 8px; font-weight: 500; }
+.btn-outline { border: 1.5px solid var(--line); }
+.btn-primary:active:not(:disabled), .btn-ink:active:not(:disabled), .btn-outline:active:not(:disabled) { box-shadow: none; }
+.btn-ghost:hover:not(:disabled) { background: var(--soft); }
+
+/* Examples and quick replies: hairline rows, no tilt. */
+.qr { min-height: 44px; padding: 6px 16px 6px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: none; font: 400 15px/1.3 var(--font); }
+.qr:hover:not(:disabled), .qr:focus-visible { transform: translateX(4px); border-color: var(--ink); }
+.qr[aria-pressed=true], .qr[aria-checked=true] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); transform: none; }
+.qr .k { width: 24px; height: 24px; border-radius: 6px; border: 1px solid var(--line); background: var(--soft); color: var(--ink); font: 500 12px var(--font); box-shadow: none; }
+.qr-plain { padding-left: 16px; }
+
+/* Earlier answers: accent-soft chips. Step dots: thin bars. */
+.reply { border: 1px solid transparent; border-radius: 8px; background: var(--lime); color: var(--ink); box-shadow: none; font: 500 13px/1.3 var(--font); }
+button.reply:hover { transform: none; box-shadow: none; background: color-mix(in srgb, var(--accent) 18%, var(--surface)); }
+.step-dot { height: 3px; width: 22px; border: 0; border-radius: 2px; background: var(--line); }
+.step-dot[data-done=true] { background: var(--ink); }
+.step-dot[aria-current=step] { width: 40px; background: var(--ink); }
+.bubble { border: 1px solid var(--line); box-shadow: none; }
+/* Combined pass: the question stays put. The stage is top-anchored, and the header (progress
+   plus one row of answer chips) has a fixed height whether there are 0 or 4 answers. */
+.talk-stage { align-items: flex-start; padding-top: 3vh; }
+.talk-progress { display: flex; height: 60px; flex-direction: column; gap: 10px; }
+.talk-progress ol { flex-direction: row; flex-wrap: nowrap; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.talk-progress ol::-webkit-scrollbar { display: none; }
+.talk-progress li { flex: none; justify-content: flex-start; gap: 6px; }
+.talk-progress li > span:first-child { font-size: 12px; font-weight: 500; }
+.talk-progress .reply { max-width: 220px; padding: 3px 8px; }
+.talk-progress .reply > span:first-child { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; -webkit-line-clamp: unset; }
+
+/* The main button: the accent, a deeper accent on hover. */
+.btn-primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.btn-primary:hover:not(:disabled) { background: var(--accent-strong); }
+/* Skip and other quick replies read as buttons. */
+.qr { border-color: color-mix(in srgb, var(--ink) 22%, transparent); }
+.qr-plain { min-height: 38px; padding: 4px 14px; font-size: 14px; background: var(--soft); }
+.qr-plain:hover:not(:disabled) { background: var(--surface); }
+/* ---- Minimal sample: one question, a step counter, one field, on speckled graphite ----
+   Colours: a graphite tinted towards indigo, an electric indigo accent and a mint signal. */
+.mini { position: relative; min-height: 100dvh; display: grid; justify-items: center; align-content: start; padding: 30vh 24px 24px; color: var(--g-ink);
+  background: var(--g-base); font-family: var(--font-body), system-ui, sans-serif; overflow: hidden; }
+.mini-bg { position: fixed; inset: 0; pointer-events: none; background: var(--bg); }
+.mini-veil { position: absolute; inset: 0; background: radial-gradient(70% 55% at 50% 38%, color-mix(in srgb, var(--bg) 55%, transparent), color-mix(in srgb, var(--bg) 15%, transparent) 70%); }
+.mini-col { position: relative; width: min(620px, 100%); animation: mini-in .5s cubic-bezier(.22,1,.36,1) both; }
+.mini-col[data-dir="-1"] { animation-name: mini-in-back; }
+@keyframes mini-in { from { opacity: 0; transform: translateY(14px); } }
+@keyframes mini-in-back { from { opacity: 0; transform: translateY(-14px); } }
+.mini-count { display: flex; gap: 14px; margin: 0 0 22px; font: 500 13px/1 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .08em; }
+.mini-count button { color: var(--g-faint); padding: 2px 0; border-bottom: 1px solid transparent; transition: color .2s; }
+.mini-count button.done { color: var(--g-dim); cursor: pointer; }
+.mini-count button.done:hover { color: var(--g-ink); }
+.mini-count button.on { color: var(--g-mint); border-bottom-color: var(--g-mint); }
+.mini-count button:disabled { cursor: default; }
+.mini-q { margin: 0 0 28px; font-size: clamp(28px, 4.4vw, 44px); line-height: 1.12; font-weight: 500; letter-spacing: -.025em; }
+.mini-field { display: flex; align-items: flex-end; gap: 10px; padding: 6px 6px 6px 18px; border-radius: 14px;
+  background: color-mix(in srgb, var(--ink) 4%, transparent); border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); backdrop-filter: blur(6px);
+  transition: border-color .2s, box-shadow .2s; }
+.mini-field:focus-within { border-color: color-mix(in srgb, var(--accent) 70%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent); }
+.mini-field.err { border-color: var(--g-err); box-shadow: 0 0 0 4px color-mix(in srgb, var(--err) 14%, transparent); }
+.mini-field.err-go { animation: field-shake .36s cubic-bezier(.36,.07,.19,.97); }
+.mini-input, .mini-mirror, .mini-ghost { flex: 1; min-width: 0; padding: 11px 0; font: 400 18px/1.45 var(--font-body), system-ui, sans-serif;
+  color: var(--g-ink); background: transparent; border: 0; outline: none; }
+.mini-input::placeholder { color: color-mix(in srgb, var(--ink) 32%, transparent); }
+.mini-area { resize: none; overflow: hidden; height: 100%; }
+.mini-mirror { white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: none; }
+.mini-ghost { position: absolute; inset: 0; color: color-mix(in srgb, var(--ink) 32%, transparent); pointer-events: none; }
+.mini .sugg { margin-left: 1px; padding: 0 5px; border-radius: 5px; background: color-mix(in srgb, var(--accent) 22%, transparent); color: color-mix(in srgb, var(--ink) 60%, transparent); font-weight: 400; }
+.mini-go { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; color: var(--on-accent);
+  background: var(--accent); transition: background .2s, transform .15s; }
+.mini-go:hover { background: var(--accent-strong); }
+.mini-go:active { transform: scale(.94); }
+.mini-go:disabled { opacity: .4; }
+.mini-err { min-height: 20px; margin: 10px 2px 0; font-size: 13px; color: var(--g-err); }
+.mini-mock { font: 500 11px/1 ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--g-dim); }
+@media (prefers-reduced-motion: reduce) { .mini-col, .mini-field.err-go { animation: none; } }
+/* When Enter will start the search (last step, or a remembered profile), the button says so. */
+.mini-go.final { width: auto; gap: 6px; padding: 0 12px 0 14px; display: flex; align-items: center; font-size: 14px; font-weight: 500; background: var(--accent); }
+.mini-go.final:hover { background: var(--accent-strong); }
+.mini-input.ph-hide::placeholder { color: transparent; }
+.mini-steps { display: flex; align-items: center; gap: 6px; margin: 0 0 24px; }
+.mini-steps button { width: 28px; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--ink) 16%, transparent); transition: background .3s, width .3s; }
+.mini-steps button.done, .mini-steps button.seen { background: color-mix(in srgb, var(--ink) 55%, transparent); cursor: pointer; }
+.mini-steps button.done:hover, .mini-steps button.seen:hover { background: var(--g-ink); }
+.mini-steps button.on { width: 44px; background: var(--g-mint); }
+.mini-steps button:disabled { cursor: default; }
+.mini-steps-n { margin-left: 8px; font: 500 12px/1 ui-monospace, "SF Mono", Menlo, monospace; color: var(--g-dim); letter-spacing: .06em; }
+/* Alignment pass: one centred column; the field's text and the button share a centre line. */
+.mini-col { text-align: center; }
+.mini-steps { justify-content: center; }
+.mini-q { text-wrap: balance; }
+.mini-err { text-align: left; }
+.mini-field { align-items: center; padding: 6px; padding-left: 18px; text-align: left; }
+.mini-input, .mini-mirror, .mini-ghost { padding: 6px 0; line-height: 28px; }
+.mini-ghost { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-go { align-self: center; }
+/* The backdrop turns: one constant, linear rotation (no easing, no direction changes), on a
+   square big enough to cover the corners at any angle. Only a transform animates, on its own layer. */
+.mini-spin { position: absolute; left: 50%; top: 50%; width: 150vmax; height: 150vmax; margin: -75vmax 0 0 -75vmax;
+  will-change: transform; animation: mini-orbit 60s linear infinite; }
+.mini-light { position: absolute; inset: 0; mix-blend-mode: screen; opacity: .55;
+  background: radial-gradient(22% 18% at 50% 22%, color-mix(in srgb, var(--accent) 45%, transparent), color-mix(in srgb, var(--accent) 12%, transparent) 45%, transparent 70%),
+              radial-gradient(16% 13% at 50% 78%, color-mix(in srgb, var(--ok) 8%, transparent), transparent 70%); }
+@keyframes mini-orbit { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .mini-spin { animation: none; } }
+/* The step bar sits under the field, as wide as it: one segment per step, the current one filled. */
+.mini-steps { display: flex; gap: 6px; margin: 14px 0 0; }
+.mini-steps button { flex: 1; width: auto; height: 3px; }
+.mini-steps button.on { width: auto; }
+.mini-q { margin-bottom: 32px; }
+/* The links you've added: a clean list under the field, one row each, host first. */
+.mini-links { list-style: none; margin: 10px 0 0; padding: 0; text-align: left; border-radius: 12px; overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--ink) 10%, transparent); background: color-mix(in srgb, var(--ink) 3%, transparent); }
+.mini-links li { display: flex; align-items: center; gap: 0; min-height: 44px; padding: 0 6px 0 16px; font-size: 15px;
+  animation: mini-in .3s cubic-bezier(.22,1,.36,1) both; }
+.mini-links li + li { border-top: 1px solid color-mix(in srgb, var(--ink) 7%, transparent); }
+.mini-links .host { color: var(--g-ink); font-weight: 500; }
+.mini-links .path { min-width: 0; flex: 1; color: var(--g-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-links button { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: var(--g-dim); }
+.mini-links button:hover { color: var(--g-ink); background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.mini-go.add { background: var(--accent); padding: 0 14px; }
+.mini-go.add:hover { background: var(--accent-strong); }
+
+/* ---- Step transitions without a reload ----
+   The column mounts once. The question swaps in place; the field's text fades; the bar fills. */
+.mini-col { animation: mini-in .5s cubic-bezier(.22,1,.36,1) both; }
+.mini-qbox { display: grid; align-items: end; min-height: calc(2lh + 0px); margin-bottom: 28px;
+  font-size: clamp(26px, 4.4vw, 44px); line-height: 1.14; }
+.mini-qbox > .mini-q { grid-area: 1 / 1; margin: 0; font-size: inherit; line-height: inherit; }
+.q-in  { animation: q-in .5s cubic-bezier(.22,1,.36,1) .08s both; }
+.q-out { animation: q-out .32s cubic-bezier(.4,0,1,1) both; pointer-events: none; }
+@keyframes q-in  { from { opacity: 0; transform: translateY(14px); filter: blur(2px); } }
+@keyframes q-out { to   { opacity: 0; transform: translateY(-12px); filter: blur(2px); } }
+.mini-qbox[data-dir="-1"] .q-in  { animation-name: q-in-back; }
+.mini-qbox[data-dir="-1"] .q-out { animation-name: q-out-back; }
+@keyframes q-in-back  { from { opacity: 0; transform: translateY(-14px); filter: blur(2px); } }
+@keyframes q-out-back { to   { opacity: 0; transform: translateY(12px); filter: blur(2px); } }
+.mini-field [data-answer], .mini-ghost { animation: mini-fade .35s ease-out .1s both; }
+@keyframes mini-fade { from { opacity: 0; } }
+
+/* Step bar: a 3 px track per step with a fill that slides in from the left, on a 24 px hit area. */
+.mini-steps { gap: 6px; margin-top: 6px; }
+.mini-steps button { position: relative; flex: 1; height: 24px; background: none !important; border-radius: 0; }
+.mini-steps button::before, .mini-steps button::after { content: ""; position: absolute; left: 0; right: 0; top: 50%;
+  height: 3px; margin-top: -1.5px; border-radius: 2px; }
+.mini-steps button::before { background: color-mix(in srgb, var(--ink) 14%, transparent); }
+.mini-steps button::after { background: color-mix(in srgb, var(--ink) 50%, transparent); transform: scaleX(0); transform-origin: left;
+  transition: transform .55s cubic-bezier(.65,0,.35,1), background-color .3s; }
+.mini-steps button.done::after, .mini-steps button.seen::after { transform: scaleX(1); }
+.mini-steps button.on::after { transform: scaleX(1); background: var(--g-mint); transition-delay: .12s; }
+.mini-steps button.done:hover::after, .mini-steps button.seen:hover::after { background: var(--g-ink); }
+.mini-err { margin-top: 4px; }
+
+/* ---- Responsive ----
+   Top offset follows the small viewport (so the on-screen keyboard can't push the field out of
+   view) and respects notches. The page scrolls vertically if the links list outgrows it. */
+.mini { overflow: visible; overflow-x: clip; padding: clamp(56px, 26svh, 280px) max(20px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
+@media (max-width: 520px) {
+  .mini-field { padding-left: 14px; border-radius: 12px; }
+  .mini-input, .mini-mirror, .mini-ghost { font-size: 17px; }       /* 16 px+ keeps iOS from zooming */
+  .mini-qbox { margin-bottom: 20px; }
+}
+@media (max-height: 500px) and (orientation: landscape) {           /* phones held sideways */
+  .mini { padding-top: 24px; }
+  .mini-qbox { min-height: 0; font-size: 24px; margin-bottom: 14px; }
+}
+@media (pointer: coarse) {                                          /* fingers: 44 px targets */
+  .mini-go { width: 44px; height: 44px; }
+  .mini-links button { width: 44px; height: 44px; }
+  .mini-steps button { height: 32px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .q-in, .q-out, .mini-field [data-answer], .mini-ghost { animation: none; }
+  .q-out { display: none; }
+  .mini-steps button::after { transition: none; }
+}
+/* Back sits at the start of the step bar's row; it fades out (keeping its space) on step one. */
+.mini-nav { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
+.mini-nav .mini-steps { flex: 1; margin: 0; }
+.mini-back { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 8px 0 4px; margin-left: -4px; border-radius: 8px;
+  font-size: 13px; color: var(--g-dim); transition: color .2s, background .2s, opacity .25s; }
+.mini-back:hover:not(:disabled) { color: var(--g-ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.mini-back:disabled { opacity: 0; pointer-events: none; }
+@media (pointer: coarse) { .mini-back { height: 44px; } }
+
+/* ==== Run screens (orbit, results): the question screen's look carried through ====
+   Same graphite + grain backdrop, light text, glass panels with one hairline, no halftone,
+   no hard offset shadows. Done by re-pointing the tokens inside .run, plus a few overrides. */
+.run {
+  position: relative; color: var(--ink); background: var(--bg); font-family: var(--font-body), system-ui, sans-serif;
+}
+/* The backdrop sits behind everything without forcing positions on the content (the top bar is
+   sticky, the dock and popovers fixed): its own stacking context, the backdrop at z -1. */
+.run { isolation: isolate; }
+.run > .mini-bg { z-index: -1; }
+.run-col { width: min(760px, 100% - 40px); margin: 0 auto; }
+.run-col-wide { width: min(1040px, 100% - 40px); }
+.run-h1 { font-size: clamp(28px, 4vw, 40px); font-weight: 500; letter-spacing: -.025em; line-height: 1.1; }
+.run-h2 { font-size: 20px; font-weight: 500; letter-spacing: -.01em; }
+.run .font-display { font-family: var(--font-body), system-ui, sans-serif; font-weight: 600; letter-spacing: -.01em; }
+.run .font-extrabold, .run .font-bold { font-weight: 600; }
+
+/* Panels: glass, one hairline, no halftone shadow. */
+.run .card, .run .card-raised { background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.run .card::before, .run .card-raised::before { display: none; }
+.run .skeleton { background-color: color-mix(in srgb, var(--ink) 6%, transparent); }
+.run .skeleton::after { background-image: none; }
+/* Halftone-era chunky borders and offset shadows go quiet. */
+.run [class*="border-[3px]"], .run [class*="border-[2.5px]"], .run .border-2.border-ink { border-width: 1px; border-color: var(--line); }
+.run [class*="_0_var(--ink)"], .run [class*="_0_var(--accent)"], .run [class*="var(--butter)"] { box-shadow: none; }
+.run .border-dashed { border-color: var(--line); }
+
+/* Buttons: light primary (mint on hover), hairline outline, quiet ghost. */
+.run .btn-primary { background: var(--accent); color: var(--on-accent); border: 0; box-shadow: none; }
+.run .btn-primary:hover:not(:disabled) { background: var(--accent-strong); transform: none; }
+.run .btn-primary:disabled { opacity: .45; }
+.run .btn-outline { background: transparent; color: var(--ink); border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent); box-shadow: none; }
+.run .btn-outline:hover { border-color: color-mix(in srgb, var(--ink) 40%, transparent); background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.run .btn-ghost { color: var(--muted); }
+.run .btn-ghost:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.run .bg-ink { color: var(--bg); }
+.run .bg-ink .text-muted { color: color-mix(in srgb, var(--bg) 72%, transparent); }
+.run input, .run textarea, .run select { color: var(--ink); }
+.run ::placeholder { color: color-mix(in srgb, var(--ink) 35%, transparent); }
+
+/* Top bar: transparent, blurred, one hairline; the goal is a quiet pill. */
+.run header.sticky { background: color-mix(in srgb, var(--bg) 60%, transparent); border-bottom: 1px solid var(--line); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+.run header.sticky .goal-pill { height: 44px; background: color-mix(in srgb, var(--ink) 5%, transparent); border: 1px solid var(--line); box-shadow: none; transition: border-color .2s, box-shadow .2s; }
+.run header.sticky .goal-pill:hover { border-color: color-mix(in srgb, var(--ink) 22%, transparent); }
+.run header.sticky .goal-pill:focus-within { border-color: color-mix(in srgb, var(--accent) 70%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent); }
+.run header.sticky .goal-pill > button { border: 0; background: color-mix(in srgb, var(--ink) 10%, transparent); color: var(--ink); }
+.run header.sticky .goal-pill input { color: var(--ink); }
+.run header.sticky .goal-pill-label { padding-right: 10px; border-right: 1px solid var(--line); color: var(--muted); }
+.run header .font-display.text-\[22px\] { font-size: 18px; }
+
+/* Fold: a quiet row that opens in place. */
+.fold { border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--bg) 55%, transparent);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.fold > summary { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 16px 0 20px; cursor: pointer; list-style: none; border-radius: 14px; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary:hover { background: color-mix(in srgb, var(--ink) 3%, transparent); }
+.fold > summary:focus-visible { outline: 2px solid var(--g-indigo); outline-offset: 2px; }
+.fold-title { font-size: 15px; font-weight: 500; white-space: nowrap; }
+.fold-meta { min-width: 0; flex: 1; font-size: 14px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fold-chev { flex: none; color: var(--muted); transition: transform .3s var(--ease-out); }
+.fold[open] .fold-chev { transform: rotate(180deg); }
+.fold-body { padding: 0 20px 20px; animation: fold-in .35s var(--ease-out); }
+@keyframes fold-in { from { opacity: 0; transform: translateY(-6px); } }
+/* Panels inside a fold lose their own frame: the fold is the frame. */
+.fold-body .card, .fold-body .card-raised { background: none; border: 0; backdrop-filter: none; border-radius: 0; }
+.fold-body .card > .border-b:first-child { display: none; }        /* the card's own title repeats the fold's */
+
+/* The dock: the next action, pinned to the bottom on every size. */
+.run-dock { position: fixed; z-index: 30; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+  width: min(640px, calc(100% - 24px)); padding: 10px 10px 10px 18px; border-radius: 16px; border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: 0 16px 48px color-mix(in srgb, var(--shade) 45%, transparent); }
+.run-dock > div { max-width: none; }
+.run-dock .btn-primary { height: 48px; border-radius: 12px; }
+
+@media (max-width: 520px) {
+  .run-col, .run-col-wide { width: calc(100% - 32px); }
+  .fold-meta { display: none; }
+}
+@media (pointer: coarse) { .fold > summary { min-height: 56px; } }
+@media (prefers-reduced-motion: reduce) { .fold-body { animation: none; } .fold-chev { transition: none; } }
+
+/* Modal: a compact centred panel on a dim scrim; a bottom sheet on phones. */
+.modal-scrim { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 20px;
+  background: color-mix(in srgb, var(--shade) 62%, transparent); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); animation: mini-fade .2s ease-out; }
+.modal { width: min(480px, 100%); max-height: min(720px, calc(100dvh - 40px)); display: flex; flex-direction: column; overflow: hidden;
+  color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 24px 80px color-mix(in srgb, var(--shade) 55%, transparent);
+  animation: modal-in .32s var(--ease-out); }
+@keyframes modal-in { from { opacity: 0; transform: translateY(12px) scale(.98); } }
+.modal-head { display: flex; align-items: center; gap: 12px; padding: 18px 14px 14px 20px; border-bottom: 1px solid var(--line); }
+.modal-avatar { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 50%; font-size: 15px; font-weight: 600;
+  background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); transition: background .25s, color .25s; }
+.modal-avatar.on { background: var(--accent); color: var(--on-accent); }
+.modal-x { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 10px; color: var(--muted); }
+.modal-x:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.modal-body { display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; overflow-y: auto; }
+.modal-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 12px; border-radius: 10px;
+  font-size: 14px; background: var(--accent-soft); color: var(--accent-text); }
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; border-radius: 12px; background: color-mix(in srgb, var(--ink) 5%, transparent); border: 1px solid var(--line); }
+.seg button { display: flex; align-items: center; justify-content: center; gap: 8px; height: 44px; border-radius: 9px; font-size: 15px; color: var(--muted); transition: background .2s, color .2s; }
+.seg button:hover { color: var(--ink); }
+.seg button.on { background: var(--accent); color: var(--on-accent); }
+.seg kbd { font: 500 11px/1 var(--mono); padding: 2px 5px; border-radius: 4px; background: color-mix(in srgb, var(--ink) 8%, transparent); color: inherit; opacity: .7; }
+.seg button.on kbd { background: color-mix(in srgb, var(--bg) 10%, transparent); }
+.modal-field { display: flex; align-items: flex-start; gap: 8px; padding: 8px; border-radius: 12px; background: color-mix(in srgb, var(--ink) 4%, transparent); border: 1px solid var(--line); }
+.modal-field:focus-within { border-color: color-mix(in srgb, var(--accent) 70%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+/* One line, as tall as the mic (44px) with its text centred on it; grows with the note. */
+.modal-field textarea { flex: 1; min-height: 44px; max-height: 160px; field-sizing: content; resize: none; padding: 10px 4px; line-height: 24px; background: transparent; outline: none; font-size: 16px; }
+.modal-sources > summary { cursor: pointer; font-size: 14px; list-style: none; display: inline-flex; gap: 4px; }
+.modal-sources > summary::-webkit-details-marker { display: none; }
+.modal-sources > summary::after { content: "›"; margin-left: 4px; transition: transform .2s; color: var(--muted); }
+.modal-sources[open] > summary::after { transform: rotate(90deg); }
+.modal-foot { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); }
+.modal .btn-primary { background: var(--accent); color: var(--on-accent); border: 0; box-shadow: none; }
+.modal .btn-primary:hover { background: var(--accent-strong); }
+.modal .btn-ghost { color: var(--muted); }
+.modal .btn-ghost:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+@media (max-width: 560px) {
+  .modal-scrim { place-items: end stretch; padding: 0; }
+  .modal { width: 100%; max-height: 88dvh; border-radius: 18px 18px 0 0; padding-bottom: env(safe-area-inset-bottom); animation-name: sheet-in; }
+  @keyframes sheet-in { from { transform: translateY(100%); } }
+}
+@media (prefers-reduced-motion: reduce) { .modal, .modal-scrim { animation: none; } }
+/* Paths fold too: only the chosen one shows its receipts and why; the others are one compact row. */
+.run article[data-path] { background: var(--surface); border-color: var(--line); backdrop-filter: blur(14px); padding: 18px 20px;
+  transition: border-color .25s, background .25s; }
+.run article[data-path]:hover { border-color: color-mix(in srgb, var(--ink) 22%, transparent); }
+.run article[data-path]:has([aria-pressed="true"]) { border-color: color-mix(in srgb, var(--accent) 65%, transparent); background: color-mix(in srgb, var(--bg) 80%, transparent); }
+.run article[data-path]:not(:has([aria-pressed="true"])) > :not(:first-child) { display: none; }
+.run article[data-path] h3 button { font-size: 20px; font-weight: 500; }
+.run article[data-path]:has([aria-pressed="true"]) > :not(:first-child) { animation: fold-in .35s var(--ease-out); }
+.fold-chev { margin-left: auto; }
+
+/* ==== Panels, Stan-like ==== Solid deep-navy faces, one quiet hairline and a soft wide shadow:
+   no blur, no grain, no glow. The pick gets a solid indigo ring. */
+:is(.run .card, .run .card-raised, .run article[data-path], .fold, .modal, .run [role=tab]) { position: relative; }
+.run-dock { position: fixed; }
+:is(.run .card, .run .card-raised, .run article[data-path], .fold, .run-dock, .modal, .run [role=tab]) {
+  background: var(--surface) !important; border: 1px solid color-mix(in srgb, var(--ink) 8%, transparent) !important;
+  backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  box-shadow: 0 28px 56px -28px color-mix(in srgb, var(--shade) 70%, transparent) !important; }
+.run [role=tab] { border-radius: 16px; }
+.run [role=tab]:not([aria-selected="true"]):hover, .run article[data-path]:not(:has([aria-pressed="true"])):hover { border-color: color-mix(in srgb, var(--ink) 18%, transparent) !important; }
+.run article[data-path]:has([aria-pressed="true"]), .run [role=tab][aria-selected="true"] {
+  border-color: var(--accent) !important; box-shadow: 0 0 0 1px var(--accent), 0 28px 56px -28px color-mix(in srgb, var(--accent) 50%, transparent) !important; }
+/* Panels nested inside a fold or modal stay flat (the outer panel is the frame). */
+:is(.fold-body, .modal) :is(.card, .card-raised) { background: none !important; border: 0 !important; box-shadow: none !important; }
+/* Darker ground on the run screens, so the panels carry the colour. */
+.run .mini-veil { background: color-mix(in srgb, var(--bg) 74%, transparent); }
+.run header.sticky { background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.modal-scrim { backdrop-filter: none; -webkit-backdrop-filter: none; background: color-mix(in srgb, var(--shade) 72%, transparent); }
+/* Primary action: an accent pill. */
+.run .btn-primary { border-radius: 999px; font-weight: 600; }
+.run-dock .btn-primary { border-radius: 999px; }
+
+/* Meta without dots: parts apart, a faint 1px hairline between (see components/Meta.tsx). */
+.meta > span + span::before { content: ""; display: inline-block; width: 1px; height: .8em; margin: 0 .6em;
+  vertical-align: -.05em; background: currentColor; opacity: .28; }
+.count { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px;
+  margin-left: 8px; border-radius: 999px; font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums;
+  color: var(--muted); background: color-mix(in srgb, var(--ink) 14%, transparent); vertical-align: 1px; }
+.hair { display: inline-block; width: 1px; height: .8em; background: currentColor; opacity: .28; }
+.count-on { background: color-mix(in srgb, var(--bg) 12%, transparent); color: inherit; }
+
+/* ==== New goal: a round plus that opens out to its label on hover or focus (open on touch). */
+.newgoal { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-radius: 999px;
+  color: var(--ink); font-size: 14px; font-weight: 500; white-space: nowrap; cursor: pointer;
+  transition: background-color .2s, border-color .2s, color .2s, padding .3s var(--ease-out), gap .3s var(--ease-out); }
+.newgoal:focus-visible { outline: 2px solid var(--g-indigo); outline-offset: 2px; }
+.newgoal-plus { flex: none; transition: transform .3s var(--ease-out); }
+.newgoal:hover .newgoal-plus { transform: rotate(90deg); }
+.newgoal:active { transform: scale(.97); }
+/* B · round plus that opens out to show its label. */
+.newgoal { width: auto; gap: 0; padding: 0 11px; background: color-mix(in srgb, var(--ink) 6%, transparent); border: 1px solid var(--line); }
+.newgoal-label { max-width: 0; overflow: hidden; opacity: 0; transition: max-width .35s var(--ease-out), opacity .2s; }
+.newgoal:is(:hover, :focus-visible) { gap: 8px; padding: 0 14px 0 12px; background: color-mix(in srgb, var(--ink) 10%, transparent); }
+.newgoal:is(:hover, :focus-visible) .newgoal-label { max-width: 90px; opacity: 1; }
+@media (pointer: coarse) { .newgoal { height: 44px; gap: 8px; padding: 0 14px 0 12px; } .newgoal-label { max-width: 90px; opacity: 1; } }
+/* Character limit: a faint count in the field's bottom-right corner from 50 characters short,
+   red at the limit, shaking on each keystroke the limit refuses. The field makes room for it. */
+.mini-field { position: relative; }
+.mini-field.counting { padding-bottom: 24px; }
+.mini-limit { position: absolute; right: 14px; bottom: 6px; font: 400 12px/1 var(--font-body), system-ui, sans-serif;
+  font-variant-numeric: tabular-nums; color: color-mix(in srgb, var(--ink) 32%, transparent); pointer-events: none; transition: color .2s; }
+.mini-limit.full { color: var(--g-err); }
+.mini-limit.shake { animation: field-shake .36s cubic-bezier(.36,.07,.19,.97); }
+@media (prefers-reduced-motion: reduce) { .mini-limit.shake { animation: none; } }
+/* "How well do you know them?": six steps from 0 (strangers) to 5 (close friends). Steps up to
+   the pick fill faintly, the pick is solid, and the line under it names the ends and the pick. */
+.scale { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; padding: 4px; border-radius: 12px; background: color-mix(in srgb, var(--ink) 5%, transparent); border: 1px solid var(--line); }
+.scale button { height: 44px; border-radius: 9px; font: 500 15px/1 var(--font-body), system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--muted); transition: background .2s, color .2s; }
+.scale button:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.scale button.fill { background: var(--accent-soft); color: var(--ink); }
+.scale button.on { background: var(--accent); color: var(--on-accent); }
+.scale button:focus-visible { outline: 2px solid var(--g-mint); outline-offset: 2px; }
+.scale-ends { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; margin-top: -4px; font-size: 13px; color: var(--muted); }
+.scale-ends span:last-child { text-align: right; }
+.scale-ends b { font-weight: 500; color: var(--ink); }
+/* Run screens: keyboard focus in the indigo accent, drawn inside rows that sit in a clipped
+   card, so it never shows as stray white bars across the fold. */
+.run :focus-visible { outline-color: var(--g-indigo); }
+.fold-body li > button[aria-expanded]:focus-visible { outline-offset: -2px; border-radius: 10px; }
+.fold-body li > button[aria-expanded]:hover { background: color-mix(in srgb, var(--ink) 3%, transparent); }
+/* How-to steps: numbered circles sized in em, so they scale with the text. */
+.steps { counter-reset: step; display: flex; flex-direction: column; gap: .75em; margin: .25em 0 0; font-size: 14px; color: var(--muted); }
+.steps > li { counter-increment: step; display: flex; flex-wrap: wrap; align-items: center; gap: .5em .75em; line-height: 1.5; }
+.steps > li::before { content: counter(step); flex: none; display: grid; place-items: center; width: 1.6em; height: 1.6em;
+  border-radius: 50%; font-size: .85em; font-weight: 600; color: var(--ink); background: color-mix(in srgb, var(--accent) 25%, transparent); }
+.steps b { font-weight: 600; color: var(--ink); }
+.steps > li > span { flex: 1 1 14em; min-width: 0; }      /* the text sits beside its number; a button wraps under when narrow */
+.steps .btn { gap: .4em; }
+.steps-note { margin-top: .75em; font-size: 13px; color: var(--muted); opacity: .8; }
+/* Narrow: a button that wraps under its step lines up with the step's text, not the number
+   (number 1.6 × .85em wide, plus the .75em gap). */
+@media (max-width: 520px) { .steps > li > .btn { margin-left: calc(1.6 * .85em + .75em); } }
+/* The orbit fits the space between the sticky top bar and the dock, so it's seen whole once
+   scrolled to; on short windows the orbit inside scales down evenly (see OrbitView). */
+.run { --topbar: 80px; --dock: 96px; }       /* the sticky top bar; the dock plus its bottom margin */
+@media (min-width: 900px) {
+  .orbit-card { height: clamp(360px, calc(100dvh - var(--topbar) - var(--dock) - 32px), 640px); scroll-margin-top: calc(var(--topbar) + 16px); }
+}
+/* Connection degree on a target card, LinkedIn style: "2nd" in a mint tint, "1st" solid.
+   Hover or keyboard focus shows what it means. The tabs scroll sideways below 1024px, which
+   would clip a tooltip, so it shows only where the row has room (screen readers always get it). */
+.degree { position: relative; flex: none; padding: .2em .6em; border-radius: 999px; font: 600 12px/1.2 var(--font-body), system-ui, sans-serif;
+  letter-spacing: .02em; color: var(--accent-text); background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); }
+.degree.first { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+.degree-tip { position: absolute; right: 0; bottom: calc(100% + .6em); width: max-content; max-width: 16rem; padding: .5em .75em; border-radius: 10px;
+  font: 400 13px/1.4 var(--font-body), system-ui, sans-serif; letter-spacing: 0; text-align: left; white-space: normal; color: var(--g-ink);
+  background: color-mix(in srgb, var(--bg) 96%, transparent); border: 1px solid var(--line); box-shadow: 0 10px 30px color-mix(in srgb, var(--shade) 40%, transparent);
+  opacity: 0; transform: translateY(4px); pointer-events: none; transition: opacity .15s, transform .15s; z-index: 5; }
+@media (min-width: 1024px) {
+  .degree:hover .degree-tip, [role=tab]:focus-visible .degree-tip { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) { .degree-tip { transition: none; } }
+/* Hover: every clickable thing on the question and run screens answers the pointer with a
+   faint white highlight, a thin ring outside and a light tint inside, so it reads as
+   interactive on any fill (dark, glass, white or mint). Inset shadows follow the radius. */
+:is(.mini, .run, .modal-scrim) :is(button, a[href], summary, label.btn, [role=tab]):not(:disabled, [aria-disabled=true]) { cursor: pointer; }
+:is(.mini, .run, .modal-scrim) :is(button, a[href], summary, label.btn, [role=tab]):not(:disabled, [aria-disabled=true], .mini-steps button, .brand-btn, .fold > summary) {
+  transition-property: color, background-color, border-color, box-shadow, transform, opacity; transition-duration: .18s; }
+@media (hover: hover) {
+  :is(.mini, .run, .modal-scrim) :is(button, a[href], summary, label.btn, [role=tab]):not(:disabled, [aria-disabled=true], .mini-steps button, .brand-btn, .fold > summary):hover {
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 22%, transparent), 0 0 0 4px color-mix(in srgb, var(--ink) 6%, transparent), inset 0 0 0 100vmax color-mix(in srgb, var(--ink) 6%, transparent); }
+}
+
+/* ==== Light theme (the default; ?theme=dark for the dark one) ====
+   Near-white ground with a fine grain, near-black ink and pill actions, white panels with one
+   light hairline and a soft shadow, a violet accent. Re-points the tokens, then overrides the
+   few places the dark theme hard-codes light ink. */
+[data-theme="light"] .mini-bg { background:
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+  radial-gradient(80% 60% at 50% 0%, var(--surface), transparent 70%),
+  linear-gradient(135deg, var(--bg), var(--bg)); }
+[data-theme="light"] .mini-spin { display: none; }
+[data-theme="light"] .mini-veil, [data-theme="light"] .run .mini-veil { background: none; }
+/* Question screen */
+[data-theme="light"] .mini-field { background: var(--surface); border-color: var(--line); backdrop-filter: none; box-shadow: 0 1px 2px color-mix(in srgb, var(--shade) 4%, transparent), 0 12px 32px -16px color-mix(in srgb, var(--shade) 14%, transparent); }
+[data-theme="light"] .mini-field:focus-within { border-color: color-mix(in srgb, var(--accent) 60%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent), 0 12px 32px -16px color-mix(in srgb, var(--shade) 14%, transparent); }
+[data-theme="light"] .mini-input:not(.ph-hide)::placeholder, [data-theme="light"] .mini-ghost { color: color-mix(in srgb, var(--ink) 35%, transparent); }
+[data-theme="light"] .mini .sugg { background: color-mix(in srgb, var(--accent) 14%, transparent); color: color-mix(in srgb, var(--ink) 60%, transparent); }
+[data-theme="light"] .mini-steps button::before { background: color-mix(in srgb, var(--ink) 10%, transparent); }
+[data-theme="light"] .mini-steps button::after { background: color-mix(in srgb, var(--ink) 35%, transparent); }
+[data-theme="light"] .mini-steps button.on::after { background: var(--accent); }
+[data-theme="light"] .mini-links { background: var(--surface); border-color: var(--line); }
+[data-theme="light"] .mini-links li + li { border-top-color: var(--line); }
+[data-theme="light"] .mini-links button:hover, [data-theme="light"] .mini-back:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+[data-theme="light"] .mini-limit { color: color-mix(in srgb, var(--ink) 35%, transparent); }
+[data-theme="light"] :is(.run .card, .run .card-raised, .run article[data-path], .fold, .run-dock, .modal, .run [role=tab]) {
+  background: var(--surface) !important; border: 1px solid var(--line) !important;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--shade) 4%, transparent), 0 16px 36px -20px color-mix(in srgb, var(--shade) 16%, transparent) !important; }
+[data-theme="light"] .run [role=tab]:not([aria-selected="true"]):hover,
+[data-theme="light"] .run article[data-path]:not(:has([aria-pressed="true"])):hover { border-color: color-mix(in srgb, var(--ink) 22%, transparent) !important; }
+[data-theme="light"] .run article[data-path]:has([aria-pressed="true"]), [data-theme="light"] .run [role=tab][aria-selected="true"] {
+  border-color: var(--accent) !important; box-shadow: 0 0 0 1px var(--accent), 0 16px 36px -18px color-mix(in srgb, var(--accent) 35%, transparent) !important; }
+[data-theme="light"] :is(.fold-body, .modal) :is(.card, .card-raised) { background: none !important; border: 0 !important; box-shadow: none !important; }
+[data-theme="light"] .run header.sticky { background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(14px) saturate(1.6); -webkit-backdrop-filter: blur(14px) saturate(1.6); border-bottom-color: var(--line); }
+[data-theme="light"] .run header.sticky :is(button[title], [role=search], form) { background: var(--surface); border-color: var(--line); }
+[data-theme="light"] .modal-scrim { background: color-mix(in srgb, var(--ink) 28%, transparent); }
+[data-theme="light"] .fold > summary:hover { background: var(--soft); }
+/* Buttons: near-black pill primary, light hairline outline, quiet ghost. */
+[data-theme="light"] .run .btn-outline { color: var(--ink); border-color: var(--line); background: var(--surface); }
+[data-theme="light"] .run .btn-outline:hover { border-color: color-mix(in srgb, var(--ink) 22%, transparent); background: var(--soft); }
+[data-theme="light"] .run .btn-ghost:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+[data-theme="light"] .run ::placeholder { color: color-mix(in srgb, var(--ink) 35%, transparent); }
+[data-theme="light"] .count-on { background: color-mix(in srgb, var(--ink) 18%, transparent); }
+[data-theme="light"] .newgoal { background: var(--surface); border-color: var(--line); color: var(--ink); }
+[data-theme="light"] .newgoal:is(:hover, :focus-visible) { background: var(--surface); border-color: color-mix(in srgb, var(--ink) 22%, transparent); }
+[data-theme="light"] .degree-tip { color: var(--ink); background: var(--surface); border-color: var(--line); box-shadow: 0 12px 32px -12px color-mix(in srgb, var(--shade) 20%, transparent); }
+[data-theme="light"] .scale { background: var(--soft); border-color: var(--line); }
+@media (hover: hover) {
+  [data-theme="light"] :is(.mini, .run, .modal-scrim) :is(button, a[href], summary, label.btn, [role=tab]):not(:disabled, [aria-disabled=true], .mini-steps button, .brand-btn, .fold > summary):hover {
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 14%, transparent), 0 0 0 4px color-mix(in srgb, var(--ink) 4%, transparent), inset 0 0 0 100vmax color-mix(in srgb, var(--ink) 3%, transparent); }
+}
+/* Orbit rings and spokes (OrbitView): hairlines. */
+.orbit-ring { stroke: var(--line); }
+.orbit-spoke { stroke: color-mix(in srgb, var(--line) 70%, transparent); }
+[data-theme="light"] .modal-avatar { background: var(--soft); }
+[data-theme="light"] .modal-x:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+[data-theme="light"] .modal-field { background: var(--surface); }
+[data-theme="light"] .modal-field:focus-within { border-color: color-mix(in srgb, var(--accent) 60%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent); }
+[data-theme="light"] .seg { background: var(--soft); }
+/* Step bar: every step not yet done shares one track colour (visited-ahead steps no longer look
+   finished); done steps and the current one fill with the accent. */
+.mini-steps button::before { background: color-mix(in srgb, var(--ink) 30%, transparent); }
+.mini-steps button.seen::after { transform: scaleX(0); }
+.mini-steps button.done::after { background: var(--g-mint); }
+.mini-steps button.seen:hover::after { transform: scaleX(1); background: color-mix(in srgb, var(--ink) 50%, transparent); }
+[data-theme="light"] .mini-steps button::before { background: color-mix(in srgb, var(--ink) 32%, transparent); }
+[data-theme="light"] .mini-steps button.done::after { background: var(--accent); }
+[data-theme="light"] .mini-steps button.done:hover::after { background: var(--accent-strong); }
+[data-theme="light"] .mini-steps button.seen:hover::after { background: color-mix(in srgb, var(--ink) 55%, transparent); }
+
+/* ---- Theme toggle: a round hairline button, sun in dark, moon in light ---- */
+.mini-corner { position: fixed; top: 14px; right: 16px; z-index: 20; display: flex; align-items: center; gap: 12px; }
+.theme-toggle { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; flex: none;
+  border-radius: 999px; border: 1px solid color-mix(in srgb, var(--ink) 16%, transparent); background: color-mix(in srgb, var(--ink) 4%, transparent); color: color-mix(in srgb, var(--ink) 82%, transparent);
+  transition: background .15s, color .15s, border-color .15s, transform .15s; cursor: pointer; }
+.theme-toggle:hover { background: color-mix(in srgb, var(--ink) 10%, transparent); color: var(--ink); }
+.theme-toggle:active { transform: scale(.94); }
+.theme-toggle:focus-visible { outline: 2px solid var(--g-indigo); outline-offset: 2px; }
+.theme-toggle svg { transition: transform .3s ease; }
+.theme-toggle:hover svg { transform: rotate(-18deg); }
+[data-theme="light"] .theme-toggle { border-color: var(--line); background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 6%, transparent); }
+[data-theme="light"] .theme-toggle:hover { background: var(--accent-soft); border-color: var(--accent-soft); color: var(--accent-text); }
+@media (prefers-reduced-motion: reduce) { .theme-toggle, .theme-toggle svg { transition: none; } }
+
+/* ---- Target flags: "May no longer fit" (stale, reason on hover) and "low match" (weak) ---- */
+.stale-pill { position: relative; flex: none; padding: .15em .55em; border-radius: 999px; font: 500 11.5px/1.25 var(--font-body), system-ui, sans-serif;
+  color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); border: 1px solid color-mix(in srgb, var(--warn) 30%, transparent); white-space: nowrap; cursor: help; }
+.stale-pill .degree-tip { left: 0; right: auto; }
+@media (min-width: 1024px) { .stale-pill:hover .degree-tip, [role=tab]:focus-visible .stale-pill .degree-tip { opacity: 1; transform: none; } }
+.weak-label { font-size: 12.5px; color: var(--muted, color-mix(in srgb, var(--ink) 55%, transparent)); font-style: italic; }
+[data-theme="light"] .stale-pill { color: var(--warn); background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
+/* The fallback's one honest sentence when there is nothing sourced to plan from. */
+.fallback-note { padding: .75em 1em; border-radius: 12px; border: 1px solid var(--line); background: color-mix(in srgb, var(--ink) 4%, transparent); color: var(--ink, inherit); max-width: 40rem; }
+[data-theme="light"] .fallback-note { background: var(--surface); border-color: var(--line); color: var(--ink); }
+
+/* Light question field keeps the stippled grain of the dark one: a see-through white with its
+   own fine noise, rather than a flat white slab. */
+[data-theme="light"] .mini-field { background:
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .1 0 0 0 0 .18 0 0 0 .16 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+  color-mix(in srgb, var(--surface) 62%, transparent);
+  backdrop-filter: blur(6px); }
+
+/* ---- Mock data switch (question screen): off by default, a small pill that lights when on ---- */
+.mini-mock-toggle { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: 999px; cursor: pointer;
+  font: 500 11px/1 ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase;
+  color: color-mix(in srgb, var(--ink) 60%, transparent); border: 1px solid color-mix(in srgb, var(--ink) 16%, transparent); background: color-mix(in srgb, var(--ink) 4%, transparent); transition: background .15s, color .15s, border-color .15s; }
+.mini-mock-toggle:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 10%, transparent); }
+.mini-mock-toggle:focus-visible { outline: 2px solid var(--g-indigo); outline-offset: 2px; }
+.mini-mock-dot { width: 8px; height: 8px; border-radius: 999px; border: 1.5px solid currentColor; transition: background .15s, border-color .15s; }
+.mini-mock-toggle.on { color: var(--accent-text); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+.mini-mock-toggle.on .mini-mock-dot { background: currentColor; }
+[data-theme="light"] .mini-mock-toggle { color: var(--muted); border-color: var(--line); background: var(--surface); }
+[data-theme="light"] .mini-mock-toggle:hover { color: var(--ink); }
+[data-theme="light"] .mini-mock-toggle.on { color: var(--accent-text); border-color: var(--accent-soft); background: var(--accent-soft); }
+
+/* ---- Help us find more: one flat card, a row of tabs (title + what it gets you), the open body ---- */
+.boosters-tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
+.boosters-tabs button { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 12px; text-align: left; cursor: pointer;
+  border: 1px solid var(--line); background: transparent; transition: border-color .15s, background .15s, box-shadow .15s; }
+.boosters-tabs button:hover { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.boosters-tabs button.on { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent); }
+.boosters-title { font-size: 15px; font-weight: 600; color: var(--ink); }
+.boosters-gain { font-size: 13px; line-height: 1.35; color: var(--muted); }
+.boosters-body { padding-top: 18px; }
+.boosters-who { margin-bottom: 12px; font-size: 14px; color: var(--muted); }
+.boosters-who b { color: var(--ink); font-weight: 600; }
+.steps kbd { padding: .05em .4em; border-radius: 5px; border: 1px solid var(--line); font: 500 12px/1.4 ui-monospace, monospace; color: var(--ink); }
+.dropzone { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; margin-top: 14px; padding: 22px 16px;
+  border: 1.5px dashed var(--line); border-radius: 14px; text-align: center; cursor: pointer; transition: border-color .15s, background .15s; }
+.dropzone:hover, .dropzone.over, .dropzone:focus-within { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.dropzone-main { font-size: 15px; font-weight: 500; color: var(--ink); }
+.dropzone-sub { font-size: 13px; color: var(--muted); }
+[data-theme="light"] .dropzone { border-color: var(--line); }
+
+/* ---- Outreach steps on Results: who sends what, and what comes back ---- */
+.outreach { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 32px; counter-reset: none; }
+.outreach-step { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; row-gap: 4px; align-content: start; padding: 14px 16px;
+  border: 1px solid var(--line); border-radius: 14px; background: var(--surface, color-mix(in srgb, var(--bg) 55%, transparent)); }
+.outreach-n { grid-row: span 3; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  color: var(--accent-text); background: var(--accent-soft); }
+.outreach-who { font-size: 15px; font-weight: 600; color: var(--ink); }
+.outreach-does { font-size: 14px; line-height: 1.45; color: var(--ink); opacity: .85; }
+.outreach-gets { font-size: 13px; line-height: 1.4; color: var(--muted); }
+.outreach-gets::before { content: "→ "; }
+
+/* Path Card pages in our palette: the bridge's talk scene drops the editorial look (selection
+   frame, serif headline, highlight band, hard panels) for the question screen's type and panels. */
+.run .talk-frame { display: none; }
+.run .talk-top { border-bottom-color: var(--line); }
+.run .talk-q .talk-text { font: 500 clamp(28px, 4.4vw, 44px)/1.12 var(--font); letter-spacing: -.025em; }
+.run .talk-text .b { color: var(--accent-text); font-style: normal; }
+.run .talk-text .w:has(.b) { background: none; padding-right: 0; margin-right: 0; }
+.run .talk-panel, .run .talk-card { border: 1px solid var(--line); border-radius: 16px; background: var(--surface);
+  box-shadow: var(--shadow-lift); transform: none; }
+.run .composer:focus-within { box-shadow: 0 0 0 3px var(--accent-soft); border-color: var(--accent); }
+.run .sugg, .run .reply { background: var(--accent-soft); color: var(--ink); border-color: transparent; }
+
+/* Orbit screen: your paths (You → people you know → who can say yes) and the people list. */
+.pg { position: relative; width: 100%; }
+.pg-lines { position: absolute; inset: 0; overflow: visible; }
+.pg-lines line { stroke: var(--line); stroke-width: 1.5; }
+.pg-lines .on line { stroke: var(--accent); stroke-width: 2; }
+.pg-lines line.direct { stroke: var(--accent); stroke-width: 2; }
+/* Potential, not confirmed (same company only): dashed. Confident links stay solid. */
+.pg-lines .on line.maybe { stroke-dasharray: 6 6; stroke-opacity: .7; }
+.pg-key { position: absolute; left: 0; bottom: 0; display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; color: var(--muted); }
+.pg-key-solid, .pg-key-dash { display: inline-block; width: 18px; height: 0; border-top: 2px solid var(--accent); }
+.pg-key-dash { margin-left: 10px; border-top-style: dashed; opacity: .7; }
+.pg-node { position: absolute; display: flex; align-items: center; gap: 8px; max-width: 34%; padding: 6px 12px 6px 6px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--surface); font-size: 14px; text-align: left;
+  transform: translate(-50%, -50%); transition: border-color .15s, box-shadow .15s; }
+.pg-node:hover { border-color: var(--accent); }
+.pg-you { padding: 8px 14px; font-weight: 600; background: var(--ink); color: var(--bg); border-color: transparent; }
+.pg-known { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.pg-known.stray { border-style: dashed; box-shadow: none; }
+.pg-target { transform: translate(0, -50%); max-width: 36%; }
+.pg-target.on { border-color: var(--accent); }
+.pg-empty { position: absolute; max-width: 30%; margin: 0; transform: translate(-50%, -50%); text-align: center; font-size: 14px; color: var(--muted); }
+@media (max-width: 640px) { .pg-node { gap: 6px; padding-right: 8px; font-size: 13px; } .pg-node .text-muted { display: none; } }
+
+.pl-filter { display: flex; flex-wrap: wrap; gap: 8px; }
+.pl-filter button { padding: 6px 14px; border: 1px solid var(--line); border-radius: 999px; font-size: 14px; color: var(--muted); }
+.pl-filter button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); font-weight: 600; }
+.pl-list { display: flex; flex-direction: column; }
+.pl-list li + li { border-top: 1px solid var(--line); }
+.pl-row { display: flex; width: 100%; align-items: center; gap: 12px; padding: 10px 8px; border-radius: 12px; text-align: left; font-size: 15px; }
+.pl-row:hover { background: var(--soft); }
+.pl-row.suggested .pl-badge { background: var(--accent-soft); color: var(--accent-text); }
+.pl-side { display: flex; flex-shrink: 0; flex-direction: column; align-items: flex-end; gap: 4px; max-width: 40%; }
+.pl-badge { padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.pl-badge.known { background: var(--accent); color: var(--on-accent); }
+.pl-row.seen .pl-badge { border: 1px dashed var(--line); color: var(--muted); }   /* D60: unverified, never styled like a link */
+.pl-near { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.pl-more { align-self: flex-start; padding: 6px 4px; font-size: 14px; font-weight: 600; color: var(--accent-text); }
+.fallback-n { display: inline-flex; width: 28px; height: 28px; align-items: center; justify-content: center; border-radius: 999px;
+  background: var(--accent-soft); color: var(--accent-text); font-size: 13px; font-weight: 700; }
+
+/* Results: a picked path opens in place. The path and its outreach read as one card: steps in a
+   quiet row, then the messages and the Path Card without boxes of their own. */
+.run .path-li.open { border: 1px solid var(--accent); border-radius: 18px; background: var(--surface); box-shadow: var(--shadow-lift); }
+.run .path-li.open > article[data-path] { border-color: transparent !important; background: transparent !important; box-shadow: none !important; }
+.run .path-li.open > article[data-path]::before, .run .path-li.open > article[data-path]::after { display: none; }
+.path-open { display: flex; flex-direction: column; gap: 28px; padding: 4px 20px 22px; border-top: 1px solid var(--line); animation: fold-in .35s var(--ease-out); }
+.path-open > .card, .path-open > .card-raised { border: 0 !important; background: transparent !important; box-shadow: none !important; padding: 0 !important; backdrop-filter: none; }
+.path-open > .card::before, .path-open > .card::after, .path-open > .card-raised::before, .path-open > .card-raised::after { display: none; }
+.path-open > .card-raised > div:first-child { padding-inline: 0; }
+.path-open > .card-raised [role=tablist] { margin-inline: 0; padding-inline: 0; }
+.path-open .outreach { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 20px; }
+.path-open .outreach-step { display: flex; flex: 1 1 180px; gap: 10px; align-items: flex-start; padding: 0; border: 0; background: none; box-shadow: none; }
+.path-open .outreach-n { flex-shrink: 0; }
+.path-open .outreach-who { display: block; font-size: 14px; font-weight: 600; }
+.path-open .outreach-does { display: block; font-size: 13px; color: var(--muted); opacity: 1; }
+:is(html, [data-theme]) .run .path-li .path-open > :is(.card, .card-raised) { border: 0 !important; background: transparent !important; box-shadow: none !important; padding: 0 !important; backdrop-filter: none !important; }
+.run .path-open [role=tablist] { overflow-y: hidden; padding-block: 4px; }
+/* Inside an open path the message tabs are plain underline tabs (the .run tab glass is for cards),
+   and every block lines up on the card's own left edge. */
+:is(html, [data-theme]) .run .path-open [role=tab] { border: 0 !important; border-bottom: 2px solid transparent !important; border-radius: 0 !important;
+  background: none !important; box-shadow: none !important; backdrop-filter: none !important; padding: 0 2px !important; color: var(--muted); }
+:is(html, [data-theme]) .run .path-open [role=tab]::before, :is(html, [data-theme]) .run .path-open [role=tab]::after { display: none !important; }
+:is(html, [data-theme]) .run .path-open [role=tab][aria-selected="true"] { border-bottom-color: var(--accent) !important; color: var(--ink); }
+:is(html, [data-theme]) .run .path-open [role=tab]:hover { color: var(--ink); }
+.run .path-open [role=tablist] + * { padding-inline: 0; }
+.run .path-open .outreach { margin-top: 18px; padding-bottom: 2px; }
+
+/* The dock's first tap: the button eases from full width into the right corner while who you know
+   fades in on the left; at zero taps it eases back. Same parts throughout, so nothing jumps. */
+.run-dock .dock-row { display: flex; align-items: center; }
+.run-dock .dock-known { flex: 1 1 auto; min-width: 0; max-width: 0; margin: 0; overflow: hidden; white-space: nowrap; font-size: 15px;
+  opacity: 0; transform: translateX(-8px);
+  transition: max-width .5s var(--ease-out), margin .5s var(--ease-out), opacity .25s ease, transform .5s var(--ease-out); }
+.run-dock.has-taps .dock-known { max-width: 100%; margin-right: 16px; opacity: 1; transform: none; transition-delay: 0s, 0s, .15s, 0s; }
+.run-dock .dock-find { flex: 0 0 auto; width: 100%; transition: width .5s var(--ease-out); }
+.run-dock.has-taps .dock-find { width: 216px; }
+@media (max-width: 520px) { .run-dock.has-taps .dock-find { width: 184px; } }
+@media (prefers-reduced-motion: reduce) { .run-dock .dock-known, .run-dock .dock-find { transition: none; } }
+.run-dock { padding-left: 10px; transition: padding-left .5s var(--ease-out); }
+.run-dock.has-taps { padding-left: 18px; }
+.run .run-dock .btn.dock-find { transition: width .5s var(--ease-out), color .18s var(--ease-out), background-color .18s var(--ease-out), transform .18s var(--ease-out), opacity .18s var(--ease-out); }
+@media (prefers-reduced-motion: reduce) { .run .run-dock .btn.dock-find { transition: none; } }
+/* Graph node hover summary: one dark card under the node you're on. */
+.pg-tip { position: absolute; top: calc(100% + 8px); left: 0; z-index: 40; display: none; width: max-content; max-width: 280px;
+  padding: 10px 12px; border-radius: 12px; background: var(--ink); color: var(--bg); font-size: 13px; line-height: 1.4; white-space: normal;
+  text-align: left; box-shadow: 0 12px 32px color-mix(in srgb, var(--shade) 28%, transparent); pointer-events: none; }
+.pg-tip.right { left: auto; right: 0; }
+.pg-node:hover .pg-tip, .pg-node:focus-visible .pg-tip { display: block; animation: fold-in .18s var(--ease-out); }
+.pg-node:hover, .pg-node:focus-visible { z-index: 41; }
+
+/* ==== Research loader (ResearchLoader): one arch drawing itself, steps ticking off ==== */
+.run .rl { display: flex; flex-direction: column; align-items: center; gap: 28px; margin: 0 auto; width: 100%; max-width: 440px;
+  min-height: calc(100dvh - var(--topbar) - 120px); justify-content: center; padding: 24px 0 48px; }
+.run .rl-arch { width: 220px; height: auto; overflow: visible; }
+.run .rl-track, .run .rl-run { fill: none; stroke-width: 6; stroke-linecap: round; }
+.run .rl-track { stroke: var(--line); }
+.run .rl-run { stroke: var(--accent); stroke-dasharray: 28 72; animation: rl-run 1.8s var(--ease-out) infinite; }
+.run .rl-dot { fill: var(--accent); }
+.run .rl-dot.mid { fill: var(--paper); stroke: var(--accent); stroke-width: 4; animation: rl-pulse 1.8s ease-in-out infinite; }
+.run .rl-dot.end { fill: var(--paper); stroke: var(--line); stroke-width: 4; }
+.run .rl-steps { display: flex; flex-direction: column; gap: 4px; width: 100%; }
+.run .rl-step { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 12px; font-size: 15px;
+  color: var(--muted); transition: color .3s, background-color .3s; }
+.run .rl-step.running { color: var(--ink); font-weight: 600; background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.run .rl-step.done { color: var(--ink); }
+.run .rl-ico { display: grid; place-items: center; width: 22px; height: 22px; flex-shrink: 0; border-radius: 999px;
+  border: 2px solid var(--line); font-size: 12px; font-weight: 700; line-height: 1; transition: background-color .3s, border-color .3s; }
+.run .rl-step.done .rl-ico { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.run .rl-step.running .rl-ico { border-color: color-mix(in srgb, var(--accent) 25%, transparent); border-top-color: var(--accent); animation: spin .8s linear infinite; }
+.run .rl-face { background: var(--accent-soft); color: var(--accent-text); animation: rise 320ms var(--ease-out) both; }
+@keyframes rl-run { from { stroke-dashoffset: 28; } to { stroke-dashoffset: -100; } }
+@keyframes rl-pulse { 50% { transform: scale(1.18); } }
+.run .rl-dot.mid { transform-origin: 120px 18px; }
+@media (prefers-reduced-motion: reduce) { .run .rl-run, .run .rl-dot.mid, .run .rl-step.running .rl-ico { animation: none; } }
+
+/* Fold rows: a soft tint on hover that stays inside the fold's own corners (no ring, which sat
+   flush on the frame and crowded the body); open, only the top corners round. */
+.run .fold > summary { transition: background-color .18s; }
+@media (hover: hover) { .run .fold > summary:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); } }
+.run .fold[open] > summary { border-radius: 13px 13px 0 0; }
+.run .fold[open] .fold-body { padding-top: 12px; }
+
+/* D60 seen names: their own quiet group under the list, set apart by a hairline. Dashed face
+   and badge: unverified, never styled like a person or a link. */
+.run .pl-seen { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; padding-top: 14px; border-top: 1px solid var(--line); }
+.run .pl-seen-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 0 8px; font-size: 14px; color: var(--muted); }
+.run .pl-seen-face { border: 1.5px dashed var(--line); color: var(--muted); }
+.run .pl-row.seen:disabled { opacity: .7; cursor: progress; }
+
+/* Earlier answers as chips under the input field (lib/client/history.ts). */
+.mini-recent { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 12px; text-align: left; }
+.mini-recent-label { font-size: 13px; color: var(--g-dim); margin-right: 2px; }
+.mini-recent button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 6px 12px; border-radius: 999px;
+  font-size: 14px; color: var(--g-ink); border: 1px solid color-mix(in srgb, var(--ink) 14%, transparent); background: color-mix(in srgb, var(--ink) 4%, transparent);
+  transition: background-color .18s, border-color .18s; animation: rise 320ms var(--ease-out) both; }
+.mini-recent button:hover { border-color: color-mix(in srgb, var(--accent) 60%, transparent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+[data-theme="light"] .mini-recent button { background: var(--surface); border-color: var(--line); color: var(--ink); }
+[data-theme="light"] .mini-recent button:hover { border-color: var(--accent); background: var(--accent-soft); }
+@media (max-width: 520px) { .mini-recent button { max-width: 92%; } }
+
+/* ==== The opened path (PathFlow): your message, what to mention, and Create Lead ==== */
+.run .pf { display: flex; flex-direction: column; gap: 18px; margin-top: 24px; }
+.run .pf-points h4 { margin-bottom: 4px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.run .pf-points ul { display: flex; flex-direction: column; }
+.run .pf-points li { padding: 8px 0; font-size: 15px; border-top: 1px solid var(--line); }
+.run .pf-points li:first-child { border-top: 0; }
+:is(.run, .modal) .pf-src { margin-left: 8px; display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 500;
+  vertical-align: middle; background: var(--ok-soft); color: var(--ok); }
+.run .pf-lead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; padding: 16px 18px;
+  border-radius: 14px; background: color-mix(in srgb, var(--accent) 7%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent); }
+
+/* The Lead modal: the stages on a thread, then the link. */
+.modal.lead-modal { width: min(600px, 100%); max-height: min(820px, calc(100dvh - 40px)); }
+.lead-stages { display: flex; flex-direction: column; list-style: none; margin: 0; padding: 0; }
+.lead-stage { position: relative; display: flex; gap: 14px; padding-bottom: 22px; }
+.lead-stage:last-child { padding-bottom: 4px; }
+.lead-stage:not(:last-child)::before { content: ""; position: absolute; left: 13px; top: 32px; bottom: 6px; width: 2px; border-radius: 2px; background: color-mix(in srgb, var(--accent) 20%, transparent); }
+.lead-n { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 999px; font-size: 13px; font-weight: 700;
+  background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
+.lead-who { font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.modal .pf-points h4 { margin-bottom: 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.modal .pf-points li { padding: 6px 0; font-size: 14px; border-top: 1px solid var(--line); }
+.modal .pf-points li:first-child { border-top: 0; }
+.lead-foot { flex-wrap: wrap; padding: 14px 20px; }
+
+/* ---- Main nav (components/Brand.tsx AppNav): Chat and People, in the top bar and on the home
+   screen. A hairline pill like the theme toggle; the current page is the filled segment. ---- */
+.app-nav { display: inline-flex; flex: none; align-items: center; gap: 2px; height: 38px; padding: 2px; border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ink) 16%, transparent); background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.app-nav a { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; min-width: 32px; padding: 0 9px; border-radius: 999px;
+  color: color-mix(in srgb, var(--ink) 78%, transparent); font-size: 14px; font-weight: 500; line-height: 1; white-space: nowrap; text-decoration: none; }
+.app-nav a:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 8%, transparent); }
+:root .app-nav a[aria-current="page"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.app-nav a:focus-visible { outline: 2px solid var(--g-indigo); outline-offset: 2px; }
+.app-nav a > span:not(.sr-only) { padding-right: 3px; }
+@media (hover: hover) { .app-nav a:hover { box-shadow: none !important; } }
+[data-theme="light"] .app-nav { border-color: var(--line); background: var(--surface); box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 6%, transparent); }
+[data-theme="light"] .app-nav a { color: var(--muted); }
+[data-theme="light"] .app-nav a:hover { color: var(--accent-text); background: var(--accent-soft); }
+.mini-corner-start { right: auto; left: 16px; }
