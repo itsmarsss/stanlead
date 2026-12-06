@@ -1,6 +1,7 @@
-// A's handles, booking link and Stan Store offers from URLs and page text (dev/docs/05-pipeline.md
-// § Step 1). Pure: code, not the LLM, decides which handles are A's, so A can be recognised later.
-import type { Offer, OfferKind, Page } from "./types";
+// A's handles, booking link, Stan Store offers and writing samples from URLs and page text
+// (dev/docs/05-pipeline.md § Step 1). Pure: code, not the LLM, decides which handles are A's, so
+// A can be recognised later, and which lines on A's pages are A's writing.
+import type { Offer, OfferKind, Page, StyleSource } from "./types";
 
 export const LINK_IN_BIO_DOMAINS = ["stan.store", "linktr.ee", "beacons.ai", "bio.link", "lnk.bio", "solo.to", "hoo.be"];
 
@@ -303,4 +304,138 @@ export function productUrlFor(title: string, links: string[], store: string): st
   const handle = handleFromUrl(store);
   const k = slugKey(title);
   return handle && k.length >= MIN_KEY ? productUrls(links, handle).find(u => slugKey(u.split("/").pop()!).startsWith(k)) : undefined;
+}
+
+// ---- A's writing samples (D38 follow-up) ----
+// Your voice needs text A wrote. The model picks passages from A's linked pages, but Readability
+// drops a store's bio and Instagram or YouTube pages are JS shells, so code also takes: the
+// store's bio and product descriptions (the creator's own copy, in any person), and first-person
+// passages from A's other pages and newsletter posts. Every sample is a span of one of A's own
+// page texts; nothing is rewritten.
+
+export type SampleCandidate = StyleSource & { text: string; model?: boolean };
+
+const MIN_SAMPLE = 40;
+const MAX_SAMPLE = 400;
+const MAX_SAMPLES = 8;
+const PER_PAGE = 4;          // so one long post doesn't fill every slot
+const MAX_SENTENCES = 3;
+
+const FIRST_PERSON = /\b(?:I|I['’](?:m|ve|ll|d)|[Mm]e|[Mm]y|[Mm]ine|[Mm]yself|[Ww]e|[Ww]e['’](?:re|ve|ll|d)|[Oo]urs?|us)\b/;
+const BOILERPLATE = /cookie|privacy|terms (?:of|and) (?:service|use)|all rights reserved|©|\bcopyright\b|javascript|your browser|powered by|skip to|\bsign (?:in|up)\b|\blog ?in\b|accept all|unsubscribe|by subscribing|deliver this file right to your inbox|try \d+ days free/i;
+const NAV = /(?:\s[|·•»]\s.*){2,}/;
+const LINKY = /https?:\/\/|www\.|\]\(|!\[|\S@\S+\.\w/;
+const OTHER_VOICE = /["“”]|\b(?:says|said)\b/i;   // a quote or a testimonial is someone else talking
+
+export const isFirstPerson = (s: string) => FIRST_PERSON.test(s);
+
+/** A passage worth showing the writer: 40-400 characters, a real sentence, no boilerplate, links or other voices. */
+export function isCleanSample(s: string): boolean {
+  const t = s.trim();
+  return t.length >= MIN_SAMPLE && t.length <= MAX_SAMPLE && /[a-z]/.test(t) && t.split(/\s+/).length >= 5 &&
+    !BOILERPLATE.test(t) && !NAV.test(t) && !LINKY.test(t) && !OTHER_VOICE.test(t);
+}
+
+// A line without its markdown lead ("#### ", "* ", "> "), which Jina's text keeps.
+const unlead = (line: string) => line.replace(/^(?:[#>*-]+\s+)+/, "").trim();
+
+/** First-person passages (1-3 whole sentences of one line, 40-400 characters) from one of A's page texts. */
+export function firstPersonPassages(text: string, src: StyleSource): SampleCandidate[] {
+  const out: SampleCandidate[] = [];
+  for (const raw of text.split("\n")) {
+    const sentences = unlead(raw).split(/(?<=[.!?…])\s+/).filter(Boolean);
+    for (let i = 0; i < sentences.length;) {
+      let j = i + 1;
+      while (j < sentences.length && j - i < MAX_SENTENCES && sentences.slice(i, j + 1).join(" ").length <= MAX_SAMPLE) j++;
+      const p = sentences.slice(i, j).join(" ");
+      if (isFirstPerson(p) && isCleanSample(p)) out.push({ ...src, text: p });
+      i = j;
+    }
+  }
+  return out;
+}
+
+/**
+ * The store's bio (the line under the display name) and the other blocks' descriptions, as
+ * fetchPage read the storefront with keepShort. Titles, prices, the display name, repeated lines
+ * (each button is written twice) and Stan's template text are skipped.
+ */
+export function storeSamples(page: Pick<Page, "title" | "text" | "links">, store: string): SampleCandidate[] {
+  const { name, offers } = parseStorefront(page, store);
+  const lines = linesOf(page.text).map(l => ({ ...l, text: unlead(l.text) }));
+  const counts = new Map<string, number>();
+  for (const l of lines) counts.set(l.text.toLowerCase(), (counts.get(l.text.toLowerCase()) ?? 0) + 1);
+  const titles = new Set(offers.map(o => o.title.toLowerCase()));
+  const firstCard = lines.findIndex(l => titles.has(l.text.toLowerCase()) || isPriceLine(l));
+  const bio = name ? lines.findIndex(l => l.text.toLowerCase() === name.toLowerCase()) + 1 : 0;
+  const url = storefrontUrl([store]) ?? store;
+  return lines.flatMap((l, i): SampleCandidate[] => {
+    const t = l.text;
+    if (counts.get(t.toLowerCase())! > 1 || isPriceLine(l) || titles.has(t.toLowerCase()) || /\[.*\]/.test(t)) return [];
+    if (name && t.toLowerCase() === name.toLowerCase()) return [];
+    return isCleanSample(t) ? [{ url, kind: i === bio && (firstCard < 0 || i < firstCard) ? "bio" : "offer", text: t }] : [];
+  });
+}
+
+const sampleKey = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/**
+ * At most 8 samples, first-person ones first (the model's picks ahead of code's within each), at
+ * most 4 per page, without duplicates (one sample inside another counts as a duplicate).
+ */
+export function pickStyleSamples(cands: SampleCandidate[]): { samples: string[]; sources: StyleSource[] } {
+  const score = (c: SampleCandidate) => (isFirstPerson(c.text) ? 2 : 0) + (c.model ? 1 : 0);
+  const ranked = cands.map((c, i) => ({ c, i })).sort((a, b) => score(b.c) - score(a.c) || a.i - b.i).map(x => x.c);
+  const keys: string[] = [];
+  const perPage = new Map<string, number>();
+  const samples: string[] = [], sources: StyleSource[] = [];
+  for (const c of ranked) {
+    const text = c.text.trim(), k = sampleKey(text);
+    if (samples.length >= MAX_SAMPLES || !isCleanSample(text) || (perPage.get(c.url) ?? 0) >= PER_PAGE) continue;
+    if (keys.some(x => x.includes(k) || k.includes(x))) continue;
+    keys.push(k);
+    perPage.set(c.url, (perPage.get(c.url) ?? 0) + 1);
+    samples.push(text);
+    sources.push({ url: c.url, kind: c.kind });
+  }
+  return { samples, sources };
+}
+
+// ---- A's newsletter ----
+
+/** The page listing A's newsletter posts, from A's own URLs: <h>.substack.com/archive, a Beehiiv home, a Medium profile. */
+export function newsletterIndex(ownUrls: string[]): string | undefined {
+  for (const url of ownUrls) {
+    const u = parse(url);
+    if (!u) continue;
+    const host = bareHost(u);
+    const sub = host.match(/^([a-z0-9-]+)\.substack\.com$/);
+    if (sub && sub[1] !== "www") return `https://${host}/archive`;
+    if (/^[a-z0-9-]+\.beehiiv\.com$/.test(host) || (/^[a-z0-9-]+\.medium\.com$/.test(host) && host !== "www.medium.com")) return `https://${host}/`;
+    const at = host === "medium.com" ? u.pathname.split("/").filter(Boolean)[0] : undefined;
+    if (at?.startsWith("@") && HANDLE.test(at.slice(1))) return `https://medium.com/${at}`;
+  }
+  return undefined;
+}
+
+/** Up to `max` post URLs of the newsletter at `index`, in order, from a list of links (same publication only). */
+export function postLinks(links: string[], index: string, max = 2): string[] {
+  const idx = parse(index);
+  if (!idx) return [];
+  const host = bareHost(idx), at = idx.pathname.split("/").filter(Boolean)[0];
+  const out: string[] = [];
+  for (const link of links) {
+    const u = parse(link);
+    if (!u || bareHost(u) !== host) continue;
+    const parts = u.pathname.split("/").filter(Boolean);
+    const isPost = host === "medium.com"
+      ? parts.length === 2 && parts[0].toLowerCase() === at?.toLowerCase() && /-[0-9a-f]{8,}$/.test(parts[1])
+      : host.endsWith(".medium.com")
+        ? parts.length === 1 && /-[0-9a-f]{8,}$/.test(parts[0])
+        : parts.length === 2 && parts[0] === "p";
+    const clean = `https://${host}/${parts.join("/")}`;
+    if (isPost && !out.includes(clean)) out.push(clean);
+    if (out.length >= max) break;
+  }
+  return out;
 }
