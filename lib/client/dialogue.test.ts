@@ -64,6 +64,13 @@ describe("dialogue: back and edit", () => {
     expect(fwd.values.links).toBe("https://kay.example");
   });
 
+  it("after going back to fix an answer, Next returns to where you were", () => {
+    const s = run(INPUT_STEPS, [...answerAll, { type: "back" }, { type: "back" }, { type: "back" }]);
+    expect(s.index).toBe(0);
+    const fixed = run(INPUT_STEPS, [{ type: "set", value: "Kay R. Brooks" }, { type: "next" }], s);
+    expect(fixed.index).toBe(3);
+    expect(fixed.committed.name).toBe("Kay R. Brooks");
+  });
   it("back on the first step does nothing", () => {
     const s = startDialogue(INPUT_STEPS);
     expect(run(INPUT_STEPS, [{ type: "back" }], s)).toBe(s);

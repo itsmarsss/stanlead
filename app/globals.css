@@ -522,3 +522,11 @@ button.reply:hover { transform: none; box-shadow: none; background: #C6F51F; }
   .q-out { display: none; }
   .mini-steps button::after { transition: none; }
 }
+/* Back sits at the start of the step bar's row; it fades out (keeping its space) on step one. */
+.mini-nav { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
+.mini-nav .mini-steps { flex: 1; margin: 0; }
+.mini-back { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 8px 0 4px; margin-left: -4px; border-radius: 8px;
+  font-size: 13px; color: var(--g-dim); transition: color .2s, background .2s, opacity .25s; }
+.mini-back:hover:not(:disabled) { color: var(--g-ink); background: rgb(242 244 248 / .06); }
+.mini-back:disabled { opacity: 0; pointer-events: none; }
+@media (pointer: coarse) { .mini-back { height: 44px; } }
