@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GOAL_TEMPLATES, suggestGoal } from "./suggest";
+import { GOAL_TEMPLATES, goalGhost, suggestGoal } from "./suggest";
 import { fitInsert, LIMITS, showCounter } from "./limit";
 
 describe("suggestGoal (inline goal autocomplete)", () => {
@@ -64,5 +64,30 @@ describe("character limits", () => {
     expect(showCounter(399, 500)).toBe(false);
     expect(showCounter(400, 500)).toBe(true);
     expect(showCounter(80, 100)).toBe(true);
+  });
+});
+
+describe("goalGhost (example suggestion in the empty goal field)", () => {
+  const ex = "Find a lawyer who handles small-business leases";
+  const base = { goal: "", focused: false, active: true, text: "", example: ex };
+
+  it("shows nothing to accept during the blank pause, focused or not", () => {
+    expect(goalGhost({ ...base, phase: "pause" }).ghost).toBe("");
+    expect(goalGhost({ ...base, phase: "pause", focused: true, active: false })).toEqual({ ghost: "", caret: false });
+  });
+
+  it("draws the typing caret while the unfocused cycle runs, so the placeholder can hide", () => {
+    expect(goalGhost({ ...base, phase: "pause" }).caret).toBe(true);
+    expect(goalGhost({ ...base, phase: "typing", text: "Find" })).toEqual({ ghost: "Find", caret: true });
+    expect(goalGhost({ ...base, phase: "hold" })).toEqual({ ghost: ex, caret: false });
+  });
+
+  it("freezes the full example once focused mid-cycle, and drops it at an empty beat", () => {
+    expect(goalGhost({ ...base, focused: true, active: false, phase: "typing", text: "Find" })).toEqual({ ghost: ex, caret: false });
+    expect(goalGhost({ ...base, focused: true, active: false, phase: "deleting", text: "" }).ghost).toBe("");
+  });
+
+  it("shows nothing once the user has typed", () => {
+    expect(goalGhost({ ...base, goal: "Hi", phase: "hold" })).toEqual({ ghost: "", caret: false });
   });
 });

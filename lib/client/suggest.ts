@@ -106,3 +106,18 @@ export function suggestGoal(typed: string, max = 500): string {
   }
   return "";
 }
+
+// The example suggestion shown in the empty goal field (06 § Components → GoalInput).
+export type SuggestPhase = "pause" | "typing" | "hold" | "deleting";
+
+// What the empty goal field draws in place of its placeholder. `ghost` is the example text,
+// and Tab or a click accepts it only while it is non-empty. `caret` is the typing caret of the
+// running cycle (unfocused, before or while the example types). The placeholder is hidden only
+// when one of the two is drawn, so the field is never blank.
+export function goalGhost(s: { goal: string; focused: boolean; active: boolean; phase: SuggestPhase; text: string; example: string }): { ghost: string; caret: boolean } {
+  if (s.goal) return { ghost: "", caret: false };
+  const shown = s.phase === "hold" ? s.example : s.phase === "pause" ? "" : s.text;
+  // Focused: freeze the example in full, so Tab accepts exactly what is shown.
+  const ghost = s.focused ? (shown ? s.example : "") : shown;
+  return { ghost, caret: !s.focused && s.active && s.phase !== "hold" };
+}

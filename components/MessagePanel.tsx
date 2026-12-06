@@ -55,7 +55,7 @@ function FlaggedTextarea({ value, flagged, onChange, label }: { value: string; f
       </div>
       <textarea aria-label={label} value={value} onChange={e => onChange(e.target.value)}
         onScroll={e => { if (back.current) back.current.scrollTop = e.currentTarget.scrollTop; }}
-        className={`${shared} relative h-full min-h-[220px] resize-y border-[#B0B0B0] bg-transparent outline-none transition focus:border-ink focus:shadow-[0_0_0_1px_var(--ink)]`} />
+        className={`field-bare ${shared} relative h-full min-h-[220px] resize-y border-[#B0B0B0] bg-transparent outline-none transition focus:border-ink focus:shadow-[0_0_0_1px_var(--ink)]`} />
     </div>
   );
 }

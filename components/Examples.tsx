@@ -4,7 +4,8 @@
 // example cards that rotate through the same pool. Bridge finds people for any goal, so the
 // examples span work, care, money, media, research and creators, from the person's side.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { gsap, reducedMotion, useTilt, EASE } from "./motion";
+import { gsap, useGSAP, reducedMotion, useTilt, EASE } from "./motion";
+import type { SuggestPhase } from "@/lib/client/suggest";
 
 type Cat = "web" | "build" | "invest" | "media" | "research" | "brand" | "job" | "legal";
 export type Example = { goal: string; cat: Cat; label: string };
@@ -40,7 +41,7 @@ export function CatIcon({ cat, className = "h-5 w-5" }: { cat: Cat; className?: 
 
 // "pause" is a short blank beat before each example types out (the typing dots were removed:
 // the user found them forced).
-type Phase = "pause" | "typing" | "hold" | "deleting";
+type Phase = SuggestPhase;
 
 // Cycles the examples in the empty goal field. `active` is false once the user focuses or
 // types; the last example stays as a ghost so Tab or a click can accept it.
@@ -79,25 +80,43 @@ export function ExampleCards({ onPick }: { onPick: (goal: string) => void }) {
   const list = useRef<HTMLUListElement>(null);
   const shown = [0, 1, 2].map(k => EXAMPLES[(start + k) % EXAMPLES.length]);
 
-  // Stagger in on load.
-  useEffect(() => {
+  // Stagger in on load. useGSAP reverts it on unmount and under StrictMode's double run.
+  useGSAP(() => {
     if (!list.current || reducedMotion()) return;
     gsap.from(list.current.children, { opacity: 0, y: 16, duration: 0.45, ease: EASE, stagger: 0.08, delay: 0.15, clearProps: "opacity,transform" });
-  }, []);
+  }, { scope: list });
 
+  // Rotation. The cleanup kills any tween still running and the guard stops a late
+  // onComplete from touching state or detached cards.
   useEffect(() => {
-    if (paused || reducedMotion()) return;
-    const id = setInterval(() => {
-      const cards = list.current ? [...list.current.querySelectorAll<HTMLElement>("[data-example-body]")] : [];
+    const root = list.current;
+    if (!root || paused || reducedMotion()) return;
+    const bodies = () => [...root.querySelectorAll<HTMLElement>("[data-example-body]")];
+    let raf = 0;
+    let dead = false;
+    const rotate = () => {
+      const cards = bodies();
+      if (!cards.length) return;
       gsap.to(cards, {
         opacity: 0, y: -8, duration: 0.2, stagger: 0.03, ease: "power2.in",
         onComplete: () => {
+          if (dead) return;
           setStart(s => (s + 3) % EXAMPLES.length);
-          requestAnimationFrame(() => gsap.fromTo(cards, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.3, stagger: 0.03, ease: EASE, clearProps: "opacity,transform" }));
+          raf = requestAnimationFrame(() => {
+            if (dead) return;
+            gsap.fromTo(cards, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.3, stagger: 0.03, ease: EASE, clearProps: "opacity,transform" });
+          });
         },
       });
-    }, 6000);
-    return () => clearInterval(id);
+    };
+    const id = setInterval(rotate, 6000);
+    return () => {
+      dead = true;
+      clearInterval(id);
+      cancelAnimationFrame(raf);
+      const cards = bodies();
+      if (cards.length) { gsap.killTweensOf(cards); gsap.set(cards, { clearProps: "opacity,transform" }); }
+    };
   }, [paused]);
 
   return (
