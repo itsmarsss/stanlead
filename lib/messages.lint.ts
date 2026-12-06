@@ -8,7 +8,8 @@ import { norm, tok } from "./verify";
 export type LintField = "toB" | "forwardable" | "toD" | "subjectLine" | "withB" | "withD";
 export type LintRule = "length" | "banned" | "flattery" | "shared_ref" | "a_name" | "d_work"
   | "hook_first" | "generic_point" | "untied_point" | "instruction_point" | "unknown_url"
-  | "endorsement" | "placeholder" | "double_hedge" | "jargon" | "past_as_future";
+  | "endorsement" | "placeholder" | "double_hedge" | "jargon" | "past_as_future"
+  | "offer_unknown" | "offer_count" | "offer_price" | "offer_to_b";
 export type LintIssue = { field: LintField; rule: LintRule; detail: string };
 export type LintResult = { ok: boolean; issues: LintIssue[] };
 
@@ -125,6 +126,74 @@ export function citedUrls(text: string): string[] {
   return [...text.matchAll(URL_RE)].map(m => m[0].replace(/[).,;:!?'"]+$/, ""));
 }
 
+// A's offers (D44 follow-up). A titled thing A sells is a Title Case run or a quoted phrase that
+// contains one of these nouns; it must be one of the input offers (a normalised substring either
+// way) or something the inputs already name (D's own "Creator Program" in a hook).
+const OFFER_NOUN = /\b(courses?|masterclass(es)?|class(es)?|workshops?|bootcamps?|programs?|programmes?|coaching|calls?|sessions?|guides?|e-?books?|templates?|presets?|toolkits?|kits?|playbooks?|blueprints?|challenges?|cohorts?|community|membership|academy|club|bundles?|webinars?|planners?|checklists?|consults?|consultations?|audits?)\b/i;
+const TITLE_WORD = /^(?:[\p{Lu}\d][\p{L}\d:'’&+.-]*|of|for|the|to|in|on|&)$/u;
+const LEAD = /^(?:my|our|your|her|his|their|the|a|an)\s+/iu;
+const offerKey = (s: string) => tok(norm(s)).join(" ");
+const MONEY = /\$\s?\d[\d,]*(?:\.\d{1,2})?(?:\s?[km]\b)?/gi;
+const moneyKey = (s: string) => s.toLowerCase().replace(/[\s,$]/g, "").replace(/\.0+$/, "");
+
+/** Titled offer-like phrases in a text (Title Case runs and quoted phrases naming an offer noun). */
+export function offerTitlesIn(text: string): string[] {
+  const out: string[] = [];
+  for (const q of text.matchAll(/["“]([^"”\n]{3,60})["”]/g)) if (OFFER_NOUN.test(q[1])) out.push(q[1].trim().replace(LEAD, ""));
+  for (const sentence of sentences(text)) {
+    const run: string[] = [];
+    const flush = () => {
+      while (run.length && /^(of|for|the|to|in|on|&)$/.test(run.at(-1)!)) run.pop();
+      while (run.length && /^(of|for|the|to|in|on|&)$/.test(run[0])) run.shift();
+      while (run.length && LEAD.test(`${run[0]} `)) run.shift();
+      if (run.length >= 2 && OFFER_NOUN.test(run.join(" "))) out.push(run.join(" "));
+      run.length = 0;
+    };
+    for (const w of sentence.split(/\s+/)) {
+      const clean = w.replace(/^[^\p{L}\d]+|[^\p{L}\d]+$/gu, "");
+      if (/['’]s$/u.test(clean)) { flush(); continue; }      // "Kay's Routine Course": the owner isn't the title
+      if (clean && TITLE_WORD.test(clean)) run.push(clean); else flush();
+      if (/[,;:!?)]$/.test(w)) flush();
+    }
+    flush();
+  }
+  return [...new Map(out.map(t => [offerKey(t), t])).values()];
+}
+
+/** Input offers a text mentions: the whole title, or its last two words ("routine course"). */
+export function offersIn(text: string, offers: { title: string }[]): string[] {
+  const t = ` ${offerKey(text)} `;
+  return offers.filter(o => {
+    const k = tok(norm(o.title.replace(/\([^)]*\)|[-–|]\s*\$.*$/g, ""))).filter(x => !/^\d+$/.test(x));
+    const head = k.slice(-2).join(" ");
+    return t.includes(` ${offerKey(o.title)} `) || (!!head && t.includes(` ${head} `));
+  }).map(o => o.title);
+}
+
+/** Text the inputs give besides the offers: titled things there are D's, not invented offers. */
+export function offerContext(i: MessagesInput): string {
+  return [i.intent, i.aboutA, i.audience ?? "", i.d.headline ?? "", i.d.org ?? "", i.b?.headline ?? "", i.sharedContext ?? "",
+    ...i.edges.map(e => e.quote), ...i.hooks.map(h => h.hook), i.org?.quote ?? "", i.org?.name ?? ""].join("\n");
+}
+
+/** Titled offers in a text that aren't one of A's offers (normalised substring either way) or named in the context. */
+export function unknownOffers(text: string, offers: { title: string }[], context = ""): string[] {
+  const ctx = ` ${offerKey(context)} `;
+  return offerTitlesIn(text).filter(c => {
+    const k = offerKey(c);
+    if (!k) return false;
+    if (ctx.includes(` ${k} `)) return false;
+    return !offers.some(o => { const t = offerKey(o.title); return ` ${t} `.includes(` ${k} `) || ` ${k} `.includes(` ${t} `); });
+  });
+}
+
+/** Dollar amounts in a text that are neither an offer's price nor in the inputs' evidence. */
+export function strayPrices(text: string, offers: { price?: string }[], context = ""): string[] {
+  const ok = new Set([...offers.flatMap(o => (o.price ? [...o.price.matchAll(MONEY)].map(m => moneyKey(m[0])) : [])),
+    ...[...context.matchAll(MONEY)].map(m => moneyKey(m[0]))]);
+  return [...text.matchAll(MONEY)].map(m => m[0].trim()).filter(m => !ok.has(moneyKey(m)));
+}
+
 export function inputUrls(i: MessagesInput): string[] {
   return [...i.edges.map(e => e.url), ...i.hooks.map(h => h.url), ...(i.org ? [i.org.url] : [])];
 }
@@ -175,6 +244,21 @@ export function lintMessages(m: Messages, i: MessagesInput): LintResult {
     }
   }
 
+  // A's offers (D44 follow-up): only real ones, one per message, no stray prices, and not to a B who knows A well.
+  const offers = i.offers ?? [];
+  const ctx = offerContext(i);
+  const evidence = [...i.edges.map(e => e.quote), ...i.hooks.map(h => h.hook), i.org?.quote ?? ""].join("\n");
+  for (const [f, text] of [...bodies, ...points]) {
+    if (!text) continue;
+    for (const u of unknownOffers(text, offers, ctx)) add(f, "offer_unknown", `"${u}" isn't one of A's offers`);
+    for (const p of strayPrices(text, offers, evidence)) add(f, "offer_price", `${p} isn't an offer's price`);
+  }
+  for (const [f, text] of bodies) {
+    const named = text ? offersIn(text, offers) : [];
+    if (named.length >= 2) add(f, "offer_count", `names ${named.length} offers; at most one`);
+  }
+  if (i.closeness === 3 && m.toB && offersIn(m.toB, offers).length) add("toB", "offer_to_b", "B knows A well and already knows what A sells");
+
   // Ask to B opens with the shared thing: what the B–D evidence is about (the org on a company path).
   if (i.kind !== "known" && m.toB) {
     const ref = i.kind === "company" && i.org
@@ -201,6 +285,7 @@ export function lintMessages(m: Messages, i: MessagesInput): LintResult {
   const sources = anchors([
     ...i.edges.map(e => e.quote), ...i.hooks.map(h => h.hook), i.org?.quote ?? "", i.org?.name ?? "",
     i.sharedContext ?? "", i.aboutA, i.intent, i.d.headline ?? "", i.b?.headline ?? "",
+    ...(i.offers ?? []).map(o => o.title), i.audience ?? "",
   ].join(" "));
   const hookUrls = new Set(i.hooks.map(h => urlKey(h.url).full));
   for (const [f, p] of points) {

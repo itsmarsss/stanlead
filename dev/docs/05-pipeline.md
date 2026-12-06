@@ -964,7 +964,7 @@ PAGES: ...
 
 ### Writing prompt (`prompts/messages.ts`, strong, temperature 0.4)
 
-`normalized.offers` and `normalized.audience` (A's Stan Store, D44) are in the snapshot for this prompt to cite ("you teach a 4-week oily-skin routine course"); the prompt doesn't use them yet.
+**What A sells (D44 follow-up):** when step 1 read a Stan Store, `messagesInput` also passes `offers` (at most 3, `{ title, kind, price? }`, freebies last; `topOffers`) and `audience`, and the prompt adds, after ABOUT A, `WHAT A SELLS (A's Stan Store, titles as written): "{title}" ({kind}); … FOR: {audience}`. Prices are listed only when the goal is about pricing (`PRICING_GOAL`: price, charge, rate, fee, how much). The rule: in the opener (and the forward, off a known path) A may be introduced with ONE thing A sells or teaches and who it is for ("Kay runs a routine course for people with acne-prone skin") when it is relevant to D's work (a brand deal, a podcast, a collab); a credential, never a product pitch or a link; never more than one offer per message, never an unlisted one, never a price unless the goal is about pricing. The ask to B may mention it in a few words only when B wouldn't already know it (closeness ≤ 2); at closeness 3 it is left out. Without offers the prompt is byte-for-byte what it was.
 
 The prompt states the rubric below; `lib/messages.lint.ts` checks the same rules in code. Inputs: A's name, `goal.intent` and `goal.domain`, `aboutA`, **TODAY** (YYYY-MM-DD), the path with headlines, A's note on how they know B (verbatim, with closeness), the B–D evidence (strongest first; the org evidence on a company path), the hooks, and, for style `mine`, the style card and 2–3 writing samples.
 
@@ -995,7 +995,7 @@ Once per run, when A has writing samples (step 1 keeps only passages verified on
 ### After generation
 
 - **Check claims in code:** every proper noun in the output must appear in the prompt's inputs (`unknownProperNouns`).
-- **Lint against the rubric** (`lintMessages` in `lib/messages.lint.ts`, pure): word limits; banned phrases (all fields); flattery in the opener; the shared thing early in the ask; A's name and D's work in the forward; the opener leading with a hook; endorsements in A's own messages (`toD`, subject); square-bracket or `{{…}}` placeholders; more than one easy-out sentence; internal vocabulary (org evidence, direct route, company path, ring, orbit, edge, snapshot, B/D as names); a past hook written as upcoming; generic, instruction-like or unsourced talking points; and any url or domain cited (in text or a talking point) that isn't one of the inputs' receipts.
+- **Lint against the rubric** (`lintMessages` in `lib/messages.lint.ts`, pure): word limits; banned phrases (all fields); flattery in the opener; the shared thing early in the ask; A's name and D's work in the forward; the opener leading with a hook; endorsements in A's own messages (`toD`, subject); square-bracket or `{{…}}` placeholders; more than one easy-out sentence; internal vocabulary (org evidence, direct route, company path, ring, orbit, edge, snapshot, B/D as names); a past hook written as upcoming; A's offers (D44 follow-up): a titled offer (a Title Case run or quoted phrase with an offer noun: course, call, masterclass, guide, template…) must be one of the input offers, a normalised substring either way ("Routine Course" for "4-week oily-skin routine course"), or something the inputs already name (D's "Creator Program" in a hook) (`offer_unknown`); a message naming two or more input offers (whole title or its last two words) fails (`offer_count`); a "$" amount must be an offer's price or appear in the evidence or hooks (`offer_price`); and at closeness 3 the ask to B names no offer (`offer_to_b`); generic, instruction-like or unsourced talking points; and any url or domain cited (in text or a talking point) that isn't one of the inputs' receipts.
 - **One regeneration** (strong) if either check fails, with "Do not mention: {words}" and "Your last draft broke these rules; fix every one: …". The draft with fewer problems is kept (an unknown proper noun counts double). Unknown words still there are emitted as `flagged`; the UI underlines them. A lint failure never blocks the run: it is logged as `debug { kind: "messages", tag: "messages.lint", note }`.
 - Emit `messages.ready { pathId, messages, flagged? }` as each path finishes.
 - Store in `snap.messages[pathId]` (style `mine`), or `snap.messages[pathId + "#generic"]`.
@@ -1037,6 +1037,8 @@ export function unknownProperNouns(m: Messages, inputs: string): string[] {
 
 ```
 {A.name} wants to reach {D.name} ({D.headline}) for this goal: {goal.intent}.
+[when aboutA] Who's asking: {aboutA}
+[when A has offers, D44] What {A.name} sells (Stan Store, titles as written): "{title}" ({kind}); … (at most 3). For: {audience}
 There is no warm path yet.
 [when D has an org] {D.name} works at {org} now. Keep every step about {D.name} and {org}: a hook from an earlier job may be the topic of a comment, but never suggest promoting, reviewing or tagging another company's product.
 What {D.name} has done (with sources):
@@ -1049,6 +1051,7 @@ is something a peer in {A.name}'s field would do; is doable this week; has a "wh
 action and why together under 30 words.
 Dates: [PAST] only in the past tense, never attend/join/register; attend only [UPCOMING]; assume [undated] may be over.
 Never write "engage with their content", "add value", "get on their radar", "as a fan".
+[when A has offers] {A.name}'s offers: one step may use ONE of them, by its title or a shorter piece of it, when it fits {D.name}'s work (e.g. "Send her your routine course's outline" rather than "share your expertise"). Never more than one offer in a step or a plan, never an offer not listed, never a price, never a sales pitch.
 Each step must use one of the hooks above.
 Return JSON {"steps":[{"action":"<= 20 words","where":"e.g. her Nov 25 session post on LinkedIn","url":"hook url","why":"<= 8 words"}]}
 Use only the facts given.
@@ -1056,4 +1059,5 @@ Use only the facts given.
 
 4. Drop any step whose `url` isn't one of the hook URLs. Emit `fallback.ready { fallback: { dId, steps } }`.
 5. If there are no hooks, the same prompt's "no hooks known" branch plans from the target's checked sources instead (its source quote, its org evidence and its verified edges with people other than A, at most 5), and a step must cite one of those urls. Only a target with neither hooks nor sources gets `steps: []`; the UI then shows "Try another target" and the target tabs.
-6. The eval checks every stored step (`checkFallbackQuality`, blocking): its url is a known hook or source, action + why is at most 40 words, no banned phrase (`BANNED_PHRASES` in `prompts/fallback.ts`), and it never says attend/join/register for an event whose parsed date is before the run's date.
+6. The eval checks that no message (both styles, every field) and no earn-a-link step names an offer A doesn't sell (`checkOfferMentions`, blocking): every titled offer must be one of `normalized.offers` or a thing the inputs already name.
+7. The eval checks every stored step (`checkFallbackQuality`, blocking): its url is a known hook or source, action + why is at most 40 words, no banned phrase (`BANNED_PHRASES` in `prompts/fallback.ts`), and it never says attend/join/register for an event whose parsed date is before the run's date.

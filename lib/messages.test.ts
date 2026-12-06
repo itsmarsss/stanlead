@@ -199,3 +199,72 @@ describe("prompt variants", () => {
     expect(direct).not.toContain("card link below");
   });
 });
+
+describe("A's offers in the outreach (D44 follow-up)", () => {
+  const OFFERS = [
+    { title: "Free oily-skin starter guide", kind: "freebie" as const },
+    { title: "4-week oily-skin routine course", kind: "course" as const, price: "$49", url: "https://stan.store/kaybeauty/p/course" },
+    { title: "routine call", kind: "coaching" as const, price: "$35" },
+    { title: "Acne-safe shelfie templates", kind: "digital product" as const, price: "$9" },
+  ];
+  const withOffers = (intent?: string) => {
+    const snap = snapshot();
+    snap.normalized = { ...snap.normalized!, offers: OFFERS, audience: "people with acne-prone skin", ...(intent ? { goal: { ...snap.normalized!.goal, intent } } : {}) };
+    return snap;
+  };
+
+  it("messagesInput passes at most 3 offers (title, kind, price; freebies last) and the audience", () => {
+    const snap = withOffers();
+    const i = messagesInput(snap, path("direct", JM, snap), "mine");
+    expect(i.offers).toEqual([
+      { title: "4-week oily-skin routine course", kind: "course", price: "$49" },
+      { title: "routine call", kind: "coaching", price: "$35" },
+      { title: "Acne-safe shelfie templates", kind: "digital product", price: "$9" },
+    ]);
+    expect(i.audience).toBe("people with acne-prone skin");
+    const bare = snapshot();
+    expect(messagesInput(bare, path("direct", JM, bare), "mine")).not.toHaveProperty("offers");
+  });
+
+  it("the prompt lists the offers without prices, allows one in the opener and forward, and skips the ask when B knows A well", () => {
+    const snap = withOffers();
+    const p = messagesPrompt.build(messagesInput(snap, path("direct", JM, snap), "mine"));
+    expect(p).toContain(`WHAT A SELLS (A's Stan Store, titles as written): "4-week oily-skin routine course" (course); "routine call" (coaching); "Acne-safe shelfie templates" (digital product). FOR: people with acne-prone skin`);
+    expect(p).toContain("In toD and the forward, A may be introduced with ONE thing A sells or teaches and who it is for");
+    expect(p).toContain("Never more than one offer in a message");
+    expect(p).toContain("Never a price.");
+    expect(p).toContain("toB: leave A's offers out; B knows A well");               // Jordan: closeness 3
+    const sam = messagesPrompt.build(messagesInput(snap, path("direct", ["a", "sam-okafor@x", "dev-rao@topicals"], snap), "mine"));
+    expect(sam).toContain("toB: may mention that one offer in a few words");        // Sam: closeness 2
+    const known = messagesPrompt.build(messagesInput(snap, path("known", ["a", "maya-lee@glow-recipe"], snap), "generic"));
+    expect(known).toContain("In toD, A may be introduced");
+    expect(known).not.toContain("toB: ");
+  });
+
+  it("prices reach the prompt only when the goal is about pricing", () => {
+    const snap = withOffers("Figure out what to charge brands for a sponsored routine video");
+    const p = messagesPrompt.build(messagesInput(snap, path("direct", JM, snap), "mine"));
+    expect(p).toContain(`"4-week oily-skin routine course" (course, $49)`);
+    expect(p).not.toContain("Never a price.");
+  });
+
+  it("without offers the prompt is unchanged", () => {
+    const snap = snapshot();
+    const p = messagesPrompt.build(messagesInput(snap, path("direct", JM, snap), "mine"));
+    expect(p).not.toContain("WHAT A SELLS");
+    expect(p).not.toContain("What A sells");
+  });
+
+  it("a draft naming an offer A doesn't sell is rewritten once with the broken rule", async () => {
+    let n = 0;
+    const net = fakeNet({ llm: replies(() => (n++ === 0
+      ? msgs("Maya, your creator fund is why I'm writing. I run the Glass Skin Masterclass.")
+      : msgs("Maya, your creator fund is why I'm writing. I run a routine course for acne-prone skin."))) });
+    const snap = withOffers();
+    const out = await writeMessages(undefined, snap, path("direct", JM, snap), { style: "mine" });
+    expect(writes(net)).toHaveLength(2);
+    expect(writes(net)[1].prompt).toContain(`toD: offer_unknown ("Glass Skin Masterclass" isn't one of A's offers)`);
+    expect(out?.messages.toD).toContain("routine course");
+    expect(out?.lint).toBeUndefined();
+  });
+});
