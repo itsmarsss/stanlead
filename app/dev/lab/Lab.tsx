@@ -48,6 +48,14 @@ const PROFILES: Record<string, { label: string; goal: string; links: string; nam
     about: "Waterloo CS/BBA double degree student",
     knows: "",
   },
+  kennyStretch: {
+    label: "Kenny Wu (stretch: MrBeast video)",
+    goal: "Get featured in a MrBeast video",
+    links: "https://github.com/itsmarsss",
+    name: "Kenny Wu",
+    about: "Waterloo CS/BBA double degree student",
+    knows: "",
+  },
 };
 
 export function Lab() {
