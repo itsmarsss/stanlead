@@ -1,71 +1,102 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>StanLead Scout</title><link rel="stylesheet" href="styles.css">
-<style>
-  .owner { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
-  #status:empty { display: none; }
-  .log-card { padding: 8px 16px; }
-  .log-card .card-head { padding: 8px 0; }
-  .server .disclosure-body .btn { justify-self: start; }
-</style></head>
-<body>
-<header class="appbar">
+<head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1"><title>StanLead</title>
+<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="chat.css"></head>
+<body class="panel">
+<header class="topbar">
   <svg class="mark" viewBox="0 0 128 128" aria-hidden="true"><rect width="128" height="128" rx="30"/><path d="M74 100.66A38 38 0 1 0 54 100.66V66a10 10 0 0 1 20 0Z"/></svg>
   <span class="wordmark">StanLead</span>
-  <h1 class="crumb">Scout</h1>
-  <div class="actions"><button class="btn btn-ghost" id="open-options" type="button">Options</button></div>
-</header>
-<main class="wrap">
-  <div class="stack-sm">
-    <p class="note note-soft">Scout runs in this browser, only while this panel is open and only after you press Start. It never logs in, never types, and never runs on a timer.</p>
-    <details class="disclosure"><summary>How Scout works</summary>
-      <div class="disclosure-body">
-        <p class="small muted">It opens each saved person's public pages one at a time in a background tab group named <strong>StanLead Scout</strong>, reads the visible text, closes the tab, and sends that text to your StanLead server, which keeps only quotes it finds on the page. One page every 6–10 seconds, at most 30 a session. It stops at any login wall, captcha or rate-limit page.</p>
-        <p id="policy" class="small muted"></p>
-      </div>
-    </details>
+  <span class="grow"></span>
+  <button class="icon-btn ghost" id="new-chat" type="button" aria-label="New chat" title="New chat" hidden>
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11.2 2.6a1.5 1.5 0 0 1 2.2 2.2L7.6 10.6 5 11.2l.6-2.6 5.6-6Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M13 9.5V12a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 3 12V5a1.5 1.5 0 0 1 1.5-1.5H7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+  <div class="menu-wrap">
+    <button class="icon-btn ghost" id="menu-btn" type="button" aria-label="Menu" aria-haspopup="menu" aria-expanded="false" aria-controls="menu" title="Menu">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3" fill="currentColor"/><circle cx="8" cy="8" r="1.3" fill="currentColor"/><circle cx="12.5" cy="8" r="1.3" fill="currentColor"/></svg></button>
+    <div class="menu" id="menu" role="menu" hidden>
+      <button type="button" role="menuitem" id="m-new">New chat</button>
+      <button type="button" role="menuitem" id="m-edit">Edit setup</button>
+      <button type="button" role="menuitem" id="m-open">Open StanLead</button>
+      <button type="button" role="menuitem" id="m-options">Options</button>
+    </div>
   </div>
+</header>
 
-  <section class="card stack-sm" aria-labelledby="plan-h">
-    <div class="card-head"><h2 id="plan-h">This session</h2>
-      <button class="icon-btn ghost" id="reload" type="button" aria-label="Reload list" title="Reload list"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.7-3.98M13.5 2.5v3h-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
-    <p id="plan" class="plan-line" aria-live="polite">Loading your saved people…</p>
-    <p id="owner-line" class="owner"></p>
-    <details id="sites-wrap" class="disclosure" hidden><summary>Sites Scout will open</summary>
-      <div class="disclosure-body"><ul id="sites" class="chips"></ul></div></details>
-    <p id="perm-note" class="note note-warn" hidden>The first time, Chrome asks to let StanLead manage tabs and tab groups, and to read the sites listed above. You can take that back any time in <code>chrome://extensions</code>.</p>
-    <div class="controls" id="controls">
-      <button class="btn btn-primary btn-block" id="start" type="button" disabled>Run Scout in this browser</button>
-      <div class="progress" id="progress" hidden>
-        <div class="progress-top"><span id="progress-text"></span></div>
-        <div class="bar" aria-hidden="true"><span id="progress-fill"></span></div>
+<!-- One-time setup (D55): three screens, then never again. -->
+<main id="setup" class="setup" hidden>
+  <ol class="dots" aria-label="Setup progress"><li data-step="1"></li><li data-step="2"></li><li data-step="3"></li></ol>
+
+  <section class="step" data-step="1" aria-labelledby="s1-h">
+    <h1 id="s1-h" class="step-h">Set up StanLead once</h1>
+    <p class="step-sub">Then just ask. StanLead finds the people who can say yes, and the warm way in.</p>
+    <div class="stack">
+      <div><label class="label" for="owner">Your StanLead link</label>
+        <input class="field" id="owner" type="url" inputmode="url" autocomplete="url" placeholder="https://github.com/you" aria-describedby="owner-help">
+        <p class="help" id="owner-help">The first link you gave StanLead: your site, GitHub or Stan Store. It's whose network this is.</p></div>
+      <div><label class="label" for="uname">Your name <span class="opt">optional</span></label>
+        <input class="field" id="uname" autocomplete="name" placeholder="Kenny Ro"></div>
+      <div><label class="label" for="base">StanLead server</label>
+        <input class="field" id="base" type="url" inputmode="url" autocomplete="off" placeholder="http://localhost:3000" aria-describedby="base-status">
+        <p class="help" id="base-status" role="status" aria-live="polite"></p></div>
+    </div>
+    <p class="form-error" id="s1-error" role="alert"></p>
+    <div class="step-foot"><button class="btn btn-primary btn-block" id="s1-next" type="button">Continue</button></div>
+  </section>
+
+  <section class="step" data-step="2" aria-labelledby="s2-h" hidden>
+    <div class="step-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 9h18" stroke="currentColor" stroke-width="1.6"/><circle cx="6" cy="7" r=".9" fill="currentColor"/><circle cx="8.6" cy="7" r=".9" fill="currentColor"/></svg></div>
+    <h1 id="s2-h" class="step-h">Let StanLead browse for you</h1>
+    <p class="step-sub">When it needs to read a page, StanLead opens it in a tab group named <strong>StanLead</strong> you can see, reads the text once, and closes it.</p>
+    <ul class="ticks">
+      <li><span>Asked once, now. Chrome won't ask again.</span></li>
+      <li><span>Only reads. Never types, logs in, buys or posts.</span></li>
+      <li><span>Take it back any time in <code>chrome://extensions</code>.</span></li>
+    </ul>
+    <p class="note note-ok" id="s2-ok" hidden>Allowed. StanLead can open and read pages for you.</p>
+    <p class="form-error" id="s2-error" role="alert"></p>
+    <div class="step-foot">
+      <button class="btn btn-primary btn-block" id="allow" type="button">Allow StanLead to browse for you</button>
+      <button class="btn btn-ghost" id="s2-skip" type="button">Skip for now</button>
+    </div>
+  </section>
+
+  <section class="step" data-step="3" aria-labelledby="s3-h" hidden>
+    <h1 id="s3-h" class="step-h">Use your LinkedIn too?</h1>
+    <p class="step-sub">Optional. StanLead can read your own LinkedIn in this browser to find mutual connections with the people you want to meet, and turn them into warm paths.</p>
+    <label class="toggle switch-card">
+      <span class="toggle-text"><strong>Use my LinkedIn too</strong><span class="small muted">Off by default. Change it any time in Edit setup.</span></span>
+      <input type="checkbox" id="li-switch" role="switch">
+    </label>
+    <div class="note note-warn" id="li-notice" role="alertdialog" aria-labelledby="li-notice-text" hidden>
+      <p id="li-notice-text"></p>
+      <div class="confirm-row">
+        <button class="btn btn-primary btn-sm" id="li-yes" type="button">I understand, turn it on</button>
+        <button class="btn btn-outline btn-sm" id="li-no" type="button">Keep it off</button>
       </div>
-      <button class="icon-btn" id="pause" type="button" aria-label="Pause" title="Pause" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="3" width="2.6" height="10" rx="1" fill="currentColor"/><rect x="9.4" y="3" width="2.6" height="10" rx="1" fill="currentColor"/></svg></button>
-      <button class="icon-btn" id="resume" type="button" aria-label="Resume" title="Resume" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.2v9.6a.6.6 0 0 0 .9.5l7.6-4.8a.6.6 0 0 0 0-1L5.9 2.7a.6.6 0 0 0-.9.5Z" fill="currentColor"/></svg></button>
-      <button class="icon-btn" id="stop" type="button" aria-label="Stop" title="Stop" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" rx="2" fill="currentColor"/></svg></button>
     </div>
-    <p id="status" class="small muted" role="status" aria-live="polite"></p>
+    <div class="step-foot"><button class="btn btn-primary btn-block" id="finish" type="button">Start chatting</button></div>
   </section>
+</main>
 
-  <section class="card log-card" aria-labelledby="log-h">
-    <div class="card-head"><h2 id="log-h">Live log</h2></div>
-    <ol class="log" id="log" aria-live="polite" aria-relevant="additions"></ol>
-    <div id="empty" class="empty">
-      <span class="empty-icon" aria-hidden="true"><svg viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M13.2 13.2 17 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
-      <span>Nothing yet. Press Start to begin.</span>
+<!-- The chat (D55). -->
+<main id="chat" class="chat" hidden>
+  <div id="thread" class="thread" role="log" aria-live="polite" aria-relevant="additions" aria-label="Conversation">
+    <div id="empty" class="empty-chat">
+      <svg class="mark hero-mark" viewBox="0 0 128 128" aria-hidden="true"><rect width="128" height="128" rx="30"/><path d="M74 100.66A38 38 0 1 0 54 100.66V66a10 10 0 0 1 20 0Z"/></svg>
+      <h1 class="hero-h">What can I find for you?</h1>
+      <p class="hero-sub">Ask for a person, a company or an intro. StanLead searches, reads and checks every source for you.</p>
+      <div class="starters" id="starters"></div>
     </div>
-  </section>
-
-  <a class="btn btn-outline btn-block" href="smart.html" target="_blank" rel="noopener">Smart Scout: find leads, connections and updates</a>
-
-  <details class="disclosure server">
-    <summary>Or let the StanLead server search the open web</summary>
-    <div class="disclosure-body">
-      <p class="small muted">The server searches for your most stale people and reads up to 2 public pages each (never social sites). Nothing opens in your browser.</p>
-      <div class="controls"><button class="btn btn-outline btn-sm" id="run" type="button">Refresh from the server</button>
-      <button class="btn btn-ghost" id="run-stop" type="button" hidden>Stop</button></div>
-    </div>
-  </details>
+    <div id="items"></div>
+  </div>
+  <form id="composer" class="composer" novalidate>
+    <label for="input" class="sr-only">Message StanLead</label>
+    <textarea id="input" class="composer-input" rows="1" maxlength="2000" placeholder="Ask StanLead…" autocomplete="off"></textarea>
+    <button class="send" id="send" type="submit" aria-label="Send" title="Send (Enter)">
+      <svg class="i-send" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3.5M3.8 7.4 8 3.2l4.2 4.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <svg class="i-stop" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.6" fill="currentColor"/></svg>
+    </button>
+  </form>
 </main>
 <script src="sidepanel.js"></script>
-</body></html>
+</body>
+</html>

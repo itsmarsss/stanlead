@@ -8,8 +8,8 @@ import { allowedLinkedInUrl, type PageCmd, type PageReply } from "./li-read";
 import { LinkedInRunner, type LiEvent, type LiTarget } from "./li-runner";
 import type { LogLine } from "./scout-runner";
 import { loadHelpers } from "./settings";
+import { GROUP_TITLE } from "./tabs";
 
-const GROUP_TITLE = "StanLead Scout";
 const LI_PERMS = { permissions: ["tabs", "tabGroups"], origins: ["https://www.linkedin.com/*"] };
 const LOAD_TIMEOUT_MS = 20_000;
 const SETTLE_MS = 1_500;
@@ -45,7 +45,7 @@ function waitLoaded(tabId: number): Promise<void> {
 }
 
 /** The one LinkedIn tab of a session: opened on first use, reused, closed at the end. */
-function liTab(windowId?: number) {
+export function liTab(windowId?: number) {
   let tabId: number | undefined;
   let groupId: number | undefined;
   return {
@@ -58,7 +58,7 @@ function liTab(windowId?: number) {
         tabId = tab.id!;
         try {
           groupId = await chrome.tabs.group({ tabIds: [tabId], createProperties: { windowId } });
-          await chrome.tabGroups.update(groupId, { title: GROUP_TITLE, color: "pink", collapsed: false });
+          await chrome.tabGroups.update(groupId, { title: GROUP_TITLE, color: "purple", collapsed: false });
         } catch { /* grouping is a courtesy; the tab is still visible */ }
         await waitLoaded(tabId);
       } else {
