@@ -126,6 +126,8 @@ body.panel { height: 100vh; display: grid; grid-template-rows: auto 1fr; overflo
 /* ---- Composer: the app's question field (hairline, violet focus ring, a round action) ---- */
 .composer { margin: 4px 12px 12px; display: flex; align-items: flex-end; gap: 8px; background: var(--field-bg); border: 1px solid var(--field-line); border-radius: var(--r-field); padding: 6px 6px 6px 16px; box-shadow: var(--field-shadow); transition: border-color .15s, box-shadow .15s; }
 .composer:focus-within { border-color: var(--field-focus); box-shadow: 0 0 0 4px var(--field-ring), var(--field-shadow); }
+.li-status { margin: 0 16px 2px; font-size: 12px; line-height: 1.4; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.li-status::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-right: 6px; vertical-align: 1px; }
 .composer-input { flex: 1; min-width: 0; border: 0; outline: none; resize: none; background: transparent; font: inherit; font-size: 14px; line-height: 20px; color: var(--ink); padding: 8px 0; max-height: 160px; }
 .composer-input::placeholder { color: var(--placeholder); }
 .send { width: 36px; height: 36px; flex: none; border-radius: 50%; border: 0; background: var(--primary-bg); color: var(--primary-ink); display: grid; place-content: center; cursor: pointer; transition: background-color .15s, opacity .15s; }

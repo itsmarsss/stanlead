@@ -4,6 +4,7 @@
 // screenshot) add A's own data, always labelled as such (D29). The results go back to the
 // client as events, since the phase-1 stream may already be closed.
 import { importConnections } from "./crm";
+import { ingest as graphIngest } from "./li-store";
 import { listRunsByOwner, saveSnapshot } from "./db";
 import { requireEnv } from "./env";
 import type { DistributiveOmit, RunEvent } from "./events";
@@ -525,7 +526,13 @@ export function runTargets(ownerKey: string, limit = 3): RunTargets[] {
 export const LINKEDIN_MUTUAL_NOTE = "LinkedIn mutual connection";
 export const linkedInMutualQuote = (b: string, d: string) => `LinkedIn shows ${b} as a mutual connection with ${d}`;
 
-function linkedInEdge(h: RunHandle, from: string, to: string, url: string, quote: string): Edge {
+/** How the edges and the tap of a LinkedIn mutual are worded: "Check mutuals" (D54) or her graph (D56). */
+export type LinkedInLabel = { bd: (b: string, d: string) => string; ab: (b: string, d: string) => string; note: string };
+const MUTUAL_LABEL: LinkedInLabel = {
+  bd: linkedInMutualQuote, ab: (b, d) => `${b} is your LinkedIn connection (a mutual with ${d})`, note: LINKEDIN_MUTUAL_NOTE,
+};
+
+export function linkedInEdge(h: RunHandle, from: string, to: string, url: string, quote: string): Edge {
   return storeBoostEdge(h, { id: edgeId(from, to, "linkedin", quote), from, to, relation: "other", evidenceUrl: url,
     evidenceQuote: quote, evidenceVia: "linkedin", pageDate: "unknown", confidence: 0.5, foundVia: ["linkedin"] });
 }
@@ -540,7 +547,7 @@ export type LinkedInMutualsResult = { events: BoostEvent[]; matched: number; add
  * so A → B → D forms (rule 2: B is A's own connection). People already in the index are matched
  * by profile url, then name. The caller saves, emits and re-ranks.
  */
-export function applyLinkedInMutuals(h: RunHandle, dId: string, mutuals: LinkedInPerson[], profileUrl?: string): LinkedInMutualsResult {
+export function applyLinkedInMutuals(h: RunHandle, dId: string, mutuals: LinkedInPerson[], profileUrl?: string, label: LinkedInLabel = MUTUAL_LABEL): LinkedInMutualsResult {
   const d = h.snap.people[dId];
   const events: BoostEvent[] = [];
   const seen = new Set<string>();
@@ -565,19 +572,19 @@ export function applyLinkedInMutuals(h: RunHandle, dId: string, mutuals: LinkedI
     accepted.push(m);
     if (r.isNew) added++; else matched++;
     const p = h.snap.people[pid];
-    const bd = linkedInEdge(h, dId, pid, dUrl || m.url, linkedInMutualQuote(p.name, d.name));
+    const bd = linkedInEdge(h, dId, pid, dUrl || m.url, label.bd(p.name, d.name));
     const list = (h.snap.near[dId] ??= []);
     const near = list.find(n => n.personId === pid);
     if (!near) list.push({ personId: pid, ring: "linked" });
     else { near.ring = "linked"; delete near.via; delete near.depth; }
     events.push({ type: "person.near", dId, ring: "linked", person: structuredClone(p), edge: bd });
-    const ab = linkedInEdge(h, "a", pid, m.url, `${p.name} is your LinkedIn connection (a mutual with ${d.name})`);
+    const ab = linkedInEdge(h, "a", pid, m.url, label.ab(p.name, d.name));
     h.snap.aLinked[pid] ??= ab.id;
     suggest(h, pid, dId, ab, events);   // glows live in an open app; the tap below shows on its next load
     if (!h.snap.knows[pid] && !h.snap.dismissed.includes(pid)) {
       // The note is a label, not a voice note to read: parsed here, so no model call (D54).
-      h.snap.parsedNotes[pid] = { closenessAdjust: 0, sharedContext: LINKEDIN_MUTUAL_NOTE, lastContact: "unknown", willingToAsk: true, hash: noteHash(LINKEDIN_MUTUAL_NOTE) };
-      const tap = applyKnow(h, { personId: pid, closeness: 1, voiceNote: LINKEDIN_MUTUAL_NOTE });
+      h.snap.parsedNotes[pid] = { closenessAdjust: 0, sharedContext: label.note, lastContact: "unknown", willingToAsk: true, hash: noteHash(label.note) };
+      const tap = applyKnow(h, { personId: pid, closeness: 1, voiceNote: label.note });
       if (tap.ok) tapped++;
       else delete h.snap.parsedNotes[pid];
     }
@@ -597,6 +604,15 @@ export function linkedInMutualsRoute(h: RunHandle, ownerKey: string, body: Linke
   if (!tapsOpen(h)) return { status: 409, body: { error: tapsClosedReason(h) } };
   const r = applyLinkedInMutuals(h, body.dId, body.mutuals, body.profileUrl);
   const crm = r.accepted.length ? importConnections(ownerKey, r.accepted) : { saved: 0 };
+  // D56: LinkedIn showed D as a connection of each mutual: D joins her graph (2nd degree) with those links.
+  const dUrl = body.profileUrl && LINKEDIN_IN.test(body.profileUrl) ? body.profileUrl : linkedInUrlFor(h.snap, body.dId);
+  const d = h.snap.people[body.dId];
+  if (dUrl && r.accepted.length) {
+    graphIngest(ownerKey, {
+      people: [{ url: dUrl, name: d.name, degree: 2, ...(d.headline ? { headline: d.headline } : {}), ...(d.org ? { org: d.org } : {}) }],
+      links: r.accepted.map(m => ({ a: dUrl, b: m.url, bName: m.name, via: "shared" as const })),
+    });
+  }
   for (const e of r.events) h.emit(e);
   Object.assign(h.snap.stats, exactCounts(h.snap));
   h.emit({ type: "stats", stats: { ...h.snap.stats } });

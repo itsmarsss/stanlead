@@ -6,6 +6,7 @@ import * as store from "./db";
 import { exactCounts } from "./graph";
 import { normName } from "./people";
 import { A_PLACEHOLDER, isPlaceholderName } from "./handles";
+import { watchGraph } from "./li-graph";
 import { isFatal } from "./llm";
 import { ownerKeyFor, rememberTap, watchMemory } from "./memory";
 import { onVoiceNote } from "./notes";
@@ -113,6 +114,7 @@ function withMemory(h: RunHandle, ownerKey?: string) {
   const key = ownerKey ?? ownerKeyFor(h.snap.profile);
   if (key) h.snap.ownerKey = key;
   watchMemory(h);
+  watchGraph(h);   // D56: her LinkedIn graph turns a 1st/2nd-degree target into a path as it's found
 }
 
 // ---- Names the user said they know (D49) ----

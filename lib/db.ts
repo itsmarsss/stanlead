@@ -101,6 +101,51 @@ CREATE TABLE IF NOT EXISTS crm_nudges (
   at INTEGER,
   PRIMARY KEY (owner_key, person_key, url)
 );
+
+CREATE TABLE IF NOT EXISTS li_people (
+  owner_key TEXT,
+  li_url TEXT,
+  name TEXT,
+  name_key TEXT,
+  headline TEXT,
+  org TEXT,
+  location TEXT,
+  degree INTEGER,
+  seen_at INTEGER,
+  PRIMARY KEY (owner_key, li_url)
+);
+CREATE INDEX IF NOT EXISTS li_people_name ON li_people(owner_key, name_key);
+CREATE INDEX IF NOT EXISTS li_people_degree ON li_people(owner_key, degree, seen_at);
+
+CREATE TABLE IF NOT EXISTS li_links (
+  owner_key TEXT,
+  a_url TEXT,
+  b_url TEXT,
+  b_name TEXT,
+  via TEXT,
+  seen_at INTEGER,
+  PRIMARY KEY (owner_key, a_url, b_url)
+);
+CREATE INDEX IF NOT EXISTS li_links_b ON li_links(owner_key, b_url);
+
+CREATE TABLE IF NOT EXISTS li_jobs (
+  owner_key TEXT,
+  id TEXT,
+  kind TEXT,
+  keyword TEXT,
+  degree INTEGER,
+  target TEXT,
+  source TEXT,
+  state TEXT,
+  pages INTEGER,
+  max_pages INTEGER,
+  found INTEGER,
+  note TEXT,
+  created_at INTEGER,
+  updated_at INTEGER,
+  PRIMARY KEY (owner_key, id)
+);
+CREATE INDEX IF NOT EXISTS li_jobs_state ON li_jobs(owner_key, state, created_at);
 `;
 
 // Personal CRM columns on known_people (D51). ALTER TABLE, not the CREATE above, so a database
@@ -130,7 +175,7 @@ export function migrate(conn: Database.Database): void {
 // connection opened under an older schema is migrated again on its next use.
 const SCHEMA = JSON.stringify([MIGRATIONS, KNOWN_PEOPLE_COLUMNS, "runs.owner_key"]);
 
-export const TABLES = ["kv", "runs", "run_events", "cards", "vouches", "conversations", "inbound_messages", "known_people", "crm_evidence", "crm_nudges"] as const;
+export const TABLES = ["kv", "runs", "run_events", "cards", "vouches", "conversations", "inbound_messages", "known_people", "crm_evidence", "crm_nudges", "li_people", "li_links", "li_jobs"] as const;
 
 // Next dev hot reload re-evaluates modules; keeping the connection on globalThis avoids
 // opening a new one (and re-running migrations) on every edit.
@@ -437,6 +482,148 @@ export function deleteCrmExtras(ownerKey: string, personKey?: string): void {
     if (personKey === undefined) db().prepare(`DELETE FROM ${t} WHERE owner_key = ?`).run(ownerKey);
     else db().prepare(`DELETE FROM ${t} WHERE owner_key = ? AND person_key = ?`).run(ownerKey, personKey);
   }
+}
+
+// ---- Her LinkedIn graph (D56): who LinkedIn showed her, and how they connect ----
+
+/** A person LinkedIn showed her: degree 1 (her connection), 2 (a connection of one of hers) or 3 (3rd+). */
+export type LiPersonRow = { ownerKey: string; url: string; name: string; nameKey: string; headline?: string; org?: string; location?: string; degree: 1 | 2 | 3; seenAt: number };
+/** a is connected to b. "shared": LinkedIn named b (her 1st-degree) among a's mutual connections; b may be `name:{normName}` until her sync has b's url. */
+export type LiLinkRow = { ownerKey: string; a: string; b: string; via: "connection" | "shared"; seenAt: number; /** LinkedIn's display name for b, as the card showed it */ bName?: string };
+export type LiJobKind = "sync_connections" | "index";
+export type LiJobState = "pending" | "claimed" | "running" | "done" | "failed";
+export type LiJobRow = {
+  ownerKey: string; id: string; kind: LiJobKind; keyword?: string; degree?: 2 | 3; target?: string; source: string; state: LiJobState;
+  pages: number; maxPages: number; found: number; note?: string; createdAt: number; updatedAt: number;
+};
+
+type LiPersonDb = { owner_key: string; li_url: string; name: string; name_key: string; headline: string | null; org: string | null; location: string | null; degree: 1 | 2 | 3; seen_at: number };
+const liPersonFrom = (r: LiPersonDb): LiPersonRow => ({
+  ownerKey: r.owner_key, url: r.li_url, name: r.name, nameKey: r.name_key, degree: r.degree, seenAt: r.seen_at,
+  ...(r.headline ? { headline: r.headline } : {}), ...(r.org ? { org: r.org } : {}), ...(r.location ? { location: r.location } : {}),
+});
+
+/**
+ * Upserts people. The closest degree seen wins (a 2nd-degree search never demotes her connection);
+ * a missing headline, org or location keeps the old one. Then trims her 2nd/3rd-degree rows past `cap`
+ * (oldest seen first); her own connections are capped by the sync, not here.
+ */
+export function putLiPeople(rows: LiPersonRow[], cap: number): void {
+  if (!rows.length) return;
+  const conn = db();
+  const put = conn.prepare(`INSERT INTO li_people (owner_key, li_url, name, name_key, headline, org, location, degree, seen_at)
+    VALUES (@ownerKey, @url, @name, @nameKey, @headline, @org, @location, @degree, @seenAt)
+    ON CONFLICT(owner_key, li_url) DO UPDATE SET name = excluded.name, name_key = excluded.name_key,
+      headline = COALESCE(excluded.headline, headline), org = COALESCE(excluded.org, org), location = COALESCE(excluded.location, location),
+      degree = MIN(degree, excluded.degree), seen_at = MAX(seen_at, excluded.seen_at)`);
+  const trim = conn.prepare(`DELETE FROM li_people WHERE owner_key = ? AND degree > 1 AND li_url NOT IN
+    (SELECT li_url FROM li_people WHERE owner_key = ? AND degree > 1 ORDER BY seen_at DESC, li_url LIMIT ?)`);
+  conn.transaction(() => {
+    for (const r of rows) put.run({ ...r, headline: r.headline ?? null, org: r.org ?? null, location: r.location ?? null });
+    for (const owner of new Set(rows.map(r => r.ownerKey))) trim.run(owner, owner, cap);
+  })();
+}
+
+/** Upserts links (seen_at refreshed). Returns how many were new. */
+export function putLiLinks(rows: LiLinkRow[]): number {
+  const conn = db();
+  const put = conn.prepare(`INSERT INTO li_links (owner_key, a_url, b_url, b_name, via, seen_at) VALUES (@ownerKey, @a, @b, @bName, @via, @seenAt)
+    ON CONFLICT(owner_key, a_url, b_url) DO UPDATE SET seen_at = MAX(seen_at, excluded.seen_at), b_name = COALESCE(excluded.b_name, b_name)`);
+  const has = conn.prepare("SELECT 1 FROM li_links WHERE owner_key = ? AND a_url = ? AND b_url = ?");
+  let n = 0;
+  conn.transaction(() => { for (const r of rows) { if (!has.get(r.ownerKey, r.a, r.b)) n++; put.run({ ...r, bName: r.bName ?? null }); } })();
+  return n;
+}
+
+export function liPeopleByUrls(ownerKey: string, urls: string[]): LiPersonRow[] {
+  if (!urls.length) return [];
+  const rows = db().prepare(`SELECT * FROM li_people WHERE owner_key = ? AND li_url IN (${urls.map(() => "?").join(",")})`).all(ownerKey, ...urls) as LiPersonDb[];
+  return rows.map(liPersonFrom);
+}
+
+export function liPeopleByName(ownerKey: string, nameKey: string): LiPersonRow[] {
+  const rows = db().prepare("SELECT * FROM li_people WHERE owner_key = ? AND name_key = ? ORDER BY degree, seen_at DESC").all(ownerKey, nameKey) as LiPersonDb[];
+  return rows.map(liPersonFrom);
+}
+
+/** Her people whose name, org or headline contains every word (lowercase), closest degree first. */
+export function searchLiPeople(ownerKey: string, words: string[], limit: number): LiPersonRow[] {
+  const where = words.map(() => "(name_key || ' ' || LOWER(COALESCE(org, '')) || ' ' || LOWER(COALESCE(headline, ''))) LIKE ?").join(" AND ");
+  const rows = db().prepare(`SELECT * FROM li_people WHERE owner_key = ?${where ? ` AND ${where}` : ""} ORDER BY degree, seen_at DESC, li_url LIMIT ?`)
+    .all(ownerKey, ...words.map(w => `%${w.replace(/[%_]/g, "")}%`), limit) as LiPersonDb[];
+  return rows.map(liPersonFrom);
+}
+
+/** The links from these people (a side), every via. */
+export function liLinksFrom(ownerKey: string, urls: string[]): LiLinkRow[] {
+  if (!urls.length) return [];
+  const rows = db().prepare(`SELECT * FROM li_links WHERE owner_key = ? AND a_url IN (${urls.map(() => "?").join(",")}) ORDER BY seen_at DESC, b_url`).all(ownerKey, ...urls) as
+    { owner_key: string; a_url: string; b_url: string; b_name: string | null; via: LiLinkRow["via"]; seen_at: number }[];
+  return rows.map(r => ({ ownerKey: r.owner_key, a: r.a_url, b: r.b_url, via: r.via, seenAt: r.seen_at, ...(r.b_name ? { bName: r.b_name } : {}) }));
+}
+
+export function liCounts(ownerKey: string): { byDegree: Record<1 | 2 | 3, number>; links: number; lastSync?: number; lastIndex?: number } {
+  const rows = db().prepare("SELECT degree, COUNT(*) AS n, MAX(seen_at) AS last FROM li_people WHERE owner_key = ? GROUP BY degree").all(ownerKey) as { degree: 1 | 2 | 3; n: number; last: number }[];
+  const byDegree = { 1: 0, 2: 0, 3: 0 } as Record<1 | 2 | 3, number>;
+  for (const r of rows) byDegree[r.degree] = r.n;
+  const links = (db().prepare("SELECT COUNT(*) AS n FROM li_links WHERE owner_key = ?").get(ownerKey) as { n: number }).n;
+  const last = (d: number[]) => (db().prepare(`SELECT MAX(seen_at) AS t FROM li_people WHERE owner_key = ? AND degree IN (${d.join(",")})`).get(ownerKey) as { t: number | null }).t ?? undefined;
+  const lastSync = last([1]), lastIndex = last([2, 3]);
+  return { byDegree, links, ...(lastSync ? { lastSync } : {}), ...(lastIndex ? { lastIndex } : {}) };
+}
+
+export function deleteLiGraph(ownerKey: string): void {
+  for (const t of ["li_people", "li_links", "li_jobs"]) db().prepare(`DELETE FROM ${t} WHERE owner_key = ?`).run(ownerKey);
+}
+
+type LiJobDb = { owner_key: string; id: string; kind: LiJobKind; keyword: string | null; degree: 2 | 3 | null; target: string | null; source: string; state: LiJobState;
+  pages: number; max_pages: number; found: number; note: string | null; created_at: number; updated_at: number };
+const liJobFrom = (r: LiJobDb): LiJobRow => ({
+  ownerKey: r.owner_key, id: r.id, kind: r.kind, source: r.source, state: r.state, pages: r.pages, maxPages: r.max_pages, found: r.found,
+  createdAt: r.created_at, updatedAt: r.updated_at,
+  ...(r.keyword ? { keyword: r.keyword } : {}), ...(r.degree ? { degree: r.degree } : {}), ...(r.target ? { target: r.target } : {}), ...(r.note ? { note: r.note } : {}),
+});
+
+export function insertLiJob(j: LiJobRow): void {
+  db().prepare(`INSERT INTO li_jobs (owner_key, id, kind, keyword, degree, target, source, state, pages, max_pages, found, note, created_at, updated_at)
+    VALUES (@ownerKey, @id, @kind, @keyword, @degree, @target, @source, @state, @pages, @maxPages, @found, @note, @createdAt, @updatedAt)`)
+    .run({ ...j, keyword: j.keyword ?? null, degree: j.degree ?? null, target: j.target ?? null, note: j.note ?? null });
+}
+
+/** Her jobs, oldest first; `states` narrows them, `since` drops older ones. */
+export function listLiJobs(ownerKey: string, opts: { states?: LiJobState[]; since?: number; limit?: number } = {}): LiJobRow[] {
+  const st = opts.states ?? [];
+  const rows = db().prepare(`SELECT * FROM li_jobs WHERE owner_key = ?${st.length ? ` AND state IN (${st.map(() => "?").join(",")})` : ""} AND created_at >= ?
+    ORDER BY created_at, id LIMIT ?`).all(ownerKey, ...st, opts.since ?? 0, opts.limit ?? 200) as LiJobDb[];
+  return rows.map(liJobFrom);
+}
+
+export function getLiJob(ownerKey: string, id: string): LiJobRow | undefined {
+  const r = db().prepare("SELECT * FROM li_jobs WHERE owner_key = ? AND id = ?").get(ownerKey, id) as LiJobDb | undefined;
+  return r ? liJobFrom(r) : undefined;
+}
+
+/** Changes a job's state and progress; false when it isn't hers. */
+export function updateLiJob(ownerKey: string, id: string, patch: { state?: LiJobState; pages?: number; found?: number; note?: string }, now = Date.now()): boolean {
+  return db().prepare(`UPDATE li_jobs SET state = COALESCE(@state, state), pages = COALESCE(@pages, pages), found = COALESCE(@found, found),
+    note = COALESCE(@note, note), updated_at = @now WHERE owner_key = @ownerKey AND id = @id`)
+    .run({ ownerKey, id, now, state: patch.state ?? null, pages: patch.pages ?? null, found: patch.found ?? null, note: patch.note ?? null }).changes === 1;
+}
+
+/** Claims up to `limit` of her pending jobs, oldest first: they become "claimed" and are returned. */
+export function claimLiJobs(ownerKey: string, limit: number, now = Date.now()): LiJobRow[] {
+  const conn = db();
+  return conn.transaction(() => {
+    const rows = conn.prepare("SELECT * FROM li_jobs WHERE owner_key = ? AND state = 'pending' ORDER BY created_at, id LIMIT ?").all(ownerKey, limit) as LiJobDb[];
+    const upd = conn.prepare("UPDATE li_jobs SET state = 'claimed', updated_at = ? WHERE owner_key = ? AND id = ?");
+    for (const r of rows) upd.run(now, ownerKey, r.id);
+    return rows.map(r => ({ ...liJobFrom(r), state: "claimed" as const, updatedAt: now }));
+  })();
+}
+
+/** Claimed or running jobs untouched since `before` go back to pending (the browser closed mid-job). */
+export function requeueStaleLiJobs(ownerKey: string, before: number, now = Date.now()): number {
+  return db().prepare("UPDATE li_jobs SET state = 'pending', updated_at = ? WHERE owner_key = ? AND state IN ('claimed', 'running') AND updated_at < ?").run(now, ownerKey, before).changes;
 }
 
 // Every emitted event is persisted to run_events. Wired here (not in registry.ts) so the
