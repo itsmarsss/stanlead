@@ -227,7 +227,7 @@ function messagesReply(prompt: string) {
     toB: generic
       ? `Hi ${b}, I saw this: ${shared}. Would you be willing to introduce me to ${d}? I would like to pitch a paid review series. If it's not a fit, no worries. I wrote a blurb you can forward, and the card link is below. Thanks, ${a}`
       : `${b}, saw this: ${shared}. Could you intro me to ${d}? I want to pitch a paid review series, and I can shout out your channel in return. If it's not a fit, no worries. Blurb to forward and the card link are below.`,
-    forwardable: `Wanted to introduce ${a}, who reviews skincare for oily skin. Given this (${hook}), a paid review series could fit. Can I send you her email?`,
+    forwardable: `Wanted to introduce ${a}, who reviews skincare for oily skin. Given this (${hook}), a paid review series could fit. Want me to connect you two by email?`,
     toD,
     subjectLine: "Paid review series idea",
     talkingPoints: { withB: [`The intro to ${d}`, "A shout-out to my YouTube subscribers in return", "A paid review series"], withD },
