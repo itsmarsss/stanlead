@@ -7,7 +7,8 @@
     "activeTab",
     "storage",
     "sidePanel",
-    "scripting"
+    "scripting",
+    "debugger"
   ],
   "optional_permissions": [
     "tabs",
