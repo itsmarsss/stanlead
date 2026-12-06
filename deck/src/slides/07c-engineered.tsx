@@ -9,13 +9,13 @@ import "./engineered/engineered.css";
 // "Built to work live." In end-user terms: the demo won't break, and a fake link can't get through.
 // Headline left, one claim per step under it, one visual on the right:
 // s0 the live track fails and that line morphs into the saved-run path (the signature move);
-// s1 we break a page on purpose and every link that cited it fails; s2 two numbers a creator feels.
-// Engineering detail (doctor, tests, eval checks, cost) lives in the script, marked (if asked).
+// s1 we break a page on purpose and every link that cited it fails; s2 three numbers a creator feels.
+// Engineering detail (doctor, tests, eval checks) lives in the script, marked (if asked).
 
 const CAPS = [
   ["A step fails.", "The demo doesn’t."],
   ["We break a page on purpose.", "Every link that cited it fails."],
-  ["Fast enough to run live."],
+  ["Fast and cheap enough to run live."],
 ];
 
 const int = (v: number) => String(Math.round(v));
@@ -88,7 +88,7 @@ function Slide({ step }: SlideProps) {
     focus(tl, q(".eng-p1 .eng-prompt, .eng-p1 .eng-line:not(.bad)"), t + 1.15, { opacity: 0.35, blur: 0 });
     tl.addLabel("s1");
 
-    // ---- s2: two numbers a creator feels.
+    // ---- s2: three numbers a creator feels.
     t = tl.duration();
     leave(1, t);
     t += 0.3;
@@ -189,9 +189,10 @@ function Measured() {
   const rows = [
     { num: <>~<span className="eng-n60">{live.goalToPeopleSecs}</span> s</>, lab: "From goal to people" },
     { num: <><span className="eng-n43">{one(live.textBridgeSecs)}</span> s</>, lab: "From first text to a Path Card" },
+    { num: <>3–4¢</>, lab: "To run one search" },
   ];
   return (
-    <div className="eng-panel eng-p2" style={{ top: 280 }}>
+    <div className="eng-panel eng-p2" style={{ top: 210 }}>
       {rows.map((r, i) => (
         <div key={i} className="eng-row4">
           <div className="eng-num">{r.num}</div>
@@ -207,7 +208,7 @@ const def: SlideDef = {
   notes: [
     "[s0] Every step in a run has its own time limit, from 8 to 40 seconds. Past it, the step keeps what it found and the run moves on. If the live run errors, we switch to a saved real run, and behind that is an offline replay that's labelled as an example. (if asked) Every search, page read and text-model call is cached by hash, so a saved run replays exactly. Before we go on stage, pnpm run doctor checks the env, database, disk and the saved run, and makes one tiny live call to each provider; it took a second and a half on the dev laptop.",
     "[s1] So how do we know the AI can't slip a fake link through? We test the tester. Our eval re-checks every link a run would show against its saved page. Here we overwrite one saved page on purpose, and both links that cited it fail, so the run fails. These are example names from our synthetic test world. (if asked) It runs offline on that synthetic world, with 28 checks per goal, on top of 1,533 tests.",
-    "[s2] And it's fast enough to run live: about a minute from goal to the people who can say yes, and 43.3 seconds from first text to a Path Card, on a cached run. (if asked) The minute is the median of four live runs at once; a fresh run costs three to four cents.",
+    "[s2] And it's fast enough, and cheap enough, to run live: about a minute from goal to the people who can say yes, 43.3 seconds from first text to a Path Card on a cached run, and three to four cents to run one search from a fresh start. (if asked) The minute is the median of four live runs at once; the cost is model and search spend for one fresh run.",
     "[→ next] Anyone could build the pipeline. What's hard to copy is the trust we've built into it.",
   ].join("\n\n"),
 };
