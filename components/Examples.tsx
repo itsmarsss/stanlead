@@ -38,30 +38,23 @@ export function CatIcon({ cat, className = "h-5 w-5" }: { cat: Cat; className?: 
   return <svg viewBox="0 0 24 24" className={className} aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{ICON[cat]}</svg>;
 }
 
-// The three bouncing dots of a typing bubble.
-export function TypingDots() {
-  return (
-    <span className="typing-bubble inline-flex items-center gap-1 rounded-full bg-soft px-3 py-2.5" aria-hidden>
-      <span className="typing-dot" /><span className="typing-dot" /><span className="typing-dot" />
-    </span>
-  );
-}
-
-type Phase = "dots" | "typing" | "hold" | "deleting";
+// "pause" is a short blank beat before each example types out (the typing dots were removed:
+// the user found them forced).
+type Phase = "pause" | "typing" | "hold" | "deleting";
 
 // Cycles the examples in the empty goal field. `active` is false once the user focuses or
 // types; the last example stays as a ghost so Tab or a click can accept it.
 export function useTypingSuggestion(active: boolean) {
   const [i, setI] = useState(0);
   const [text, setText] = useState("");
-  const [phase, setPhase] = useState<Phase>("dots");
+  const [phase, setPhase] = useState<Phase>("pause");
   const goal = EXAMPLES[i % EXAMPLES.length].goal;
 
   useEffect(() => {
     if (!active) return;
     if (reducedMotion()) { setPhase("hold"); setText(goal); return; }
     let t: ReturnType<typeof setTimeout>;
-    if (phase === "dots") t = setTimeout(() => setPhase("typing"), 1100);
+    if (phase === "pause") t = setTimeout(() => setPhase("typing"), 450);
     else if (phase === "typing") {
       t = text.length < goal.length
         ? setTimeout(() => setText(goal.slice(0, text.length + 1)), 28 + Math.random() * 40)
@@ -70,7 +63,7 @@ export function useTypingSuggestion(active: boolean) {
     else {
       t = text.length
         ? setTimeout(() => setText(text.slice(0, -1)), 14)
-        : setTimeout(() => { setI(n => n + 1); setPhase("dots"); }, 250);
+        : setTimeout(() => { setI(n => n + 1); setPhase("pause"); }, 250);
     }
     return () => clearTimeout(t);
   }, [active, phase, text, goal]);

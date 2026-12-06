@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Profile } from "@/lib/types";
 import { VoiceButton } from "./VoiceButton";
-import { ExampleCards, TypingDots, useTypingSuggestion } from "./Examples";
+import { ExampleCards, useTypingSuggestion } from "./Examples";
 import { reducedMotion } from "./motion";
 import { useCharLimit } from "./CharLimit";
 import { suggestGoal } from "@/lib/client/suggest";
@@ -49,7 +49,7 @@ export function GoalInput({ onSubmit, initial, busy }: {
 
   // The suggestion runs only while the field is empty, unfocused and the mic is idle.
   const sug = useTypingSuggestion(!goal && !focused && !listening);
-  const shown = sug.phase === "hold" ? sug.goal : sug.phase === "dots" ? "" : sug.text;
+  const shown = sug.phase === "hold" ? sug.goal : sug.phase === "pause" ? "" : sug.text;
   // Focused: freeze the example in full, so Tab accepts exactly what is shown.
   const ghost = goal ? "" : focused ? (shown ? sug.goal : "") : shown;
 
@@ -119,7 +119,7 @@ export function GoalInput({ onSubmit, initial, busy }: {
   return (
     <form className="rise flex w-full flex-col gap-8" onSubmit={e => { e.preventDefault(); submit(); }} noValidate>
       <div className="card-raised flex flex-col">
-        <div className="flex items-start gap-3 rounded-t-card p-4 transition-colors focus-within:bg-soft/60 sm:gap-4 sm:p-6">
+        <div className={`flex items-start gap-3 rounded-t-card p-4 transition-colors duration-200 sm:gap-4 sm:p-6 ${goalLimit.areaClass || (focused && (ghost || completion) ? "bg-accent-soft/70" : "focus-within:bg-soft/60")}`}>
           <VoiceButton
             size="lg"
             label="Hold to say your goal"
@@ -136,7 +136,7 @@ export function GoalInput({ onSubmit, initial, busy }: {
               {/* The mirror sizes the field (it grows with the text) and draws the completion. */}
               <span aria-hidden className="pointer-events-none min-h-[58px] whitespace-pre-wrap py-1 [overflow-wrap:anywhere] text-[18px] leading-snug [grid-area:1/1]">
                 <span className="text-transparent">{goal}</span>
-                {completion ? <span className="text-muted/80">{completion}</span> : "\u200b"}
+                {completion ? <span className="text-accent/70">{completion}</span> : "\u200b"}
               </span>
               <textarea
                 ref={field}
@@ -160,16 +160,11 @@ export function GoalInput({ onSubmit, initial, busy }: {
                   if (completion && e.key === "Escape") { e.preventDefault(); setDismissed(goal); return; }
                   if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); }
                 }}
-                className={`h-full w-full resize-none overflow-hidden bg-transparent py-1 text-[18px] leading-snug outline-none [overflow-wrap:anywhere] focus-visible:outline-none [grid-area:1/1] placeholder:text-muted ${!goal && (ghost || sug.phase === "dots") ? "placeholder:text-transparent" : ""}`}
+                className={`h-full w-full resize-none overflow-hidden bg-transparent py-1 text-[18px] leading-snug outline-none [overflow-wrap:anywhere] focus-visible:outline-none [grid-area:1/1] placeholder:text-muted ${goalLimit.textClass} ${!goal && (ghost || sug.phase === "pause") ? "placeholder:text-transparent" : ""}`}
               />
               {!goal && (
-                <span aria-hidden className="pointer-events-none absolute inset-0 py-1 text-[18px] leading-snug text-muted">
-                  {!focused && sug.phase === "dots" && !ghost
-                    ? <TypingDots />
-                    : ghost
-                      ? <>{ghost}{!focused && sug.phase !== "hold" && <span className="caret" />}
-                          {focused && <span className="ml-2 inline-flex translate-y-[-1px] items-center rounded border border-line px-1.5 text-[12px] font-medium text-muted">Tab</span>}</>
-                      : null}
+                <span aria-hidden className={`pointer-events-none absolute inset-0 py-1 text-[18px] leading-snug transition-colors duration-200 ${focused && ghost ? "text-accent/70" : "text-muted"}`}>
+                  {ghost ? <>{ghost}{!focused && sug.phase !== "hold" && <span className="caret" />}</> : null}
                 </span>
               )}
             </span>
@@ -178,15 +173,15 @@ export function GoalInput({ onSubmit, initial, busy }: {
         </div>
 
         <div className="grid border-t border-line sm:grid-cols-2">
-          <label className="flex min-w-0 flex-col gap-1 px-4 py-3 transition-colors focus-within:bg-soft/60 sm:px-6">
+          <label className={`flex min-w-0 flex-col gap-1 px-4 py-3 transition-colors duration-200 sm:px-6 ${nameLimit.areaClass || "focus-within:bg-soft/60"}`}>
             <span className="flex items-baseline justify-between gap-3"><span className="label">Your name</span>{nameLimit.counter}</span>
             <input name="name" value={name} {...nameLimit.inputProps} onChange={e => setName(e.target.value)} autoComplete="name"
-              placeholder="Kay Brooks" className="w-full bg-transparent text-[16px] outline-none focus-visible:outline-none placeholder:text-muted" />
+              placeholder="Kay Brooks" className={`w-full bg-transparent text-[16px] outline-none focus-visible:outline-none placeholder:text-muted ${nameLimit.textClass}`} />
           </label>
-          <label className="flex min-w-0 flex-col gap-1 border-t border-line px-4 py-3 transition-colors focus-within:bg-soft/60 sm:border-l sm:border-t-0 sm:px-6">
+          <label className={`flex min-w-0 flex-col gap-1 border-t border-line px-4 py-3 transition-colors duration-200 sm:border-l sm:border-t-0 sm:px-6 ${aboutLimit.areaClass || "focus-within:bg-soft/60"}`}>
             <span className="flex items-baseline justify-between gap-3"><span className="label">About you, in one line</span>{aboutLimit.counter}</span>
             <input name="about" value={about} {...aboutLimit.inputProps} onChange={e => setAbout(e.target.value)}
-              placeholder="Beauty creator, 40k on YouTube" className="w-full bg-transparent text-[16px] outline-none focus-visible:outline-none placeholder:text-muted" />
+              placeholder="Beauty creator, 40k on YouTube" className={`w-full bg-transparent text-[16px] outline-none focus-visible:outline-none placeholder:text-muted ${aboutLimit.textClass}`} />
           </label>
         </div>
 
