@@ -8,16 +8,15 @@
 .rc-goal { position: absolute; left: 144px; top: 396px; font-size: 32px; font-weight: 500; color: #fff; }
 .rc-goal .lbl { color: rgb(255 255 255 / .55); margin-right: 14px; }
 .rc-goal .sep { color: rgb(255 255 255 / .35); margin: 0 18px; }
-.rc-goal .url { margin-left: 18px; font-family: var(--mono); font-size: 26px; color: var(--purple-soft); }
-.rc-read { position: absolute; left: 144px; top: 450px; font-size: 24px; font-weight: 500; color: rgb(255 255 255 / .55); }
+.rc-goal .url { font-family: var(--mono); font-size: 26px; color: var(--purple-soft); }
+.rc-read { position: absolute; left: 144px; top: 452px; font-size: 26px; font-weight: 500; color: #fff; white-space: pre; }
+.rc-read .lbl { color: rgb(255 255 255 / .55); margin-right: 14px; }
 
 /* The brief's three parts: an editorial numbered list. Only the current item carries its note. */
-.rc-list { position: absolute; left: 144px; top: 516px; width: 540px; list-style: none; display: grid; gap: 22px; }
+.rc-list { position: absolute; left: 144px; top: 560px; width: 540px; list-style: none; display: grid; gap: 44px; }
 .rc-item { display: grid; grid-template-columns: 64px 1fr; align-items: baseline; opacity: .32; }
 .rc-item .n { font-size: 28px; font-weight: 600; color: var(--purple-soft); font-variant-numeric: tabular-nums; }
 .rc-item .t { font-size: 32px; font-weight: 600; line-height: 1.2; color: #fff; }
-.rc-item .sub { font-size: 24px; font-weight: 500; line-height: 1.35; color: rgb(255 255 255 / .55); margin-top: 8px; opacity: 0; min-height: 65px; }
-.rc-item .cnt { font-variant-numeric: tabular-nums; }
 
 /* Names placed by the scene: the outer div is a zero-size anchor at the projection. */
 .rc-labels { position: absolute; inset: 0; pointer-events: none; }
@@ -68,9 +67,8 @@
 .rc-card .pt { font-size: 32px; font-weight: 700; line-height: 1.15; letter-spacing: -.01em; margin-top: 10px; }
 .rc-card .route { margin-top: 14px; font-size: 30px; font-weight: 500; color: var(--navy); }
 .rc-card .rj { color: var(--purple); font-weight: 600; }
-.rc-card .q { font-size: 24px; line-height: 1.35; margin-top: 10px; color: var(--navy); }
-.rc-card .src { font-size: 24px; font-weight: 500; color: var(--muted); margin-top: 10px; }
-.rc-card .src .url { font-family: var(--mono); font-size: 24px; }
+.rc-card .q { font-size: 28px; line-height: 1.35; color: var(--navy); align-self: center; }
+.rc-card .src { font-family: var(--mono); font-size: 24px; color: var(--muted); margin-top: 14px; }
 
 /* Jordan's name in flight from the orbit to the card's route line. */
 .rc-ghost { position: absolute; left: 0; top: 0; transform-origin: 0 0; visibility: hidden; z-index: 20;
