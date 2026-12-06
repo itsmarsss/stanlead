@@ -16,7 +16,8 @@ Every event carries `seq` (global across phases) and `t` (milliseconds since the
 | `POST /api/run/:id/know-name` | `{ dId, name }` (name 3–80 characters) | `{ ok: true, person, near, know, events } \| { ok: false, reason }` | #29 "Know anyone at {org}?". 2 searches (`"{name}" "{org}"`, `site:linkedin.com/in "{name}" "{org}"`, 7 s budget); the person is added to D's org ring and tapped (closeness 2) **only** if a LinkedIn title (name + org match) or a snippet sentence passes `orgEvidenceOk`. `events` are `person.near` / `people.merged` without `seq`, applied by the client (the phase-1 stream may be closed). 404 unknown run or target, 409 while ranking, 503 without a search key |
 | `POST /api/run/:id/connections` | `{ connections: { name, company?, position?, connectedOn?, url? }[] }` (≤ 30,000, strict: any other field, e.g. an email, is a 400) | `{ ok: true, events, matched, added }` | #31. The browser parses `Connections.csv` (skipping the "Notes:" lines) and sends only these fields. Stored in `snap.connections`. Orbit people matching a connection (name + org) glow (`person.suggested`, A-side edge `evidenceVia: "import"`); connections at a target's org (≤ 15 per target) join its org ring with `orgEvidence.via: "import"` (D29). From Dec 20, 2026 LinkedIn's export drops the Company and Position columns: the parser accepts both headers, and a row with no company only glows an orbit person whose normalised full name (two or more tokens) matches exactly, labelled "your LinkedIn connection (no company in export)"; it never joins an org ring. 409 while ranking |
 | `POST /api/run/:id/mutuals` | `{ dId, image }` (a base64 PNG / JPEG / WebP / GIF data URL, ≤ 4 MB of image) | `{ ok: true, platform, names, events, matched, added }` | #30. One vision call (`llm({ images })`, `MODEL_VISION`, never cached) reads `{ platform, people: { name, handle? }[] }`; the image is never written to disk and is dropped after extraction. Each name is resolved against the people index: matches glow, the rest are added; everyone gets a B–D edge `{ relation: "other", evidenceVia: "screenshot", confidence: 0.5, evidenceQuote: "Shown as a mutual connection of {D} on {platform} (your screenshot)" }` in D's linked ring and an A–B screenshot edge for the glow (D29). 404 unknown run or target, 409 while ranking, 502 unreadable, 503 without `MODEL_VISION` |
-| `POST /api/run/:id/paths` | `{ focusD?: string }` | SSE · phase 2 | Stops research if it's still running. Allowed in `researching`, `ready`, `completed` |
+| `POST /api/run/:id/paths` | `{ focusD?: string }` | SSE · phase 2 | Stops research if it's still running, and a go-deeper pass that is running (what it found is kept). Allowed in `researching`, `ready`, `completed` |
+| `POST /api/run/:id/deeper` | `{}` or `{ dId }` | SSE, ends with `deeper.done` | D50, on demand only (never part of phase 1). One bounded pass one step further out (`DEEPER_MS` = 30 s, [05 § Go deeper](05-pipeline.md#go-deeper-d50)): `deeper.started`, then ring-2 people as `person.near` / `edge.added` with `via` and `depth: 2`, then, on a `completed` run whose top paths changed, steps 6 and 7 again (`step.*`, `path.ranked`, `messages.ready`, no `run.started` / `run.completed`), then `deeper.done`. On a `ready` run it only researches; **Find my path** ranks afterwards. Rate-limited with `/paths` (`guard(req, "paths")`). Allowed in `ready` and `completed`, one pass at a time; 404 unknown run or `dId` not a target, 409 otherwise, 400 any other field |
 | `GET /api/run/:id/events?after=N` | — | SSE | Re-attach after a dropped connection |
 | `GET /api/run/:id` | — | `RunSnapshot` JSON | Reload, debugging |
 | `POST /api/messages` | `{ runId, pathId, tone?: "casual" \| "formal", style?: "mine" \| "generic" }` | `Messages` JSON | Regenerate, or write paths 4–5 on first open |
@@ -52,11 +53,12 @@ One conversation per sender handle, in the `conversations` table: `new → profi
 | `researching` | anything | "Still looking…" |
 | `numbers` | numbers or `none` | Taps, then phase 2 |
 | `done` | thanks or OK ("thanks", "ok", "got it", …) | "Anytime. Text me your next goal anytime." |
+| `done` | `deeper`, `go deeper`, `look further`, … (D50) | Runs the go-deeper pass on the conversation's run ("Looking one step further out. This takes about 30 seconds…"). After `deeper.done`: a better path found through someone already tapped is texted like a result ("One step further, I found a better way in:"); the new ring-2 people go out as a numbered list ("One step further out:\n1. Omar Diaz: co-authored with Priya, near Lorinda") and the state moves to `numbers` with those picks, so a reply taps them and ranks again; with neither, "I looked one step further and found nobody new with a link I could prove." Once per run |
 | `done` | anything else | **The next goal**, exactly as in `new` (live round 4: a goal sent right after the card used to be dropped) |
 
 **The vouch text.** When B records a vouch on a Path Card (`vouch()` in `lib/cards.ts`), StanLead texts the handle whose conversation's run owns that card, in any state and through the same per-handle queue and splitting: the conversation's run is the card's run, its replay, or its source (cards are shared by a run and its replays, D25). Intro: "{B} just vouched for you (intro). Send {D} this: {PUBLIC_BASE_URL}/c/{id}" then "{B} offered to introduce you; they'll reach out to {D}."; Mention me: the first line with "(mention me)". Advice only and Not now send nothing (they don't make the card Vouched). The link is always the target view, never the bridge's `?k=` link. Web runs have no conversation, so nothing is sent; B and D are never texted. At most once per card per level (a repeat of the stored level, or a level already texted in this process, is skipped). A failed send is logged and never fails the vouch. A conversation that has moved on to a new goal no longer matches the old run's card.
 
-The result ends "Text me your next goal anytime." The numbered list labels a one-way link from the listed person's side of the stored edge, with the why prompt's verbs (`RELATION_VERB`): "Rose Hamilton: hosted Oyéta" when Rose is the edge's `from`, "was hosted by Oyéta" when she is its `to` (likewise `guest_of`, `sponsored`, `invested_in`, `mentored`); two-way relations keep their short label ("worked together").
+The result ends "Text me your next goal anytime." When the best path scores under `DEEPER_BELOW` (0.2) or there is none, the run has targets and no go-deeper pass yet, the line before it is "Reply 'deeper' and I'll look one step further." (D50). The numbered list labels a one-way link from the listed person's side of the stored edge, with the why prompt's verbs (`RELATION_VERB`): "Rose Hamilton: hosted Oyéta" when Rose is the edge's `from`, "was hosted by Oyéta" when she is its `to` (likewise `guest_of`, `sponsored`, `invested_in`, `mentored`); two-way relations keep their short label ("worked together").
 
 ### `POST /api/run/:id/know` bodies
 
@@ -125,7 +127,7 @@ type TargetSpec = {
 type Target = { person: Person; fit: number; fitReason: string; sourceUrl: string; sourceQuote: string; named: boolean };
 
 type Ring = "linked" | "org";
-type Near = { personId: string; ring: Ring };
+type Near = { personId: string; ring: Ring; via?: string; depth?: 2 };   // D50: ring 2, found around `via` (a ring-1 person of this target); additive
 
 type Know = { personId: string; closeness: 1 | 2 | 3; voiceNote?: string; at: number };
 
@@ -139,10 +141,11 @@ type ParsedNote = {
 
 type Path = {
   id: string;
-  kind: "known" | "direct" | "company";
-  nodes: string[];           // [A, D] | [A, B, D]
-  edges: Edge[];             // B–D edges (direct) or A–D edges (known); public A–B edges as receipts
-  orgEvidence?: { url: string; quote: string; via?: "import" };   // company paths
+  kind: "known" | "direct" | "company" | "chain";   // chain (D50), additive
+  nodes: string[];           // [A, D] | [A, B, D] | [A, B, C, D] (chain)
+  edges: Edge[];             // B–D edges (direct) or A–D edges (known); chain: B–C then C–D edges; public A–B edges as receipts
+  orgEvidence?: { url: string; quote: string; via?: "import" };   // company paths; a chain's shared-org hop
+  orgLink?: 1 | 2;           // chain only: which hop is a shared org (1 = B–C, 2 = C–D); orgEvidence is nodes[orgLink]'s
   fit: number; linkStrengths: number[]; score: number;
   weakest: { index: number; label: string };      // "Jordan → Maya: panel at Creator Week (creatorweek.com)"
   flags: ("unsure" | "dormant")[];
@@ -155,9 +158,12 @@ type TalkingPoints = { withB: string[]; withD: { point: string; url: string | nu
 
 type Messages = {
   toB?: string; forwardable?: string; toD: string; subjectLine?: string;
+  forwardableToD?: string;   // chain only (D50): the short note C sends D; `forwardable` is then B's note to C. Additive
   talkingPoints: TalkingPoints;
   style: "mine" | "generic";
 };
+// RunSnapshot gains `deeper?: { at, added: string[], queries, ms, partial? }`: the last go-deeper pass (D50).
+// PublicCard gains `forwardableToD?` (a card frozen from a chain).
 
 type Fallback = { dId: string; steps: { action: string; where: string; url: string; why: string }[] };
 
@@ -223,8 +229,11 @@ type RunEvent = { seq: number; t: number } & (
   | { type: "step.completed"; step: StepId; summary: string; ms: number; partial?: boolean }
   | { type: "spec.ready"; spec: TargetSpec }
   | { type: "target.found"; target: Target }
-  | { type: "person.near"; dId: string; ring: Ring; person: Person; edge?: Edge; orgEvidence?: { url: string; quote: string; via?: "import" } }
-  | { type: "edge.added"; dId: string; personId: string; edge: Edge }              // D43: a later edge for someone already near
+  | { type: "person.near"; dId: string; ring: Ring; person: Person; edge?: Edge; orgEvidence?: { url: string; quote: string; via?: "import" };
+      via?: string; depth?: 2 }                                                    // D50: ring 2, linked to `via`, not to dId
+  | { type: "edge.added"; dId: string; personId: string; edge: Edge; via?: string; depth?: 2 }   // D43: a later edge for someone already near; D50: via/depth as above
+  | { type: "deeper.started"; dIds: string[]; around: string[]; queries: number }  // D50
+  | { type: "deeper.done"; added: number; paths: number; ms: number; partial?: boolean }   // D50: ends the /deeper stream
   | { type: "person.suggested"; personId: string; dId: string; edgeId: string }   // "we think you know them"
   | { type: "people.merged"; into: string; from: string[] }
   | { type: "place.shared"; personId: string; place: { name: string; type: PlaceType }; aQuote: string; theirQuote: string; urls: string[] }   // D39
@@ -248,7 +257,10 @@ type DebugInfo = { tag: string; cache: boolean; ms?: number; model?: string; inT
 | `spec.ready` | step 2 | Read-only role and org chips |
 | `target.found` | step 3 | Adds a target tab; the first one becomes the orbit's centre |
 | `person.near` | step 4 | A chip appears in that target's orbit (`linked` = inner ring, `org` = outer ring). Sent once per (person, target), and once more with `linked` when an org chip moves inward (D43) |
-| `edge.added` | step 4 (D43) | Another verified edge for someone already in that target's orbit: the reducer adds it to `edges`, so the chip's label (strongest edge) and receipts update. No feed line |
+| `edge.added` | step 4 (D43) | Another verified edge for someone already in that target's orbit: the reducer adds it to `edges`, so the chip's label (strongest edge) and receipts update. No feed line. With `via` (D50) the edge joins this person to `via`, not to the target |
+| `deeper.started` | go-deeper pass (D50) | "Looking one step further" state; `around` are the ring-1 people being expanded (their chips can pulse) |
+| `person.near` with `depth: 2` | go-deeper pass (D50) | A ring-2 chip, drawn outside `via`'s chip (its edge joins it to `via`); tappable like any chip |
+| `deeper.done` | go-deeper pass (D50) | Ends the pass and the `/deeper` stream: "{added} more people one step further out"; any `path.ranked` before it already replaced the results |
 | `person.suggested` | step 4 (A side) | The chip glows: "We think you know them" (with the A-side receipt) |
 | `people.merged` | step 4 / step 6 | Collapses duplicate chips; moves taps to the kept id |
 | `place.shared` | step 4 (D39) | A and this person share a checked place: a cue chip "You and Maya: Creator Week 2025" (not built yet; the reducer ignores it). Both quotes are on their pages. `snap.places.shared` holds the same entries |
@@ -260,7 +272,7 @@ type DebugInfo = { tag: string; cache: boolean; ms?: number; model?: string; inT
 | `debug` | llm / search / fetchPage / step 7 | Debug overlay only. Stored, **not re-emitted during replay**. Step 7's `kind: "messages"` (D38) carries a `note`: the Your-voice fallback, or the lint result of a message kept despite failing |
 | `error` | any | Recoverable: a small note in the feed. Fatal: Error screen with "Use cached demo" |
 
-A phase-1 stream ends after `research.done` or a fatal `error`. A phase-2 stream ends after `run.completed` or a fatal `error`.
+A phase-1 stream ends after `research.done` or a fatal `error`. A phase-2 stream ends after `run.completed` or a fatal `error`. A `/deeper` stream (D50) ends after `deeper.done` or a fatal `error`.
 
 ## Server: streaming a run
 
@@ -349,6 +361,7 @@ One module the components use, so mock mode is a single switch (`?mock=1`).
 startRun(profile, goal, mode, onEvent, signal)      // POST /api/run (mock: GET /api/mock-run?phase=1)
 know(runId, body)                                    // POST /api/run/:id/know (mock: no-op)
 findPaths(runId, focusD, onEvent, signal)            // POST /api/run/:id/paths (mock: GET /api/mock-run?phase=2)
+goDeeper(runId, dId, onEvent, signal)                // POST /api/run/:id/deeper (D50; not in lib/client/api.ts yet: the frontend adds it, streamEvents like findPaths)
 regenerate(runId, pathId, opts): Promise<Messages>   // POST /api/messages
 createCard(runId, pathId)                            // POST /api/cards (mock: returns the "demo" card)
 getCard(id, token?): Promise<PublicCard>             // GET /api/cards/:id

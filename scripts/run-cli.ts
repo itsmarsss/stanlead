@@ -1,16 +1,16 @@
-// pnpm cli --goal "…" --about "…" [--name "…"] [--link url]… [--know "Name[:3|:2]"]… [--live] [--pin label]
+// pnpm cli --goal "…" --about "…" [--name "…"] [--link url]… [--know "Name[:3|:2]"]… [--live] [--deeper] [--pin label]
 // Runs a whole run in-process: phase 1 streams, people matching --know are tapped as their
 // person.near arrives (closeness 2 unless ":3"), then phase 2 runs and prints the paths and
 // messages. --pin pins the completed run as a demo (/?demo=label replays it); a replay can't be
-// pinned, so pin with --live.
+// pinned, so pin with --live. --deeper runs the go-deeper pass (D50) after phase 1 and before phase 2.
 import { loadDotEnv } from "./load-env";
 import { pinRun } from "../lib/db";
-import { applyKnow, phase2, startOrReplay } from "../lib/runner";
+import { applyKnow, deeper, phase2, startOrReplay } from "../lib/runner";
 import { line, parseArgs, runRequest } from "./cli-shared";
 
 async function main() {
   loadDotEnv();
-  const args = parseArgs(process.argv.slice(2), ["--goal", "--about", "--name", "--link", "--know", "--live", "--pin"]);
+  const args = parseArgs(process.argv.slice(2), ["--goal", "--about", "--name", "--link", "--know", "--live", "--pin", "--deeper"]);
   const h = await startOrReplay(runRequest(args, args.live ? "live" : "auto"));
   if (!h) throw new Error("Nothing cached to replay");
 
@@ -28,7 +28,7 @@ async function main() {
         const r = applyKnow(h, { personId: e.person.id, closeness });
         console.log(`    tapped ${e.person.name}: ${r.ok ? "ok" : r.error}`);
       }
-      if (e.type === "research.done") void phase2(h);
+      if (e.type === "research.done") void (args.deeper ? deeper(h).then(() => phase2(h)) : phase2(h));
       if (e.type === "run.completed") resolve();
       if (e.type === "error" && !e.recoverable) reject(new Error(e.message));
     });

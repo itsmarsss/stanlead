@@ -8,7 +8,7 @@ export const RUNG_LABEL: Record<Rung, string> = {
 };
 
 export type OgSummary = {
-  chain: string[];          // A → (B →) D
+  chain: string[];          // A → (B → (C →)) D
   rung: Rung; rungLabel: string;
   vouchedBy?: string;       // B's name, when B said Intro or Mention me
   target?: string; org?: string;
@@ -21,7 +21,7 @@ export function ogSummary(card: PublicCard): OgSummary {
   const [a] = chain;
   const target = chain.length > 1 ? chain[chain.length - 1] : undefined;
   const org = card.people[card.path.nodes.at(-1) ?? ""]?.org;
-  const b = card.path.nodes.length === 3 ? chain[1] : undefined;
+  const b = card.path.nodes.length >= 3 ? chain[1] : undefined;
   const vouched = card.vouch && (card.vouch.level === "intro" || card.vouch.level === "mention");
   const vouchedBy = vouched && b ? b : undefined;
   const title = target ? `${a} would like to talk with ${target} · StanLead` : `${a} would like to talk · StanLead`;
