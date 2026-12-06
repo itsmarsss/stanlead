@@ -72,7 +72,7 @@ One conversation per sender handle, in the `conversations` table: `new → profi
 | any | `new`, `reset`, `start over` | Stops the run being watched, goes to `new` **keeping the saved profile**, replies "Fresh start. {ASK_GOAL}" |
 | any | `profile`, `change profile`, `new profile`, `update profile` | Forgets the saved profile. While a goal is in progress (`researching`, `numbers`, `profile`) that run is dropped and the goal waits in `profile` ("Send your Stan Store or link-in-bio, or tell me who you are in one line."); otherwise back to `new` |
 | `new` | a goal (5+ characters) | With no saved profile: `profile`, asks for it. With one: starts the run at once ("New goal: {goal}. Using your saved profile. Reply \"profile\" to change it." then "Looking for who can say yes…") |
-| `profile` | anything | Parses the profile line, saves it, asks "Anyone you already know in this world? Send names, or 'skip'." (`knows`) |
+| `profile` | anything | Parses the profile line, saves it, asks "Anyone you already know in this area? Send names, or 'skip'." (`knows`) |
 | `knows` | full names (comma, semicolon, newline or "and" separated, 2+ capitalised words each; "know well" / "close" after one = closeness 3) | Starts the run with them as `knows` (at most 10) |
 | `knows` | `skip`, `no`, `none`, `nobody`, `pass`, … | Starts the run with no names |
 | `knows` | anything else | Asks again with an example; still skippable |
