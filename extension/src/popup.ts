@@ -166,7 +166,7 @@ async function fillMutuals(r: PageRead): Promise<void> {
   if (!cards.length) { say("No people visible on this list yet. Scroll it into view and try again.", "empty"); return; }
   status.textContent = "Reading your saved people…";
   try {
-    if (!settings.owner) throw new Error("Set your StanLead link in Options first.");
+    if (!settings.owner) throw new Error("Set up StanLead first: press Chat above.");
     saved = (await listPeople(settings.base, settings.owner)).sort((a, b) => Number(b.lastSeen) - Number(a.lastSeen)).slice(0, 30);
   } catch (err) {
     say(`Couldn't load your saved people: ${(err as Error).message}`, "error");
@@ -215,8 +215,8 @@ mform.addEventListener("submit", async e => {
 
 $("open-options").addEventListener("click", () => void chrome.runtime.openOptionsPage());
 $("open-scout").addEventListener("click", () => {
-  if (windowId === undefined) { say("Couldn't open Scout: Chrome didn't say which window this is. Close this popup and try again.", "error"); return; }
-  chrome.sidePanel.open({ windowId }).then(() => window.close(), err => say(`Couldn't open Scout: ${(err as Error).message}`, "error"));
+  if (windowId === undefined) { say("Couldn't open the chat: Chrome didn't say which window this is. Close this popup and try again.", "error"); return; }
+  chrome.sidePanel.open({ windowId }).then(() => window.close(), err => say(`Couldn't open the chat: ${(err as Error).message}`, "error"));
 });
 
 (async () => {

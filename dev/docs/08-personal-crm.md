@@ -1,6 +1,18 @@
 # 08 · StanLead as a personal CRM (design)
 
-Status: **accepted as D51; backend slice built** (Sun Dec 6): `/api/crm/save`, `/api/crm/people`, and a server-side, open-web-only Scout (`/api/crm/scout`) ahead of the in-browser one in § 5 (see D51 for why). The extension and the People view are separate work.
+Status: **the side panel is now a chat (D55, § 0); accepted as D51; backend slice built** (Sun Dec 6): `/api/crm/save`, `/api/crm/people`, and a server-side, open-web-only Scout (`/api/crm/scout`) ahead of the in-browser one in § 5 (see D51 for why). The extension and the People view are separate work.
+
+## 0. The chat (D55): set up once, then just ask
+
+The extension's side panel is a chat with StanLead. The founder's call: "with Stan Scout you have to add all this clicking and configuring; it should be configure once and auto work… the idea is to chat with StanLead." So there are no mission pickers, Start buttons or per-action settings any more.
+
+**Set up once** (first open only, three screens; settings in `chrome.storage.local`, an Edit link in the panel's menu): (a) her StanLead link (the owner key) and name, and the server, auto-detected by trying `/api/health`; (b) one **Allow StanLead to browse for you** button that asks Chrome for every optional permission the chat will ever use, in that one click: `tabs`, `tabGroups`, `https://*/*`, `http://*/*`; (c) an optional **Use my LinkedIn too** switch, which shows the D54 notice once. Nothing asks again.
+
+**Then she types.** "Find casting producers at MrBeast", "Who do I know at Shopify?", "Get me a 20-minute chat with a PM at Shopify", "Check mutuals for my targets", "What changed in my network this week?". `POST /api/chat` runs a tool loop (strong model, ≤ 8 tool calls a turn, `lib/chat.ts`): it starts runs exactly as the app does, taps, ranks paths, writes messages, searches her network, refreshes it, finds leads on the web (Smart Scout's search-and-verify, D53, now on the server), and asks her browser to read pages or her LinkedIn when that's the only way. One collapsible **Working…** row shows the current step; results come as cards: people (role, org, why, source link, **Save / Know well / Know a bit / Dismiss**), paths (You → B → D with the receipt and **Write the messages**), messages (Copy), nudges. **Stop** ends the turn. The conversation is kept per owner, with **New chat**.
+
+**It works by itself.** Opening the panel greets her with this week's changes ("Good morning, Kenny. 2 changes in your network this week.", `GET /api/chat/hello`, no model call). When a run she started finds targets and LinkedIn is on, StanLead checks her LinkedIn mutuals with the top two by itself ("Checking your LinkedIn mutuals with Lorinda and Paul…"), turns them into paths and offers to write the messages.
+
+**Rules unchanged.** Every person, path and message she sees is a card built from a tool result with its source, never from the model's text (rule 1). Mutuals from her LinkedIn are her own connections: labelled `evidenceVia: "linkedin"` edges and taps, never public proof (rule 2, D29). Web leads are people she may want to meet, never people she knows, until she says so. The routes and events: [04 § Chat](04-api-and-events.md); the extension: `extension/README.md`. The old Scout panel, Smart Scout page and LinkedIn card are gone from the visible flow; their code is what the chat's tools run.
 
 ## 1. The idea in one paragraph
 

@@ -118,7 +118,17 @@ export function migrate(conn: Database.Database): void {
   for (const [col, type] of KNOWN_PEOPLE_COLUMNS) {
     if (!have.has(col)) conn.exec(`ALTER TABLE known_people ADD COLUMN ${col} ${type}`);
   }
+  // D54: a run's owner, read from its snapshot, indexed so "my last runs" needs no JSON scan.
+  const runCols = new Set((conn.prepare("PRAGMA table_xinfo(runs)").all() as { name: string }[]).map(c => c.name));
+  if (!runCols.has("owner_key")) conn.exec("ALTER TABLE runs ADD COLUMN owner_key TEXT GENERATED ALWAYS AS (json_extract(snapshot, '$.ownerKey')) VIRTUAL");
+  conn.exec("CREATE INDEX IF NOT EXISTS runs_owner ON runs(owner_key, created_at)");
 }
+
+// What migrate() sets up. The connection is kept on globalThis across Next dev hot reloads, so a
+// column added while `next dev` was running was never created on the open database, and every
+// write naming it threw (D54: "suggested" broke every LinkedIn page browser Scout sent). A
+// connection opened under an older schema is migrated again on its next use.
+const SCHEMA = JSON.stringify([MIGRATIONS, KNOWN_PEOPLE_COLUMNS, "runs.owner_key"]);
 
 export const TABLES = ["kv", "runs", "run_events", "cards", "vouches", "conversations", "inbound_messages", "known_people", "crm_evidence", "crm_nudges"] as const;
 
@@ -127,7 +137,6 @@ export const TABLES = ["kv", "runs", "run_events", "cards", "vouches", "conversa
 // The schema's fingerprint rides along: when an edit adds a table or column, the kept connection is
 // migrated again instead of erroring on the new column until a restart (live, Dec 6: Smart Scout).
 const g = globalThis as { __bridgeDb?: Database.Database; __bridgeSchema?: string };
-const SCHEMA = MIGRATIONS + JSON.stringify(KNOWN_PEOPLE_COLUMNS);
 
 export function db(): Database.Database {
   if (g.__bridgeDb) {
@@ -194,6 +203,12 @@ export function findLatestCompleted(runKey: string): { id: string; pinned: boole
     ORDER BY (pinned_label IS NOT NULL) DESC, created_at DESC LIMIT 1
   `).get(runKey) as { id: string; pinned_label: string | null } | undefined;
   return row ? { id: row.id, pinned: row.pinned_label !== null } : undefined;
+}
+
+/** This owner's newest runs (D54), newest first: the snapshots of runs whose ownerKey is theirs. */
+export function listRunsByOwner(ownerKey: string, limit: number): RunSnapshot[] {
+  const rows = db().prepare("SELECT snapshot FROM runs WHERE owner_key = ? ORDER BY created_at DESC LIMIT ?").all(ownerKey, limit) as { snapshot: string }[];
+  return rows.map(r => JSON.parse(r.snapshot) as RunSnapshot);
 }
 
 // A label names one run: pinning moves it off any run that had it before.
@@ -271,7 +286,7 @@ export function markInbound(guid: string): boolean {
 
 export type KnownRow = {
   ownerKey: string; personKey: string; name: string; org?: string;
-  closeness: 1 | 2 | 3; note?: string; source: "tap" | "text" | "import" | "save" | "scout" | "smart";
+  closeness: 1 | 2 | 3; note?: string; source: "tap" | "text" | "import" | "save" | "scout" | "smart" | "linkedin";
   firstSeen: number; lastSeen: number;
   // Personal CRM (D51), all optional: identity for URL/handle matching, her labels, a saved target.
   headline?: string; urls?: string[]; handles?: string[]; tags?: string[]; wantToMeet?: boolean; lastContact?: number;
@@ -318,8 +333,12 @@ const INSERT_KNOWN = `INSERT INTO known_people (owner_key, person_key, name, org
   VALUES (@ownerKey, @personKey, @name, @org, @closeness, @note, @source, @firstSeen, @lastSeen,
     @headline, @urls, @handles, @tags, @wantToMeet, @lastContact, @suggested)`;
 
-const TRIM_KNOWN = `DELETE FROM known_people WHERE owner_key = ? AND person_key NOT IN
-  (SELECT person_key FROM known_people WHERE owner_key = ? ORDER BY last_seen DESC, person_key LIMIT ?)`;
+// Rows from her own LinkedIn connections (D54) have their own, larger cap (trimLinkedIn), so a
+// 500-connection sync never pushes out the people she saved or tapped.
+const TRIM_KNOWN = `DELETE FROM known_people WHERE owner_key = ? AND COALESCE(source, '') != 'linkedin' AND person_key NOT IN
+  (SELECT person_key FROM known_people WHERE owner_key = ? AND COALESCE(source, '') != 'linkedin' ORDER BY last_seen DESC, person_key LIMIT ?)`;
+const TRIM_LINKEDIN = `DELETE FROM known_people WHERE owner_key = ? AND source = 'linkedin' AND person_key NOT IN
+  (SELECT person_key FROM known_people WHERE owner_key = ? AND source = 'linkedin' ORDER BY last_seen DESC, person_key LIMIT ?)`;
 
 // refresh: an existing row takes the new closeness, note and last_seen (first_seen is kept);
 // otherwise only new rows are added. Then the owner's oldest rows past `cap` are dropped.
@@ -329,7 +348,7 @@ export function upsertKnown(rows: KnownRow[], opts: { refresh: boolean; cap: num
   const conn = db();
   const insert = conn.prepare(`${INSERT_KNOWN}
     ON CONFLICT(owner_key, person_key) DO ${opts.refresh ? `UPDATE SET name = excluded.name, closeness = excluded.closeness,
-      note = COALESCE(excluded.note, note), source = excluded.source, last_seen = excluded.last_seen, suggested = NULL` : "NOTHING"}
+      note = COALESCE(excluded.note, note), source = CASE WHEN source = 'linkedin' THEN source ELSE excluded.source END, last_seen = excluded.last_seen, suggested = NULL` : "NOTHING"}
   `);
   const trim = conn.prepare(TRIM_KNOWN);
   conn.transaction(() => {
@@ -354,6 +373,11 @@ export function putCrmRows(rows: CrmRow[], cap: number): void {
   })();
 }
 
+/** Drops the owner's oldest LinkedIn-connection rows past `cap` (D54). */
+export function trimLinkedIn(ownerKey: string, cap: number): void {
+  db().prepare(TRIM_LINKEDIN).run(ownerKey, ownerKey, cap);
+}
+
 /** The people this owner said they know (a closeness), newest first: what runs read (D40). */
 export function listKnown(ownerKey: string): KnownRow[] {
   const rows = db().prepare("SELECT * FROM known_people WHERE owner_key = ? AND closeness IS NOT NULL ORDER BY last_seen DESC, person_key")
@@ -376,7 +400,7 @@ export function deleteKnown(ownerKey: string, personKey?: string): number {
 
 // ---- Personal CRM (D51): receipts and nudges per remembered person ----
 
-export type EvidenceVia = "save" | "scout" | "run" | "smart" | "smart-search";
+export type EvidenceVia = "save" | "scout" | "run" | "smart" | "smart-search" | "linkedin";
 export type EvidenceRow = { ownerKey: string; personKey: string; url: string; quote: string; via: EvidenceVia; at: number };
 export type NudgeKind = "job_change" | "new_post";
 export type NudgeRow = { ownerKey: string; personKey: string; kind: NudgeKind; text: string; url: string; at: number };
@@ -423,4 +447,5 @@ setEventSink(insertEvent);
 export function closeDbForTests() {
   g.__bridgeDb?.close();
   g.__bridgeDb = undefined;
+  g.__bridgeSchema = undefined;
 }

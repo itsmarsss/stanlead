@@ -41,8 +41,15 @@ Every event carries `seq` (global across phases) and `t` (milliseconds since the
 | `POST /api/crm/scout` | `{ owner, limit?: 1–25 }` (default 10) | SSE · `scout.*` | Refreshes the most stale saved people from the open web (`lib/crm-scout.ts`, `SCOUT_BUDGET_MS` 60 s, aborted when the client leaves). Rate-limited like a run |
 | `POST /api/crm/ingest` | `{ owner, personKey, url, title?, text, links? }` | `{ updated, changes: string[], nudges: CrmNudge[], skipped? }` | Browser Scout (D52): one public page the user's own Chrome read. The server never requests `url`; it runs Scout's per-page step (`learnFromPages`) on `text`: the page must name the person and be theirs or name their org (else `skipped`, no model call); a LinkedIn `/in/` page is read like their own profile result (org and headline); the hooks prompt gives receipts and `new_post` / `job_change` nudges; every quote passes `verifyQuote` on `text`. 400 when `publicUrlBlockReason` blocks `url`, 404 for an unknown `personKey`. `text` 1–16,000 chars (the extension sends ≤ 12,000), ≤ 200 links, body ≤ 128 KB; `crm` bucket |
 | `POST /api/crm/agent-step` | `{ owner, mission: "enrich" \| "leads" \| "connections", task: { goal? \| personKey? }, observation?: { url, title, text ≤ 8,000, links: { i, text, href }[] ≤ 60 }, search?: string (2–200), history: string[], step? }`, exactly one of `observation` / `search` | `{ action: AgentAction, kept: Kept[], dropped: { kind, name, why }[], page?: { url, title, text, links } }` | Smart Scout (D53): one step of the goal-driven browser agent. With `observation`, the user's own Chrome sent the page it shows; the server never requests `url`. With `search` (a task's first step, or after the model's `search` action), the server runs `search(query, 8)` from `lib/search.ts` (cache, breaker, blocked domains, snippet-only LinkedIn unchanged) and the model reads a results page (title "Search: {query}", numbered results with title, url and snippet ≤ 700 chars, links = the result urls), returned as `page`; a failed search ends the task (`done`). A finding on a results page must also pass the checks inside one result's own block, and its evidence url is that result's url (`via: "smart-search"`). The fast model (`lib/prompts/scoutAgent.ts`, temperature 0) returns exactly one action: `open_link {index}` \| `search {query}` \| `scroll` \| `back` \| `record {findings}` \| `done {reason}`. Links that act (`refusedLink` in `lib/agent-guard.ts`: submit, buy, follow, connect, message, like, login, checkout…) are hidden from the model. On `record`, each finding `{ kind: role \| post \| lead \| connection, name, otherName?, org?, title?, quote }` is kept only when the quote is verbatim in `text` with the person named in full beside it (`nameNearQuote`), and a connection passes `acceptEdge` on both names; kept role/post → `ingestPage` + a `via: "smart"` receipt (a new org named in the quote updates the row with a `job_change` nudge); kept lead → a new `wantToMeet`, `suggested` row, never a closeness (rule 2); kept connection → receipts on both people and the new person as a `suggested` row noted "publicly connected to {name}". `leads` needs `task.goal`, the others `task.personKey` (404 if unknown). 400 when `publicUrlBlockReason` blocks `url`; body ≤ 64 KB; `crm` bucket |
+| `POST /api/crm/import` | `{ owner, people: { name, headline?, url (linkedin.com/in/) }[] (1–200), source: "linkedin" }` | `{ ok: true, saved, added, merged }` | D54: a batch of the user's own LinkedIn connections, read in her own browser (chat tool `linkedin_sync_connections`). Merged by profile url first, then the full-name rule; closeness 1 unless she said more; labelled "your LinkedIn connection"; one `via: "linkedin"` receipt each. LinkedIn rows have their own cap (5,000) so a big sync never pushes out people she saved. The server never requests linkedin.com |
+| `GET /api/crm/targets?owner=` | — | `{ runs: { runId, goal, status, createdAt, targets: { dId, name, org?, linkedinUrl? }[] }[] }` | D54: the owner's 3 newest runs with targets (by the indexed `runs.owner_key` column), and each target's own LinkedIn url when the run knows it (their url, or a `/in/` url whose slug carries their surname) |
+| `POST /api/run/:id/mutuals` (LinkedIn body) | `{ owner, dId, profileUrl?, mutuals: { name, headline?, url (linkedin.com/in/) }[] ≤ 1000 }` | `{ ok: true, added, matched, tapped, paths, saved }` | D54: the mutuals LinkedIn showed her for target D, read in her own browser. Each becomes a labelled B–D edge (`evidenceVia: "linkedin"`, "LinkedIn shows B as a mutual connection with D", never counted as verified), an A–B receipt, a tap (closeness 1, "LinkedIn mutual connection") unless she already tapped B, and a CRM connection. 403 when the run isn't hers; 409 while ranking; a ranked run re-ranks. CORS for the extension. The `{ dId, image }` body (#30) is unchanged |
+| `POST /api/chat` | `{ owner, name?, chatId, message (1–2,000), history: { role: "user" \| "assistant", text }[] ≤ 20, linkedin: boolean }` | SSE · `ChatEvent` | D55: one chat turn (see § Chat). `llm` bucket; body ≤ 128 KB; CORS for the extension |
+| `POST /api/chat/tool-result` | `{ owner, callId, ok, result?, error? }` | `{ ok: true }` \| 404 | D55: what a client tool returned. 404 when no turn of this owner waits for `callId` |
+| `POST /api/chat/act` | `{ owner, act: "tap", runId, personId, closeness }` \| `{ owner, act: "dismiss", runId?, personId?, personKey? }` \| `{ owner, act: "save", person, personKey?, wantToMeet?, closeness? }` \| `{ owner, act: "messages", runId, pathId }` | `{ ok: true, text?, card? }` | D55: one card button, no model. Run acts only on the owner's runs (403). Dismiss of a CRM row only for a `suggested` one (409 otherwise). `know` bucket |
+| `GET /api/chat/hello?owner=&hour=&name=` | — | `{ text, cards: NudgeCard[], suggestions }` | D55: the greeting the side panel shows on open, from this week's nudges ("Good morning, Kenny. 2 changes in your network this week."). No model |
 
-The `/api/crm/*` routes (only these) answer CORS for any `chrome-extension://` origin and the app's own origin (`lib/crm-http.ts`, `OPTIONS` preflight 204), and use the `crm` rate-limit bucket (12× the run budget; scout uses the run bucket; ingest uses `crm`, so a 30-page browser session fits).
+The `/api/crm/*` and `/api/chat/*` routes (and the LinkedIn body of `/api/run/:id/mutuals`) answer CORS for any `chrome-extension://` origin and the app's own origin (`lib/crm-http.ts`, `OPTIONS` preflight 204), and use the `crm` rate-limit bucket (12× the run budget; scout uses the run bucket; ingest uses `crm`, so a 30-page browser session fits).
 
 Pages: `/` (the app: input → orbit → results), `/c/[id]` (Path Card: bridge view with a valid `?k=`, target view without), `/dev/phone` (Text StanLead fake phone, ALLOW_MOCK=1 only).
 
@@ -116,7 +123,7 @@ type Edge = {
   id: string; from: string; to: string;          // Person ids
   relation: Relation;
   evidenceUrl: string; evidenceQuote: string;    // the quote passed verifyQuote on that page
-  evidenceVia: "page" | "snippet" | "import" | "screenshot" | "memory";   // snippet = search result only (e.g. LinkedIn); import / screenshot = A's own data (D29); memory = A's earlier tap, suggestion only (D40)
+  evidenceVia: "page" | "snippet" | "import" | "screenshot" | "memory" | "linkedin";   // snippet = search result only (e.g. LinkedIn); import / screenshot = A's own data (D29); memory = A's earlier tap, suggestion only (D40); linkedin = a mutual LinkedIn showed in A's own browser (D54), A's own data, never counted as verified
   pageDate: string | "unknown";
   confidence: number;                            // RELATION_WEIGHT × recency
   foundVia: string[];                            // query ids that surfaced the page (debug)
@@ -283,14 +290,48 @@ type DebugInfo = { tag: string; cache: boolean; ms?: number; model?: string; inT
 
 A phase-1 stream ends after `research.done` or a fatal `error`. A phase-2 stream ends after `run.completed` or a fatal `error`. A `/deeper` stream (D50) ends after `deeper.done` or a fatal `error`.
 
+### Chat (`lib/chat.ts`, `lib/chat-tools.ts`, `lib/prompts/chat.ts`, D55)
+
+One user message is one turn. The strong model (`chatPrompt`, temperature 0, JSON) returns one move at a time: `{ action: "tool", tool, args, say? }` or `{ action: "reply", text, suggestions? (≤ 3) }`. StanLead runs the tool and shows the model its result (JSON, cut at 3,500 chars) until it replies; at most `MAX_TOOL_CALLS` = 8 tool calls a turn, then a plain reply. A call is checked first (`parseToolCall`): an unknown tool, bad arguments, a repeated identical call, or a LinkedIn tool with LinkedIn off comes back to the model as an error, never runs. Run tools only touch the owner's own runs. The model never writes a card: cards are built from tool results, each person with the quote and url that proved them (rule 1).
+
+| Tool | Where | What it reuses |
+|---|---|---|
+| `start_run(goal, links?, knows?)` | server | `startOrReplay` exactly as `POST /api/run`, profile = her link + name from setup (a goal she already ran reuses that run's profile, so it replays). Streams the run's step labels, progress and "Found X at Y" as `progress`; then target and near-people cards. With LinkedIn on: checks her mutuals with the top 2 targets by itself and ranks (auto work) |
+| `run_status(runId)`, `tap(runId, personId, closeness)`, `find_paths(runId)`, `messages(runId, pathId)`, `go_deeper(runId)` | server | the run snapshot; `applyKnow`; `phase2` (path cards); `writeMessages` (messages card, cached on the run); `deeper` |
+| `crm_people(query?)`, `crm_save(...)`, `crm_nudges()`, `scout_refresh()` | server | `listPeople`; `savePerson`; nudges; server Scout (5 stalest) |
+| `web_leads(goal)` | server | Smart Scout's `agentStep` (D53) with `search`, then pages the model opens read by `fetchPage` (≤ 4 steps); leads stored as `suggested`, `wantToMeet` rows |
+| `browse(url, goal?)` | client | her browser reads the page; a saved person's page goes through `ingestPage` (D52); with a goal, one `agentStep` on it |
+| `linkedin_mutuals(runId?, target?)`, `linkedin_sync_connections(cap?)` | client, LinkedIn on only | D54: the extension reads her LinkedIn and posts to `/api/run/:id/mutuals` and `/api/crm/import`; mutuals then rank into paths |
+
+```ts
+type ChatEvent =                                   // `data:` frames, no ids, pings like a run
+  | { type: "turn"; turnId: string }
+  | { type: "progress"; text: string }             // the Working row: "Searching 'casting producers at MrBeast'"
+  | { type: "say"; text: string }                  // an interim line: "Checking your LinkedIn mutuals with Lorinda and Paul…"
+  | { type: "client_tool"; callId: string; tool: "browse" | "linkedin_mutuals" | "linkedin_sync_connections"; args: object }
+  | { type: "card"; card: Card }
+  | { type: "reply"; text: string; suggestions?: string[] }
+  | { type: "error"; message: string }
+  | { type: "done" };
+
+type Card =
+  | { kind: "person"; id; name; role?; org?; why?; quote?; sourceUrl?; sourceLabel?; runId?; personId?; personKey?;
+      status?: "lead" | "target" | "near" | "known" | "saved"; actions: ("save" | "know_well" | "know_bit" | "dismiss")[] }
+  | { kind: "path"; id; runId; pathId; nodes: string[]; receipt: string; receiptUrl?; why?; own?: true }   // own: a LinkedIn-mutual hop
+  | { kind: "messages"; id; runId; pathId; items: { label: string; text: string }[] }
+  | { kind: "nudge"; id; name; text; url };
+```
+
+A `client_tool` waits (≤ 5 min) for `POST /api/chat/tool-result` with its `callId` from the same owner; Stop (the client closing the stream) settles it as stopped. Waiting calls live in memory: the app is one process (D18). Client results: `browse` → `{ url, title, text, links }`; `linkedin_mutuals` → `{ targets: { dId, name, found, paths, note? }[], status }`; `linkedin_sync_connections` → `{ read, saved, status }`.
+
 ### Personal CRM types and scout events (`lib/crm.ts`, `lib/crm-scout.ts`, D51)
 
 ```ts
 type CrmPerson = {
   personKey: string; name: string; org?: string; headline?: string; closeness?: 1 | 2 | 3; wantToMeet: boolean;
-  note?: string; tags: string[]; source: string;   // tap | text | import | save | scout | smart
+  note?: string; tags: string[]; source: string;   // tap | text | import | save | scout | smart | linkedin
   urls: string[]; handles: string[]; firstSeen: number; lastSeen: number;
-  evidence: { url: string; quote: string; at: number; via: "save" | "scout" | "run" | "smart" }[];
+  evidence: { url: string; quote: string; at: number; via: "save" | "scout" | "run" | "smart" | "smart-search" | "linkedin" }[];
   nudges: { kind: "job_change" | "new_post"; text: string; url: string; at: number }[];
   suggested?: true;   // D53, additive: found by Smart Scout (a lead or a public connection), not yet saved by her
 };
