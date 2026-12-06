@@ -15,6 +15,14 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: Text Bridge on a fake phone (#58)
+**Did:** text Bridge a goal and it texts back. `lib/messaging/` has a `Transport` (`MESSAGING=sim`, BlueBubbles is #59), the in-memory sim behind `/dev/phone` (`POST /api/sms/sim`, `GET /api/sms/sim/stream?from=`), and a per-sender state machine (new → profile → researching → numbers → done, stored in a new `conversations` table) that drives the runner like `scripts/run-cli.ts`: startOrReplay, `1 know well …, 4` → applyKnow taps, phase2, then the path, 3 talking points, the ask to B and a Path Card link, each text ≤ 600 characters. It only ever replies to the sender.
+**Numbers:** offline on the pinned synthetic `demo` run: goal → profile → 4 numbered people in ~5 s → reply with the recorded taps → path, points, ask and card in ~1.5 s. 475 tests (+22).
+**Broke / learned:** offline, a reply whose taps differ from the recorded run's (e.g. just `1`) runs phase 2 live and fails without keys (texted back as "Something went wrong: MODEL_STRONG is not set"); only the recorded taps replay.
+📸 the fake phone thread, goal to Path Card link in one screen
+
+---
+
 ## Sun Dec 6 — Claude: review follow-ups for any-goal research (D34)
 **Did:** `headlineOrgs` read job titles as orgs ("Head of Partnerships at Glow Recipe" gave "Partnerships", "Head of Growth @ Stripe" gave "Growth" and missed Stripe), so orbit ran a name-only `"{name}" "Partnerships"` query and a page that just said "partnerships" counted as about the target (the D30 namesake hole). Now only the employer part counts: the last "at X" / "@ X" of each headline part, and "of X" only after founder, owner, CEO, president or partner. Step 3 stops round-1 extraction once 12 people with an org are in and sizes the retry's fit reserve from round 1's measured fit call (it was the 2 s floor, so the retry's fit call was cut off). Org-less candidates the goal doesn't name are recorded as rejected (`target_no_org`) and no longer sent to the fit call. Spec org names lose bracketed notes ("Fuze (Toronto)"); "(not Canadian, skip)" orgs are dropped. Ties capped at 2, matching the two wave queries.
 **Numbers:** 453 tests with main merged in (+6 on this branch); offline eval PASS.
