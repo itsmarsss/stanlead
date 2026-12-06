@@ -163,6 +163,9 @@ export default function Home() {
     void follow(api, (on, sg) => api.startRun(profile, goal, opts.live ? "live" : "auto", on, sg), signal);
   };
 
+  // An edited goal from the top bar: a new search for it, with the same profile.
+  const changeGoal = (goal: string) => { if (latest.current.profile.name) submit(latest.current.profile, goal); };
+
   const findPaths = () => {
     if (!api || !runId.current) return;
     const id = runId.current;
@@ -330,11 +333,11 @@ export default function Home() {
   if (!opts || loading) screen = <Loading text={loading ? "Opening your run…" : undefined} />;
   else if (s.screen === "input") screen = <InputScreen onSubmit={submit} initial={prefill} mock={opts.mock} />;
   else if (s.screen === "orbit") screen = (
-    <OrbitScreen s={s} h={{ onKnow, onUnknow, onDismiss, onFocus: dId => dispatch({ type: "focusTarget", dId }), onFindPaths: findPaths, onRetry: retry, onLoadRejected: loadRejected, onNewGoal: newGoal, onKnowName, onConnections, onMutuals }} />
+    <OrbitScreen s={s} h={{ onKnow, onUnknow, onDismiss, onFocus: dId => dispatch({ type: "focusTarget", dId }), onFindPaths: findPaths, onRetry: retry, onLoadRejected: loadRejected, onNewGoal: newGoal, onChangeGoal: changeGoal, onKnowName, onConnections, onMutuals }} />
   );
   else if (s.screen === "results") screen = (
     <ResultsScreen s={s} regen={regen} cardError={cardError}
-      h={{ onSelect, onStyle, onEdit, onBack: () => dispatch({ type: "backToOrbit" }), onNewGoal: newGoal, onRegenerate, onCreateCard, onTryTarget }} />
+      h={{ onSelect, onStyle, onEdit, onBack: () => dispatch({ type: "backToOrbit" }), onNewGoal: newGoal, onChangeGoal: changeGoal, onRegenerate, onCreateCard, onTryTarget }} />
   );
   else screen = <ErrorScreen message={s.fatal} onUseDemo={useDemo} onRetry={newGoal} />;
 

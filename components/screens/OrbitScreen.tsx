@@ -30,6 +30,7 @@ export type OrbitHandlers = {
   onRetry: () => void;
   onLoadRejected: () => Promise<RejectedEdge[]>;
   onNewGoal: () => void;
+  onChangeGoal?: (goal: string) => void;          // the top bar's goal field: search again for an edited goal
   onKnowName?: (dId: string, name: string) => Promise<string | null>;   // #29; resolves to an error or null
   onConnections?: (list: Connection[]) => Promise<string>;              // #31; resolves to a summary line
   onMutuals?: (dId: string, image: string) => Promise<string>;            // #30; resolves to a summary line
@@ -107,8 +108,8 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
     <div className="run min-h-dvh pb-32">
       <MiniBackdrop />
       <h1 className="sr-only">Tap the people you know</h1>
-      <TopBar goal={s.goal} onHome={h.onNewGoal}>
-        <NewGoal onClick={h.onNewGoal} />
+      <TopBar goal={s.goal} onHome={h.onNewGoal} onGoal={h.onChangeGoal}>
+        <button type="button" onClick={h.onNewGoal} className="btn btn-ghost btn-sm">New goal</button>
       </TopBar>
       <Progress s={s} />
 
