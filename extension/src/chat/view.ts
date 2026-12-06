@@ -25,7 +25,7 @@ export function mark(cls = "mark"): SVGSVGElement {
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
   svg.setAttribute("viewBox", "0 0 128 128"); svg.setAttribute("class", cls); svg.setAttribute("aria-hidden", "true");
-  const r = document.createElementNS(ns, "rect"); r.setAttribute("width", "128"); r.setAttribute("height", "128"); r.setAttribute("rx", "30");
+  const r = document.createElementNS(ns, "rect"); r.setAttribute("width", "128"); r.setAttribute("height", "128"); r.setAttribute("rx", "28");
   const p = document.createElementNS(ns, "path"); p.setAttribute("d", MARK);
   svg.append(r, p);
   return svg;
