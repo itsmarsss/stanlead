@@ -25,3 +25,14 @@ describe("Example goals (D33)", () => {
     expect(html).toContain("Try an example");
   });
 });
+
+describe("CharCounter", () => {
+  it("is hidden until 80% of the limit, then shows the count; red at the limit", async () => {
+    const { CharCounter } = await import("./CharLimit");
+    expect(renderToStaticMarkup(h(CharCounter, { length: 100, max: 500, tick: 0 }))).toContain("invisible");
+    const near = renderToStaticMarkup(h(CharCounter, { length: 430, max: 500, tick: 0 }));
+    expect(near).not.toContain("invisible");
+    expect(near).toContain("430 / 500");
+    expect(renderToStaticMarkup(h(CharCounter, { length: 500, max: 500, tick: 0 }))).toContain("text-red-600");
+  });
+});

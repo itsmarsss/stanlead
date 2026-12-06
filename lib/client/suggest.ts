@@ -1,0 +1,108 @@
+// Inline goal autocomplete (D33): the grey text after the caret. Pure and client-side, with no
+// network call per keystroke. The templates teach a good goal: who to find, for what, and a
+// useful specific (place, size, field). Returns only the text to append, so the user's own
+// casing is kept.
+
+// Whole goals, matched as a prefix of what's typed. Order is priority.
+export const GOAL_TEMPLATES = [
+  "Find a small web design agency to rebuild our website",
+  "Find a research mentor in computational biology",
+  "Find a designer for our coffee brand's packaging",
+  "Find a co-founder with a technical background",
+  "Find a distributor for our hot sauce in Texas",
+  "Find a summer internship in product design",
+  "Find a lawyer who works with early-stage startups",
+  "Find an agency to rebuild our company website",
+  "Find an accountant who works with small restaurants",
+  "Hire a contractor to renovate our office in Austin",
+  "Hire a fractional CFO for our startup",
+  "Hire a freelance developer to build our booking app",
+  "Hire an illustrator for a children's book",
+  "Meet a seed investor who backs consumer apps",
+  "Meet a hiring manager at a climate tech company",
+  "Meet a buyer at a regional grocery chain",
+  "Get a guest spot on a small-business podcast",
+  "Get a job as a data analyst at a healthcare company",
+  "Get an intro to the head of partnerships at Notion",
+  "Get my first paid brand deal with an indie skincare brand",
+  "Get my first 10 customers for our scheduling software",
+  "Land a pilot customer at a regional hospital",
+  "Land a summer internship at a design studio",
+  "Partner with a local gym to run our nutrition workshops",
+  "Raise a pre-seed round for our edtech startup",
+  "Sell our software to a mid-size logistics company",
+  "Collaborate with a YouTuber who reviews kitchen gear",
+  "Book a speaking slot at a marketing conference",
+];
+
+// Noun phrases a goal often reaches after a verb ("I want to talk to a podcast host…"),
+// matched against the last few words typed.
+const PHRASES = [
+  "web design agency to rebuild our website",
+  "designer for our coffee brand's packaging",
+  "developer who has built apps for startups",
+  "contractor to renovate our office in Austin",
+  "seed investor who backs consumer apps",
+  "angel investor who backs climate startups",
+  "podcast about small business",
+  "podcast host who interviews founders",
+  "research mentor in computational biology",
+  "mentor who has run a product team",
+  "paid brand deal with an indie skincare brand",
+  "brand deal with a fitness apparel company",
+  "internship in product design",
+  "hiring manager at a climate tech company",
+  "head of partnerships at a fintech startup",
+  "buyer at a regional grocery chain",
+  "pilot customer at a regional hospital",
+  "distributor for our products in Texas",
+  "co-founder with a technical background",
+  "recruiter who hires software engineers",
+  "editor at a food magazine",
+  "journalist who covers small business",
+];
+
+// Endings that make a thin goal specific, by the role it names.
+const ENDINGS: { re: RegExp; ending: string }[] = [
+  { re: /\b(designer|illustrator|photographer|branding)$/, ending: "for our coffee brand's packaging" },
+  { re: /\b(developer|engineer|programmer|cto)$/, ending: "who has built apps for startups" },
+  { re: /\b(contractor|plumber|electrician|architect|builder)$/, ending: "in Austin for a small office" },
+  { re: /\b(investor|vc|angel)$/, ending: "who backs early-stage consumer apps" },
+  { re: /\b(mentor|advisor|adviser|coach)$/, ending: "who has worked with early-stage startups" },
+  { re: /\b(lawyer|attorney|accountant|cpa)$/, ending: "who works with small businesses" },
+  { re: /\b(job|role|position|internship)$/, ending: "at a healthcare company in Chicago" },
+  { re: /\b(podcast|show|newsletter)$/, ending: "about small business" },
+  { re: /\b(customer|customers|client|clients|buyer)$/, ending: "at a mid-size logistics company" },
+  { re: /\b(partner|distributor|supplier)$/, ending: "for our products in Texas" },
+  { re: /\b(agency|studio|firm)$/, ending: "that has worked with consumer brands" },
+];
+
+const MIN = 2;          // characters typed before anything is suggested
+const MAX_TYPED = 160;  // past this the goal is the user's own; stop guessing
+
+export function suggestGoal(typed: string, max = 500): string {
+  const text = typed.replace(/^\s+/, "");
+  if (text.length < MIN || text.length > MAX_TYPED || /\n/.test(text)) return "";
+  const low = text.toLowerCase();
+  const fits = (s: string) => (s && typed.length + s.length <= max ? s : "");
+
+  // 1. A whole template that starts with what's typed.
+  const t = GOAL_TEMPLATES.find(g => g.length > text.length && g.toLowerCase().startsWith(low));
+  if (t) return fits(t.slice(text.length));
+
+  // 2. A phrase that starts with the last few words (keeps a partial last word).
+  const words = text.split(/\s+/);
+  for (let k = Math.min(5, words.length); k >= 1; k--) {
+    const tail = words.slice(-k).join(" ").toLowerCase() + (/\s$/.test(text) ? " " : "");
+    if (tail.trim().length < 3) continue;
+    const p = PHRASES.find(ph => ph.length > tail.length && ph.startsWith(tail));
+    if (p) return fits(p.slice(tail.length));
+  }
+
+  // 3. A guiding ending once the goal names a role but nothing specific yet.
+  if (words.filter(Boolean).length <= 6) {
+    const end = ENDINGS.find(e => e.re.test(low.trimEnd()));
+    if (end) return fits((/\s$/.test(text) ? "" : " ") + end.ending);
+  }
+  return "";
+}
