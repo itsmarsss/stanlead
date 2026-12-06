@@ -124,16 +124,23 @@ export const TABLES = ["kv", "runs", "run_events", "cards", "vouches", "conversa
 
 // Next dev hot reload re-evaluates modules; keeping the connection on globalThis avoids
 // opening a new one (and re-running migrations) on every edit.
-const g = globalThis as { __bridgeDb?: Database.Database };
+// The schema's fingerprint rides along: when an edit adds a table or column, the kept connection is
+// migrated again instead of erroring on the new column until a restart (live, Dec 6: Smart Scout).
+const g = globalThis as { __bridgeDb?: Database.Database; __bridgeSchema?: string };
+const SCHEMA = MIGRATIONS + JSON.stringify(KNOWN_PEOPLE_COLUMNS);
 
 export function db(): Database.Database {
-  if (g.__bridgeDb) return g.__bridgeDb;
+  if (g.__bridgeDb) {
+    if (g.__bridgeSchema !== SCHEMA) { migrate(g.__bridgeDb); g.__bridgeSchema = SCHEMA; }
+    return g.__bridgeDb;
+  }
   const path = getEnv().CACHE_PATH;
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
   const conn = new Database(path);
   conn.pragma("journal_mode = WAL");   // the server writes while scripts read
   migrate(conn);
   g.__bridgeDb = conn;
+  g.__bridgeSchema = SCHEMA;
   return conn;
 }
 
