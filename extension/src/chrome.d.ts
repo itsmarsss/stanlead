@@ -66,3 +66,19 @@ declare namespace chrome {
     function open(p: { windowId: number }): Promise<void>;
   }
 }
+
+// chrome.debugger (D59). "debugger" is a reserved word, so it's declared under another name and
+// exported as "debugger", in its own block: an export list in the block above would hide the rest.
+declare namespace chrome {
+  namespace _debugger {
+    interface Debuggee { tabId?: number }
+    function attach(target: Debuggee, version: string): Promise<void>;
+    function detach(target: Debuggee): Promise<void>;
+    function sendCommand(target: Debuggee, method: string, params?: Record<string, unknown>): Promise<unknown>;
+    const onDetach: {
+      addListener(cb: (source: Debuggee, reason: string) => void): void;
+      removeListener(cb: (source: Debuggee, reason: string) => void): void;
+    };
+  }
+  export { _debugger as debugger };
+}
