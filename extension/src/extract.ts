@@ -26,7 +26,7 @@ export interface PageRead {
   mutualCards?: MutualCard[];
 }
 
-export interface MutualCard { name: string; headline?: string; url?: string }
+export interface MutualCard { name: string; headline?: string; location?: string; url?: string }
 
 const MAX = { name: 80, headline: 200, org: 80, bio: 300 };
 
@@ -230,25 +230,105 @@ function profileUrl(href: string, base: string): string | undefined {
   } catch { return undefined; }
 }
 
-/** Every visible result card on the list: name, headline, profile URL. Hidden "LinkedIn Member" cards are skipped. */
+// ---- A people-search result card (the mutual-connections list, a keyword search) ----
+//
+// A card is ONE person: its title link (the anchor to /in/… that holds the name), its headline and
+// location lines, and that link's url. A card also shows other people: an insight line ("Osher
+// Ahn-Clifford, Byron Wolfman & 60 other mutual connections · 15,045 followers"), its little
+// avatars, "Visit my website". Those are never the card's person (live, Dec 6: a card for Diederik
+// van Liere gave three "mutuals" with Leonice, two of them from Diederik's insight line).
+
+/** The elements LinkedIn has used for one result (old list items, the newer role=listitem divs). */
+const CARD_SEL = 'li, [role="listitem"], [data-chameleon-result-urn], [data-view-name="search-entity-result-universal-template"], [data-view-name="people-search-result"], .entity-result';
+/** A line about other people or counts: the insight line, a follower count. */
+const INSIGHT = /\bmutual connections?\b|\bfollowers?\b|\bconnections? in common\b/i;
+/** Where an insight line's names end: "& 60 other mutual connections", "is a mutual connection", "15,045 followers". */
+const INSIGHT_TAIL = /(?:,?\s*(?:and|&)\s*)?\d[\d,.]*\s*[KkMm]?\s+other\s+mutual connections?|\s*(?:is a|are)\s+mutual connections?|\d[\d,.]*\s*[KkMm]?\s+followers?|\bmutual connections?\b|\bconnections? in common\b|\bfollowers?\b/i;
+const DEGREE_LINE = /^(?:[·•]\s*)?(?:1st|2nd|3rd\+?)(?:\s+degree connection)?$/i;
+const NOT_A_LINE = /^(?:message|connect|follow|following|pending|visit my website|view my (?:portfolio|newsletter|website|blog)|book an appointment|current:|past:|summary:|skills:|status is |linkedin member$)/i;
+
+const lines = (el: Element) => visibleText(el).split(/\n+/).map(l => clean(l)).filter(Boolean);
+
+/** "Osher Ahn-Clifford, Byron Wolfman" (and nothing else): the names an insight line lists. */
+function nameList(head: string): boolean {
+  const parts = head.split(/\s*,\s*|\s+(?:and|&)\s+|\s*&\s*/).map(x => x.trim()).filter(Boolean);
+  return parts.every(x => x.length <= 60 && x.split(" ").length <= 5 && !/[\d·•|@:]/.test(x));
+}
+
+/** The name a profile anchor shows: its visible name span, else its first line of text, never an image's alt. */
+export function anchorName(a: Element): string {
+  const hidden = clean(a.querySelector('[aria-hidden="true"]')?.textContent, MAX.name);
+  if (hidden && !DEGREE_LINE.test(hidden)) return hidden.split(/\s+[·•]\s+/)[0];
+  const first = lines(a).map(l => l.replace(/View .+?[’']s\s+profile/i, "").trim()).find(Boolean) ?? "";
+  return clean(first.split(/\s+[·•]\s+/)[0], MAX.name);
+}
+
+/**
+ * Whether a profile anchor is one of the people an insight line names (or a follower count's):
+ * walking up from it, the first element with an insight line has that line carrying the anchor's
+ * name, as one of a plain list of names before "… mutual connections" / "… followers".
+ */
+export function inInsight(a: Element, stop: Element): boolean {
+  const name = anchorName(a);
+  if (INSIGHT.test(name)) return true;
+  for (let el = a.parentElement; el; el = el.parentElement) {
+    const hits = lines(el).filter(l => INSIGHT.test(l));
+    if (hits.length) {
+      return !!name && hits.some(l => {
+        const at = l.search(INSIGHT_TAIL);
+        return l.includes(name) && l.indexOf(name) < at && nameList(l.slice(0, at));
+      });
+    }
+    if (el === stop) break;
+  }
+  return false;
+}
+
+/** The headline and location lines of a card: by LinkedIn's classes, else the text lines after the name. */
+function cardLines(card: Element, name: string): { headline?: string; location?: string } {
+  const byClass = (sel: string) => clean(card.querySelector(sel)?.textContent, MAX.headline);
+  let headline = byClass(".entity-result__primary-subtitle, [class*='primary-subtitle']");
+  let location = byClass(".entity-result__secondary-subtitle, [class*='secondary-subtitle']");
+  if (!headline) {
+    const ls = lines(card);
+    const from = ls.findIndex(l => l.startsWith(name));
+    const rest: string[] = [];
+    for (const l of ls.slice(from + 1)) {
+      if (INSIGHT.test(l)) break;                     // the insight line and what follows are about others
+      const t = l.replace(/^[·•]\s*/, "");
+      if (!t || DEGREE_LINE.test(t) || NOT_A_LINE.test(t) || /^View .+[’']s\s+profile$/i.test(t)) continue;
+      rest.push(t);
+    }
+    headline = clean(rest[0], MAX.headline);
+    if (!location) location = clean(rest[1], MAX.headline);
+  }
+  return { ...(headline ? { headline } : {}), ...(location ? { location } : {}) };
+}
+
+/**
+ * Every visible result card on the list: ONE person per card (its title link's name, headline,
+ * location and profile url). Hidden "LinkedIn Member" cards are skipped. Names on a card's insight
+ * line, its follower line or its avatars are never read as people.
+ */
 export function readMutualCards(doc: Document, href: string): MutualCard[] {
   const root = doc.querySelector("main") ?? doc.body;
+  if (!root) return [];
   const out: MutualCard[] = [];
   const seen = new Set<string>();
-  for (const a of Array.from(root?.querySelectorAll<HTMLAnchorElement>('a[href*="/in/"]') ?? [])) {
+  const done = new Set<Element>();
+  for (const a of Array.from(root.querySelectorAll<HTMLAnchorElement>('a[href*="/in/"]'))) {
     const url = profileUrl(a.getAttribute("href") ?? "", href);
-    if (!url || seen.has(url)) continue;
-    const card = a.closest("li") ?? a.closest("[data-chameleon-result-urn], .entity-result") ?? a.parentElement;
-    if (!card) continue;
-    // The name: the visible span inside the title link, else the link text minus "View X's profile", else the photo's alt.
-    const link = Array.from(card.querySelectorAll<HTMLAnchorElement>('a[href*="/in/"]')).find(x => clean(x.textContent)) ?? a;
-    const name = clean(link.querySelector('[aria-hidden="true"]')?.textContent, MAX.name)
-      || clean(link.textContent?.replace(/View .+?[’']s\s+profile/i, ""), MAX.name)
-      || clean(card.querySelector("img[alt]")?.getAttribute("alt"), MAX.name);
-    if (!name || /^linkedin member$/i.test(name)) continue;
+    if (!url) continue;
+    const card = a.closest(CARD_SEL);
+    const inRoot = card && root.contains(card) ? card : null;
+    if (inRoot && done.has(inRoot)) continue;        // this card's person is already read: the rest is about others
+    const name = anchorName(a);
+    if (!name) continue;                              // a photo or avatar link: never a name
+    if (inInsight(a, inRoot ?? root)) continue;
+    if (inRoot) done.add(inRoot);
+    if (/^linkedin member$/i.test(name) || seen.has(url)) continue;
     seen.add(url);
-    const headline = clean(card.querySelector(".entity-result__primary-subtitle, [class*='primary-subtitle']")?.textContent, MAX.headline);
-    out.push({ name, url, ...(headline ? { headline } : {}) });
+    out.push({ name, url, ...cardLines(inRoot ?? a.parentElement ?? a, name) });
   }
   return out;
 }
