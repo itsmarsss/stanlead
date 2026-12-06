@@ -9,6 +9,7 @@ import type { VisibleRead } from "./extract";
 import { isPublicPage, type QueueItem } from "./scout-plan";
 import { ScoutRunner, type LogLine, type RunnerEvent } from "./scout-runner";
 import { loadSettings } from "./settings";
+import { registerSmart } from "./smart/worker";
 
 const GROUP_TITLE = "StanLead Scout";
 const LOAD_TIMEOUT_MS = 20_000;
@@ -131,3 +132,6 @@ chrome.runtime.onMessage.addListener((msg: { type?: string; body?: SaveBody }, s
   })();
   return true;
 });
+
+// Smart Scout (D53): the goal-driven agent, on its own port from smart.html.
+registerSmart();
