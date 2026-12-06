@@ -62,10 +62,33 @@ export function shapeOf(v: unknown, depth = 3): unknown {
 
 const g = globalThis as { __bridgeInboundShapeLogged?: boolean };
 
+// A text payload is a few KB; anything far bigger is not BlueBubbles.
+export const MAX_BODY_BYTES = 256 * 1024;
+
+// The body as text, or null once it passes `cap` bytes (read as a stream, so a huge or chunked
+// body is never buffered whole).
+async function readUpTo(req: Request, cap: number): Promise<string | null> {
+  if (Number(req.headers.get("content-length") ?? 0) > cap) return null;
+  if (!req.body) return "";
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > cap) { await reader.cancel().catch(() => {}); return null; }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
 export async function handleWebhook(req: Request, deps: InboundDeps): Promise<Response> {
   if (!secretOk(new URL(req.url).searchParams.get("secret"), deps.secret)) return new Response("Forbidden", { status: 403 });
+  const text = await readUpTo(req, MAX_BODY_BYTES);
+  if (text === null) return Response.json({ error: "Body too large" }, { status: 413 });
   let raw: unknown;
-  try { raw = JSON.parse(await req.text()); } catch { return Response.json({ error: "Body must be JSON" }, { status: 400 }); }
+  try { raw = JSON.parse(text); } catch { return Response.json({ error: "Body must be JSON" }, { status: 400 }); }
   const m = mapPayload(raw);
   if (!m) {
     if (!g.__bridgeInboundShapeLogged) {

@@ -13,7 +13,7 @@ import { createHash } from "node:crypto";
 import { hooksFor } from "../hooks";
 import { anySignal, timeoutSignal } from "../http";
 import { llm } from "../llm";
-import { fallbackPrompt } from "../prompts/fallback";
+import { datePlan, fallbackPrompt } from "../prompts/fallback";
 import { refitPrompt } from "../prompts/refit";
 import type { RunHandle } from "../registry";
 import { canonicalUrl, domainOf } from "../search";
@@ -65,7 +65,10 @@ async function run(ctx: StepCtx) {
       ...(snap.normalized?.offers?.length ? { offers: snap.normalized.offers, audience: snap.normalized.audience } : {}),
     }),
   }, ctx.run);
-  emit(ctx, { dId, steps: keepSourced(out?.steps, hooks.length ? hooks.map(h => h.url) : sources.map(s => s.url)), ...(note ? { note } : {}) });
+  // Round six: every date in a step carries its source's year.
+  const dated = hooks.length ? hooks.map(h => ({ url: h.url, text: h.hook, date: h.date })) : sources.map(s => ({ url: s.url, text: s.quote, date: s.date }));
+  const steps = datePlan(keepSourced(out?.steps, dated.map(s => s.url)), dated, new Date().toISOString().slice(0, 10));
+  emit(ctx, { dId, steps, ...(note ? { note } : {}) });
 }
 
 /** The focused target, else the first target; a stale one (D47) only when no other target still fits. */

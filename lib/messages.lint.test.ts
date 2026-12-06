@@ -2,7 +2,7 @@
 // recorded demo messages passing the rules that need no inputs.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { askIsQuestion, balanceParens, bFirstPerson, bThirdPerson, doubleAsk, oneAsk, overstatedLinks, staleRecent, BLOCKING, citedUrls, fixPronouns, greetsByName, hookWhen, inventedAudience, inventedClaims, jargonIn, lintMessages, offersIn, offerTitlesIn, repairMessages, sourcedPoints, unclaim, unknownOffers, whyPronoun, type LintRule } from "./messages.lint";
+import { askIsQuestion, balanceParens, whyStale, bFirstPerson, bThirdPerson, doubleAsk, oneAsk, overstatedLinks, staleRecent, BLOCKING, citedUrls, fixPronouns, greetsByName, hookWhen, inventedAudience, inventedClaims, jargonIn, lintMessages, offersIn, offerTitlesIn, repairMessages, sourcedPoints, unclaim, unknownOffers, whyPronoun, type LintRule } from "./messages.lint";
 import type { MessagesInput } from "./prompts/messages";
 import type { Messages } from "./types";
 
@@ -542,5 +542,108 @@ describe("no name for A (D48)", () => {
     expect(unclaim("Maya saw a 3x lift.", i)).toBe("Maya saw a 3x lift.");
     const m = { toB: "Hi Jordan,\n\nWould you intro me to Maya?", forwardable: "A skincare creator who reviews serums for oily skin.", toD: "Hi Maya,\n\nQuick question?", talkingPoints: { withB: [], withD: [] }, style: "generic" as const };
     expect(lintMessages(m, i).issues.filter(x => x.rule === "a_name")).toEqual([]);
+  });
+});
+
+describe("round six: stale targets, B's org, closeness, brand voice, reactions", () => {
+  const stale = { kind: "left_org", reason: "Held Brand Manager role at Province Apothecary until November 2025, past role." };
+  const company = (over: Partial<MessagesInput> = {}) => input({
+    aName: "Erin Treloar", aboutA: "Erin Treloar is a Toronto beauty creator. She also runs a podcast.", aOwn: "Beauty creator, 40k on YouTube, Toronto\nGet my first paid brand deal with an indie skincare brand",
+    intent: "Land her first paid brand deal with an indie skincare brand", kind: "company", edges: [], sharedContext: null,
+    b: { name: "Arina Hemati", headline: "Creative Director", org: "Province Apothecary" },
+    d: { name: "Dina Lipton", headline: "Brand Manager", org: "Province Apothecary", stale },
+    org: { name: "Province Apothecary", quote: "Arina Hemati - Creative Director at Province Apothecary", url: "https://ca.linkedin.com/in/arina-hemati" },
+    hooks: [{ hook: "Held the Brand Manager role at Province Apothecary until November 2025, per LinkedIn.", url: "https://linkedin.com/in/dina-lipton", date: "2025-11" },
+      { hook: "Liked LipDub AI's LinkedIn post announcing its lip-sync launch.", url: "https://linkedin.com/in/dina-lipton", date: "2023-07-25" }],
+    ...over,
+  });
+  // The live set from round six, run A (path to Dina).
+  const live = (): Messages => ({
+    toB: "Hi Arina, I know you well, so I'll keep this short. You're at Province Apothecary with Dina Lipton. Are you comfortable making an intro to Dina? Dina held the Brand Manager role there.\n\nThanks,\nErin",
+    forwardable: "Dina held the Brand Manager role at Province Apothecary. Erin Treloar is a Toronto beauty creator, and she's looking for her first paid deal with an indie skincare brand like ours. Worth a quick chat with Erin about it?",
+    toD: "Hi Dina, you were Brand Manager at Province Apothecary until November 2025. I'm Erin, a Toronto beauty creator. What would you need to see to consider a creator brief?\n\nThanks,\nErin",
+    talkingPoints: { withB: ["Arina and Dina both at Province Apothecary", "Intro to Dina for a first paid skincare deal"],
+      withD: [{ point: "Brand Manager role at Province Apothecary until November 2025", url: "https://linkedin.com/in/dina-lipton" },
+        { point: "Liking LipDub AI's lip-sync launch post in July 2023", url: "https://linkedin.com/in/dina-lipton" }] },
+    style: "generic",
+  });
+  const rules = (m: Messages, i: MessagesInput) => lintMessages(m, i).issues.map(x => `${x.field} ${x.rule}`);
+
+  it("lints every round-six failure on the live set", () => {
+    const r = rules(live(), company());
+    for (const want of ["toB stale_present", "withB stale_present", "toB closeness", "forwardable pronoun", "forwardable voice", "withD hook_kind"]) expect(r).toContain(want);
+    expect(r).not.toContain("toD stale_present");          // "you were … until November 2025" is past
+  });
+
+  it("repairs them: past tense, no closeness, a name for the pronoun, the org for 'ours', no reaction point", () => {
+    const i = company();
+    const out = repairMessages(live(), i);
+    expect(out.toB).toBe("Hi Arina,\n\nYou're at Province Apothecary, where Dina Lipton used to work. Are you comfortable making an intro to Dina? Dina held the Brand Manager role there.\n\nThanks,\nErin");
+    expect(out.forwardable).toContain("Erin is looking for their first paid deal with an indie skincare brand like Province Apothecary.");
+    expect(out.talkingPoints.withB).toEqual(["Intro to Dina for a first paid skincare deal"]);
+    expect(out.talkingPoints.withD.map(p => p.point)).toEqual(["Brand Manager role at Province Apothecary until November 2025"]);
+    const left = rules(out, i).filter(x => /stale_present|closeness|pronoun|voice|hook_kind|b_org/.test(x));
+    expect(left).toEqual([]);
+  });
+
+  it("a stale target that only stopped a segment may still be at the org; no stale flag, no rule", () => {
+    const m = live();
+    expect(rules(m, company({ d: { ...company().d, stale: { kind: "stopped_segment", reason: "x" } } }))).not.toContain("toB stale_present");
+    expect(rules(m, company({ d: { ...company().d, stale: undefined } }))).not.toContain("toB stale_present");
+  });
+
+  it("the forward and the opener: 'you' is D there, so 'you lead creative at X' is present tense", () => {
+    const m = { ...live(), forwardable: "Dina, you lead brand at Province Apothecary, and Erin Treloar makes skincare videos. Worth a quick chat with Erin about it?" };
+    expect(rules(m, company())).toContain("forwardable stale_present");
+    // No past-tense reading of "you lead brand at": the sentence goes.
+    expect(repairMessages(m, company()).forwardable).toBe("Worth a quick chat with Erin about it?");
+  });
+
+  it("b_org: B is never put at an org B's own profile doesn't name", () => {
+    const i = company({ b: { name: "Arina Hemati", headline: "Founder, Barclay Media", org: "Barclay Media" }, d: { ...company().d, stale: undefined } });
+    const m = { ...live(), toB: "Hi Arina, since you're at Province Apothecary, would you introduce me to Dina? She runs brand there.\n\nThanks,\nErin" };
+    expect(rules(m, i)).toContain("toB b_org");
+    expect(repairMessages(m, i).toB).toMatch(/^Hi Arina, would you introduce me to Dina\?/);
+    const ok = { ...m, toB: "Hi Arina, since you're at Barclay Media, would you introduce me to Dina?\n\nThanks,\nErin" };
+    expect(rules(ok, i)).not.toContain("toB b_org");
+  });
+
+  it("closeness and 'ours': lint and repair", () => {
+    const i = company({ d: { ...company().d, stale: undefined } });
+    const m = { ...live(), toB: "Hi Arina, since we're close, could you intro me to Dina? A brand like ours needs creators.\n\nThanks,\nErin" };
+    expect(rules(m, i)).toEqual(expect.arrayContaining(["toB closeness", "toB voice"]));
+    const t = repairMessages(m, i).toB!;
+    expect(t).not.toMatch(/close|ours/);
+    expect(t).toContain("A brand like Province Apothecary needs creators.");
+    // A who works at D's org may say "ours" to B.
+    expect(rules(m, company({ aOwn: "Designer at Province Apothecary", d: { ...company().d, stale: undefined } }))).not.toContain("toB voice");
+  });
+
+  it("an opener that leads with a reaction is hook_kind", () => {
+    const m = { ...live(), toD: "Hi Dina, you liked LipDub AI's launch post. Would you share a creator brief?\n\nThanks,\nErin" };
+    expect(rules(m, company())).toContain("toD hook_kind");
+  });
+
+  it("without aOwn the model's about is still a source (old inputs keep their behaviour); with it, it isn't", () => {
+    const m = live();
+    expect(rules(m, company({ aOwn: undefined }))).not.toContain("forwardable pronoun");
+    expect(rules(m, company())).toContain("forwardable pronoun");
+  });
+
+  it("'her first' before a noun is possessive; 'introduce her first.' is the object", () => {
+    expect(fixPronouns("Erin Treloar films. Erin is looking for her first paid deal.", ["she/her"], ["Erin Treloar"])).toBe("Erin Treloar films. Erin is looking for Erin's first paid deal.");
+    expect(fixPronouns("Maya Lee is here. Introduce her first.", ["she/her"], ["Maya Lee"])).toBe("Maya Lee is here. Introduce Maya first.");
+  });
+
+  it("the subject line is repaired for pronouns too", () => {
+    const out = repairMessages({ ...live(), subjectLine: "Erin and her skincare videos" }, company());
+    expect(out.subjectLine).toBe("Erin and Erin's skincare videos");
+  });
+
+  it("whyStale: a stale D told in the present", () => {
+    const p = { nodes: [{ name: "You", org: null }, { name: "Arina Hemati", org: "Province Apothecary" }, { name: "Dina Lipton", org: "Province Apothecary" }], stale };
+    expect(whyStale("You know Arina Hemati. Dina Lipton, Brand Manager, also works at Province Apothecary, so both work at the same company.", p)).toMatch(/also works at Province Apothecary/);
+    expect(whyStale("You know Arina Hemati, who works at Province Apothecary, where Dina Lipton was Brand Manager until November 2025.", p)).toBeNull();
+    expect(whyStale("Dina Lipton also works at Province Apothecary.", { ...p, stale: undefined })).toBeNull();
   });
 });
