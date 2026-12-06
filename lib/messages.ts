@@ -8,7 +8,7 @@
 // "Do not mention: …", then whatever is still unknown is returned as `flagged`.
 import { hooksWithPlaces } from "./hooks";
 import { llm } from "./llm";
-import { lintLines, lintMessages, type LintResult } from "./messages.lint";
+import { lintLines, lintMessages, WORD_LIMITS, type LintResult } from "./messages.lint";
 import { messagesPrompt, VOICE_SAMPLES, type MessagesInput, type MessagesOut } from "./prompts/messages";
 import { styleCardPrompt, type StyleCardOut } from "./prompts/styleCard";
 import type { RunHandle } from "./registry";
@@ -62,6 +62,7 @@ export function messagesInput(
     ? { name: b?.org ?? d?.org ?? "", quote: path.orgEvidence.quote, url: path.orgEvidence.url }
     : undefined;
   return {
+    pathId: path.id,
     aName: snap.people.a?.name ?? snap.profile.name,
     aboutA: n?.aboutA ?? snap.profile.about ?? "",
     intent: n?.goal.intent ?? snap.goal,
@@ -157,6 +158,47 @@ export function toMessages(out: MessagesOut, kind: Path["kind"], style: Messages
   return m;
 }
 
+// A sentence ends at . ! or ? and a space, but not after "Nov." or "Dr." ("on Nov. 17").
+const SENTENCE_END = /(?<!\b(?:Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec|Dr|Mr|Mrs|Ms|Prof|St|vs|No|e\.g|i\.e))(?<=[.!?])\s+/;
+const wordCount = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
+
+/**
+ * Cuts a message to `limit` words at sentence boundaries (round three kept two openers at 69 and
+ * 61 words). The greeting and sign-off lines stay; middle sentences go first, from the end, so the
+ * hook (first sentence) and the ask (last) survive; if those alone are over, it keeps the longest
+ * run of whole sentences from the start that fits. Never cuts inside a sentence.
+ */
+export function fitWords(text: string, limit: number): string {
+  if (wordCount(text) <= limit) return text;
+  const lines = text.split("\n");
+  const short = (l: string) => !l.trim() || (wordCount(l) <= 3 && !/[.!?]$/.test(l.trim()));
+  let a = 0, z = lines.length;
+  while (a < z && short(lines[a])) a++;
+  while (z > a && short(lines[z - 1])) z--;
+  const head = lines.slice(0, a).join("\n"), tail = lines.slice(z).join("\n");
+  const sents = lines.slice(a, z).join(" ").split(SENTENCE_END).map(x => x.trim()).filter(Boolean);
+  const frame = wordCount(head) + wordCount(tail);
+  const join = (xs: string[]) => [head, xs.join(" "), tail].filter(x => x.trim()).join("\n").replace(/\n{3,}/g, "\n\n");
+  const keep = [...sents];
+  for (let k = keep.length - 2; k >= 1 && frame + wordCount(keep.join(" ")) > limit; k--) keep.splice(k, 1);
+  if (frame + wordCount(keep.join(" ")) <= limit) return join(keep);
+  const run: string[] = [];
+  for (const x of sents) {
+    if (frame + wordCount([...run, x].join(" ")) > limit) break;
+    run.push(x);
+  }
+  return run.length ? join(run) : text;
+}
+
+/** A draft still over a word limit after the regeneration is cut at sentence boundaries, then linted again. */
+function fitLengths(d: Draft, input: MessagesInput): Draft {
+  const over = d.lint.issues.filter(x => x.rule === "length").map(x => x.field as keyof typeof WORD_LIMITS);
+  if (!over.length) return d;
+  const messages = { ...d.messages };
+  for (const f of over) if (messages[f]) messages[f] = fitWords(messages[f]!, WORD_LIMITS[f]);
+  return { ...d, messages, lint: lintMessages(messages, input) };
+}
+
 export type Written = { messages: Messages; flagged?: string[]; lint?: LintResult };
 
 type Draft = { messages: Messages; unknown: string[]; lint: LintResult };
@@ -193,6 +235,7 @@ export async function writeMessages(
     }));
     if (second && cost(second) <= cost(first)) best = second;
   }
+  best = fitLengths(best, input);
   if (!best.lint.ok) {
     h?.emit({ type: "debug", kind: "messages", detail: {
       tag: "messages.lint", cache: false, note: `${path.id} (${o.style}) kept with: ${lintLines(best.lint).join(" | ")}` } });

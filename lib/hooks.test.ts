@@ -73,7 +73,7 @@ describe("hooks", () => {
   });
 });
 
-import { dateLabel, parseDates } from "./hooks";
+import { dateLabel, hookAge, oldCutoff, parseDates } from "./hooks";
 
 describe("event dates in hook text", () => {
   it("parses Month D, YYYY · D Month YYYY · YYYY-MM-DD, abbreviated or not", () => {
@@ -92,5 +92,25 @@ describe("event dates in hook text", () => {
     expect(dateLabel("talk on December 6, 2026", "2026-12-06T09:00:00Z")).toEqual({ label: "upcoming", date: "2026-12-06" });
     expect(dateLabel("ran it Oct 9, 2026; next one Feb 2, 2027", "2026-12-06")).toEqual({ label: "upcoming", date: "2027-02-02" });
     expect(dateLabel("launched a creator fund", "2026-12-06")).toEqual({ label: "undated" });
+  });
+});
+
+describe("hook age: old is more than 18 months back", () => {
+  const today = "2026-12-06";
+  it("the cutoff is 18 months before today", () => {
+    expect(oldCutoff(today)).toBe("2025-06-06");
+  });
+  it("an explicit date in the text wins, then a year in the text, then the hook's own date", () => {
+    expect(hookAge("posted on March 24, 2020", "2026-11-01", today)).toEqual({ label: "old", date: "2020-03-24" });
+    expect(hookAge("spoke on July 3, 2025", undefined, today)).toEqual({ label: "past", date: "2025-07-03" });
+    expect(hookAge("keynote on January 14, 2027", undefined, today)).toEqual({ label: "upcoming", date: "2027-01-14" });
+    expect(hookAge("his March 2020 #OpenForBusiness post", "unknown", today)).toEqual({ label: "old", date: "2020" });
+    expect(hookAge("joined TULA's team in 2021", "2026-03-01", today)).toEqual({ label: "old", date: "2021" });
+    expect(hookAge("co-authored a 2025 study", "unknown", today)).toEqual({ label: "undated" });
+    expect(hookAge("launched a fund", "2024-11-01", today)).toEqual({ label: "old", date: "2024-11-01" });
+    expect(hookAge("launched a fund", "2026-02-01", today)).toEqual({ label: "past", date: "2026-02-01" });
+    expect(hookAge("launched a fund", "2021-09", today)).toEqual({ label: "old", date: "2021-09" });
+    expect(hookAge("launched a fund", "2025", today)).toEqual({ label: "undated" });
+    expect(hookAge("launched a fund", "unknown", today)).toEqual({ label: "undated" });
   });
 });

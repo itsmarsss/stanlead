@@ -1,7 +1,8 @@
 // Earn-a-link prompt (dev/docs/05-pipeline.md § Step 8), strong model.
 import { z } from "zod";
-import { dateLabel } from "../hooks";
+import { dateLabel, hookAge } from "../hooks";
 import type { Hook } from "../types";
+import { newestHook } from "./messages";
 
 // `sources` (what public pages say about the target, each with its verified quote) and
 // `why` (why they were picked) are used when no hooks are known; additive. `today` (YYYY-MM-DD)
@@ -33,7 +34,11 @@ export const BANNED_PHRASES: RegExp[] = [
 export const ATTEND_RE = /\b(?:attend\w*|join\w*|register\w*|sign(?:ing)?\s+up|rsvp\w*|show\s+up)\b/i;
 export const MAX_STEP_WORDS = 40;
 
-const label = (text: string, today: string) => {
+// Old (over 18 months, by its text or its page date) wins; otherwise the label comes from the text
+// only, since a page date is when the page was posted, not when the event was.
+const label = (text: string, today: string, date?: string) => {
+  const age = hookAge(text, date, today);
+  if (age.label === "old") return `[OLD: ${age.date}, history only]`;
   const l = dateLabel(text, today);
   if (l.label === "past") return `[PAST: happened ${l.date}]`;
   if (l.label === "upcoming") return `[UPCOMING: ${l.date}]`;
@@ -47,11 +52,13 @@ Write 3 steps ${i.aName} can take this week so ${i.d.name} knows who they are be
 Write like a well-connected friend who knows this space giving advice over coffee, not a growth-hack list.
 Each step:
 - starts with a verb and names one specific thing from a source above (the post, episode, talk, launch or quote), with its date if known;
-- is something a peer in ${i.aName}'s field would do, drawing on what ${i.aName} actually does and knows (e.g. "Reply to her Nov 25 session post with the one question your clients ask about onboarding");
+- is something a peer in ${i.aName}'s field would do, drawing on what ${i.aName} actually does and knows (e.g. "Reply to their Nov 25 session post with the one question your clients ask about onboarding");
 - is doable this week from where ${i.aName} is;
 - has a "why" of one short clause;
 - is short: action and why together under 30 words.
 Dates: a source marked [PAST] already happened. Mention it only in the past tense ("the seminar she ran in October") and never suggest attending, joining or registering for it. Suggest attending only something marked [UPCOMING]. Assume an [undated] event may be over.
+Age: a source marked [OLD] is more than 18 months old. Never make it the thing a step acts on (no commenting on, replying to, sharing or congratulating an old post); it may only be background ("since their 2020 post on…"). Steps act on [UPCOMING], [undated] or [PAST] sources, starting with the one marked [NEWEST]. Prefer what ${i.d.name} posted, said or did over a comment ${i.d.name} left on someone else's post.
+About ${i.aName}: use only what this prompt states about them. Never add experience, skills, numbers or audience details they don't state. Call ${i.d.name} by name or they/their unless the sources use he or she for them.
 Never write "engage with their content", "add value", "get on their radar", "as a fan", or anything a fan rather than a peer would say. No generic advice that would fit anyone.${offerRule(i)}`;
 
 // What A sells (D44): the most concrete thing a creator can show, used in at most one step.
@@ -65,12 +72,14 @@ function offerLines(i: FallbackInput): string {
 function offerRule(i: FallbackInput): string {
   if (!i.offers?.length) return "";
   return `
-${i.aName}'s offers: one step may use ONE of them, by its title or a shorter piece of it, when it fits ${i.d.name}'s work (e.g. "Send her your routine course's outline" rather than "share your expertise"). Never more than one offer in a step or a plan, never an offer not listed, never a price, never a sales pitch.`;
+${i.aName}'s offers: one step may use ONE of them, by its title or a shorter piece of it, when it fits ${i.d.name}'s work (e.g. "Send them your routine course's outline" rather than "share your expertise"). Never more than one offer in a step or a plan, never an offer not listed, never a price, never a sales pitch.`;
 }
 
 export function build(i: FallbackInput): string {
   const t = today(i);
-  const hooks = i.hooks.map(h => `- ${h.hook} (${h.url}, posted ${h.date}) ${label(h.hook, t)}`).join("\n");
+  const lead = newestHook(i.hooks, t);
+  const hooks = i.hooks.map(h => `- ${h.hook} (${h.url}, posted ${h.date}) ${label(h.hook, t, h.date)}${h === lead ? " [NEWEST]" : ""}`).join("\n");
+  const allOld = i.hooks.every(h => hookAge(h.hook, h.date, t).label === "old");
   // Run 6 (Dec 5): without the org, the plan told the user to review a product from the
   // target's previous employer and tag the current one. Every step stays on the current org.
   const org = i.d.org ? `
@@ -83,15 +92,15 @@ There is no warm path yet.${org}`;
 What ${i.d.name} has done (with sources):
 ${hooks}
 ${RULES(i, t)}
-Each step must use one of the hooks above.
-Return JSON {"steps":[{"action":"<= 20 words","where":"e.g. her Nov 25 session post on LinkedIn","url":"hook url","why":"<= 8 words"}]}
+Each step must use one of the hooks above.${allOld ? ` They are all [OLD]: base the steps on ${i.d.name}'s current role${i.d.org ? ` at ${i.d.org}` : ""}, cite a hook's url, and name the old hook only as background.` : ""}
+Return JSON {"steps":[{"action":"<= 20 words","where":"e.g. their Nov 25 session post on LinkedIn","url":"hook url","why":"<= 8 words"}]}
 Use only the facts given.`;
 }
 
 // No hooks known (live run, Dec 5: one weak target ended the run with no plan at all). The
 // plan is built from the pages that found the target instead, and each step cites one of them.
 function noHooks(i: FallbackInput, head: string, t: string): string {
-  const sources = (i.sources ?? []).map(s => `- "${s.quote}" (${s.url}, ${s.date || "unknown"}) ${label(s.quote, t)}`).join("\n");
+  const sources = (i.sources ?? []).map(s => `- "${s.quote}" (${s.url}, ${s.date || "unknown"}) ${label(s.quote, t, s.date)}`).join("\n");
   const why = i.d.why ? `\nWhy ${i.d.name} fits the goal: ${i.d.why}` : "";
   return `${head}
 No recent posts, talks or launches by ${i.d.name} are known.${why}

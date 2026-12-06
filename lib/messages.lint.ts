@@ -1,15 +1,17 @@
 // The message rubric, enforced offline (dev/docs/05-pipeline.md § Step 7 → Rubric and linter, D38).
 // Pure: no network or I/O. A failing message is regenerated once by writeMessages(); the run is
 // never blocked on a lint result.
+import { hookAge } from "./hooks";
 import type { MessagesInput } from "./prompts/messages";
 import type { Hook, Messages } from "./types";
-import { norm, tok } from "./verify";
+import { escapeRe, norm, tok } from "./verify";
 
 export type LintField = "toB" | "forwardable" | "toD" | "subjectLine" | "withB" | "withD";
 export type LintRule = "length" | "banned" | "flattery" | "shared_ref" | "a_name" | "d_work"
   | "hook_first" | "generic_point" | "untied_point" | "instruction_point" | "unknown_url"
   | "endorsement" | "placeholder" | "double_hedge" | "jargon" | "past_as_future"
-  | "offer_unknown" | "offer_count" | "offer_price" | "offer_to_b";
+  | "offer_unknown" | "offer_count" | "offer_price" | "offer_to_b"
+  | "pronoun" | "invented_fact" | "big_org_lead";
 export type LintIssue = { field: LintField; rule: LintRule; detail: string };
 export type LintResult = { ok: boolean; issues: LintIssue[] };
 
@@ -51,6 +53,46 @@ export const JARGON = /\b(org evidence|evidence quote|direct (route|path)|compan
 // The pipeline's names for people ("B can introduce you to D"); case-sensitive, on the raw text.
 const LETTER_REF = /(?<!\b(?:[Vv]itamin|[Pp]lan|[Gg]rade|[Tt]ype|[Pp]hase|[Cc]lass|[Oo]ption|[Pp]art|[Ss]ide|[Ss]eries) )(?<![\w'’.-])[BD](?=[ ,.;:!?)'’]|$)/;
 
+// A shared employer this big is not a link worth opening on (round three: "I know you're at
+// University of Toronto, in the same university as Hannes Röst"). A heuristic list, not a headcount.
+export const BIG_ORG = /\b(universit(y|ies|é|ät|at)|college|hospital|government|ministry|bank|metropolitan)\b/i;
+
+// Gendered pronouns, by set: a message may use one only if the inputs it draws on use that set
+// (round three: a forward called Sam "She"; nothing said Sam's gender).
+const PRONOUNS: { set: string; re: RegExp }[] = [
+  { set: "she/her", re: /\b(she|her|hers|herself)\b/i },
+  { set: "he/him", re: /\b(he|him|his|himself)\b/i },
+];
+
+// A number of followers (or readers, clients…) with a descriptor: every word of the descriptor
+// must be in the inputs (round three: "8k followers on Bluesky, mostly indie developers and game fans").
+const AUDIENCE = "followers|subscribers|subs|readers|listeners|viewers|members|customers|clients|students|users|fans|downloads|views";
+const AUDIENCE_RE = new RegExp(`(\\d[\\d.,]*\\s?[km]?\\+?)\\s+((?:[\\p{L}'-]+\\s+){0,3}?)(?:${AUDIENCE})\\b([^.;!?\\n]{0,90})`, "giu");
+const QUALIFIER = /^(?:\s+(?:on|across)\s+[\p{L}.]+)?,?\s+(?:mostly|largely|primarily|mainly|predominantly|chiefly|many of them|most of them|all of them|who are|made up of|including)\s+([^,.;!?—–]+)/iu;
+const numKey = (s: string) => {
+  const m = s.toLowerCase().replace(/[\s,+]/g, "").match(/^(\d+(?:\.\d+)?)([km]?)$/);
+  return m ? String(Math.round(Number(m[1]) * (m[2] === "k" ? 1e3 : m[2] === "m" ? 1e6 : 1))) : s;
+};
+const stem = (t: string) => t.replace(/'s$/, "").replace(/(?<=\w{3})s$/, "");
+
+/** Invented details about a number of followers (or readers…): the number or its descriptor isn't in the inputs. */
+export function inventedAudience(text: string, aInputs: string, allInputs: string): string[] {
+  const nums = (t: string) => new Set([...t.matchAll(/\d[\d.,]*\s?[km]?\b/gi)].map(m => numKey(m[0].trim())));
+  const aNums = nums(aInputs), allNums = nums(`${aInputs}\n${allInputs}`);
+  const words = (t: string) => new Set(tok(norm(t)).map(stem));
+  const aWords = words(aInputs), allWords = words(`${aInputs}\n${allInputs}`);
+  const out: string[] = [];
+  for (const m of text.matchAll(AUDIENCE_RE)) {
+    const n = numKey(m[1].trim());
+    if (!allNums.has(n)) { out.push(m[0].trim()); continue; }
+    const known = aNums.has(n) ? aWords : allWords;       // A's number: only A's own inputs may describe it
+    const desc = `${m[2]} ${m[3].match(QUALIFIER)?.[1] ?? ""}`;
+    const bad = [...anchors(desc)].map(stem).filter(w => !known.has(w));
+    if (bad.length) out.push(`${m[0].trim()} (${bad.join(", ")})`);
+  }
+  return out;
+}
+
 const FUTURE = /\b(upcoming|coming up|will be (hosting|speaking|running|launching|holding|presenting)|(you're|you are|you'll be) (hosting|speaking|running|launching|holding|presenting)|looking forward to (your|the)|next (week|month)'?s?)\b/;
 
 // Talking points are topics, not instructions ("Mention we know each other a bit" was seen live).
@@ -72,31 +114,16 @@ const STOP = new Set(("about after again also among and another any are around b
   "collaborated collaborate collaboration cohosted hosted interviewed featured founded cofounded co-founded " +
   "worked_with mentioned team member members joined").split(" "));
 
-const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
-const MON = "(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.?";
+export type HookWhen = { date: string | null; when: "past" | "upcoming" | "unknown" | "old" };
 
-/** The first explicit date in a text ("November 25, 2026", "25 Nov 2026", "2026-11-25"), as YYYY-MM-DD. */
-export function dateIn(text: string): string | null {
-  const t = text.toLowerCase();
-  const iso = t.match(/\b(20\d\d)-(\d\d)-(\d\d)\b/);
-  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const mon = (m: string) => MONTHS.findIndex(x => x.startsWith(m.slice(0, 3))) + 1;
-  const mdy = t.match(new RegExp(`\\b${MON} (\\d{1,2})(?:st|nd|rd|th)?,? (20\\d\\d)\\b`));
-  if (mdy) return `${mdy[3]}-${pad(mon(mdy[1]))}-${pad(+mdy[2])}`;
-  const dmy = t.match(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)? ${MON},? (20\\d\\d)\\b`));
-  if (dmy) return `${dmy[3]}-${pad(mon(dmy[2]))}-${pad(+dmy[1])}`;
-  return null;
-}
-
-export type HookWhen = { date: string | null; when: "past" | "upcoming" | "unknown" };
-
-/** When a hook happened, relative to today (YYYY-MM-DD): a date in its text wins over its page date. */
+/**
+ * When a hook happened, relative to today (YYYY-MM-DD): a date in its text wins over its page date.
+ * "old" is more than 18 months back (or an undated hook naming a year two or more years back):
+ * history, never the thing to act on (hookAge in lib/hooks.ts).
+ */
 export function hookWhen(h: Pick<Hook, "hook" | "date">, today: string): HookWhen {
-  const fromText = dateIn(h.hook);
-  const date = fromText ?? (/^\d{4}-\d\d-\d\d/.test(h.date) ? h.date.slice(0, 10) : null);
-  if (!date) return { date: null, when: "unknown" };
-  return { date, when: date < today ? "past" : date > today ? "upcoming" : "unknown" };
+  const a = hookAge(h.hook, h.date, today);
+  return { date: a.date ?? null, when: a.label === "undated" ? "unknown" : a.label };
 }
 
 const sentences = (s?: string) => (s ? s.split(/(?<=[.!?])\s+|\n+/).filter(x => x.trim()) : []);
@@ -211,7 +238,7 @@ export function lintMessages(m: Messages, i: MessagesInput): LintResult {
 
   for (const f of ["toB", "forwardable", "toD"] as const) {
     const n = words(m[f]);
-    if (n > WORD_LIMITS[f]) add(f, "length", `${n} words, limit ${WORD_LIMITS[f]}`);
+    if (n > WORD_LIMITS[f]) add(f, "length", `${n} words, limit ${WORD_LIMITS[f]}: cut at least ${n - WORD_LIMITS[f]} words`);
   }
   for (const [f, text] of [...bodies, ...points]) {
     if (!text) continue;
@@ -236,7 +263,8 @@ export function lintMessages(m: Messages, i: MessagesInput): LintResult {
   // A hook that already happened is never written as upcoming (seen live: a Nov 25 workshop on Dec 5).
   const today = i.today ?? new Date().toISOString().slice(0, 10);
   for (const h of i.hooks) {
-    if (hookWhen(h, today).when !== "past") continue;
+    const when = hookWhen(h, today).when;
+    if (when !== "past" && when !== "old") continue;
     const a = anchors(h.hook, nameToks(i.aName, i.b?.name, i.d.name));
     for (const [f, text] of bodies) {
       const bad = sentences(text).find(x => FUTURE.test(norm(x)) && tok(norm(x)).filter(t => a.has(t)).length >= Math.min(2, a.size));
@@ -259,8 +287,27 @@ export function lintMessages(m: Messages, i: MessagesInput): LintResult {
   }
   if (i.closeness === 3 && m.toB && offersIn(m.toB, offers).length) add("toB", "offer_to_b", "B knows A well and already knows what A sells");
 
+  // Facts about people: gendered pronouns only where the inputs use them, no invented audience details.
+  const aInputs = [i.aboutA, i.audience ?? "", i.sharedContext ?? "", ...(i.offers ?? []).map(o => o.title)].join("\n");
+  const allInputs = [aInputs, i.intent, i.b?.headline ?? "", i.d.headline ?? "", i.d.org ?? "", ctx].join("\n");
+  for (const [f, text] of [...bodies, ...points]) {
+    if (!text) continue;
+    // The forward is about A in the third person: only A's own inputs may give A a pronoun.
+    const src = f === "forwardable" ? aInputs : allInputs;
+    for (const p of PRONOUNS) {
+      const hit = text.match(p.re);
+      if (hit && !p.re.test(src)) add(f, "pronoun", `"${hit[0]}": the inputs never use ${p.set}; use the name or they`);
+    }
+    for (const x of inventedAudience(text, aInputs, allInputs)) add(f, "invented_fact", `"${x}" isn't in the inputs`);
+  }
+
   // Ask to B opens with the shared thing: what the B–D evidence is about (the org on a company path).
-  if (i.kind !== "known" && m.toB) {
+  const bigOrg = i.kind === "company" && !!i.org && BIG_ORG.test(i.org.name);
+  if (bigOrg && m.toB) {
+    const first = sentences(m.toB.replace(/^\s*(hi|hey|hello|dear)\b[^,\n]{0,40}[,\n]/i, ""))[0] ?? "";
+    if (hits(first, anchors(i.org!.name))) add("toB", "big_org_lead", `opens on ${i.org!.name}, which is too big to be the link`);
+  }
+  if (i.kind !== "known" && m.toB && !bigOrg) {
     const ref = i.kind === "company" && i.org
       ? anchors(i.org.name)
       : anchors(i.edges.map(e => e.quote).join(" "), new Set([...people, ...nameToks(i.d.org ?? "")]));
@@ -278,7 +325,8 @@ export function lintMessages(m: Messages, i: MessagesInput): LintResult {
   }
 
   // The opener leads with D's own recent thing.
-  const hookWords = anchors(i.hooks.map(h => h.hook).join(" "), people);
+  const fresh = i.hooks.filter(h => hookWhen(h, today).when !== "old");
+  const hookWords = anchors((fresh.length ? fresh : i.hooks).map(h => h.hook).join(" "), people);
   if (hookWords.size && !hits(opening(m.toD, 25), hookWords)) add("toD", "hook_first", "doesn't lead with D's recent thing");
 
   // Things to talk about: concrete and tied to a source.
@@ -314,6 +362,41 @@ export function lintMessages(m: Messages, i: MessagesInput): LintResult {
 /** Why text: no internal vocabulary. Used by step 6, which falls back to its template on a hit. */
 export function jargonIn(text: string): string | null {
   return norm(text).match(JARGON)?.[0] ?? text.match(LETTER_REF)?.[0] ?? null;
+}
+
+// ---- Why text: each link stated the right way round (round three: "Ale … was a guest of Glen
+// Schofield" when Ale hosted Glen).
+
+// The ways a sentence says "{subject} {relation} {object}", per relation; guest_of is hosted reversed.
+const SAYS: Record<string, string[]> = {
+  hosted: ["hosted", "interviewed", "featured", "welcomed"],
+  guest_of: ["was (?:a |the )?guest (?:of|on)", "(?:was|appeared|went) on"],
+  mentored: ["mentored", "mentors", "supervised", "supervises"],
+  invested_in: ["invested in", "backed"],
+  sponsored: ["sponsored", "sponsors"],
+};
+const INVERSE: Record<string, string> = { hosted: "guest_of", guest_of: "hosted" };
+
+const nameAlt = (name: string) => {
+  const parts = name.replace(/["“”]/g, "").split(/\s+/).filter(p => p.length > 1);
+  return [...new Set([name, parts.join(" "), parts[0], parts.at(-1)!])].filter(Boolean).map(escapeRe).join("|");
+};
+
+/** The first clause of a why that states one of `links` backwards, or null. */
+export function whyInverted(text: string, links: { from: string; relation: string; to: string }[]): string | null {
+  for (const l of links) {
+    const F = nameAlt(l.from), T = nameAlt(l.to);
+    // Backwards: the object as the subject of the same relation, or the subject of the inverse one.
+    const wrong: [string, string, string[]][] = [[T, F, SAYS[l.relation] ?? []]];
+    if (INVERSE[l.relation]) wrong.push([F, T, SAYS[INVERSE[l.relation]]]);
+    for (const [subj, obj, verbs] of wrong) {
+      if (!verbs.length) continue;
+      const re = new RegExp(`\\b(?:${subj})\\b[^.;]{0,80}?\\b(?:${verbs.join("|")})\\b[^.;]{0,25}?\\b(?:${obj})\\b`, "i");
+      const m = text.match(re);
+      if (m) return m[0];
+    }
+  }
+  return null;
 }
 
 /** One line per issue, for the regeneration prompt and the debug event. */
