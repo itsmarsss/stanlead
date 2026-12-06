@@ -118,8 +118,6 @@ a.sc-src:hover { color: var(--ink); text-decoration: underline; text-underline-o
 .sc-send:disabled { opacity: .35; cursor: default; }
 .sc-send:active:not(:disabled) { transform: scale(.94); }
 .sc-send.stop { background: var(--ink); color: var(--bg); }
-.sc-foot { display: flex; width: min(760px, 100%); margin: 8px auto 0; align-items: center; justify-content: center; gap: 8px; color: var(--muted); font-size: 12.5px; }
-.sc-owner { max-width: 50vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
 .sc-link { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .sc-link:hover { color: var(--ink); }
 

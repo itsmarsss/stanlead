@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { claimKey } from "../memory";
 import {
-  claimKeyOf, extensionState, facets, filterNetwork, groupGoals, isLead, leadGoal, NO_FILTER, ownerLabel, parseTags, unlinkedExtensionOwner,
+  claimKeyOf, extensionState, facets, filterNetwork, groupGoals, isLead, leadGoal, NO_FILTER, ownerLabel, parseTags,
   type CrmPerson, type GoalRun,
 } from "./people";
 
@@ -25,15 +25,14 @@ describe("owner keys", () => {
 });
 
 describe("extension", () => {
-  it("reads the marks and offers its link only when it isn't hers yet", () => {
+  it("reads the marks, signed in only on yes", () => {
     expect(extensionState(root({}))).toEqual({ installed: false });
-    const ext = extensionState(root({ "data-stanlead-extension": "0.3.0", "data-stanlead-linkedin": "on", "data-stanlead-owner": "set", "data-stanlead-owner-link": "https://www.linkedin.com/in/kennyxwu" }));
-    expect(ext).toEqual({ installed: true, version: "0.3.0", linkedin: true, ownerSet: true, ownerLink: "https://www.linkedin.com/in/kennyxwu" });
-    expect(unlinkedExtensionOwner(ext, "web:github.com/itsmarsss", [])).toBe("https://www.linkedin.com/in/kennyxwu");
-    expect(unlinkedExtensionOwner(ext, "web:github.com/itsmarsss", ["web:linkedin.com/in/kennyxwu"])).toBeUndefined();
-    expect(unlinkedExtensionOwner(ext, "web:linkedin.com/in/kennyxwu", [])).toBeUndefined();
-    // An older extension sets no link: nothing to offer.
-    expect(unlinkedExtensionOwner(extensionState(root({ "data-stanlead-extension": "0.2.0", "data-stanlead-owner": "set" })), "web:github.com/itsmarsss", [])).toBeUndefined();
+    expect(extensionState(root({ "data-stanlead-extension": "0.5.0", "data-stanlead-linkedin": "on", "data-stanlead-signed-in": "yes" })))
+      .toEqual({ installed: true, version: "0.5.0", linkedin: true, signedIn: true });
+    expect(extensionState(root({ "data-stanlead-extension": "0.5.0", "data-stanlead-signed-in": "no" })))
+      .toEqual({ installed: true, version: "0.5.0", linkedin: false, signedIn: false });
+    // An older extension sets no sign-in mark: not signed in.
+    expect(extensionState(root({ "data-stanlead-extension": "0.3.0", "data-stanlead-owner": "set" }))).toMatchObject({ signedIn: false });
   });
 });
 
