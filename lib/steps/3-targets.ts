@@ -387,6 +387,7 @@ async function pick(ctx: StepCtx, spec: TargetSpec, cands: Map<string, Cand>, sc
     // Sent to a call that answered, but left out of its reply: not a fit.
     for (const id of sent) if (!scores.has(id)) scores.set(id, { fit: 0, reason: "Not scored" });
   }
+  for (const c of fresh) if (c.named >= 0 && scores.has(c.pid)) scores.set(c.pid, namedFloor(scores.get(c.pid)!));
   const toTarget = ({ c, fit, reason }: { c: Cand; fit: number; reason: string }, weak: boolean): Target => ({
     person: ctx.snap.people[c.pid], fit: round(fit), fitReason: reason,
     sourceUrl: c.url, sourceQuote: c.quote, named: c.named >= 0, ...(weak ? { weak: true as const } : {}),
@@ -402,6 +403,16 @@ const toFitPerson = (c: Cand): FitPerson => ({
 /** The spec's must-haves as the fit prompt gets them: at most 3 short phrases. */
 export function mustHaves(spec: Pick<TargetSpec, "mustHave">): string[] {
   return (spec.mustHave ?? []).map(m => m.replace(/\s+/g, " ").trim()).filter(m => m && m.length <= 80).slice(0, MAX_MUST_HAVE);
+}
+
+// A person the goal names IS the goal (live, Dec 6: "an intro to John Hu, the CEO of Stan" scored
+// him 0.3 as "the target himself, not an intermediary", and every path went to his staff instead).
+export const NAMED_FIT = 0.85;
+
+/** A named target's fit is at least NAMED_FIT, unless a must-have or an outdated source capped it. */
+export function namedFloor(s: Score): Score {
+  if (/\((fails|outdated):/.test(s.reason)) return s;
+  return s.fit >= NAMED_FIT ? s : { fit: NAMED_FIT, reason: s.reason };
 }
 
 /** A violated must-have caps the fit below MIN_FIT, whatever the model scored, and the reason names it. */
