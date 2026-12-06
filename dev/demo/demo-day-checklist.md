@@ -23,6 +23,7 @@ Fallback order, best to worst: **live hosted run → pinned demo run (`/?demo=<l
 
 ## 2 hours before (~2:30 PM)
 
+- [ ] **`npm run doctor`** on the demo laptop (~30 s): every row PASS or an understood WARN, exit code 0. It checks Node, env names, the database and migrations, disk, the pinned `demo` / `backup-creator` / `backup-job` runs, `ALLOW_MOCK`, `MESSAGING`, `PUBLIC_BASE_URL`, and one tiny live call each to search, both models, a page fetch and Jina. Paste the table in the team chat (it never prints key values).
 - [ ] Hosted app is on the latest `main`; `GET /api/health` returns `{"ok":true,"db":true,…}`.
 - [ ] `npm run eval` (offline) passes with 0 blocking failures.
 - [ ] **Env keys present** in the host's settings and in the laptop's `.env.local` (names only, never paste values anywhere):
@@ -40,12 +41,18 @@ Fallback order, best to worst: **live hosted run → pinned demo run (`/?demo=<l
 
 ## 15 minutes before
 
+- [ ] **`npm run doctor`** again: the providers still answer and latency looks normal (a model over ~5 s means a slow live run: lean on the backups).
 - [ ] Browser tabs, in this order: `?demo=demo` (hosted), the bridge's card link on the phone, `?live=1` (hosted), `?demo=backup-creator`, `?demo=backup-job`, `localhost:3000/?demo=demo`, `localhost:3000/?mock=1`.
 - [ ] Chrome: microphone allowed for the hosted URL, zoom 110% (125% if the room is big), notifications off, bookmarks bar hidden.
 - [ ] Phone hotspot on and remembered; the hosted app loads over it.
 - [ ] Phone with the Path Card: unlocked, volume up, auto-lock off. Play the vouch once with headphones to check.
 - [ ] The 60-second recording is on the desktop and plays.
 - [ ] Press `d` on the app (not in a field) for the debug overlay only if you need run id or timings; press it again before judges look.
+- [ ] **Last step before going on: `npm run warm`** with exactly the profile and goal you'll type on stage, so the live run is real but mostly cache hits:
+  ```sh
+  npm run warm -- --goal "[DEMO GOAL]" --about "[ONE LINE]" --name "[A's NAME]" --link [A's LINK]
+  ```
+  It runs phase 1 once (~40–60 s) and prints the run id and the cache entries written. It warms the database it runs against: for the local build, run it in the repo; for the hosted app, run it in the service's shell (`railway ssh`, writes `/data/bridge.db`), or if `tsx` isn't in the image, do the same run once from the hosted `?live=1` tab and don't tap. It never completes a run, so nothing is replayed on stage. Don't warm the judge's goal: theirs is live and cold, which is the point.
 
 ## During (4:00-minute slot)
 
