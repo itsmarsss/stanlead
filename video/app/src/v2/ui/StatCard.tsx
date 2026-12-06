@@ -5,37 +5,25 @@ import { interpolate, useCurrentFrame } from "remotion";
 import { LIVE } from "./data";
 import { clamp, ease, FILM, FILM_FONT, SHADOW, Sweep, useSpring } from "./kit";
 
-export const statCardEvents = (at = 0) => ({ in: at, roll1: at + 10, roll2: at + 22, bar: at + 40, footnote: at + 52 });
+export const statCardEvents = (at = 0) => ({ in: at, roll1: at + 8, roll2: at + 8, bar: at + 30, footnote: at + 44 });
 
-/** A number whose digits roll on wheels; p 0 → 1. */
-const Roll: React.FC<{ value: number; p: number; size: number; color?: string }> = ({ value, p, size, color = "#fff" }) => {
-  const digits = String(value).length;
-  return (
-    <span style={{ display: "inline-flex", height: size * 1.05, overflow: "hidden", fontVariantNumeric: "tabular-nums", color, lineHeight: 1.05 }}>
-      {Array.from({ length: digits }, (_, i) => {
-        const k = digits - 1 - i;
-        // odometer: each wheel lands on its own digit; left wheels land first, right ones spin more
-        const final = Math.floor(value / 10 ** k) % 10;
-        const land = digits > 1 ? 0.6 + 0.4 * (i / (digits - 1)) : 1;
-        const e = 1 - Math.pow(1 - Math.min(1, p / land), 3);
-        const pos = p >= 0.999 ? final : ((final + 10 * i) * e) % 10;
-        return (
-          <span key={i} style={{ display: "flex", flexDirection: "column", transform: `translateY(${-pos * size * 1.05}px)` }}>
-            {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map((d, j) => <span key={j} style={{ height: size * 1.05, lineHeight: `${size * 1.05}px`, display: "block" }}>{d}</span>)}
-          </span>
-        );
-      })}
-    </span>
-  );
-};
+/** The final value only, arriving blur-to-sharp with a scale/opacity rise (p 0 → 1). Never shows an
+ * intermediate number. */
+const Roll: React.FC<{ value: number; p: number; size: number; color?: string; children?: React.ReactNode }> = ({ value, p, size, color = "#fff", children }) => (
+  <span style={{
+    display: "inline-flex", alignItems: "baseline", gap: 24, fontVariantNumeric: "tabular-nums", color, lineHeight: 1.05, height: size * 1.05,
+    opacity: Math.min(1, p * 1.6), filter: p < 0.999 ? `blur(${(1 - p) * 18}px)` : undefined,
+    transform: `translateY(${(1 - p) * 26}px) scale(${1.14 - 0.14 * p})`, transformOrigin: "0 80%",
+  }}>{value}{children}</span>
+);
 
 export const StatCard: React.FC<{ at?: number }> = ({ at = 0 }) => {
   const frame = useCurrentFrame();
   const sp = useSpring();
   const ev = statCardEvents(at);
   const card = sp(ev.in, { damping: 20, stiffness: 90 });
-  const r1 = ease(frame, ev.roll1, ev.roll1 + 46);
-  const r2 = ease(frame, ev.roll2, ev.roll2 + 46);
+  const r1 = ease(frame, ev.roll1, ev.roll1 + 26);
+  const r2 = ease(frame, ev.roll2 + 3, ev.roll2 + 29);
   const bar = ease(frame, ev.bar, ev.bar + 30);
   const foot = sp(ev.footnote, { damping: 20 });
   const push = 1 + 0.07 * ease(frame, at, at + 150);
@@ -65,8 +53,9 @@ export const StatCard: React.FC<{ at?: number }> = ({ at = 0 }) => {
           <div style={{ width: 1, alignSelf: "stretch", background: "rgba(255,255,255,.16)" }} />
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: BIG, fontWeight: 800, letterSpacing: "-0.04em", color: "#fff", display: "flex", alignItems: "baseline", gap: 24 }}>
-              <Roll value={LIVE.thrownOut} p={r2} size={BIG} color="#FF8A8F" />
-              <span style={{ fontSize: 100, fontWeight: 600, color: "rgba(255,255,255,.6)", letterSpacing: "-0.02em" }}>of {LIVE.proposed}</span>
+              <Roll value={LIVE.thrownOut} p={r2} size={BIG} color="#FF8A8F">
+                <span style={{ fontSize: 100, fontWeight: 600, color: "rgba(255,255,255,.6)", letterSpacing: "-0.02em" }}>of {LIVE.proposed}</span>
+              </Roll>
             </div>
             {label("proposed links thrown out", interpolate(r2, [0.2, 0.7], [0, 1], clamp))}
             <div style={{ marginTop: 26, height: 14, borderRadius: 14, background: "rgba(255,255,255,.12)", overflow: "hidden", display: "flex" }}>

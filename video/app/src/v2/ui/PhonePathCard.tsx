@@ -28,7 +28,7 @@ export const phonePathCardEvents = (at = 0, voiceAt = 96, voiceDur = 6) => {
     voiceStart: v,            // play tap; the vouch audio starts here
     voiceEnd: end,
     bookTap: end + 18,        // tap "Book a call with Kay" (SFX: tap)
-    stanPage: end + 26,       // URL pill stan.store/kaybeauty
+    stanPage: end + 26,       // Stan page opens; the URL pill + booking card land beside the phone (hold ~1.5 s)
   };
 };
 
@@ -117,7 +117,8 @@ const PhoneShot: React.FC<{ at: number; voiceAt: number; words: Word[] | null; x
     { f: at, cx: 960, cy: 540, s: 1.0 }, { f: ev.confirmed - 10, cx: 960, cy: 540, s: 1.02 },
     { f: ev.vouched - 4, cx: 1060, cy: 300, s: 1.6 }, { f: ev.voiceStart - 16, cx: 1060, cy: 310, s: 1.64 },
     { f: ev.voiceStart + 8, cx: 1190, cy: 640, s: 1.85 }, { f: ev.voiceEnd + 6, cx: 1190, cy: 640, s: 1.96 },
-    { f: ev.bookTap + 2, cx: 1120, cy: 850, s: 1.5 }, { f: ev.stanPage + 60, cx: 1100, cy: 830, s: 1.58 },
+    { f: ev.bookTap + 2, cx: 1120, cy: 850, s: 1.5 }, { f: ev.stanPage + 4, cx: 1120, cy: 840, s: 1.5 },
+    { f: ev.stanPage + 26, cx: 1280, cy: 600, s: 0.95 }, { f: ev.stanPage + 90, cx: 1270, cy: 600, s: 0.98 },
   ];
 
   const rung = frame >= ev.vouched ? 2 : frame >= ev.confirmed ? 1 : 0;
@@ -237,16 +238,17 @@ const PhoneShot: React.FC<{ at: number; voiceAt: number; words: Word[] | null; x
             <div style={{ width: 120, height: 5, borderRadius: 5, background: APP.ink, margin: "12px auto 0" }} />
           </div>
 
-          {/* the Stan page pill */}
+          {/* the Stan page opens inside the phone (generic: URL text only, no Stan branding) */}
           {frame >= ev.stanPage - 1 && (
             <div style={{
-              position: "absolute", left: 16, right: 16, bottom: 116, height: 54, borderRadius: 16, background: APP.ink, color: "#fff",
-              display: "flex", alignItems: "center", gap: 10, padding: "0 16px", boxShadow: SHADOW(0.8),
-              transform: `translateY(${(1 - stan) * 40}px) scale(${0.9 + 0.1 * stan})`, opacity: Math.min(1, stan * 1.5),
+              position: "absolute", inset: 0, top: 44, zIndex: 5, background: APP.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24,
+              boxShadow: "0 -10px 30px rgba(0,0,0,.12)", transform: `translateY(${(1 - stan) * 100}%)`, padding: "12px 18px",
             }}>
-              <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="#fff" strokeWidth="1.6"><rect x="3" y="7" width="10" height="7" rx="1.5" /><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" /></svg>
-              <span style={{ fontSize: 15.5, fontWeight: 600 }}>{CARD.bookUrl}</span>
-              <span style={{ marginLeft: "auto", fontSize: 13, color: "rgba(255,255,255,.7)" }}>Opening…</span>
+              <div style={{ height: 36, borderRadius: 12, background: APP.soft, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, fontSize: 14, fontWeight: 600 }}>
+                <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke={APP.ink} strokeWidth="1.6"><rect x="3" y="7" width="10" height="7" rx="1.5" /><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" /></svg>
+                {CARD.bookUrl}
+              </div>
+              <BookingCard compact />
             </div>
           )}
           <Sweep at={ev.phoneIn + 24} dur={46} strength={0.6} radius={52} />
@@ -263,6 +265,53 @@ const PhoneShot: React.FC<{ at: number; voiceAt: number; words: Word[] | null; x
 
       {/* captions: large kinetic type beside the phone, screen space */}
       <Captions words={words} t={t} dur={dur} x={x} visible={t >= 0 && t < dur + 0.2} />
+
+      {/* the payoff, large and legible beside the phone: the URL and a generic booking card (screen space, above y 940) */}
+      {frame >= ev.stanPage + 4 && (() => {
+        const p = sp(ev.stanPage + 8, { damping: 17, stiffness: 110 });
+        const u = sp(ev.stanPage + 4, { damping: 15, stiffness: 160 });
+        return (
+          <div style={{ position: "absolute", left: 980, top: 150, width: 800 }}>
+            <div style={{
+              display: "inline-flex", alignItems: "center", gap: 14, height: 76, padding: "0 30px", borderRadius: 76, background: "rgba(255,255,255,.12)",
+              border: "1px solid rgba(255,255,255,.22)", color: "#fff", fontFamily: FILM_FONT, fontSize: 40, fontWeight: 700,
+              transform: `translateX(${(1 - u) * -60}px)`, opacity: Math.min(1, u * 1.5), backdropFilter: "blur(12px)",
+            }}>
+              <span style={{ color: "#30FFB4" }}>→</span>{CARD.bookUrl}
+            </div>
+            <div style={{ marginTop: 26, transform: `translateX(${(1 - p) * -120}px) scale(${0.92 + 0.08 * p})`, transformOrigin: "0 50%", opacity: Math.min(1, p * 1.4) }}>
+              <BookingCard />
+            </div>
+          </div>
+        );
+      })()}
+    </div>
+  );
+};
+
+/** A generic booking card (no Stan logo or trademark styling): who, what, and a few slots. */
+const BookingCard: React.FC<{ compact?: boolean }> = ({ compact }) => {
+  const k = compact ? 0.5 : 1;
+  const slots = ["10:00 AM", "11:30 AM", "2:00 PM"];
+  return (
+    <div style={{
+      marginTop: compact ? 14 : 0, background: APP.bg, color: APP.ink, borderRadius: 28 * k + 4, padding: `${32 * k}px ${36 * k}px`, fontFamily: UI_FONT,
+      boxShadow: compact ? `0 0 0 1px ${APP.line}` : SHADOW(1.6), width: compact ? "auto" : 720,
+    }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 18 * k }}>
+        <Avatar name={CREATOR_INFO.name} size={84 * k} tone="accent" />
+        <div style={{ lineHeight: 1.2 }}>
+          <div style={{ fontSize: 44 * k, fontWeight: 700, letterSpacing: "-0.01em" }}>Book a call</div>
+          <div style={{ fontSize: 30 * k, color: APP.muted }}>{CREATOR_INFO.name} · 15 min</div>
+        </div>
+      </div>
+      <div style={{ fontSize: 26 * k, fontWeight: 600, margin: `${26 * k}px 0 ${12 * k}px` }}>Pick a time</div>
+      <div style={{ display: "flex", gap: 14 * k }}>
+        {slots.map((sl, i) => (
+          <span key={sl} style={{ flex: 1, textAlign: "center", padding: `${16 * k}px 0`, borderRadius: 16 * k, fontSize: 28 * k, fontWeight: 600,
+            border: `${Math.max(1, 2 * k)}px solid ${i === 1 ? APP.accent : APP.line}`, background: i === 1 ? APP.accentSoft : APP.bg, color: i === 1 ? APP.accentStrong : APP.ink }}>{sl}</span>
+        ))}
+      </div>
     </div>
   );
 };

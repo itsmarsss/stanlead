@@ -113,7 +113,7 @@ function RealNumbers({ seg, v }: { seg: Seg; v: boolean }) {
 // ─── B11 credits (drawn over the graph close, or alone as its placeholder) ──────────────────
 function Credits({ seg, v, alone }: { seg: Seg; v: boolean; alone: boolean }) {
   const f = useCurrentFrame();
-  const start = alone ? 6 : Math.round(seg.frames * 0.38); // graph close draws the lockup; these are the fine-print lines under it
+  const start = alone ? 6 : seg.graph ? seg.graph.at + 72 + 36 : Math.round(seg.frames * 0.38); // graph close draws the lockup; these are the fine-print lines under it
   const p = easeOut(interpolate(f - start, [0, 18], [0, 1], clamp));
   const q = easeOut(interpolate(f - start - 14, [0, 18], [0, 1], clamp));
   return (
@@ -126,9 +126,17 @@ function Credits({ seg, v, alone }: { seg: Seg; v: boolean; alone: boolean }) {
       {alone && <div style={{ position: "relative", opacity: p, fontSize: v ? 40 : 44, color: C.mist, marginTop: 26, textAlign: "center", padding: "0 60px" }}>{PRODUCT.tagline}</div>}
       <div style={{ position: "relative", opacity: q, fontSize: v ? 30 : 30, color: C.mint, marginTop: 40, fontWeight: 600 }}>{PRODUCT.builtFor}</div>
       <div style={{ position: "relative", opacity: q * 0.8, fontSize: v ? 28 : 28, color: C.mist, marginTop: 18 }}>{PRODUCT.team} · {PRODUCT.repo}</div>
-      <div style={{ position: "relative", opacity: q * 0.5, fontSize: 22, color: C.mist, marginTop: 28 }}>{EXAMPLE_LABEL} · {PRODUCT.music}</div>
+      <div style={{ position: "relative", opacity: q * 0.7, fontSize: 24, color: C.mist, marginTop: 28 }}>{EXAMPLE_LABEL} · {PRODUCT.music}</div>
     </AbsoluteFill>
   );
+}
+
+/** a quick dip-from-dark + scale push into a beat (covers a messy hand-off) */
+function PushIn({ frames, children }: { frames: number; children: React.ReactNode }) {
+  const f = useCurrentFrame();
+  if (!frames || f >= frames) return <AbsoluteFill>{children}</AbsoluteFill>;
+  const p = easeOut(interpolate(f, [0, frames], [0, 1], clamp));
+  return <AbsoluteFill style={{ opacity: p, transform: `scale(${1.05 - 0.05 * p})` }}>{children}</AbsoluteFill>;
 }
 
 function SlowPush({ frames, children }: { frames: number; children: React.ReactNode }) {
@@ -154,7 +162,11 @@ function BeatView({ seg, v }: { seg: Seg; v: boolean }) {
   const fullDur = seg.frames / FPS / (b - a);
   const layers = layersFor(seg);
   // the graph engine frames itself for 9:16 too; the UI overlays are 16:9 designs, scaled in
-  const graph = (
+  const graph = seg.graph ? (
+    <Sequence from={seg.graph.at - Math.round(seg.graph.clock * FPS)} layout="none">
+      <G fallbackUI={layers.graphUI} type={layers.graphType ?? true} />
+    </Sequence>
+  ) : (
     <Sequence from={-Math.round(a * fullDur * FPS)} layout="none">
       <G dur={fullDur} fallbackUI={layers.graphUI} type={layers.graphType ?? true} />
     </Sequence>
@@ -167,9 +179,10 @@ function BeatView({ seg, v }: { seg: Seg; v: boolean }) {
   ) : seg.beat.id === "B11"
     ? <SlowPush frames={seg.frames}>{graph}{layers.overlays}</SlowPush> // the long lockup hold keeps moving
     : <AbsoluteFill>{graph}{layers.overlays}</AbsoluteFill>;
+  // isolate: the graph's z-indexed labels (300000+) must stay inside the beat, under inserts/captions
   return (
-    <AbsoluteFill>
-      {framed}
+    <AbsoluteFill style={{ isolation: "isolate", background: C.ink }}>
+      <PushIn frames={seg.pushIn ?? 0}>{framed}</PushIn>
       {seg.beat.id === "B11" && seg.range[0] <= 0.3 && <Credits seg={seg} v={v} alone={false} />}
     </AbsoluteFill>
   );
@@ -179,17 +192,19 @@ function BeatView({ seg, v }: { seg: Seg; v: boolean }) {
 function V2Captions({ seg, v }: { seg: Seg; v: boolean }) {
   const f = useCurrentFrame();
   const pages = useMemo(() => [
-    ...paginate(seg.words, v ? 28 : 46).map((p) => ({ ...p, vouch: false })),
+    ...paginate(seg.words, v ? 28 : 62).map((p) => ({ ...p, vouch: false })), // hero: one line, so the band stays at y ≥ 960
     ...(v ? paginate(seg.vouchWords, 28).map((p) => ({ ...p, vouch: true })) : []), // the hero's PhonePathCard captions the vouch itself
   ].sort((a, b) => a.start - b.start), [seg.words, seg.vouchWords, v]);
   const t = f / FPS;
   const page = pages.find((p) => t >= p.start && t < p.end);
   if (!page) return null;
+  // hero: hide where the gate's page card / chips own the bottom band (film 42.3–47.5)
+  if (!v && seg.beat.id === "B06") { const g = seg.from / FPS + t; if (g >= 42.3 && g < 47.5) return null; }
   const fin = interpolate(f, [Math.round(page.start * FPS), Math.round(page.start * FPS) + 4], [0, 1], clamp);
-  const side = !v && seg.beat.id === "B10" && !GRAPH.B10; // the phone sits right: captions in the left column
+  const side = false;
   return (
-    <div style={{ position: "absolute", ...(side ? { left: 200, width: 700, top: 600 } : { left: v ? 72 : 0, right: v ? 150 : 0, ...(v ? { top: 1120, height: 150 } : { bottom: 40 }) }), display: "flex", justifyContent: side ? "flex-start" : "center", alignItems: v ? "center" : side ? "flex-start" : "flex-end", pointerEvents: "none" }}>
-      <div style={{ maxWidth: v ? 858 : side ? 700 : 1300, fontFamily: FONT, fontWeight: 600, fontSize: v ? 46 : side && page.vouch ? 54 : 42, lineHeight: 1.28, color: "#fff", textAlign: side ? "left" : "center", background: "rgba(6,10,34,.78)", padding: v ? "14px 26px" : "12px 28px", borderRadius: 20, opacity: 0.35 + 0.65 * fin }}>
+    <div style={{ position: "absolute", ...(side ? { left: 200, width: 700, top: 600 } : { left: v ? 72 : 0, right: v ? 150 : 0, ...(v ? { top: 1290, height: 150 } : { bottom: 28 }) }), display: "flex", justifyContent: side ? "flex-start" : "center", alignItems: v ? "center" : side ? "flex-start" : "flex-end", pointerEvents: "none" }}>
+      <div style={{ maxWidth: v ? 858 : 1700, whiteSpace: v ? undefined : "nowrap", fontFamily: FONT, fontWeight: 600, fontSize: v ? 46 : 40, lineHeight: 1.28, color: "#fff", textAlign: side ? "left" : "center", background: "rgba(6,10,34,.78)", padding: v ? "14px 26px" : "12px 28px", borderRadius: 20, opacity: 0.35 + 0.65 * fin }}>
         {page.vouch && <div style={{ opacity: fin, fontSize: v ? 22 : 20, fontWeight: 600, letterSpacing: "0.12em", textTransform: "uppercase", color: "#30FFB4", marginBottom: 4 }}>Jordan · example voice</div>}
         {page.lines.map((l, i) => <div key={i} style={{ opacity: fin, fontStyle: page.vouch ? "italic" : undefined }}>{l}</div>)}
       </div>
@@ -201,7 +216,7 @@ function V2Captions({ seg, v }: { seg: Seg; v: boolean }) {
 function useMusicGains(built: BuiltV2, locked: boolean) {
   return useMemo(() => {
     const n = built.frames, g = new Float32Array(n).fill(locked ? 0.8 : 0.32);
-    const duck = (locked ? 0.8 : 0.32) * Math.pow(10, -14 / 20);
+    const duck = (locked ? 0.8 : 0.32) * Math.pow(10, -17 / 20); // −17 dB under VO (tighter LRA)
     for (const s of built.segs) {
       for (const p of s.pieces) for (let f = Math.max(0, s.from + p.at - 6); f < Math.min(n, s.from + p.at + p.frames + 14); f++) g[f] = p.kind === "vouch" && !locked ? 0.03 : duck;
       if (s.beat.music === "pull" && !locked) for (let f = s.from; f < Math.min(n, s.from + s.frames); f++) g[f] = Math.min(g[f], 0.04);
@@ -249,6 +264,12 @@ function AudioLayer({ built }: { built: BuiltV2 }) {
         </Sequence>
       )))}
       {music && <Audio src={staticFile(music.file)} trimBefore={Math.round(offset * FPS)} volume={(f) => gains[Math.min(gains.length - 1, f)]} />}
+      {/* the edit opens on 1.46 s of silence: lay a soft pad from its first bars under the head */}
+      {music && locked && (
+        <Sequence from={0} durationInFrames={60} layout="none">
+          <Audio src={staticFile(music.file)} trimBefore={Math.round(2.0 * FPS)} volume={(f) => 0.55 * Math.min(f / 6, 1) * Math.max(0, Math.min(1, (60 - f) / 22))} />
+        </Sequence>
+      )}
       {cues.map((c, i) => (
         <Sequence key={`sfx${i}`} from={c.at} durationInFrames={Math.max(1, Math.round((c.fx.duration ?? 1) * FPS))} layout="none">
           <Audio src={staticFile(c.fx.file)} volume={Math.min(1, c.gain)} />
@@ -277,7 +298,7 @@ export function Film({ cutId }: { cutId: string }) {
         </Sequence>
       ))}
       {/* the film is an example: say so on the first frame of every cut */}
-      <Sequence from={0} durationInFrames={Math.round(2.5 * FPS)} layout="none">
+      <Sequence from={0} durationInFrames={built.frames} layout="none">
         <ExampleTag v={v} first={built.segs[0].beat.id !== "B01"} />
       </Sequence>
       <AudioLayer built={built} />
@@ -286,10 +307,9 @@ export function Film({ cutId }: { cutId: string }) {
 }
 
 function ExampleTag({ v, first }: { v: boolean; first: boolean }) {
-  const f = useCurrentFrame();
   if (!first) return null; // B01 says it in its own type
-  const o = interpolate(f, [55, 75], [1, 0], clamp);
-  return <div style={{ position: "absolute", left: v ? 72 : 48, top: v ? 270 : 40, fontFamily: FONT, fontSize: v ? 28 : 24, color: C.mist, opacity: 0.8 * o }}>{EXAMPLE_LABEL}</div>;
+  // cuts that don't open on B01 (the teaser): a small persistent corner tag
+  return <div style={{ position: "absolute", left: v ? 72 : 48, top: v ? 110 : 40, fontFamily: FONT, fontSize: v ? 26 : 24, color: C.mist, opacity: 0.7 }}>{EXAMPLE_LABEL}</div>;
 }
 
 export const v2Frames = (cutId: string) => buildV2(cutId).frames;

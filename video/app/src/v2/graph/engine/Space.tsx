@@ -5,7 +5,7 @@
 import React, { createContext, useContext } from "react";
 import { AbsoluteFill } from "remotion";
 import { C, FONT } from "../../../theme";
-import { Basis, V3, dof, project, toCam, qbez, clamp01, rnd, lerp } from "./math";
+import { Basis, V3, dof, project, toCam, qbez, clamp01, rnd, lerp, LABELS } from "./math";
 
 export const G = {
   mint: C.mint,
@@ -88,7 +88,7 @@ export const Node: React.FC<NodeProps> = ({ pos, r = 12, color = G.mist, glow = 
   if (p.x < -H || p.x > b.W + H || p.y < -H || p.y > b.H + H) return null;
   const fs = Math.max(24, Math.min(54, 38 * Math.sqrt(p.s) * labelScale));
   const col = dim > 0 ? mixHex(color, "#5A6390", dim) : color;
-  const la = labelOpacity * clamp01((p.s - 0.12) * 4) * clamp01(1 - blur / 9);
+  const la = labelOpacity * LABELS.mul * clamp01((p.s - 0.12) * 4) * clamp01(1 - blur / 9);
   const lblPos: React.CSSProperties =
     labelSide === "right" ? { left: R + 14 + fs * 0.2, top: 0, transform: "translateY(-50%)", textAlign: "left" }
     : labelSide === "left" ? { right: R + 14 + fs * 0.2, top: 0, transform: "translateY(-50%)", textAlign: "right" }

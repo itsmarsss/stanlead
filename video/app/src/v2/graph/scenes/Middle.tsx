@@ -39,6 +39,27 @@ const CARD_DX = [0, -150, 150];
 const CARD_DY = [-420, -250, -250];
 const TPOS = (sink = 0): V3[] => [MAYA, devPos(sink), LENA];
 
+/** The paste moment. Fades in over the last 0.5 s of B03 (t = -0.5..0 on B04's clock). */
+export const InputCard: React.FC<{ t: number; W: number; H: number }> = ({ t, W, H }) => {
+  const inputO = fade(t, -0.5, 0) * (1 - fade(t, 2.3, 2.9));
+  if (inputO <= 0) return null;
+  const url = RUN.me.store;
+  const goal = RUN.goalTyped;
+  const nUrl = Math.round(url.length * ramp(t, 0.35, 1.15, E.soft));
+  const nGoal = Math.round(goal.length * ramp(t, 1.2, 2.0, E.soft));
+  return (
+    <div style={{ position: "absolute", left: W / 2, top: H * 0.46, zIndex: 300003, transform: `translate(-50%,-50%) scale(${0.94 + 0.06 * inputO - fade(t, 2.3, 2.9) * 0.15})`, opacity: inputO, fontFamily: G.font }}>
+      <div style={{ width: Math.min(900, W - 80), boxSizing: "border-box", padding: "30px 40px", borderRadius: 34, background: "linear-gradient(155deg, rgba(190,200,255,0.22), rgba(60,70,170,0.2))", border: "1.5px solid rgba(220,225,255,0.35)", boxShadow: "0 30px 90px rgba(0,0,0,0.5)", color: G.mist }}>
+        <div style={{ fontSize: 22, fontWeight: 600, color: G.purpleSoft }}>Your Stan Store</div>
+        <div style={{ fontSize: 46, fontWeight: 700, marginTop: 6, letterSpacing: "-0.02em", minHeight: 58 }}>{url.slice(0, nUrl)}<span style={{ opacity: nUrl < url.length && t < 1.2 ? 1 : 0, color: G.mint }}>|</span></div>
+        <div style={{ height: 1, background: "rgba(255,255,255,0.15)", margin: "20px 0" }} />
+        <div style={{ fontSize: 22, fontWeight: 600, color: G.purpleSoft }}>Your goal</div>
+        <div style={{ fontSize: 40, fontWeight: 650, marginTop: 6, minHeight: 50 }}>{goal.slice(0, nGoal)}<span style={{ opacity: t > 1.2 && nGoal < goal.length ? 1 : 0, color: G.mint }}>|</span></div>
+      </div>
+    </div>
+  );
+};
+
 // ─── Beat 4 · Research their side ──────────────────────────────────────────────────────────
 const LINE_A: V3 = [700, -200, -700];
 const LINE_B: V3 = [1650, -460, 2500];
@@ -51,17 +72,12 @@ const CARDS = PAGES.map((d, i) => {
 export const Beat04 = makeBeat("b04", ({ t, gt, fallbackUI, type }) => {
   const cam = withDrift(camAt([at(0, POSE.title), at(2.6, POSE.dive0, E.inOut), at(8.8, POSE.arrive, E.cam), at(15, POSE.targets, E.soft)], t), gt, 0.5);
   const b = basis(cam);
-  const inputO = fade(t, 0.15, 0.6) * (1 - fade(t, 2.3, 2.9));
-  const url = RUN.me.store;
-  const goal = RUN.goalTyped;
-  const nUrl = Math.round(url.length * ramp(t, 0.35, 1.15, E.soft));
-  const nGoal = Math.round(goal.length * ramp(t, 1.2, 2.0, E.soft));
   const glow = ramp(t, 9.2, 10.4, E.inOut);
   const space = (
     <Space basis={b}>
       <Dust t={gt} center={[1100, -300, 2000]} spread={[6000, 3600, 11000]} count={260} />
       <Node pos={KAY} r={13} color={G.mint} glow={0.8} />
-      <Cluster gt={gt} opacity={0.75 + 0.25 * fade(t, 3, 8)} labels={ramp(t, 7.4, 8.8)} threads={0.6 + 0.4 * ramp(t, 3.6, 9.2, E.inOut)} targetGlow={glow} />
+      <Cluster gt={gt} opacity={0.75 + 0.25 * fade(t, 3, 8)} labels={ramp(t, 7.4, 8.8) * (fallbackUI ? 1 : 1 - ramp(t, 9.2, 9.7))} threads={0.6 + 0.4 * ramp(t, 3.6, 9.2, E.inOut)} targetGlow={glow} />
       {CARDS.map((c, i) => {
         const CW = 660, CH = 270;
         const Z = toCam(b, c.pos)[2];
@@ -78,17 +94,7 @@ export const Beat04 = makeBeat("b04", ({ t, gt, fallbackUI, type }) => {
   );
   const front = (
     <>
-      {inputO > 0 && (
-        <div style={{ position: "absolute", left: b.W / 2, top: b.H * 0.46, zIndex: 300003, transform: `translate(-50%,-50%) scale(${0.94 + 0.06 * inputO - fade(t, 2.3, 2.9) * 0.15})`, opacity: inputO }}>
-          <div style={{ width: Math.min(900, b.W - 80), boxSizing: "border-box", padding: "30px 40px", borderRadius: 34, background: "linear-gradient(155deg, rgba(190,200,255,0.22), rgba(60,70,170,0.2))", border: "1.5px solid rgba(220,225,255,0.35)", boxShadow: "0 30px 90px rgba(0,0,0,0.5)", color: G.mist }}>
-            <div style={{ fontSize: 22, fontWeight: 600, color: G.purpleSoft }}>Your Stan Store</div>
-            <div style={{ fontSize: 46, fontWeight: 700, marginTop: 6, letterSpacing: "-0.02em" }}>{url.slice(0, nUrl)}<span style={{ opacity: nUrl < url.length && t < 1.2 ? 1 : 0, color: G.mint }}>|</span></div>
-            <div style={{ height: 1, background: "rgba(255,255,255,0.15)", margin: "20px 0" }} />
-            <div style={{ fontSize: 22, fontWeight: 600, color: G.purpleSoft }}>Your goal</div>
-            <div style={{ fontSize: 40, fontWeight: 650, marginTop: 6, minHeight: 50 }}>{goal.slice(0, nGoal)}<span style={{ opacity: t > 1.2 && nGoal < goal.length ? 1 : 0, color: G.mint }}>|</span></div>
-          </div>
-        </div>
-      )}
+      <InputCard t={t} W={b.W} H={b.H} />
       {type && <StepLabel n={1} text="who can say yes" t={t} at={9.4} />}
     </>
   );
@@ -107,7 +113,7 @@ export const Beat05 = makeBeat("b05", ({ t, gt, fallbackUI, type }) => {
   const space = (
     <Space basis={b}>
       <Dust t={gt} center={[1100, -300, 2000]} spread={[6000, 3600, 11000]} count={260} />
-      <Cluster gt={gt} labels={1} threads={1} targetGlow={1} devSink={sink} />
+      <Cluster gt={gt} labels={fallbackUI ? 1 : 0} threads={1} targetGlow={1} devSink={sink} />
       {fallbackUI && TPOS(sink).map((p, i) => <TargetCard3D key={i} pos={p} i={i} rise={1} fill={1} sink={i === STALE.index ? sink : 0} stamp={i === STALE.index ? stamp : 0} />)}
     </Space>
   );
@@ -133,7 +139,7 @@ export const Beat06 = makeBeat("b06", ({ t, gt, fallbackUI, type }) => {
   const cam = withDrift(camAt([
     // shatter lands on t = 4.0 (the music hit); 9.4–11.6 is kept calm for the editor's live-run insert
     at(0, POSE.stale), at(1.9, POSE.gatePage, E.cam), at(3.0, { ...POSE.gatePage, pos: [2330, -985, 4430] }, E.soft),
-    at(3.85, POSE.gateBreak, E.inOut), at(13, { ...POSE.gateBreak, pos: [2100, -470, 4300] }, E.soft),
+    at(3.85, POSE.gateBreak, E.inOut), at(13, { ...POSE.gateBreak, pos: [2060, -420, 4080], look: [2150, -380, 5870], roll: -0.015 }, E.inOut),
   ], t), gt, 0.45);
   // 9:16: back off for the break so Maya and Lena both stay in the narrow frame
   if (vertical()) cam.pos = [cam.pos[0], cam.pos[1], cam.pos[2] - 900 * ramp(t, 3.1, 3.9, E.inOut)];
@@ -173,7 +179,7 @@ export const Beat06 = makeBeat("b06", ({ t, gt, fallbackUI, type }) => {
               const scanning = k > 0 && k < 1;
               return (
                 <div key={i} style={{ fontSize: 29, lineHeight: 1.36, padding: "6px 14px", borderRadius: 10, position: "relative", transformOrigin: "0 50%", transform: scanning ? "scale(1.04)" : undefined,
-                  background: scanning ? rgba(G.mint, 0.16) : "transparent", color: k >= 1 ? "rgba(242,244,248,0.5)" : "rgba(242,244,248,0.9)" }}>
+                  background: scanning ? "rgba(255,255,255,0.10)" : "transparent", color: k >= 1 ? "rgba(242,244,248,0.5)" : "rgba(242,244,248,0.9)" }}>
                   {line}
                   {k >= 1 && <span style={{ position: "absolute", right: -6, top: 4, fontSize: 22, fontWeight: 800, color: G.red, opacity: ramp(k, 0.99, 1) }}>✕</span>}
                 </div>
@@ -181,7 +187,7 @@ export const Beat06 = makeBeat("b06", ({ t, gt, fallbackUI, type }) => {
             })}
           </div>
           {/* scan bar */}
-          {scan > 0 && scan < 1 && <div style={{ position: "absolute", left: 0, right: 0, top: 140 + scan * (PH - 170), height: 3, background: G.mint, boxShadow: `0 0 24px ${G.mint}`, opacity: 0.8 }} />}
+          {scan > 0 && scan < 1 && <div style={{ position: "absolute", left: 0, right: 0, top: 140 + scan * (PH - 170), height: 3, background: "#ffffff", boxShadow: "0 0 20px rgba(255,255,255,0.8)", opacity: 0.75 }} />}
         </div>
       </Plane>
     </Space>
@@ -202,13 +208,18 @@ export const Beat06 = makeBeat("b06", ({ t, gt, fallbackUI, type }) => {
       )}
       {flash > 0.01 && <div style={{ position: "absolute", left: mp.x - 500, top: mp.y - 500, width: 1000, height: 1000, zIndex: 300000, borderRadius: "50%", mixBlendMode: "plus-lighter", background: `radial-gradient(circle, ${rgba("#ffffff", 0.7 * flash)} 0%, ${rgba(G.red, 0.35 * flash)} 25%, transparent 60%)` }} />}
       {type && fallbackUI && (
-        <div style={{ position: "absolute", left: 0, right: 0, top: b.H - (vertical() ? 420 : 220), zIndex: 300003, display: "flex", justifyContent: "center" }}>
+        <div style={{ position: "absolute", left: 0, right: 0, top: b.H - (vertical() ? 520 : 250), zIndex: 300003, display: "flex", flexDirection: "column", alignItems: "center", gap: 22 }}>
+          {/* the rule, stated neutrally: nothing here "passes" */}
+          <div style={{ fontSize: 40, fontWeight: 700, color: G.mist, letterSpacing: "-0.02em", opacity: ramp(t, 5.2, 5.8, E.expo), transform: `translateY(${(1 - ramp(t, 5.2, 5.8, E.expo)) * 20}px)` }}>A link survives only with:</div>
           <div style={{ display: "flex", gap: 22, flexWrap: "wrap", justifyContent: "center", maxWidth: b.W - 80 }}>
             {REJECTED.rule.map((r, i) => {
-              const k = ramp(t, 5.4 + i * 0.3, 6.2 + i * 0.3, E.expo);
+              const k = ramp(t, 5.6 + i * 0.3, 6.4 + i * 0.3, E.expo);
+              const breathe = 0.5 + 0.5 * Math.sin(gt * 1.6 + i * 1.1); // slow glow so the hold never freezes
               return (
                 <div key={i} style={{ opacity: k, transform: `translateY(${(1 - k) * 30}px)` }}>
-                  <Chip color={G.mint} style={{ fontSize: 40, padding: "16px 32px" }}><span style={{ color: G.mint, fontWeight: 800 }}>✓</span>{r}</Chip>
+                  <Chip color={G.purpleSoft} style={{ fontSize: 38, padding: "14px 30px", boxShadow: `0 0 ${18 + breathe * 22}px ${rgba(G.purpleSoft, 0.12 + breathe * 0.16)}, 0 12px 30px rgba(0,0,0,0.35)` }}>
+                    <span style={{ display: "inline-block", width: 22, height: 22, borderRadius: 11, border: `3px solid ${G.purpleSoft}`, boxSizing: "border-box" }} />{r}
+                  </Chip>
                 </div>
               );
             })}
