@@ -5,7 +5,7 @@ import { SEARCH_BASE } from "../../../lib/agent-guard";
 import { listPeople, savePerson, type Closeness, type CrmPerson } from "../api";
 import { $ } from "../dom";
 import { loadHelpers, loadSettings, type Settings } from "../settings";
-import type { SiteAllow } from "../scout-plan";
+import { originsFor, type SiteAllow } from "../scout-plan";
 import type { AgentEvent, AgentState, Counts, Line } from "./agent";
 import { forgetPerson } from "./api";
 import { buildTasks, MAX_STEPS, type Kept, type Mission, type Task } from "./plan";
@@ -20,7 +20,6 @@ let allow: SiteAllow = {};
 let people: CrmPerson[] = [];
 
 const mission = (): Mission => (document.querySelector<HTMLInputElement>("input[name=mission]:checked")?.value ?? "enrich") as Mission;
-const hostPattern = (u: string) => { try { return `*://*.${new URL(u).hostname.replace(/^www\./, "")}/*`; } catch { return ""; } };
 
 function tasks(): Task[] {
   const m = mission();
@@ -57,14 +56,27 @@ async function load(): Promise<void> {
 
 // ---- Transcript and results ----
 
+const hostOf = (u?: string) => { try { return u ? new URL(u).hostname.replace(/^www\./, "") : ""; } catch { return ""; } };
+const BADGE: Record<string, string> = { error: "!", done: "✓", update: "✓", nudge: "?" };
+const KIND_OF: Record<string, string> = { page: "Browsing", update: "Verified", error: "Stopped or refused", done: "Session", nudge: "Needs you" };
+
+/** One transcript row, in the side panel's log style: badge, kind and host, the line, a status dot. */
 function line(l: Line): void {
   empty.hidden = true;
-  const li = document.createElement("li");
-  li.className = l.cls;
-  if (l.url && /^https?:/.test(l.url)) {
-    const a = Object.assign(document.createElement("a"), { href: l.url, target: "_blank", rel: "noopener", textContent: l.text });
-    li.append(a);
-  } else li.textContent = l.text;
+  const host = hostOf(l.url);
+  const li = Object.assign(document.createElement("li"), { className: `entry ${l.cls}`.trim() });
+  const ini = Object.assign(document.createElement("span"), { className: "ini", textContent: BADGE[l.cls] ?? (host ? host[0].toUpperCase() : "·") });
+  ini.setAttribute("aria-hidden", "true");
+  const body = Object.assign(document.createElement("div"), { className: "entry-body" });
+  const meta = Object.assign(document.createElement("span"), { className: "meta", textContent: host ? `${KIND_OF[l.cls] ?? "Step"} · ${host}` : KIND_OF[l.cls] ?? "Step" });
+  const text: HTMLElement = l.url && /^https?:/.test(l.url)
+    ? Object.assign(document.createElement("a"), { href: l.url, target: "_blank", rel: "noopener" })
+    : document.createElement("span");
+  text.className = "line"; text.textContent = l.text; text.title = l.text;
+  body.append(meta, text);
+  const dot = Object.assign(document.createElement("span"), { className: "sdot" });
+  dot.setAttribute("aria-hidden", "true");
+  li.append(ini, body, dot);
   log.append(li);
   li.scrollIntoView({ block: "nearest" });
 }
@@ -73,24 +85,24 @@ const KIND: Record<Kept["kind"], string> = { lead: "Lead", connection: "Connecti
 
 function result(k: Kept): void {
   $("results-empty").hidden = true;
-  const li = document.createElement("li");
-  li.className = "card";
+  const li = Object.assign(document.createElement("li"), { className: "result" });
   const role = [k.title, k.org].filter(Boolean).join(" · ");
   const who = Object.assign(document.createElement("div"), { className: "who" });
-  who.append(Object.assign(document.createElement("span"), { className: "tag", textContent: `${KIND[k.kind]} ` }), document.createTextNode(k.name + (role ? ` · ${role}` : "")));
+  who.append(Object.assign(document.createElement("span"), { className: "chip", textContent: KIND[k.kind] }), document.createTextNode(k.name));
+  if (role) who.append(Object.assign(document.createElement("span"), { className: "role", textContent: role }));
   li.append(who);
   if (k.kind === "connection") li.append(Object.assign(document.createElement("div"), { className: "small muted", textContent: `Publicly connected to ${k.otherName}. Not someone you know until you say so.` }));
   li.append(Object.assign(document.createElement("blockquote"), { textContent: `"${k.quote}"` }));
-  const src = Object.assign(document.createElement("a"), { href: k.url, target: "_blank", rel: "noopener", className: "small", textContent: `Source: ${new URL(k.url).hostname.replace(/^www\./, "")}` });
+  const src = Object.assign(document.createElement("a"), { href: k.url, target: "_blank", rel: "noopener", className: "src", textContent: `Source: ${hostOf(k.url)}` });
   const acts = Object.assign(document.createElement("div"), { className: "acts" });
   acts.append(src);
   if ((k.kind === "lead" || k.kind === "connection") && k.status === "saved") {
     const sel = document.createElement("select");
-    sel.className = "field small";
+    sel.className = "field";
     sel.setAttribute("aria-label", `How you know ${k.name}`);
     for (const [v, t] of [["meet", "Want to meet"], ["bit", "Know a bit"], ["well", "Know well"]]) sel.append(Object.assign(document.createElement("option"), { value: v, textContent: t }));
-    const save = Object.assign(document.createElement("button"), { type: "button", className: "btn btn-primary small", textContent: "Save" });
-    const dismiss = Object.assign(document.createElement("button"), { type: "button", className: "btn btn-ghost small", textContent: "Dismiss" });
+    const save = Object.assign(document.createElement("button"), { type: "button", className: "btn btn-primary btn-sm", textContent: "Save" });
+    const dismiss = Object.assign(document.createElement("button"), { type: "button", className: "btn btn-ghost", textContent: "Dismiss" });
     const note = Object.assign(document.createElement("span"), { className: "small muted" });
     save.addEventListener("click", async () => {
       const closeness: Closeness = sel.value === "well" ? 3 : sel.value === "bit" ? 2 : null;
@@ -124,15 +136,18 @@ function show(state: AgentState, text: string, c?: Counts): void {
   start.hidden = live; pause.hidden = state !== "running"; resume.hidden = state !== "paused"; stop.hidden = !live;
   for (const el of document.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input, select:not(.results select)")) el.disabled = live;
   status.textContent = text;
-  if (c) counter.textContent = `${c.verified} finding${c.verified === 1 ? "" : "s"} verified · ${c.dropped} dropped` + (c.tasks ? ` · task ${c.task} of ${c.tasks} · ${c.actions} page actions` : "");
+  if (c) {
+    const b = Object.assign(document.createElement("b"), { textContent: String(c.verified) });
+    counter.replaceChildren(b, ` finding${c.verified === 1 ? "" : "s"} verified · ${c.dropped} dropped` + (c.tasks ? ` · task ${c.task} of ${c.tasks} · ${c.actions} page action${c.actions === 1 ? "" : "s"}` : ""));
+  }
 }
 
-function ask(origin: string | null): void {
-  $("ask").hidden = !origin;
-  if (origin) $("ask-text").textContent = `Smart Scout wants to read ${origin.replace(/^\*:\/\/\*\.|\/\*$/g, "")}.`;
-  askOrigin = origin;
+let asking: string | null = null;
+function ask(url: string | null): void {
+  $("ask").hidden = !url;
+  if (url) $("ask-text").textContent = `Smart Scout wants to read ${hostOf(url)}.`;
+  asking = url;
 }
-let askOrigin: string | null = null;
 
 // ---- The worker ----
 
@@ -143,9 +158,9 @@ function handle(e: AgentEvent): void {
   else if (e.type === "line") line(e.line);
   else if (e.type === "found") result(e.kept);
 }
-port.onMessage.addListener((msg: AgentEvent | { type: "snapshot"; events: AgentEvent[]; asking: string | null } | { type: "ask"; origin: string | null }) => {
+port.onMessage.addListener((msg: AgentEvent | { type: "snapshot"; events: AgentEvent[]; asking: string | null } | { type: "ask"; url: string | null }) => {
   if (msg.type === "snapshot") { msg.events.forEach(handle); ask(msg.asking); }
-  else if (msg.type === "ask") ask(msg.origin);
+  else if (msg.type === "ask") ask(msg.url);
   else handle(msg);
 });
 
@@ -154,7 +169,8 @@ start.addEventListener("click", async () => {
   if (!t.length) return;
   // Permissions first, before any other await, so the request still counts as this click.
   const wantAll = allSites.checked;
-  const origins = [...new Set([hostPattern(SEARCH_BASE), `${settings.base}/*`, ...t.map(x => hostPattern(x.firstUrl)), ...(wantAll ? ALL_SITES : [])])].filter(Boolean);
+  // Explicit https:// and http:// patterns: Chrome grants only patterns inside the manifest's optional hosts.
+  const origins = [...new Set([...originsFor([{ url: SEARCH_BASE }, ...t.map(x => ({ url: x.firstUrl }))]), `${settings.base}/*`, ...(wantAll ? ALL_SITES : [])])];
   const hadAll = wantAll ? chrome.permissions.contains({ origins: ALL_SITES }) : Promise.resolve(true);
   const granted = await chrome.permissions.request({ permissions: ["tabs", "tabGroups"], origins });
   if (!granted) { status.textContent = "Smart Scout needs those permissions to open pages. Nothing was opened."; return; }
@@ -167,9 +183,8 @@ pause.addEventListener("click", () => port.postMessage({ type: "pause" }));
 resume.addEventListener("click", () => port.postMessage({ type: "resume" }));
 stop.addEventListener("click", () => port.postMessage({ type: "stop" }));
 $("ask-allow").addEventListener("click", async () => {
-  const origin = askOrigin;
-  if (!origin) return;
-  const ok = await chrome.permissions.request({ origins: [origin] });
+  if (!asking) return;
+  const ok = await chrome.permissions.request({ origins: originsFor([{ url: asking }]) });
   port.postMessage({ type: "site", ok });
 });
 $("ask-skip").addEventListener("click", () => port.postMessage({ type: "site", ok: false }));

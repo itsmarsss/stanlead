@@ -3,6 +3,7 @@
 // "StanLead Scout" group and streams the transcript back. The open port keeps the worker alive
 // (smart.html also pings it); closing smart.html stops the session. Nothing runs on a timer.
 import { HttpError } from "../api";
+import { originsFor } from "../scout-plan";
 import { loadHelpers, loadSettings } from "../settings";
 import { SmartAgent, type AgentEvent } from "./agent";
 import { agentStep } from "./api";
@@ -20,7 +21,7 @@ let backlog: AgentEvent[] = [];
 let answer: ((ok: boolean) => void) | null = null;
 let asking: string | null = null;
 
-function broadcast(e: AgentEvent | { type: "ask"; origin: string | null }) {
+function broadcast(e: AgentEvent | { type: "ask"; url: string | null }) {
   if (e.type !== "ask") backlog = [...backlog, e].slice(-300);
   for (const p of ports) { try { p.postMessage(e); } catch { ports.delete(p); } }
 }
@@ -41,7 +42,6 @@ function waitLoaded(tabId: number): Promise<void> {
   });
 }
 
-const originOf = (url: string) => { try { return `*://*.${new URL(url).hostname.replace(/^www\./, "")}/*`; } catch { return ""; } };
 
 /** One session's browser: a single tab in the Scout group, reused across a task's pages. */
 function browser(windowId?: number) {
@@ -94,11 +94,11 @@ async function start(msg: Start) {
   const ctl = new AbortController();
   const a = new SmartAgent({
     open: b.open, back: b.back, observe: b.observe, scroll: b.scroll, close: b.close,
-    canRead: url => chrome.permissions.contains({ origins: [originOf(url)] }),
+    canRead: url => chrome.permissions.contains({ origins: originsFor([{ url }]) }).catch(() => false),
     askSite: url => new Promise<boolean>(resolve => {
-      asking = originOf(url);
-      answer = ok => { answer = null; asking = null; broadcast({ type: "ask", origin: null }); resolve(ok); };
-      broadcast({ type: "ask", origin: asking });
+      asking = url;
+      answer = ok => { answer = null; asking = null; broadcast({ type: "ask", url: null }); resolve(ok); };
+      broadcast({ type: "ask", url });
     }),
     step: req => agentStep(settings.base, settings.owner, req, ctl.signal),
     sleep,

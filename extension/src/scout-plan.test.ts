@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { blockedSiteOf, buildQueue, detectWall, isPublicPage, MAX_GAP_MS, MIN_GAP_MS, nextGap, originsFor } from "./scout-plan";
+import { blockedSiteOf, buildQueue, detectWall, isPublicPage, MAX_GAP_MS, MIN_GAP_MS, nextGap, originsFor, planMessage } from "./scout-plan";
+import manifest from "../static/manifest.json";
 
 const person = (personKey: string, urls: string[], lastSeen = 1) => ({ personKey, name: personKey, urls, lastSeen });
 
@@ -51,7 +52,19 @@ describe("buildQueue", () => {
   });
 
   it("asks Chrome for exactly the origins it will visit", () => {
-    expect(originsFor(buildQueue(people))).toEqual(["*://*.getsubmarine.com/*", "*://*.cole.dev/*", "*://*.github.com/*"]);
+    expect(originsFor(buildQueue(people))).toEqual([
+      "https://*.getsubmarine.com/*", "http://*.getsubmarine.com/*", "https://*.cole.dev/*", "http://*.cole.dev/*", "https://*.github.com/*", "http://*.github.com/*",
+    ]);
+  });
+
+  it("asks only for patterns inside the manifest's optional host permissions (Chrome refuses anything else)", () => {
+    const allowed = manifest.optional_host_permissions.map(p => p.split("://")[0]);
+    const origins = originsFor([{ url: "https://cole.dev/" }, { url: "http://www.example.org/a" }]);
+    expect(origins.length).toBeGreaterThan(0);
+    for (const o of origins) {
+      expect(o).not.toMatch(/^\*:/);
+      expect(allowed).toContain(o.split("://")[0]);
+    }
   });
 });
 
@@ -75,5 +88,27 @@ describe("pace and walls", () => {
   it("lets ordinary pages through, even with a Sign in link or the word captcha deep in a long post", () => {
     expect(detectWall(page("A new chapter · Cole Ashworth", `Sign in\nAbout\n${"I wrote about my move to Lightspeed. ".repeat(100)}`))).toBeNull();
     expect(detectWall(page("Why captcha UX is broken", `${"long essay ".repeat(400)} captcha`))).toBeNull();
+  });
+});
+
+describe("plan message", () => {
+  const ctx = { owner: "https://github.com/me", base: "http://localhost:3000" };
+  it("says what will be opened", () => {
+    const people = [person("a", ["https://a.dev"]), person("b", ["https://b.dev", "https://github.com/b"])];
+    expect(planMessage(people, buildQueue(people), ctx)).toBe("3 pages for 2 of your 2 saved people, on 3 sites.");
+  });
+  it("says why there's nothing to scout when every link is LinkedIn", () => {
+    const people = [person("a", ["https://www.linkedin.com/in/a"]), person("b", ["https://linkedin.com/in/b"])];
+    expect(planMessage(people, buildQueue(people), ctx)).toBe("Nothing to scout: your saved people only have LinkedIn links, which Scout skips. Add a personal site or GitHub, or allow LinkedIn in Options.");
+  });
+  it("names every skipped social site", () => {
+    const people = [person("a", ["https://www.linkedin.com/in/a", "https://instagram.com/a"])];
+    expect(planMessage(people, buildQueue(people), ctx)).toMatch(/only have LinkedIn and Instagram links.*allow those sites in Options/);
+  });
+  it("says no one is saved under this link (an owner mismatch shows here)", () => {
+    expect(planMessage([], [], ctx)).toMatch(/no one is saved under https:\/\/github.com\/me on http:\/\/localhost:3000/);
+  });
+  it("says when no one has a public web page", () => {
+    expect(planMessage([person("a", ["http://localhost:3000/x"])], [], ctx)).toMatch(/none of your saved people has a public web page/);
   });
 });
