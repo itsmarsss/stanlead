@@ -92,7 +92,7 @@ export function Transcript({ items, label = "Your answers so far" }: { items: Tr
   return (
     <ol ref={list} aria-label={label} className="flex flex-col gap-2">
       {items.map(t => (
-        <li key={t.key} data-t className={`flex items-center justify-end gap-3 ${t.ahead ? "opacity-70" : ""}`}>
+        <li key={t.key} data-t data-ahead={t.ahead || undefined} className="flex items-center justify-end gap-3 [&[data-ahead]_.reply]:border-dashed">
           <span className="min-w-0 shrink truncate text-[13px] font-semibold text-muted">{t.question}</span>
           {t.onJump ? (
             <button type="button" onClick={t.onJump} aria-label={`${t.question}: ${t.answer || "skipped"}. Edit`}
