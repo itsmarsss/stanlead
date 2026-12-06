@@ -107,3 +107,73 @@ Each direction folder (`a-warm-s/`, `b-intro-bubble/`, `c-door-ajar/`, `d-sl-mon
 4. **Other places that draw the old arch or use the old magenta `#D61F69`:**
    `app/opengraph-image.tsx`, `app/c/[id]/opengraph-image.tsx`, `extension/static/styles.css` and
    `dev/demo/deck.html`. Swap them to the same paths and colours when the app changes.
+
+## Round two (minimal)
+
+Round one was rejected as too busy (dots plus arcs plus a spark, chains, doors, monograms with
+arrows). Round two lives in `dev/brand/minimal/` and leaves round one untouched. Open
+`dev/brand/minimal/index.html` to see all eight marks at 16, 24, 32, 64 and 128 px on light and
+dark, the real 16 px render blown up, a favicon tab strip, and the top three in the app's top bar
+(`preview.png` is a 1440×1400 screenshot of it).
+
+Rules: one or two geometric shapes, one colour plus at most one yellow dot, no outlines, no
+gradients, nothing thinner than 1/8 of the mark, no text in the mark.
+
+### Pick: Lead corner
+
+![Lead corner](minimal/1-l-lead/mark.svg)
+
+A white L (for Lead) with one yellow dot in its corner: the one person you are trying to reach. Two
+shapes, and it is the clearest of the eight at 16 px.
+
+| Rank | Mark | 16 px |
+|---|---|---|
+| 1 | Lead corner: an L with one yellow dot | holds; the clearest |
+| 2 | Open door: a circle with an arched doorway cut in | holds |
+| 3 | Geometric s: a lowercase s from two ellipse arcs | holds, but it is a letter, not a symbol |
+| 4 | Lead line: a dot ahead of a rising bar | holds; the dot gets small |
+| 5 | Quarter turn: one thick turning arrow | holds; generic |
+| 6 | Overlap: two circles, overlap in yellow | weak; merges into a pill, and close to a well-known card logo |
+| 7 | Half-round S: two offset half-discs | breaks; thins into a squiggle (cut) |
+| 8 | Step up: two stacked chevrons | breaks; the chevrons merge (cut) |
+
+Wordmark: "StanLead" in [Inter Tight](https://fonts.google.com/specimen/Inter+Tight) 700, tracking
+-0.035em, one colour (ink `#14122B` on light, white on dark). No two-colour split.
+
+Each `dev/brand/minimal/<rank>-<name>/` folder holds `mark.svg` (128×128 violet tile, `rx="28"`),
+`mark-dark.svg` (tile lifted to `#6A5BFF`), `mark-16.svg` and `mark-16-dark.svg` (the same drawing
+at 16 px; these marks need no separate small cut), `glyph.svg` and `glyph-dark.svg` (bare glyph in
+`#5443EE` / `#9A8CFF`; on a light page the yellow dot turns violet because yellow on paper is
+1.44:1), and for the top three `lockup-light.svg` and `lockup-dark.svg` (236×64; imports Inter
+Tight).
+
+### To adopt Lead corner
+
+1. **Favicon / app icon.** Replace `app/icon.svg` with the contents of
+   `dev/brand/minimal/1-l-lead/mark.svg`.
+
+2. **Top-bar mark.** In `components/Brand.tsx`, replace the body of `Mark` with:
+
+   ```tsx
+   <svg viewBox="0 0 128 128" className={className} aria-hidden>
+     <rect width="128" height="128" rx="28" fill="var(--accent)" />
+     <path d="M34 30h22v46h38v22H40a6 6 0 0 1-6-6Z" fill="#fff" />
+     <circle cx="84" cy="44" r="13" fill="#FFD23F" />
+   </svg>
+   ```
+
+   and in `app/globals.css` set `--accent: #5443EE`, `--accent-strong: #4332D6`,
+   `--accent-soft: #EEECFF` (as in round one). In `Logo`, set the wordmark in Inter Tight 700 with
+   `tracking-[-0.035em]` and one colour (`text-ink`).
+
+3. **Extension icons.** From the repo root (macOS, Google Chrome installed):
+
+   ```sh
+   dev/brand/rasterise.sh minimal/1-l-lead extension/static
+   ```
+
+   This overwrites `extension/static/icon-16.png`, `icon-32.png`, `icon-48.png` and
+   `icon-128.png`. Rebuild the extension afterwards.
+
+4. **Other places** that draw the old arch or use `#D61F69`: `app/opengraph-image.tsx`,
+   `app/c/[id]/opengraph-image.tsx`, `extension/static/styles.css`, `dev/demo/deck.html`.
