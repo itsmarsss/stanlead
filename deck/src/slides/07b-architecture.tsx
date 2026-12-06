@@ -136,7 +136,7 @@ function Slide({ step }: SlideProps) {
 }
 
 const def: SlideDef = {
-  id: "architecture", title: "How it's built", section: "How it's built", steps: 4, dark: true, Slide,
+  id: "architecture", title: "How it's built", section: "How it's built", backup: true, steps: 4, dark: true, Slide,
   notes:
     "Under the hood it's one Next.js server: your Stan link and a goal come in from the web or by iMessage, and every model call, search and page read is cached, so runs replay exactly. " +
     "A run is eight steps, the second half after your taps. The model drafts in every one, and code checks six: targets and paths are scored in code, links are quote-checked, messages are linted and repaired. " +
