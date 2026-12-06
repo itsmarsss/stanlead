@@ -2,7 +2,7 @@ import { useRef } from "react";
 import type { SlideDef, SlideProps } from "../deck/types";
 import { gsap, reducedMotion, SplitText, useGSAP, useStepTimeline } from "../deck/timeline";
 import {
-  CACHE, CHIP, CY, GATE, INPUT, OUT, OUTS, P, PROV, PROVIDERS, PROV_W, RES, ROW_Y, SRV, STEPS, chipX, provX,
+  CACHE, CHIP, CY, PHASE_DY, GATE, INPUT, OUT, OUTS, P, PROV, PROVIDERS, PROV_W, RES, ROW_Y, SRV, STEPS, chipX, provX,
 } from "./architecture/geo";
 import { buildIdle } from "./architecture/idle";
 import "./architecture/architecture.css";
@@ -12,15 +12,8 @@ import "./architecture/architecture.css";
 // s2 the honesty gate (verify.ts) and the one SQLite cache, s3 SSE out to three surfaces and
 // the user's taps looping back into phase 2. Facts from README "Architecture" and lib/.
 
-const SPARK = "M0 -10 C1.2 -3 3 -1.2 10 0 C3 1.2 1.2 3 0 10 C-1.2 3 -3 1.2 -10 0 C-3 -1.2 -1.2 -3 0 -10Z";
-
-function Mark({ ai }: { ai: boolean }) {
-  return ai ? (
-    <span className="a-mark ai">
-      <svg width={22} height={22} viewBox="-11 -11 22 22" style={{ position: "static" }}><path d={SPARK} fill="var(--purple-soft)" /></svg>
-    </span>
-  ) : <span className="a-mark code">{"{}"}</span>;
-}
+// Model-driven steps are solid purple; code is mint outline, like the verify.ts gate.
+const Swatch = ({ ai }: { ai: boolean }) => <i className={`a-sw${ai ? "" : " code"}`} />;
 
 const chev = (x: number, y: number, dir: "r" | "d") =>
   dir === "r" ? `M${x - 12} ${y - 11} L${x} ${y} L${x - 12} ${y + 11}` : `M${x - 11} ${y - 12} L${x} ${y} L${x + 11} ${y - 12}`;
@@ -46,7 +39,9 @@ function Slide({ step }: SlideProps) {
     // s0 · the spine
     tl.from(q(".a-k"), { y: 16, autoAlpha: 0, duration: 0.5 }, 0)
       .from(split.words, { yPercent: 70, autoAlpha: 0, filter: "blur(10px)", duration: 0.8, stagger: 0.07, ease: "power4.out" }, 0.05)
-      .from(q(".a-diagram"), { rotateX: 16, y: 70, transformPerspective: 1800, transformOrigin: "50% 100%", duration: 1.2, ease: "power4.out" }, 0.1)
+      // Until the cache row arrives (s2) the diagram sits lower, centred in the space under the headline.
+      .fromTo(q(".a-diagram"), { rotateX: 16, y: 170, transformPerspective: 1800, transformOrigin: "50% 100%" },
+        { rotateX: 0, y: 90, duration: 1.2, ease: "power4.out" }, 0.1)
       .from(q(".a-bg"), { autoAlpha: 0, duration: 1.2 }, 0.1)
       .from(q(".a-input"), { x: -50, autoAlpha: 0, scale: 0.9, duration: 0.7, ease: "back.out(1.6)" }, 0.3)
       .from(draw(".a-e-in"), { drawSVG: "0%", duration: 0.45, ease: "power2.inOut" }, 0.7)
@@ -63,12 +58,12 @@ function Slide({ step }: SlideProps) {
       .from(q(".a-srv-head"), { y: -14, autoAlpha: 0, duration: 0.5 }, "<0.2")
       .from(q(".a-phase"), { x: -20, autoAlpha: 0, stagger: 0.12, duration: 0.5 }, "<0.1")
       .from(q(".a-chip"), { y: 26, scale: 0.7, autoAlpha: 0, stagger: 0.06, duration: 0.6, ease: "back.out(2)" }, "<0.05")
-      .from(q(".a-chip .a-mark"), { scale: 0, rotate: -90, stagger: 0.05, duration: 0.7, ease: "elastic.out(1, 0.55)" }, "<0.35")
       .from(q(".a-legend > span"), { y: 10, autoAlpha: 0, stagger: 0.12, duration: 0.45 }, "<0.3")
       .addLabel("s1");
 
     // s2 · the gate, and one cache
-    tl.from(q(".a-gate"), { scaleY: 0, transformOrigin: "50% 50%", duration: 0.7, ease: "power4.out" })
+    tl.to(q(".a-diagram"), { y: 0, duration: 0.6, ease: "power3.inOut" })
+      .from(q(".a-gate"), { scaleY: 0, transformOrigin: "50% 50%", duration: 0.7, ease: "power4.out" }, "-=0.2")
       .fromTo(q(".a-gate-glow"), { opacity: 0 }, { opacity: 0.45, duration: 0.6 }, "<0.2")
       .from(q(".a-gate-lab"), { y: 14, autoAlpha: 0, duration: 0.5 }, "<0.1")
       .from(q(".a-cap1 > *"), { y: 20, autoAlpha: 0, stagger: 0.12, duration: 0.55 }, "<0.15")
@@ -125,7 +120,7 @@ function Slide({ step }: SlideProps) {
           <g fill="none" stroke="var(--purple-soft)" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
             <path className="a-chev-in" d={chev(SRV.x - 4, CY, "r")} />
             <path className="a-chev-out" d={chev(OUT.x - 4, CY, "r")} />
-            <path className="a-chev-loop" d={chev(960, SRV.y - 12, "d")} />
+            <path className="a-chev-loop" d={chev(P.loopEnd.x, P.loopEnd.y, "d")} />
           </g>
 
           <g className="a-gate">
@@ -154,29 +149,28 @@ function Slide({ step }: SlideProps) {
           <div className="a-srv-head">
             <b>One Next.js server</b>
             <div className="a-legend">
-              <span><Mark ai />model drafts</span>
-              <span><Mark ai={false} />code</span>
+              <span><Swatch ai />model drafts</span>
+              <span><Swatch ai={false} />code decides</span>
             </div>
           </div>
-          <div className="a-phase" style={{ top: ROW_Y[0] - SRV.y - 54 }}><em>1</em>Runs on its own</div>
-          <div className="a-phase" style={{ top: ROW_Y[1] - SRV.y - 54 }}><em>2</em>After your taps</div>
+          <div className="a-phase" style={{ top: ROW_Y[0] - SRV.y - PHASE_DY }}><em>1</em>Runs on its own</div>
+          <div className="a-phase" style={{ top: ROW_Y[1] - SRV.y - PHASE_DY }}><em>2</em>After your taps</div>
         </div>
         {STEPS.map((s, i) => (
           <div key={s.name} className={`a-chip a-chip-${i}${s.ai ? "" : " code"}`}
             style={{ left: chipX(i), top: ROW_Y[i < 4 ? 0 : 1], width: CHIP.w, height: CHIP.h }}>
             <div className="a-glow" />
             <b className="a-name">{s.name}</b>
-            <Mark ai={s.ai} />
           </div>
         ))}
 
         {/* Gate label + captions */}
-        <div className="a-gate-lab a-abs" style={{ left: GATE.x - 120, top: GATE.bot + 18 }}>verify.ts</div>
-        <div className="a-cap a-cap1 a-abs" style={{ right: 120, top: CACHE.y + 34 }}>
+        <div className="a-gate-lab a-abs" style={{ left: GATE.x - 120, top: GATE.bot + 26 }}>verify.ts</div>
+        <div className="a-cap a-cap1 a-abs" style={{ right: 60, top: CACHE.y + 30 }}>
           <div>Quote-checked in code.</div>
           <div className="hl">Never bypassed.</div>
         </div>
-        <div className="a-cap a-cap2 a-abs" style={{ right: 120, top: CACHE.y + 34 }}>
+        <div className="a-cap a-cap2 a-abs" style={{ right: 60, top: CACHE.y + 30 }}>
           <div>Streams live over SSE.</div>
           <div className="hl">Runs on if you leave.</div>
         </div>
@@ -195,7 +189,7 @@ function Slide({ step }: SlideProps) {
             </div>
           </div>
         ))}
-        <div className="a-loop-lab a-abs" style={{ left: 1010, top: 246 }}>
+        <div className="a-loop-lab a-abs" style={{ left: P.loopEnd.x + 30, top: 232 }}>
           Your taps<span className="mono">POST /know</span>
         </div>
 
