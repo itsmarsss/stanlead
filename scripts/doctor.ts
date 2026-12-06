@@ -75,6 +75,12 @@ function config(env: Env) {
   if (env.ALLOW_MOCK) ok("ALLOW_MOCK", "1: /?mock=1 and the demo card are available as a fallback", false);
   else warn("ALLOW_MOCK", "0: the /?mock=1 fallback is off");
   ok("MESSAGING", env.MESSAGING, false);
+  if (env.MESSAGING === "pingram") {
+    // D64: names only, never values.
+    const miss = (["PINGRAM_API_KEY", "PINGRAM_WEBHOOK_SECRET"] as const).filter(k => !env[k]);
+    if (miss.length) fail("Pingram", `MESSAGING=pingram but ${miss.join(", ")} not set: no texts ${miss.includes("PINGRAM_API_KEY") ? "go out" : "are accepted"}`);
+    else ok("Pingram", `type ${env.PINGRAM_SMS_TYPE}, ${env.PINGRAM_BASE_URL ?? "US region"}; webhook ${env.PUBLIC_BASE_URL}/api/sms/pingram`, false);
+  }
   ok("Models", `fast ${env.MODEL_FAST ?? "-"}, strong ${env.MODEL_STRONG ?? "-"}, vision ${env.MODEL_VISION ?? "-"}`, false);
 }
 

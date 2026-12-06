@@ -15,6 +15,12 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: real SMS through Pingram (D64) 📸
+**Did:** `MESSAGING=pingram`: text StanLead from any phone. Signed webhook at `/api/sms/pingram` into the same conversation engine as iMessage; the number is the login (aliases resolve, so a phone linked on the web sees the same network); STOP/START/HELP handled and opt-outs stored. `sendSms()` exported for phone login codes. Tests use a fake client and locally signed webhooks.
+**Next:** founder adds the webhook in the Pingram dashboard and runs `scripts/pingram-smoke.ts` once.
+
+---
+
 ## Sun Dec 6 — Claude: LinkedIn photos (D62) 📸
 **Did:** the extension now keeps each person's own LinkedIn photo (her connections, mutual cards, search results, profiles): only `media.licdn.com/dms/image` urls, never the ghost avatar, never an insight-line face. Stored as `photo_url` on her CRM and graph rows (newest wins), shown on People, chat cards (web and side panel) and run chips via Avatar. The server never fetches an image.
 **Next:** reload the extension and re-sync connections to backfill photos for people already imported.
