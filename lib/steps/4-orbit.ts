@@ -41,7 +41,8 @@ export function waveQueries(d: Pick<Person, "name" | "org">): string[] {
   const n = `"${d.name}"`;
   if (d.org) {
     const o = `"${d.org}"`;
-    return [`${n} ${o}`, `${n} podcast OR interview OR panel`, `${n} partnered OR collaborated OR campaign`, `${o} team OR about`];
+    // The org rides along on every query: names collide (see aboutFocal in extract.ts).
+    return [`${n} ${o}`, `${n} ${o} podcast OR interview OR panel`, `${n} ${o} partnered OR collaborated OR campaign`, `${o} team OR about`];
   }
   return [n, `${n} podcast OR interview`, `${n} collab OR "worked with" OR featuring`, `${n} team OR manager OR agency`];
 }

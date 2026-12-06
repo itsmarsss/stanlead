@@ -5,14 +5,14 @@
 import { fetchPage } from "../fetchPage";
 import { llm } from "../llm";
 import { attachPhoto } from "../photos";
-import { normName } from "../people";
+import { normHandle, normName, normOrg } from "../people";
 import { orbitPrompt, toRelation, type OrbitOut } from "../prompts/orbit";
 import type { Queue } from "../queue";
 import type { RunHandle } from "../registry";
 import { edgeConfidence } from "../score";
 import { canonicalUrl } from "../search";
 import type { Edge, Page, Person, Ring } from "../types";
-import { acceptEdge, findName, orgEvidenceOk, verifyQuote, type NameRef } from "../verify";
+import { acceptEdge, findName, norm, orgEvidenceOk, verifyQuote, type NameRef } from "../verify";
 import { addMention, edgeId, hasFullName, isA, reject, soft } from "./shared";
 import type { StepCtx } from "./types";
 
@@ -66,11 +66,32 @@ export async function processResult(ctx: StepCtx, st: OrbitState, focal: Focal, 
   st.extracted.add(key);
   const page = await readOnce(ctx, st, url, r, [focal.name, ...focal.aliases]);
   if (!page || ctx.signal.aborted) return true;
+  // Target pages must be about *this* target, not a namesake. A's side only feeds suggestions,
+  // which need the same person in an orbit too, so a namesake there is already filtered out.
+  if (focal.id !== "a" && !aboutFocal(focal, page)) {
+    ctx.run.emit({ type: "debug", kind: "page", detail: { tag: "skip:other-person", cache: false, url: page.url } });
+    return true;
+  }
   const titles = st.titles.get(o.capKey) ?? [];
   titles.push({ title: page.title || r.title || "", url: page.url });
   st.titles.set(o.capKey, titles);
   await extractPage(ctx, focal, page, o);
   return true;
+}
+
+// The quote check proves a sentence is on the page, not that the page is about *our* person:
+// in the first live run "Bill Baker" (founder of Consonant) picked up a brewer's and an
+// architect's collaborators. So a page counts for a focal person only if it also names their
+// org (as a phrase, or squashed as in a domain) or one of their handles. Someone with neither
+// can't be told apart from namesakes, so their pages pass.
+export function aboutFocal(focal: Pick<Focal, "org" | "handles">, page: Pick<Page, "url" | "title" | "text">): boolean {
+  const org = focal.org ? normOrg(focal.org) : "";
+  const handles = focal.handles.map(normHandle).filter(h => h.length >= 3);
+  if (!org && !handles.length) return true;
+  const text = norm(`${page.url} ${page.title} ${page.text}`);
+  const phrase = (x: string) => new RegExp(`(^|[^a-z0-9])${x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z0-9]|$)`).test(text);
+  if (org && (phrase(org) || (org.includes(" ") && text.includes(org.replace(/ /g, ""))))) return true;
+  return handles.some(phrase);
 }
 
 function readOnce(ctx: StepCtx, st: OrbitState, url: string, r: Result, focal: string[]): Promise<Page | null> {

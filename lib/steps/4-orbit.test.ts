@@ -30,7 +30,7 @@ async function research(w: FakeWorld) {
 describe("waveQueries", () => {
   it("has with-org and no-org variants", () => {
     expect(waveQueries({ name: "Maya Lee", org: "Glow Recipe" })).toEqual([
-      '"Maya Lee" "Glow Recipe"', '"Maya Lee" podcast OR interview OR panel', '"Maya Lee" partnered OR collaborated OR campaign', '"Glow Recipe" team OR about',
+      '"Maya Lee" "Glow Recipe"', '"Maya Lee" "Glow Recipe" podcast OR interview OR panel', '"Maya Lee" "Glow Recipe" partnered OR collaborated OR campaign', '"Glow Recipe" team OR about',
     ]);
     expect(waveQueries({ name: "Ali Abdaal" })).toEqual([
       '"Ali Abdaal"', '"Ali Abdaal" podcast OR interview', '"Ali Abdaal" collab OR "worked with" OR featuring', '"Ali Abdaal" team OR manager OR agency',
@@ -44,7 +44,7 @@ describe("step 4 · orbit", () => {
     const many: FakeWorld = {
       ...world,
       search: (q, d) => (/^"(Maya Lee|Glow Recipe)"/.test(q) ? Array.from({ length: 4 }, () => ({ url: `https://many.example/p${n++}`, title: "p" })) : world.search!(q, d)),
-      pages: new Proxy(PAGES, { get: (t, k: string) => t[k] ?? (k.startsWith("https://many.example/") ? htmlPage("p", ["Nothing about anyone here, just a long paragraph of text."]) : undefined) }),
+      pages: new Proxy(PAGES, { get: (t, k: string) => t[k] ?? (k.startsWith("https://many.example/") ? htmlPage("p", ["Nothing about anyone at Glow Recipe here, just a long paragraph of text."]) : undefined) }),
     };
     const { net } = await research(many);
     const extractedForMaya = net.llm.filter(c => orbitKey(c.prompt)?.focal === "Maya Lee").map(c => orbitKey(c.prompt)!.url);
@@ -53,6 +53,17 @@ describe("step 4 · orbit", () => {
     expect(new Set(extractedForMaya).size).toBe(extractedForMaya.length);
     expect(new Set(net.pages).size).toBe(net.pages.length);
     expect(extractedForMaya.length).toBeGreaterThanOrEqual(7);
+  });
+
+  it("skips a page about a namesake: it never names the target's org", async () => {
+    const other = "https://namesake.example/brewery";
+    const w: FakeWorld = {
+      ...world,
+      search: (q, d) => (/^"Maya Lee" "Glow Recipe" podcast/.test(q) ? [{ url: other, title: "Brewery opening" }] : world.search!(q, d)),
+      pages: { ...PAGES, [other]: htmlPage("Brewery opening", ["Maya Lee and Sam Ortiz opened a craft brewery in Ohio in 2016."]) },
+    };
+    const { net } = await research(w);
+    expect(net.llm.some(c => orbitKey(c.prompt)?.url === other)).toBe(false);
   });
 
   it("caps org-ring entries at 12 per page, preferring goal-related roles", async () => {

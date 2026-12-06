@@ -5,7 +5,7 @@ import OpenAI from "openai";
 import type { z } from "zod";
 import { cacheKey, get, put } from "./cache";
 import { getEnv, requireEnv } from "./env";
-import { anySignal, httpFetch, sleep } from "./http";
+import { anySignal, httpFetch, sleep, timeoutSignal } from "./http";
 import { pools } from "./limits";
 import type { RunHandle } from "./registry";
 
@@ -55,7 +55,7 @@ export async function llm<T>(o: LlmOpts<T>, h?: RunHandle): Promise<T | null> {
   let lastErr = "";
   for (let attempt = 0; attempt < 3; attempt++) {
     if (o.signal?.aborted) return null;
-    const timeout = AbortSignal.timeout(timeoutMs);
+    const timeout = timeoutSignal(timeoutMs);
     const text = o.prompt + "\n\nReturn only JSON." + (lastErr ? `\n\nYour previous reply was invalid: ${lastErr}. Fix it.` : "");
     const res: CallResult | { error: unknown } = await pool(() => callOpenRouter({
       model, temperature,

@@ -15,6 +15,17 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sat Dec 5, ~7 PM — Mars + Claude: first live end-to-end runs
+**Did:** two live `npm run cli` runs on a generic creator goal ("brand deal with an indie skincare brand"), then fixes:
+- **Timeouts:** native `AbortSignal.timeout()` signals reachable only through `AbortSignal.any()` can be garbage-collected before they fire. A page read hung 50 s and the 40 s orbit step ran 79 s. `lib/http.ts` now has timer-backed `timeoutSignal` / `anySignal`, used everywhere.
+- **Namesakes:** the quote check proves a sentence is on the page, not that the page is about our person. "Bill Baker" (founder of Consonant) picked up a brewer's and an architect's collaborators. Target pages now must name the target's org or a handle (`aboutFocal`), and the org rides on every wave query.
+- **Target fit:** the strong fit call didn't finish inside the 20 s step, so targets were picked by arrival order (three founders, all fit 0.5, while a Director of Brand Marketing was unscored). Extraction now stops at 10 s, the step has 24 s, and a deterministic `specFit` ranks people if the fit call still fails.
+**Numbers (LIVE):** run 1: 112 s, targets all fit 0.5 (unscored), 9 people, 3 of them a namesake's. Run 2: **41 s**, targets scored 0.85 / 0.75 / 0.70, 5 people, 1 namesake page skipped, 0 wrong-person links. No taps, so 0 paths; earn-a-link gave 3 sourced steps. 406 unit tests.
+**Broke / learned:** orbit yield is low: 58 pages read, only 4 verified links. Founders of small brands have thin public circles. That's the next thing to tune, and the spike will say whether it matters.
+**Next:** tune orbit yield (#13); the spike (#2) once the goals are filled in.
+
+---
+
 ## Sat Dec 5, ~6 PM — Mars + Claude: live keys, models, Exa search (#3, #4)
 **Did:** first live calls. Models chosen: `MODEL_FAST=anthropic/claude-haiku-5.5` ($0.10 / $0.50 per M tokens), `MODEL_STRONG=anthropic/claude-sonnet-5.5` ($2 / $10), `MODEL_VISION=anthropic/claude-haiku-5.5`: cheap enough for ~$0.20–0.30 per live run. Exa search now follows Exa's build-with-exa guidance: an `objective` on every pipeline search (`lib/objectives.ts`), `contents: { highlights: true }` instead of truncated text, and `EXA_API_KEY` accepted when `SEARCH_API_KEY` is empty.
 **Numbers (LIVE):** `llm-smoke`: haiku 1.1 s, sonnet 0.5 s, valid JSON; second run all cache hits. `search-smoke`: 10/10 pages ≥ 300 chars in 9.0 s; LinkedIn results stayed snippet-only. One live Exa call with an objective: 4 results in 2.0 s with highlights. 395 unit tests.
