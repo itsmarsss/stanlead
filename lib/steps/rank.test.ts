@@ -91,6 +91,43 @@ describe("rank on the worked example", () => {
     expect(why[1]).toBe("Fine.");
   });
 
+  // Round three: the why told a hosted link backwards; step 6 now lints it (whyInverted).
+  const whyCalls = (net: ReturnType<typeof fakeNet>) => net.llm.filter(x => x.prompt.startsWith("For each path"));
+  const invertedFake = (second: string) => {
+    let n = 0;
+    return (prompt: string) => {
+      if (!prompt.startsWith("For each path")) return reply(prompt);
+      n++;
+      const paths = JSON.parse(prompt.match(/PATHS: (\[[\s\S]*\])/)![1]) as { pathId: string; nodes: { name: string }[] }[];
+      return { why: paths.map(p => ({ pathId: p.pathId, text: p.nodes.at(-1)!.name === "Dev Rao"
+        ? (n === 1 ? "You know Sam, and Sam Okafor was a guest of Dev Rao on Glow Talk." : second)
+        : `${p.nodes[1].name} is the link to ${p.nodes.at(-1)!.name}.` })) };
+    };
+  };
+  const debugs = (evs: RunEvent[]) => evs.flatMap(e => (e.type === "debug" && e.kind === "messages" ? [e.detail] : []));
+
+  it("a why that tells a link backwards is regenerated once, for that path only, with the problem named", async () => {
+    const net = fakeNet({ llm: invertedFake("You know Sam, and Dev Rao was a guest of Sam Okafor on Glow Talk.") });
+    const { events } = await runPhase2Steps(fixture());
+    const paths = ranked(events).paths;
+    expect(paths.find(p => p.nodes.includes("dev-rao@topicals"))!.why).toBe("You know Sam, and Dev Rao was a guest of Sam Okafor on Glow Talk.");
+    expect(paths[0].why).toBe("Jordan Park is the link to Maya Lee.");
+    const calls = whyCalls(net);
+    expect(calls).toHaveLength(2);
+    expect(calls[1].prompt).toContain('states a link backwards; tell it as: "Dev Rao was a guest of Sam Okafor"');
+    expect(calls[1].prompt.match(/PATHS: .*/)![0]).not.toContain("Jordan Park");
+    expect(debugs(events)).toEqual([expect.objectContaining({ tag: "why.lint", note: expect.stringContaining("fixed on regeneration") })]);
+  });
+
+  it("a why still backwards after the regeneration keeps the direction-safe template", async () => {
+    const net = fakeNet({ llm: invertedFake("You know Sam, and Sam Okafor was a guest of Dev Rao on Glow Talk.") });
+    const { events } = await runPhase2Steps(fixture());
+    const dev = ranked(events).paths.find(p => p.nodes.includes("dev-rao@topicals"))!;
+    expect(dev.why).toBe("You know Sam a bit, and Sam and Dev: guest appearance (podcast.example).");
+    expect(whyCalls(net)).toHaveLength(2);
+    expect(debugs(events)).toEqual([expect.objectContaining({ tag: "why.lint", note: expect.stringContaining("kept the template") })]);
+  });
+
   it("a company path through a university is discounted and marked weakOrg for the why prompt (D46)", async () => {
     const snap = fixture();
     for (const id of [PRIYA, MAYA]) snap.people[id] = { ...snap.people[id], org: "University of Toronto" };
