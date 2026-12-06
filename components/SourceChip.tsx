@@ -34,7 +34,7 @@ export function SourceChip(props: Props) {
   // The user's own data (D29) is labelled as theirs and never styled as a checked public source.
   const own = props.edge ? props.edge.evidenceVia === "import" || props.edge.evidenceVia === "screenshot" || props.edge.evidenceVia === "memory" : props.orgEvidence.via === "import";
   return (
-    <span className="group relative inline-flex max-w-full">
+    <span className="group/chip relative inline-flex max-w-full">
       <a href={href || undefined} target="_blank" rel="noopener noreferrer" data-receipt tabIndex={href ? undefined : 0}
         aria-label={`${label}. Quote: “${quote}”.${href ? " Opens the source." : ""}`}
         onClick={e => e.stopPropagation()}
@@ -51,7 +51,7 @@ export function SourceChip(props: Props) {
           <path d="M6 3h7v7M13 3L5 11" strokeLinecap="round" strokeLinejoin="round" />
         </svg>}
       </a>
-      <span role="tooltip" className="pointer-events-none absolute bottom-full left-0 z-30 mb-2 hidden w-72 max-w-[80vw] rounded-ctl bg-ink px-3 py-2 text-[13px] leading-snug text-white shadow-lift group-focus-within:block group-hover:block">
+      <span role="tooltip" className="pointer-events-none absolute bottom-full left-0 z-30 mb-2 hidden w-72 max-w-[80vw] rounded-ctl bg-ink px-3 py-2 text-[13px] leading-snug text-white shadow-lift group-focus-within/chip:block group-hover/chip:block">
         “{quote}”
       </span>
     </span>
