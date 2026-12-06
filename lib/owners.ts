@@ -8,6 +8,7 @@ import {
   deleteCrmExtras, deleteKnown, trimLinkedIn, type CrmRow,
 } from "./db";
 import { findRow, MAX_LINKEDIN } from "./crm";
+import { sameNameRelatedOrg } from "./crm-agent";
 import { claimKey, MAX_KNOWN } from "./memory";
 import { canonicalUrl } from "./search";
 
@@ -40,7 +41,8 @@ export function mergeRows(keep: CrmRow, other: CrmRow): CrmRow {
 
 /**
  * Where each of `from`'s rows goes in `into` (pure): merged into the row that is the same person
- * (findRow: url or handle first, then the full-name rule), or added under a key `into` doesn't use.
+ * (findRow: url or handle first, then the full-name rule; then a full name whose orgs share a
+ * distinctive word, as Smart Scout matches leads), or added under a key `into` doesn't use.
  * Returns the rows to write and each old person key's new key.
  */
 export function planMerge(to: string, into: CrmRow[], from: CrmRow[]): { rows: CrmRow[]; keys: Map<string, string> } {
@@ -48,7 +50,7 @@ export function planMerge(to: string, into: CrmRow[], from: CrmRow[]): { rows: C
   const out = new Map<string, CrmRow>();
   const keys = new Map<string, string>();
   for (const r of from) {
-    const prev = findRow(all, { name: r.name, ...(r.org ? { org: r.org } : {}), urls: r.urls ?? [], handles: r.handles ?? [] });
+    const prev = findRow(all, { name: r.name, ...(r.org ? { org: r.org } : {}), urls: r.urls ?? [], handles: r.handles ?? [] }) ?? sameNameRelatedOrg(all, r.name, r.org);
     if (prev) {
       const row = mergeRows(prev, { ...r, ownerKey: to });
       all = all.map(x => (x === prev ? row : x));

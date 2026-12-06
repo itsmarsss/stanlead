@@ -45,6 +45,12 @@ describe("mergeRows / planMerge (pure)", () => {
     expect(plan.keys).toEqual(new Map([["x", "cole atkinson"], ["paul nuschke", "paul nuschke#2"]]));
     expect(plan.rows.map(r => [r.ownerKey, r.personKey, r.closeness])).toEqual([[GH_KEY, "cole atkinson", 2], [GH_KEY, "paul nuschke#2", undefined]]);
   });
+
+  it("one lead found under two org spellings in two identities becomes one row (live, Dec 6)", () => {
+    const into = [row({ personKey: "katy wallin@beast games prime video", name: "Katy Wallin", org: "Beast Games (Prime Video)", suggested: true, wantToMeet: true })];
+    const from = [row({ ownerKey: LI_KEY, personKey: "katy wallin@mysticart", name: "Katy Wallin", org: "MysticArt Pictures (Beast Games, Amazon Prime/MrBeast Youtube)", suggested: true, wantToMeet: true })];
+    expect(planMerge(GH_KEY, into, from).keys).toEqual(new Map([["katy wallin@mysticart", "katy wallin@beast games prime video"]]));
+  });
 });
 
 describe("linkOwner", () => {
