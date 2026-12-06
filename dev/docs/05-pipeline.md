@@ -570,7 +570,7 @@ Targets are emitted only after scoring, so a target never appears and then disap
 
 ## Step 4 · Orbit research (`4-orbit.ts`)
 
-**Timeout 40 s.** Builds the **orbit**: the people around each target, each linked by a verified quote. People stream to the screen as `person.near` events, so **the user starts tapping about 30 seconds into a live run**.
+**Timeout 40 s** (up to 20 s more for a top-up, D58). Builds the **orbit**: the people around each target, each linked by a verified quote. People stream to the screen as `person.near` events, so **the user starts tapping about 30 seconds into a live run**.
 
 ### Work queue
 
@@ -579,6 +579,7 @@ One priority queue feeds the search, page and LLM pools. Higher numbers run firs
 | Work | Priority | Page cap |
 |---|---|---|
 | Names the user said they know × each D (D49) | 110 | 3 per name per D, its own budget |
+| Top-up for a thin D: the results its cap turned away (D58) | 105 | +6 for that D, once |
 | D1 first wave (4 queries) | 100 | 10 per D, wave + leads |
 | A-side suggestions (A's pages + 2–3 queries) | 90 | 8 |
 | D2 first wave | 80 | (per D) |
@@ -592,9 +593,9 @@ A URL is fetched once. If two focal people need the same page, it's extracted on
 
 40 s is an upper bound, not a wait. The step resolves as soon as the queue is idle: nothing queued and nothing running. A work item pushes its follow-up work (a search pushes one item per result, the last wave item pushes the lead round, the lead round pushes its searches) before it settles, so the queue is never idle between a search resolving and its pages being queued. A finish this way is not `partial`.
 
-- **20 s:** each D whose first wave is still running gets its lead round queued anyway.
-- **37 s (timeout − 3 s):** the drain: no new work starts; work already running continues.
-- **40 s:** the step signal aborts whatever is still running and the step ends `partial`.
+- **20 s:** each D whose first wave is still running gets its lead round queued anyway. **Top-up (D58):** each D with fewer than 3 people near it (`thinTargets`) gets, once: 6 more pages on its cap (`TOPUP_PAGES`), the results its cap had turned away so far queued first (priority 105, at most 6), a `step.progress` "Looking harder around {D}: {n people | nobody} so far" and a `debug { kind: "page", tag: "orbit:topup", note }`. When any D was topped up, the step's timeout moves back by up to 20 s (`ctx.extend`, `topUpMs`): never past `PHASE1_MAX_MS` = 84 s from the run's start (the sum of phase 1's step budgets, so the extra time is only what steps 1–3 left unused), and not at all when under 5 s would be left.
+- **37 s (timeout − 3 s):** the drain: no new work starts; work already running continues. After a top-up with extra time, only the topped-up targets' wave and lead work goes on, and the drain moves to 3 s before the new end.
+- **40 s (or the top-up's end):** the step signal aborts whatever is still running and the step ends `partial`.
 
 A run that uses the whole 40 s without being `partial` was waiting on a straggler, not on an empty queue: typically a page read on the slow path (before D37 up to 18 s: 8 s direct timeout, then up to 10 s on Jina, then the snippet; now at most 10 s per page) or a model call near its 20 s timeout, with no events while it waits. `lib/steps/4-orbit.idle.test.ts` pins all three endings on a fake clock.
 
@@ -615,13 +616,15 @@ When D has an org, every query names it, or the company D's headline names as th
 
 ### Names the user said they know (D49)
 
-The cold start: a user may know nobody the orbit happens to show, so StanLead asks instead of hoping. `RunRequest.knows` (stored as `snap.knowsGiven`) lists up to 10 names. For each name of two or more words (`normName`) and each target, `knownQueries` adds, at priority 110 (above every wave and above lead affinity):
+The cold start: a user may know nobody the orbit happens to show, so StanLead asks instead of hoping. `RunRequest.knows` (stored as `snap.knowsGiven`) lists up to 10 names. For each name of two or more words (`normName`) and each target, `knownQueries` gives, at priority 110 (above every wave and above lead affinity):
 
 | Query | When |
 |---|---|
-| `"{name}" "{D org}"` | D has an org |
-| `"{name}" "{D}"` | always |
-| `"{name}" "{headline company}"` | D's headline names a company that isn't the org |
+| `"{name}" "{D org}"` | D has an org; **once per org** (targets at the same org, by `normOrg`, share the search, with the first one's objective) |
+| `"{name}" "{D}"` | D has no org, or the org search found something (D58) |
+| `"{name}" "{headline company}"` | D's headline names a company that isn't the org, and as above |
+
+"Found something" (`knownFound`, D58): a result whose title or snippet names the person in full (`findName`) and the org (`pageNamesOrg`). Live (r_cbb7d407ebf7), 4 names × 3 targets ran about 22 searches and none named both; with the org search alone that is at most one per name per distinct org.
 
 The feed says "Checking {name}, who you said you know" once per name. Each search fills a fixed slot (name, target, query), so arrival order never matters. When the last known-name search returns, `matchKnown` (`lib/boosters.ts`, pure) checks every target against every result's title and snippet, in search order then rank, with no page cap (titles and snippets cost nothing): a target whose org is proven by `proveAtOrg` or by the person's own clean LinkedIn title passing the colleague check (`linkedInColleague`) gets them in its org ring with that evidence (`knownToOrgRing`). Then the pages are read, in that same order, through the normal extraction for D (`processResult`, cap key `knows:{dId}`, 3 per name per D), so a link is stored only if it passes `acceptEdge` or the org-ring check like every other edge (rule 1); a person found this way is the same person record as any orbit person. The person's own LinkedIn results (`ownProfile`) are checked by `matchKnown` only and never read as pages, for a target or in a wave.
 
@@ -769,7 +772,7 @@ A shared event, org, school, show or campaign is common ground even with no shar
 
 Low-cost research on A's own public footprint. **It only suggests.** A path exists only when the user taps.
 
-- **Pages:** A's links from step 1 (already cached) plus `"{A}" collab OR collaboration OR "worked with" OR featuring {anchor}`, `"{A}" podcast OR interview {anchor}`, and `"{best handle}"` for creators. `{anchor}` is A's org, quoted, else up to two distinctive words from the about line (capitalised words first); with no anchor the two name searches are skipped, never run bare (D35). At most 8 pages.
+- **Pages:** A's links from step 1 (already cached; a link whose read failed gets one Jina-only retry with a 6 s budget, `retryViaJina`, D58: a good body is cached as the page, a miss writes nothing, never linkedin.com) plus `"{A}" collab OR collaboration OR "worked with" OR featuring {anchor}`, `"{A}" podcast OR interview {anchor}`, and `"{best handle}"` for creators. `{anchor}` is A's org, quoted, else up to two distinctive words from the about line (capitalised words first); with no anchor the two name searches are skipped, never run bare (D35). At most 8 pages.
 - **Extraction:** `prompts/orbit.ts` with focal = A and `allowOrgRing: false`. Accepted edges (`acceptEdge` with A's name, aliases and handles) go into `snap.edges` and `aLinked[pid] = edgeId`.
 - **Is the page about A? (D35 follow-up, D30 applied to A):** a page from the A-side searches counts only if it is one of A's own links or a link on A's link-in-bio page (step 1's "own" set), names one of A's handles, or names one of A's orgs (`normalized.orgs`, A's org, and the employer A's headline names via `headlineOrgs`; matched like a target's org with `pageNamesOrg` / `aboutFocal`). When A has no org, the page must instead contain **every** anchor word the search used (`asideAboutWords`, the 1–2 about-line words): one word ("Toronto") is not enough. With no org, no handle and no anchor the name searches never run (D35), so only A's own links pass. A's own links are always about A. A page that fails is still extracted, and every link that passes `acceptEdge` is recorded in `snap.rejected` as `not_about_a` instead of being stored. `pageAboutA` in `lib/steps/aside.ts`.
 - **Matching:** whenever a person is both in `aLinked` and in any `snap.near[dId]`, whichever came first, emit `person.suggested` once per (person, D).
