@@ -4,7 +4,7 @@ import type { BoostEvent } from "@/lib/boosters";
 import type { DebugInfo, RunEvent } from "@/lib/events";
 import type {
   Edge, Fallback, Know, Messages, Near, Path, Person, Profile, PublicCard, RunSnapshot, RunStats,
-  StepId, Target, TargetSpec,
+  Seen, StepId, Target, TargetSpec,
 } from "@/lib/types";
 
 export type Screen = "input" | "orbit" | "results" | "error";
@@ -24,6 +24,7 @@ export type UIState = {
   edges: Record<string, Edge>;
   near: Record<string, Near[]>;
   suggested: Record<string, { dId: string; edgeId: string }[]>;
+  seen: Record<string, Seen[]>;   // D60: dId -> unverified names, listed only (never drawn, scored or in a path)
   knows: Record<string, Know>;              // optimistic; mirrors the server
   dismissed: Record<string, true>;
   stats?: RunStats; researchDone: boolean;
@@ -75,7 +76,7 @@ export const FEED_CAP = 200;
 export const initial: UIState = {
   screen: "input", mock: false, replay: false, lastSeq: -1,
   profile: { name: "", links: [] }, goal: "",
-  targets: [], people: {}, edges: {}, near: {}, suggested: {}, knows: {}, dismissed: {},
+  targets: [], people: {}, edges: {}, near: {}, suggested: {}, seen: {}, knows: {}, dismissed: {},
   researchDone: false, feed: [], steps: {}, ranking: false, paths: [], messages: {},
   style: "mine", cards: {}, errors: [], debug: [],
 };
@@ -224,7 +225,7 @@ export function fromSnapshot(snap: RunSnapshot, mock = false): UIState {
     targets: snap.targets, focusD: snap.focusD ?? snap.targets[0]?.person.id,
     people: snap.people,
     edges: Object.fromEntries(snap.edges.map(e => [e.id, e])),
-    near: snap.near, suggested: snap.suggested, knows: snap.knows,
+    near: snap.near, suggested: snap.suggested, seen: snap.seen ?? {}, knows: snap.knows,
     dismissed: Object.fromEntries(snap.dismissed.map(id => [id, true as const])),
     stats: snap.stats,
     researchDone: snap.status === "ready" || snap.status === "ranking" || snap.status === "completed",
@@ -267,6 +268,7 @@ export function reducer(s: UIState, a: Action): UIState {
         case "edge.added":       return { ...n, edges: { ...n.edges, [e.edge.id]: e.edge } };
         case "person.suggested": return { ...n, suggested: addSuggestion(n.suggested, e),
                                           edges: e.edge ? { ...n.edges, [e.edge.id]: e.edge } : n.edges };
+        case "person.seen":      return { ...n, seen: { ...n.seen, [e.dId]: [...(n.seen[e.dId] ?? []), e.seen] } };
         case "people.merged":    return applyMergeUI(n, e);
         case "stats":
         case "research.done":    return { ...n, stats: e.stats, researchDone: n.researchDone || e.type === "research.done" };

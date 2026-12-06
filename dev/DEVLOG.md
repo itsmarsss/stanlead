@@ -15,6 +15,11 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: orbit coverage fixes 1 and 2 (D60)
+**Did:** every orbit name that leaves without a `person.near` or a rejection now says why (`debug` tag `drop:<reason>`). Names that failed only the org check, or the per-page cap, are listed as **seen** (`person.seen`, D60): unverified, last in "Tap anyone you know", never drawn, scored, counted or in a path; a tap runs the know-name check.
+**Numbers:** one live re-run of "internships in software" (`r_62f3960f865c`): 29 orbit calls, up to 1,391 output tokens each, 3 names returned in total, all 3 shown, 0 dropped, 0 seen. All 228 cached orbit outputs locally: 98 names, 177 pages with none, max 9 per page, the cap of 12 never reached. 15 local runs' rejections: at most 4 seen names in all.
+**Broke / learned:** the proposal read big output-token counts as 10 to 25 names a page; they're the model's reasoning tokens. Thin runs come from pages that name nobody near the target (job boards, guides), so page choice (fixes 3 and 4) matters more than fix 2.
+
 ## Sun Dec 6 — Mars + Claude: the orbit spends its time where it's thin (D58)
 **Did:** known names are searched once per org, and against each target only when that search names them (fix 3 of Tim's orbit-coverage proposal); a target with under 3 people at 20 s gets 6 more pages, its turned-away results first, and up to 20 s more inside phase 1's 84 s; A's own links that failed get one Jina-only retry (fix 4).
 **Numbers:** demo-alt cache-warm re-run: known searches 6 → 4, Samer Fahmy still found via D3:know1, one top-up (Lorinda Chaney 2 → 6 people), orbit 36.1 s not partial, phase 1 46.1 s.

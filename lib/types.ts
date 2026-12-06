@@ -79,6 +79,12 @@ export type Ring = "linked" | "org";
 // to `via`, never to the target. Additive; ring-1 entries omit both.
 export type Near = { personId: string; ring: Ring; via?: string; depth?: 2 };
 
+// D60: a name read on a fetched page about a target's org that failed only the org-evidence
+// check ("org_check") or was cut by the per-page cap ("cap"). Unverified: never a Person, never
+// near, drawn, scored, put in a path or counted in the honesty stats. Tapping one runs the
+// known-name check (#29); only what that proves joins the orbit. Additive.
+export type Seen = { name: string; role?: string; url: string; quote: string; why: "org_check" | "cap" };
+
 // closeness drives scoring; level (additive) is the 1-5 the user picked on the "how well"
 // scale, kept so the modal shows it again. 0 (strangers) is never stored: it untaps.
 export type Know = { personId: string; closeness: 1 | 2 | 3; level?: 1 | 2 | 3 | 4 | 5; voiceNote?: string; at: number };
@@ -254,6 +260,7 @@ export type RunSnapshot = {
   knowsGiven?: KnownName[];                            // names A said they know, from the request (D49)
   knowsUnmatched?: string[];                           // of those, the ones step 4 found near no target (D49)
   deeper?: DeeperRecord;                               // the last go-deeper pass (D50); older runs omit it
+  seen?: Record<string, Seen[]>;                       // dId -> unverified names (D60); older runs omit it
 };
 
 // The last go-deeper pass on a run (D50): when it ran, who it added (ring 2), and how long it took.

@@ -52,7 +52,7 @@ export function copyResearch(dst: RunSnapshot, src: RunSnapshot) {
     people: { ...dst.people, ...c.people },
     edges: c.edges, near: c.near, aLinked: c.aLinked, suggested: mergeSuggested(c.suggested, dst.suggested),
     hooks: c.hooks, places: c.places, stats: c.stats, rejected: c.rejected, retriedTargets: c.retriedTargets,
-    searchSources: c.searchSources, deeper: c.deeper,
+    searchSources: c.searchSources, deeper: c.deeper, seen: c.seen,
     stepTimings: { profile: c.stepTimings.profile, spec: c.stepTimings.spec, targets: c.stepTimings.targets, orbit: c.stepTimings.orbit },
   });
 }
