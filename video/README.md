@@ -1,4 +1,7 @@
-# Demo video: Bridge at HackAI 3.0
+# Launch video: StanLead at HackAI 3.0
+
+> **Current version: v2** (`PLAN-v2.md`): a motion-design launch film for StanLead on a labelled fictional example. Final hero: `out/StanLead-launch-hero.mp4` (1:45, 1920×1080), rendered from `app/` with `node scripts/render.mjs HeroV2 BIP60V2 Teaser15V2`. Music credit for descriptions: 'Born Of The Sky' by Scott Buckley, released under CC-BY 4.0, www.scottbuckley.com.au. The v1 plan below is kept for history.
+
 
 Plan for the submission video (due with the repo at **Sun Dec 6, 4:00 PM**) and the cuts we make from the same footage: the Build in Public final post (up by **3:30 PM**) and the fallback that plays in the room if everything breaks ([demo-day-checklist.md](../dev/demo/demo-day-checklist.md#if-things-break)). The live room pitch is [pitch.md](../dev/demo/pitch.md); this folder is the recorded version of the same story.
 

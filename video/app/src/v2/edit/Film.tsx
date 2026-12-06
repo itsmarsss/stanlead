@@ -6,7 +6,7 @@ import { AbsoluteFill, Audio, interpolate, random, Sequence, staticFile, useCurr
 import { paginate } from "../../components/Captions";
 import { FONT } from "../../theme";
 import { CREATOR, EXAMPLE_LABEL, PRODUCT, REAL_NUMBERS } from "../../story/story";
-import { BeatId, BuiltV2, buildV2, FPS, Seg, SFX_CUES, V2 } from "./beats";
+import { BeatId, BuiltV2, buildV2, FPS, INSERTS, Seg, SFX_CUES, V2 } from "./beats";
 import { InsertsLayer, VouchPhone } from "./Inserts";
 import { layersFor, StatCardBeat, uiSfx, VouchPathCard } from "./Layers";
 
@@ -151,7 +151,7 @@ const VK = 0.75;
 // ─── One beat ───────────────────────────────────────────────────────────────────────────────
 function BeatView({ seg, v }: { seg: Seg; v: boolean }) {
   const G = GRAPH[seg.beat.id];
-  if (seg.beat.id === "B07") return UI_STAT && !v ? <StatCardBeat /> : <RealNumbers seg={seg} v={v} />;
+  if (seg.beat.id === "B07") return UI_STAT ? <StatCardBeat v={v} /> : <RealNumbers seg={seg} v={v} />;
   if (!G) {
     if (seg.beat.id === "B11") return <Credits seg={seg} v={v} alone />;
     if (seg.beat.id === "B10") return v ? <VouchPhone seg={seg} v={v} /> : <VouchPathCard seg={seg} />;
@@ -200,12 +200,22 @@ function V2Captions({ seg, v }: { seg: Seg; v: boolean }) {
   if (!page) return null;
   // hero: hide where the gate's page card / chips own the bottom band (film 42.3–47.5)
   if (!v && seg.beat.id === "B06") { const g = seg.from / FPS + t; if (g >= 42.3 && g < 47.5) return null; }
+  // 9:16: the gate's verdict pill and rule chips own the lower frame (graph clock 2.9–7.0); they carry the words
+  let gateTop = false;
+  if (v && seg.beat.id === "B06") {
+    const clock = (seg.range[0] + (f / seg.frames) * (seg.range[1] - seg.range[0])) * seg.beat.plan;
+    if (clock >= 2.9 && clock < 5.2) return null;
+    // the live insert carries its own label: no caption over it
+    const ins = (INSERTS[seg.key.split("-")[0]] ?? []).find((d) => d.beat === "B06");
+    if (ins) { const a0 = Math.round(seg.frames * ins.at); if (f >= a0 && f < a0 + Math.round(ins.dur * FPS)) return null; }
+    gateTop = true; // the page card, verdict and chips own the lower frame: the caption sits above them
+  }
   const fin = interpolate(f, [Math.round(page.start * FPS), Math.round(page.start * FPS) + 4], [0, 1], clamp);
   const side = false;
   return (
-    <div style={{ position: "absolute", ...(side ? { left: 200, width: 700, top: 600 } : { left: v ? 72 : 0, right: v ? 150 : 0, ...(v ? { top: 1290, height: 150 } : { bottom: 28 }) }), display: "flex", justifyContent: side ? "flex-start" : "center", alignItems: v ? "center" : side ? "flex-start" : "flex-end", pointerEvents: "none" }}>
+    <div style={{ position: "absolute", ...(side ? { left: 200, width: 700, top: 600 } : { left: v ? 72 : 0, right: v ? 150 : 0, ...(v ? { top: gateTop ? 330 : 1370, height: 150 } : { bottom: 28 }) }), display: "flex", justifyContent: side ? "flex-start" : "center", alignItems: v ? "center" : side ? "flex-start" : "flex-end", pointerEvents: "none" }}>
       <div style={{ maxWidth: v ? 858 : 1700, whiteSpace: v ? undefined : "nowrap", fontFamily: FONT, fontWeight: 600, fontSize: v ? 46 : 40, lineHeight: 1.28, color: "#fff", textAlign: side ? "left" : "center", background: "rgba(6,10,34,.78)", padding: v ? "14px 26px" : "12px 28px", borderRadius: 20, opacity: 0.35 + 0.65 * fin }}>
-        {page.vouch && <div style={{ opacity: fin, fontSize: v ? 22 : 20, fontWeight: 600, letterSpacing: "0.12em", textTransform: "uppercase", color: "#30FFB4", marginBottom: 4 }}>Jordan · example voice</div>}
+        {page.vouch && !v && <div style={{ opacity: fin, fontSize: v ? 22 : 20, fontWeight: 600, letterSpacing: "0.12em", textTransform: "uppercase", color: "#30FFB4", marginBottom: 4 }}>Jordan · example voice</div>}
         {page.lines.map((l, i) => <div key={i} style={{ opacity: fin, fontStyle: page.vouch ? "italic" : undefined }}>{l}</div>)}
       </div>
     </div>
@@ -299,15 +309,17 @@ export function Film({ cutId }: { cutId: string }) {
       ))}
       {/* the film is an example: say so on the first frame of every cut */}
       <Sequence from={0} durationInFrames={built.frames} layout="none">
-        <ExampleTag v={v} first={built.segs[0].beat.id !== "B01"} />
+        <ExampleTag v={v} first={built.segs[0].beat.id !== "B01"} hide={built.segs.filter((x) => x.beat.live).map((x) => [x.from, x.from + x.frames] as [number, number])} />
       </Sequence>
       <AudioLayer built={built} />
     </AbsoluteFill>
   );
 }
 
-function ExampleTag({ v, first }: { v: boolean; first: boolean }) {
+function ExampleTag({ v, first, hide }: { v: boolean; first: boolean; hide: [number, number][] }) {
+  const f = useCurrentFrame();
   if (!first) return null; // B01 says it in its own type
+  if (hide.some(([a, b]) => f >= a && f < b)) return null; // never on the real-numbers card
   // cuts that don't open on B01 (the teaser): a small persistent corner tag
   return <div style={{ position: "absolute", left: v ? 72 : 48, top: v ? 110 : 40, fontFamily: FONT, fontSize: v ? 26 : 24, color: C.mist, opacity: 0.7 }}>{EXAMPLE_LABEL}</div>;
 }

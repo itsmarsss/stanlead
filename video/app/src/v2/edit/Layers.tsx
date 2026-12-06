@@ -40,7 +40,7 @@ const B04_RISE = 330; // after the "1 · Who can say yes" title has moved to its
 // B05: the stale beat, cards already up
 const B05_STALE = 18;
 // B09: the ask types in your voice after the path locks
-const B09_MSG = 122; // after the receipt (t 6.2 on the graph clock ≈ frame 97 here)
+const B09_MSG = 132; // after the receipt (t 6.2 on the graph clock ≈ frame 97 here)
 // B11: "Text it, too", skipping the thread's empty first second
 const B11_TEXT_AT = -48, B11_TEXT_END = 96;
 
@@ -74,8 +74,15 @@ export function VouchPathCard({ seg }: { seg: Seg }) {
   );
 }
 
-export function StatCardBeat() {
-  return <AbsoluteFill style={{ background: "#131F60" }}><StatCard at={0} /></AbsoluteFill>;
+/** The real numbers: values blur in sharp (no rolling digits). 9:16 shows the 16:9 card scaled to the width. */
+export function StatCardBeat({ v = false }: { v?: boolean }) {
+  if (!v) return <AbsoluteFill style={{ background: "#131F60" }}><StatCard at={0} /></AbsoluteFill>;
+  const k = 1080 / 1920;
+  return (
+    <AbsoluteFill style={{ background: "#131F60", overflow: "hidden" }}>
+      <div style={{ position: "absolute", left: 0, top: 640 - (1080 * k) / 2, width: 1920, height: 1080, transform: `scale(${k})`, transformOrigin: "0 0" }}><StatCard at={0} /></div>
+    </AbsoluteFill>
+  );
 }
 
 /** Segment-relative sound events from the UI components (frames), merged with SFX_CUES. */

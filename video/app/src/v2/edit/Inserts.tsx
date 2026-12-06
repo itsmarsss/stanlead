@@ -112,7 +112,7 @@ export function VouchPhone({ seg, v }: { seg: Seg; v: boolean }) {
   const enter = easeOut(interpolate(f, [0, 24], [0, 1], clamp));
   const push = 1 + 0.07 * interpolate(f, [0, seg.frames], [0, 1], clamp); // slow push on the whole shot
   const book = seg.vouch ? interpolate(f, [vAt - 75, vAt - 60, vAt - 8, vAt], [0, 1, 1, 0], clamp) : 0;
-  const H = v ? 1000 : 900, Wp = Math.round(H * (1170 / 2532)), bez = 14;
+  const H = v ? 860 : 900, Wp = Math.round(H * (1170 / 2532)), bez = 14;
   const cx = v ? 540 : 1180, top = v ? 260 : (1080 - H - bez * 2) / 2;
   const vouchOn = seg.vouch ? interpolate(f, [seg.vouch.at - 6, seg.vouch.at + 6, seg.vouch.at + seg.vouch.frames, seg.vouch.at + seg.vouch.frames + 10], [0, 1, 1, 0], clamp) : 0;
   return (
@@ -130,13 +130,13 @@ export function VouchPhone({ seg, v }: { seg: Seg; v: boolean }) {
       </div>
       {/* the payoff line: the brand books on your Stan page */}
       {book > 0 && (
-        <div style={{ position: "absolute", left: v ? 84 : 200, top: v ? 1300 : 380, opacity: book, transform: `translateX(${(1 - book) * -30}px)`, fontFamily: FONT, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 18 }}>
+        <div style={{ position: "absolute", left: v ? 84 : 200, top: v ? 1170 : 380, opacity: book, transform: `translateX(${(1 - book) * -30}px)`, fontFamily: FONT, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 18 }}>
           <div style={{ padding: "18px 30px", borderRadius: 999, background: "#D61F69", color: "#fff", fontSize: v ? 40 : 38, fontWeight: 700, boxShadow: "0 20px 50px rgba(214,31,105,.4)" }}>Book a call with Kay</div>
           <div style={{ fontSize: v ? 34 : 34, color: MINT, fontWeight: 600 }}>→ stan.store/kaybeauty</div>
         </div>
       )}
       {/* left column: who's speaking, and that it's an example voice */}
-      <div style={{ position: "absolute", left: v ? 84 : 200, top: v ? 1300 : 380, opacity: vouchOn, fontFamily: FONT, color: "#fff" }}>
+      <div style={{ position: "absolute", left: v ? 84 : 200, top: v ? 1150 : 380, opacity: vouchOn, fontFamily: FONT, color: "#fff" }}>
         <div style={{ fontSize: v ? 26 : 26, fontWeight: 600, letterSpacing: "0.14em", textTransform: "uppercase", color: MINT }}>Jordan vouches</div>
         <Wave f={f - (seg.vouch?.at ?? 0)} on={vouchOn} v={v} />
         <div style={{ fontSize: v ? 24 : 22, color: "rgba(242,244,248,.7)", marginTop: 16 }}>example voice · names are fictional</div>
