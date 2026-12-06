@@ -13,6 +13,7 @@ import { applyLinkedInMutuals, linkedInEdge, type BoostEvent } from "./boosters"
 import { canonicalOwner, claimLiJobs, getLiJob, insertLiJob, liCounts, listLiJobs, requeueStaleLiJobs, saveSnapshot, updateLiJob, type LiJobRow, type LiJobState } from "./db";
 import { exactCounts } from "./graph";
 import { graphMatch, hasGraph, LINKEDIN_IN } from "./li-store";
+import { adoptPhoto, liPhotoField } from "./li-photo";
 import { noteHash } from "./notes";
 import { registry, type RunHandle } from "./registry";
 import { applyKnow, rerankIfRanked, tapsOpen } from "./runner";
@@ -52,6 +53,7 @@ export const LiIngestBody = z.object({
   people: z.array(z.object({
     url: profile, name: z.string().trim().min(2).max(100), headline: z.string().trim().max(300).optional(),
     org: z.string().trim().max(120).optional(), location: z.string().trim().max(120).optional(), degree,
+    photo: liPhotoField,   // D62: their LinkedIn photo url, as her browser read it
   }).strict()).max(INGEST_PEOPLE_MAX),
   links: z.array(z.object({
     a: profile,
@@ -104,7 +106,8 @@ export function applyGraph(h: RunHandle, dId: string): GraphApplied {
   const m = graphMatch(owner, d);
   if (!m) return none;
   if (m.degree === 1) {
-    if (h.snap.knows[dId] || h.snap.dismissed.includes(dId)) return { ...none, degree: 1 };
+    const photo = adoptPhoto(h.snap, dId, m.photoUrl);   // D62: sent with the suggestion below
+    if (h.snap.knows[dId] || h.snap.dismissed.includes(dId)) { if (photo) saveSnapshot(h.snap); return { ...none, degree: 1 }; }
     h.snap.parsedNotes[dId] = { closenessAdjust: 0, sharedContext: GRAPH_NOTE, lastContact: "unknown", willingToAsk: true, hash: noteHash(GRAPH_NOTE) };
     const tap = applyKnow(h, { personId: dId, closeness: 1, voiceNote: GRAPH_NOTE });
     if (!tap.ok) { delete h.snap.parsedNotes[dId]; return { ...none, degree: 1 }; }
@@ -112,13 +115,15 @@ export function applyGraph(h: RunHandle, dId: string): GraphApplied {
     h.snap.aLinked[dId] ??= edge.id;
     const list = (h.snap.suggested[dId] ??= []);
     if (!list.some(s => s.dId === dId)) list.push({ dId, edgeId: edge.id });
-    h.emit({ type: "person.suggested", personId: dId, dId, edgeId: edge.id, edge });
+    h.emit({ type: "person.suggested", personId: dId, dId, edgeId: edge.id, edge, ...(photo ? { person: structuredClone(d) } : {}) });
     h.emit({ type: "step.progress", step: "orbit", message: `Your LinkedIn: you're connected to ${d.name}` });
     saveSnapshot(h.snap);
     return { dId, degree: 1, bridges: 0, tapped: 1 };
   }
+  // D62: a 2nd/3rd-degree target's photo is kept on the run (sent with path.ranked and on reload).
+  if (adoptPhoto(h.snap, dId, m.photoUrl)) saveSnapshot(h.snap);
   if (m.degree !== 2 || !m.bridges.length) return { ...none, degree: m.degree };
-  const r = applyLinkedInMutuals(h, dId, m.bridges.map(b => ({ name: b.name, url: b.url ?? "", ...(b.headline ? { headline: b.headline } : {}) })), m.url, {
+  const r = applyLinkedInMutuals(h, dId, m.bridges.map(b => ({ name: b.name, url: b.url ?? "", ...(b.headline ? { headline: b.headline } : {}), ...(b.photoUrl ? { photo: b.photoUrl } : {}) })), m.url, {
     bd: graphQuote, ab: (b, t) => `${b} is your LinkedIn connection (LinkedIn shows them as a connection of ${t})`, note: GRAPH_NOTE,
   });
   for (const e of r.events as BoostEvent[]) h.emit(e);

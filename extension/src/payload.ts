@@ -8,6 +8,8 @@ export type Choice = "well" | "bit" | "meet" | null;
 export interface SaveForm {
   name: string; headline: string; org: string; url: string;
   handles: string[]; mutuals: string[]; choice: Choice; note: string; tags: string;
+  /** The profile's own photo the page showed (D62), sent as read. */
+  photo?: string;
 }
 
 export const CLOSENESS: Record<Exclude<Choice, null>, Closeness> = { well: 3, bit: 2, meet: null };
@@ -27,6 +29,7 @@ export function buildSaveBody(owner: string, f: SaveForm): SaveBody {
   if (f.org.trim()) person.org = f.org.trim();
   if (f.handles.length) person.handles = f.handles;
   if (f.mutuals.length) person.mutuals = f.mutuals;
+  if (f.photo) person.photo = f.photo;
   const body: SaveBody = { owner: owner.trim(), person };
   if (f.choice) {
     body.closeness = CLOSENESS[f.choice];
@@ -60,7 +63,7 @@ export function buildMutualsBody(owner: string, of: SavedPick, cards: MutualCard
     owner: owner.trim(),
     person: {
       name: of.name, url: of.url,
-      mutuals: cards.slice(0, 50).map(c => ({ name: c.name, ...(c.headline ? { headline: c.headline } : {}), ...(c.url ? { url: c.url } : {}) })),
+      mutuals: cards.slice(0, 50).map(c => ({ name: c.name, ...(c.headline ? { headline: c.headline } : {}), ...(c.url ? { url: c.url } : {}), ...(c.photo ? { photo: c.photo } : {}) })),
     },
   };
 }

@@ -188,7 +188,7 @@ export async function learnFromPages(
 
 // ---- Browser Scout (D52): a page the user's own browser read ----
 
-export type IngestPage = { url: string; title: string; text: string; links?: string[] };
+export type IngestPage = { url: string; title: string; text: string; links?: string[]; /** D62: the profile's own photo url */ photo?: string };
 export type IngestResult = { updated: boolean; changes: string[]; nudges: CrmNudge[]; skipped?: string };
 export const INGEST_PAGE_CHARS = 8_000;
 
@@ -211,6 +211,8 @@ export async function ingestPage(ownerKey: string, personKey: string, p: IngestP
   if (!isAbout(row, page, own)) return { updated: false, changes: [], nudges: [], skipped: `This page doesn't read as ${row.name}'s` };
   // Her own browser showed her this LinkedIn profile (D54): its receipts are labelled "linkedin".
   const linkedIn = !!profileUrlKey(p.url)?.includes("linkedin.com/in/");
+  // D62: their own LinkedIn profile's photo (a url her browser read; never fetched here).
+  if (own && linkedIn && p.photo && p.photo !== row.photoUrl) putCrmRows([{ ...row, photoUrl: p.photo }], MAX_KNOWN);
   const profile = linkedIn ? [{ url: p.url, title, snippet: profileSnippet(row.name, text) }] : [];
   const signal = anySignal(o.signal, timeoutSignal(SCOUT_BUDGET_MS));
   const r = await learnFromPages(row, [page], profile, { signal, now: o.now ?? Date.now(), pageChars: INGEST_PAGE_CHARS, ...(linkedIn ? { via: "linkedin" as const } : {}) });

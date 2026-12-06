@@ -4,6 +4,7 @@
 // Keys and matching are pure; remember / recall / forget go through lib/db.ts.
 import { canonicalOwner, deleteCrmExtras, deleteKnown, listKnown, upsertKnown, type KnownRow } from "./db";
 import { getEnv } from "./env";
+import { adoptPhoto } from "./li-photo";
 import type { DistributiveOmit, RunEvent } from "./events";
 import { normHandle, normName, normOrg, profileKey as profileUrlKey } from "./people";
 import type { RunHandle } from "./registry";
@@ -269,7 +270,9 @@ export function memorySuggestions(h: RunHandle, known: Known[], pairs: { pid: st
     if (list.some(s => s.dId === dId)) continue;
     const edge = memoryEdge(pid, m.known);
     list.push({ dId, edgeId: edge.id });
-    out.push({ type: "person.suggested", personId: pid, dId, edgeId: edge.id, edge });
+    // D62: the photo her LinkedIn showed for them, sent with the suggestion.
+    const photo = adoptPhoto(h.snap, pid, m.known.photoUrl);
+    out.push({ type: "person.suggested", personId: pid, dId, edgeId: edge.id, edge, ...(photo ? { person: structuredClone(p) } : {}) });
   }
   return out;
 }

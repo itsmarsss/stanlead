@@ -1,5 +1,6 @@
 // Her LinkedIn graph's store (D56): keys, ingest and lookups over li_people / li_links, owner-scoped.
 // No run or booster imports, so the CRM import (her connections sync) can write degree 1 here.
+import { liPhotoUrl } from "./li-photo";
 import { deleteLiGraph, liCounts, liLinksFrom, liPeopleByName, liPeopleByUrls, putLiLinks, putLiPeople, searchLiPeople, type LiLinkRow, type LiPersonRow } from "./db";
 import { normName, sameOrg } from "./people";
 import type { Person } from "./types";
@@ -29,7 +30,7 @@ export const nameKey = (name: string) => normName(name.split(",")[0]);
 /** A shared link's b side when LinkedIn named her connection without a link: resolved by name at lookup. */
 export const nameRef = (name: string) => `name:${nameKey(name)}`;
 
-export type IngestPerson = { url: string; name: string; headline?: string; org?: string; location?: string; degree: 1 | 2 | 3 };
+export type IngestPerson = { url: string; name: string; headline?: string; org?: string; location?: string; degree: 1 | 2 | 3; photo?: string };
 export type IngestLink = { a: string; b?: string; bName?: string; via: "shared" | "connection" };
 
 const clip = (s: string | undefined, n: number) => (s?.trim() ? s.trim().slice(0, n) : undefined);
@@ -49,7 +50,7 @@ export function ingest(ownerKey: string, body: { people: IngestPerson[]; links?:
     seen.add(url);
     people.push({ ownerKey, url, name: p.name.trim(), nameKey: key, degree: p.degree, seenAt: now,
       ...(clip(p.headline, 300) ? { headline: clip(p.headline, 300) } : {}), ...(clip(p.org, 120) ? { org: clip(p.org, 120) } : {}),
-      ...(clip(p.location, 120) ? { location: clip(p.location, 120) } : {}) });
+      ...(clip(p.location, 120) ? { location: clip(p.location, 120) } : {}), ...(liPhotoUrl(p.photo) ? { photoUrl: liPhotoUrl(p.photo) } : {}) });
   }
   // Someone a shared link names with a url is her connection: they join her 1st degree too.
   const bPeople = (body.links ?? []).filter(l => l.via === "shared" && l.b && l.bName && nameKey(l.bName)).map(l => ({ url: liUrl(l.b)!, name: l.bName!.trim() }))
@@ -69,14 +70,14 @@ export function ingest(ownerKey: string, body: { people: IngestPerson[]; links?:
 }
 
 /** Her connections from a sync (or "Check mutuals"), as degree 1. Called by the CRM import. */
-export function graphFromConnections(ownerKey: string, people: { name: string; headline?: string; url: string }[], now = Date.now()): void {
+export function graphFromConnections(ownerKey: string, people: { name: string; headline?: string; url: string; photo?: string }[], now = Date.now()): void {
   ingest(ownerKey, { people: people.map(p => ({ ...p, degree: 1 as const })), links: [] }, now);
 }
 
 // ---- Lookup ----
 
-export type Bridge = { name: string; url?: string; headline?: string };
-export type GraphPerson = { name: string; url: string; headline?: string; org?: string; location?: string; degree: 1 | 2 | 3; bridges: Bridge[]; seenAt: number };
+export type Bridge = { name: string; url?: string; headline?: string; photoUrl?: string };
+export type GraphPerson = { name: string; url: string; headline?: string; org?: string; location?: string; degree: 1 | 2 | 3; bridges: Bridge[]; seenAt: number; photoUrl?: string };
 
 /** The 1st-degree people behind these shared links: by url, or by an exact name among her connections. */
 function bridgesFor(ownerKey: string, links: LiLinkRow[]): Bridge[] {
@@ -91,11 +92,11 @@ function bridgesFor(ownerKey: string, links: LiLinkRow[]): Bridge[] {
       const key = l.b.slice(5);
       const firsts = liPeopleByName(ownerKey, key).filter(p => p.degree === 1);
       // One connection by that name: that's them. None or several: LinkedIn's own words, by name.
-      b = firsts.length === 1 ? { name: firsts[0].name, url: firsts[0].url, ...(firsts[0].headline ? { headline: firsts[0].headline } : {}) } : undefined;
+      b = firsts.length === 1 ? { name: firsts[0].name, url: firsts[0].url, ...(firsts[0].headline ? { headline: firsts[0].headline } : {}), ...(firsts[0].photoUrl ? { photoUrl: firsts[0].photoUrl } : {}) } : undefined;
       if (!b && firsts.length === 0 && l.bName) b = { name: l.bName };
     } else {
       const p = byUrl.get(l.b);
-      if (p) b = { name: p.name, url: p.url, ...(p.headline ? { headline: p.headline } : {}) };
+      if (p) b = { name: p.name, url: p.url, ...(p.headline ? { headline: p.headline } : {}), ...(p.photoUrl ? { photoUrl: p.photoUrl } : {}) };
     }
     const k = b ? (b.url ?? `name:${nameKey(b.name)}`) : "";
     if (b && !seen.has(k)) { seen.add(k); out.push(b); }
@@ -108,6 +109,7 @@ function withBridges(ownerKey: string, rows: LiPersonRow[]): GraphPerson[] {
   return rows.map(r => ({
     name: r.name, url: r.url, degree: r.degree, seenAt: r.seenAt,
     ...(r.headline ? { headline: r.headline } : {}), ...(r.org ? { org: r.org } : {}), ...(r.location ? { location: r.location } : {}),
+    ...(r.photoUrl ? { photoUrl: r.photoUrl } : {}),
     bridges: r.degree === 2 ? bridgesFor(ownerKey, links.filter(l => l.a === r.url)) : [],
   }));
 }
