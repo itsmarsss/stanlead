@@ -7,6 +7,7 @@ import { saveSnapshot } from "./db";
 import { requireEnv } from "./env";
 import type { DistributiveOmit, RunEvent } from "./events";
 import { linkedInEvidenceText, parseLinkedInTitle } from "./linkedin";
+import { edgeKey } from "./graph";
 import { isFatal, llm } from "./llm";
 import { applyMerge, indexFor, normHandle, normName, normOrg } from "./people";
 import { mutualsPrompt, type MutualsOut } from "./prompts/mutuals";
@@ -145,15 +146,30 @@ const connectionQuote = (c: Connection) => !c.company ? "your LinkedIn connectio
 function importEdge(h: RunHandle, pid: string, c: Connection): Edge {
   const quote = connectionQuote(c);
   const url = c.url ?? "";
-  const id = edgeId("a", pid, url || "import", quote);
-  let e = h.snap.edges.find(x => x.id === id);
-  if (!e) {
-    e = { id, from: "a", to: pid, relation: "other", evidenceUrl: url, evidenceQuote: quote, evidenceVia: "import",
-      pageDate: toIsoDate(c.connectedOn) ?? "unknown", confidence: 0.5, foundVia: ["import"] };
-    h.snap.edges.push(e);
-  }
-  h.snap.aLinked[pid] ??= id;
+  const e = storeBoostEdge(h, { id: edgeId("a", pid, url || "import", quote), from: "a", to: pid, relation: "other",
+    evidenceUrl: url, evidenceQuote: quote, evidenceVia: "import", pageDate: toIsoDate(c.connectedOn) ?? "unknown",
+    confidence: 0.5, foundVia: ["import"] });
+  h.snap.aLinked[pid] ??= e.id;
   return e;
+}
+
+/**
+ * Stores a booster edge once per link, like storeEdge in step 4 (edgeKey, PR #98): the same id or
+ * the same edgeKey (a re-uploaded CSV or screenshot, a url under www. and without, a merged
+ * person) updates the stored edge in place, keeping its id, so suggestions and aLinked keep
+ * pointing at it. A stronger edge already stored (page evidence) is kept as it is.
+ */
+export function storeBoostEdge(h: RunHandle, edge: Edge): Edge {
+  const key = edgeKey(edge);
+  const have = h.snap.edges.find(x => x.id === edge.id) ?? h.snap.edges.find(x => edgeKey(x) === key);
+  if (!have) {
+    h.snap.edges.push(edge);
+    return edge;
+  }
+  const foundVia = [...new Set([...have.foundVia, ...edge.foundVia])];
+  if (edge.confidence >= have.confidence) Object.assign(have, { ...edge, id: have.id, foundVia });
+  else have.foundVia = foundVia;
+  return have;
 }
 
 function suggest(h: RunHandle, pid: string, dId: string, edge: Edge, events: BoostEvent[]) {
@@ -252,14 +268,8 @@ const isAName = (h: RunHandle, name: string, handle?: string) => {
 };
 
 function screenshotEdge(h: RunHandle, from: string, to: string, quote: string): Edge {
-  const id = edgeId(from, to, "screenshot", quote);
-  let e = h.snap.edges.find(x => x.id === id);
-  if (!e) {
-    e = { id, from, to, relation: "other", evidenceUrl: "", evidenceQuote: quote, evidenceVia: "screenshot",
-      pageDate: "unknown", confidence: 0.5, foundVia: ["screenshot"] };
-    h.snap.edges.push(e);
-  }
-  return e;
+  return storeBoostEdge(h, { id: edgeId(from, to, "screenshot", quote), from, to, relation: "other", evidenceUrl: "",
+    evidenceQuote: quote, evidenceVia: "screenshot", pageDate: "unknown", confidence: 0.5, foundVia: ["screenshot"] });
 }
 
 export type MutualsResult = { platform: string; events: BoostEvent[]; matched: number; added: number };
