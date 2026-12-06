@@ -112,6 +112,24 @@ Browser Scout (D52) re-reads pages she already saved. **Smart Scout** goes looki
 
 **What is stored.** Role and post findings go through `ingestPage` (receipts, `new_post` / `job_change` nudges) plus the quote as a `via: "smart"` receipt (from a results page: only the receipt, `via: "smart-search"`, at the result's url). A lead or connection found only in a snippet is stored the same way with the result's url as its evidence url and `via: "smart-search"`. A lead becomes a `wantToMeet` row with `source: "smart"` and `suggested: true`: never a closeness, so it never glows in a run (rule 2), and it isn't added to a run's named targets until she saves it. A connection stores the quote on both people and the new person as a `suggested` row noted "publicly connected to {name}". In `smart.html` each lead and connection has **Save** (as want to meet, know a bit or know well, through `POST /api/crm/save`, which clears `suggested`) and **Dismiss** (forgets the row).
 
+## 5c. Her LinkedIn graph: StanLead's search net (D56)
+
+D54 let StanLead read her own LinkedIn in her browser (opt-in, read-only, her account's risk, which she was told). D56 keeps what it reads as a graph, per owner, and searches it first.
+
+**Three rings.**
+
+- **1st degree, everywhere:** her connections list (the existing sync, `POST /api/crm/import`, now also writes `li_people` degree 1).
+- **2nd degree, around what matters:** LinkedIn's people search for a keyword (an org, a school or a name) with the 2nd-degree network filter (`network=["S"]`). Each result card is read with the D54 fix's rule (one person per card: the title only); the card's "Ana de la Cruz, Cole Ashworth & 12 other mutual connections" line is read too, but only as `li_links(via: "shared")` from that person to the named connections, never as results. Up to 5 pages per keyword with the page's own Next.
+- **3rd degree, on demand:** the same search with `network=["O"]`, stored with no links; only when she asks (`index_network(keyword, 3)`) or when a run's target isn't 1st/2nd (one page after a name search at 2nd degree missed them).
+
+**What gets read, by itself (LinkedIn on, no clicks after setup).** At onboarding: the connections sync, then her own top card (`/in/me/`): her current company and school are indexed at 2nd degree. After each run: the first 3 targets' orgs, and by name (with the org) each target that isn't 1st/2nd yet. Anything else she asks for in the chat ("index my network around Waterloo"). The web app asks for a scan by queueing a job (`POST /api/li/jobs`); it never touches LinkedIn.
+
+**How it runs.** Jobs wait on StanLead (`li_jobs`); her extension's service worker claims them while StanLead is open in that browser (the side panel or a StanLead app tab), one at a time, in one tab of the StanLead group, one page action every 4 s; ≤ 8 jobs a session, ≤ 60 pages a day, 5 pages per keyword (≤ 10). Each page goes to `POST /api/li/ingest` as it's read. It stops at any sign-in or security page and sends nothing from it; jobs it didn't start go back to waiting. The chat shows one quiet line while it works ("Indexing your network around Shopify: 3 of 5 pages") and pauses indexing while its own LinkedIn tools run. The server keeps it small: a keyword isn't indexed twice in a week, ≤ 20 jobs waiting and ≤ 40 a day per owner.
+
+**What it changes.** A run looks each target up in her graph the moment it's found (by LinkedIn url, else exact name + an agreeing org). A 2nd-degree target with shared links gets its bridges right away: each bridge is her connection, so it's tapped (closeness 1, "Your LinkedIn connection") with a B–D edge "LinkedIn shows Cole Ashworth as a connection of Maya Lee" (`evidenceVia: "linkedin"`), and You → Cole → Maya is a path. A 1st-degree target is tapped as hers: "You're connected to Cole Ashworth on LinkedIn", a direct path. Her own data, labelled as such and never counted as verified (D29). In the chat, "who do I know at Glow Recipe?" is `network_lookup` before any web research.
+
+**Privacy.** Owner-scoped tables, never matched across owners; "forget everyone" forgets the graph; the extension marks only the StanLead app's own pages (`data-stanlead-extension`) and reads nothing there.
+
 ## 6. Data model
 
 `known_people` grows into the CRM. Changes are additive.
