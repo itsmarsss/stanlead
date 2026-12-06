@@ -10,7 +10,7 @@ Three things happen in 4 minutes: **proof** that it worked for real, one **prepa
 
 | Time | Beat | On screen | Say |
 |---|---|---|---|
-| 0:00 | **Proof first** | A phone: the real reply from the real target we reached through Bridge | "Twelve hours ago we didn't know how to reach her." |
+| 0:00 | **Proof first** | A phone: the real reply from the real target we reached through StanLead | "Twelve hours ago we didn't know how to reach her." |
 | 0:15 | The insight | Blank input screen | "You already know someone who knows the person you want to meet. You just can't remember who." |
 | 0:25 | Goal | Speak the demo goal (pinned run replays) | the goal |
 | 0:35 | Who can say yes | Target tabs appear: the decision-maker, not the most famous name | "It aims for the person who can actually say yes." |
@@ -99,7 +99,7 @@ Habits: film 10-second clips as you go; tag the event and Stan; reply to every c
 ## Likely judge questions
 
 - **"Isn't this LinkedIn mutual connections?"** LinkedIn shows people you clicked "connect" with. It doesn't tell you who to reach for a goal, who actually knows them or how (with a source), or the creator world: collabs, podcasts, panels. And it never writes the ask or gets your friend to vouch.
-- **"Isn't this Happenstance or Boardy?"** They search the accounts you link, or an AI does the intro. Bridge starts from a goal, needs no account linking, shows a public source for every link, and the intro carries a real person's voice, not an AI's.
+- **"Isn't this Happenstance or Boardy?"** They search the accounts you link, or an AI does the intro. StanLead starts from a goal, needs no account linking, shows a public source for every link, and the intro carries a real person's voice, not an AI's.
 - **"Do you scrape LinkedIn?"** No. We never open LinkedIn pages. Like anyone using a search engine, we see public search results, and we cite them as such.
 - **"What if I don't know anyone near them?"** It tells you honestly and gives you three specific public steps to earn the link, each tied to something the target actually did.
 - **"Is this creepy?"** Everything shown is already public and sourced. Nothing is stored centrally. You choose who to ask, and you send every message yourself.

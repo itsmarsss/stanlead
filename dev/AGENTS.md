@@ -1,6 +1,6 @@
 # AGENTS.md — instructions for coding agents
 
-You're helping build **Bridge** at a hackathon (HackAI 3.0, submit **Sun Dec 6, 4 PM**). Bridge takes a goal, finds the person who can say yes, shows the people around them (every link backed by a quote-checked public source), lets the user **tap the ones they know**, then writes the path, things to talk about and the messages, and makes a **Path Card** a friend can vouch on by voice.
+You're helping build **StanLead** at a hackathon (HackAI 3.0, submit **Sun Dec 6, 4 PM**). StanLead takes a goal, finds the person who can say yes, shows the people around them (every link backed by a quote-checked public source), lets the user **tap the ones they know**, then writes the path, things to talk about and the messages, and makes a **Path Card** a friend can vouch on by voice.
 
 The spec is in `dev/docs/` (v3, recognition flow). **The spec is the source of truth.** If code and spec disagree, fix the code or ask. If the spec is wrong, update it in the same PR and add a decision to `dev/DECISIONS.md`.
 
