@@ -1,10 +1,9 @@
-// One person, several links, one network (D57). The web app keys her by the link she typed
-// (web:github.com/itsmarsss), the extension by the link its setup has (web:linkedin.com/in/…), so
-// one founder's CRM was split across two owners. Linking a second identity records an alias
-// (owner_aliases) that every owner key resolves through (lib/memory.ts ownerKeyForClaim), and
-// merges what was stored under it into her canonical key. Still a claim, not a login (#119).
+// One person, one network (D57, D67). Her phone is her identity (D65/D67); the links she adds
+// (GitHub, LinkedIn, her site) are attributes of it: each link's key ("web:github.com/kay") is an
+// alias (owner_aliases) of her phone's key, and what was stored under that link before (the old
+// typed-link owners of D51/D57) merges into her network when she adds it.
 import {
-  addEvidence, canonicalOwner, db, listAliases, listCrmRows, listEvidence, listNudges, addNudge, moveLiGraph, putAlias, putCrmRows,
+  addEvidence, canonicalOwner, db, deleteAlias, getOwnerName, listAliases, putOwnerName, listCrmRows, listEvidence, listNudges, addNudge, moveLiGraph, putAlias, putCrmRows,
   deleteCrmExtras, deleteKnown, trimLinkedIn, type CrmRow,
 } from "./db";
 import { findRow, MAX_LINKEDIN } from "./crm";
@@ -99,8 +98,10 @@ export function linkOwner(ownerClaim: string, aliasClaim: string, now = Date.now
   if (!own || !other) return { ok: false, error: "Send two links (https://…), emails or phone numbers" };
   const canonical = canonicalOwner(own);
   if (other === canonical) return { ok: false, error: "That's already the link this network is keyed by" };
-  // The other link may already be linked elsewhere, or have aliases of its own: they all follow it.
+  // The other link may already be linked elsewhere, or have aliases of its own: they all follow it,
+  // unless it is on someone's phone (D67): a link on another identity is never taken from it.
   const was = canonicalOwner(other);
+  if (was !== canonical && was !== other && was.startsWith("sms:")) return { ok: false, error: "That link is on another StanLead account" };
   const keys = was === canonical ? [other] : [...new Set([other, was, ...listAliases(was).map(a => a.alias)])];
   db().transaction(() => { for (const k of keys) putAlias(k, canonical, now); })();
   let merged = 0;
@@ -124,4 +125,27 @@ export function makeCanonical(key: string, now = Date.now()): { merged: number }
   if (was === key) return { merged: 0 };
   putAlias(was, key, now);
   return { merged: mergeOwnerData(was, key).people };
+}
+
+/** "web:github.com/kay" → "https://github.com/kay"; other keys (phones, emails, names) aren't links. */
+export const linkOfKey = (key: string): string | undefined => (key.startsWith("web:") ? `https://${key.slice(4)}` : undefined);
+
+export type OwnerProfile = { name?: string; links: string[] };
+
+/** Her profile (D67): her name and the links on her identity, oldest first. Runs use it as `about`/`links`. */
+export function profileOf(ownerKey: string): OwnerProfile {
+  const { canonical, aliases } = identities(ownerKey);
+  const links = aliases.map(linkOfKey).filter((l): l is string => !!l);
+  const name = getOwnerName(canonical);
+  return { ...(name ? { name } : {}), links };
+}
+
+export function setOwnerName(ownerKey: string, name: string | undefined, now = Date.now()): void {
+  putOwnerName(canonicalOwner(ownerKey), name?.trim() || undefined, now);
+}
+
+/** Removes a link from her identity. The people merged from it stay in her network. */
+export function unlinkOwner(ownerKey: string, link: string): boolean {
+  const k = claimKey(link);
+  return !!k && deleteAlias(k, canonicalOwner(ownerKey));
 }

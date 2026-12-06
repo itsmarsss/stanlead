@@ -7,6 +7,7 @@ import { issueCode } from "@/lib/auth/otp";
 import { maskPhone, normalizePhone } from "@/lib/auth/phone";
 import { sendCode } from "@/lib/auth/sms";
 import { getEnv } from "@/lib/env";
+import { preflight, withCors } from "@/lib/crm-http";
 import { clientIp, guard, isTeam, takeToken } from "@/lib/http";
 
 const Body = z.object({ phone: z.string().min(1).max(32) }).strict();
@@ -15,8 +16,13 @@ const Body = z.object({ phone: z.string().min(1).max(32) }).strict();
 const STARTS_PER_IP_MIN = 5;
 
 // POST { phone } → { ok, phone: "+1 •••• 0123", expiresAt, resendAfterMs } and texts her a 6-digit
-// code (D65). With ALLOW_MOCK=1 outside production the response also carries `devCode`.
+// code (D65). With ALLOW_MOCK=1 outside production the response also carries `devCode`. CORS for
+// the extension's sign-in (D67).
 export async function POST(req: Request) {
+  return withCors(req, start(req));
+}
+
+async function start(req: Request): Promise<Response> {
   const limited = guard(req, "sms", 1024);
   if (limited) return limited;
   const body = await parseBody(req, Body);
@@ -40,3 +46,5 @@ export async function POST(req: Request) {
   const dev = getEnv().ALLOW_MOCK && process.env.NODE_ENV !== "production";
   return Response.json({ ok: true, phone: maskPhone(phone), expiresAt: issued.expiresAt, resendAfterMs: 30_000, ...(dev ? { devCode: issued.code } : {}) });
 }
+
+export const OPTIONS = preflight;

@@ -2,7 +2,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 import { parseBody } from "@/lib/apiUtil";
-import { sessionFrom } from "@/lib/auth/session";
+import { ownerFrom } from "@/lib/auth/session";
 import { guard, limitStream } from "@/lib/http";
 import { startOrReplay } from "@/lib/runner";
 import { RunRequest } from "@/lib/schemas";
@@ -15,8 +15,9 @@ export async function POST(req: Request) {
   if (limited) return limited;
   const body = await parseBody(req, RunRequest);
   if ("res" in body) return body.res;
-  // Signed in (D65), the run's network memory is her session's, not her profile's first link.
-  const handle = await startOrReplay(body.data, sessionFrom(req)?.ownerKey);
+  // The run's network memory is her session's (D65, D67). Signed out, a run still works (the demo)
+  // but has no owner: it reads and writes no one's network, whatever link its profile names.
+  const handle = await startOrReplay(body.data, ownerFrom(req));
   if (!handle) return Response.json({ error: "No cached run to replay" }, { status: 404 });
   return limitStream(req, () => sseFrom(handle, -1, req.signal, "research.done"));
 }

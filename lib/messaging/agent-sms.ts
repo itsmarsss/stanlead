@@ -9,6 +9,7 @@ import { defaultDeps, TOOLS } from "../chat-tools";
 import { loadConversation, loadSmsChat, saveConversation, saveSmsChat, type SmsTurn } from "../db";
 import { getEnv } from "../env";
 import { ownerKeyFor } from "../memory";
+import { profileOf } from "../owners";
 import "../runner";   // registers the SQLite run loader
 import { splitText } from "./text";
 import type { Transport } from "./transport";
@@ -95,7 +96,8 @@ async function turn(d: AgentSmsDeps, from: string, message: string) {
   if (!ownerKey) return say(d, from, SMS_FALLBACK);
   const history = loadSmsChat(from).slice(-CHAT_HISTORY_MAX);
   const legacy = loadConversation(from);
-  const name = legacy?.profile?.name && legacy.profile.name !== "You" ? legacy.profile.name : undefined;
+  const prof = profileOf(ownerKey);   // D67: the same identity she signs in with on the web
+  const name = prof.name ?? (legacy?.profile?.name && legacy.profile.name !== "You" ? legacy.profile.name : undefined);
 
   let acked = false;
   const ack = async (tool: string) => {
@@ -111,7 +113,7 @@ async function turn(d: AgentSmsDeps, from: string, message: string) {
   const cards: Card[] = [];
   const signal = AbortSignal.timeout(d.turnMs);
   const ctx: ChatCtx = {
-    ownerKey, owner: from, ...(name ? { name } : {}), linkedin: false, sms: true, signal,
+    ownerKey, links: prof.links, ...(name ? { name } : {}), linkedin: false, sms: true, signal,
     emit: (e: ChatEvent) => {
       if (e.type === "card") cards.push(e.card);
       else if (e.type === "reply") reply = e.text;
