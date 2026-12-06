@@ -7,6 +7,7 @@
 // from the model's text (rule 1).
 import { z } from "zod";
 import { linkedInUrlFor, runTargets } from "./boosters";
+import { NETWORK_TOOLS } from "./chat-network";
 import { type Card, type ChatCtx, type MessagesCard, type NudgeCard, type PathCard, type PersonCard, ToolError, type ToolDef } from "./chat";
 import { agentStep, type Kept, type Page as AgentPage } from "./crm-agent";
 import { findRow, forgetPeople, listPeople, savePerson } from "./crm";
@@ -590,6 +591,7 @@ export const TOOLS: ToolDef[] = [
       if (!r.ok) throw new ToolError(`LinkedIn: ${r.error}`);
       return r.result;
     } }),
+  ...NETWORK_TOOLS,   // D56: her LinkedIn graph (lib/chat-network.ts)
 ];
 
 // ---- browse: a page her browser reads ----

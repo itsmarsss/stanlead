@@ -90,7 +90,7 @@ CREATE TABLE IF NOT EXISTS crm_nudges (
 );
 ```
 
-(`conversations` and `inbound_messages` for Text StanLead are listed in `lib/db.ts`.)
+(`conversations` and `inbound_messages` for Text StanLead are listed in `lib/db.ts`, and so are her LinkedIn graph's `li_people`, `li_links` and `li_jobs` (D56, owner-scoped; docs/08 § 5c).)
 
 ### Keys
 
