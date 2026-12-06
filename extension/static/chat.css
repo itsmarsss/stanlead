@@ -87,7 +87,8 @@ body.panel { height: 100vh; display: grid; grid-template-rows: auto 1fr; overflo
 .tag { flex: none; font-size: 11px; font-weight: 650; padding: 2px 8px; border-radius: 999px; background: var(--tint); color: var(--primary); }
 .tag-known, .tag-saved { background: var(--ok-soft); color: var(--ok-ink); }
 .pc-why { font-size: 13px; color: var(--ink); line-height: 1.5; }
-.pc-quote { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.5; padding-left: 10px; border-left: 2px solid var(--tint); font-style: normal; }
+.pc-quote { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.5; padding-left: 10px; border-left: 2px solid var(--tint); font-style: normal;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .src { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 550; color: var(--primary); text-decoration: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; justify-self: start; }
 .src:hover { text-decoration: underline; }
 .src.own { color: var(--muted); }

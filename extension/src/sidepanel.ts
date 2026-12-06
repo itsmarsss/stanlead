@@ -182,7 +182,7 @@ async function greet(): Promise<void> {
   const hour = new Date().getHours();
   const today = new Date().toDateString();
   try {
-    const h = await hello(settings.base, settings.owner, hour);
+    const h = await hello(settings.base, settings.owner, hour, settings.name);
     // Only when something changed: a quiet network keeps the empty state and its starters.
     if (!h.cards.length || items.some(i => i.kind === "assistant" && i.hello === today)) return;
     const name = settings.name.split(" ")[0];

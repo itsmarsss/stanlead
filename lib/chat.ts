@@ -24,6 +24,8 @@ export const CHAT_BODY_BYTES = 128 * 1024;
 export const CLIENT_TOOL_MS = 5 * 60_000;
 /** The most of one tool result the model sees. */
 export const RESULT_CHARS = 3_500;
+/** Runs the model sees by goal (newest of each goal first). */
+export const RECENT_RUNS = 5;
 
 export const ChatBody = z.object({
   owner: z.string().trim().min(1).max(300),
@@ -188,7 +190,8 @@ export async function chatTurn(ctx: ChatCtx, body: Pick<ChatBody, "message" | "h
 
 /** What the model knows about this owner before any tool: newest runs, network size. */
 function owned(ownerKey: string): Pick<ChatInput, "runs" | "network"> {
-  const runs = listRunsByOwner(ownerKey, 3).map(s => ({
+  const seen = new Set<string>();
+  const runs = listRunsByOwner(ownerKey, 12).filter(s => !seen.has(s.goal.toLowerCase()) && !!seen.add(s.goal.toLowerCase())).slice(0, RECENT_RUNS).map(s => ({
     runId: s.id, goal: s.goal, status: s.status, targets: s.targets.slice(0, 5).map(t => t.person.org ? `${t.person.name} (${t.person.org})` : t.person.name),
   }));
   const people = listPeople(ownerKey);

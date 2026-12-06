@@ -51,8 +51,8 @@ export async function writeMessages(base: string, owner: string, runId: string, 
   return r.card;
 }
 
-export async function hello(base: string, owner: string, hour: number): Promise<Hello> {
-  const res = await fetch(`${base}/api/chat/hello?owner=${encodeURIComponent(owner)}&hour=${hour}`);
+export async function hello(base: string, owner: string, hour: number, name?: string): Promise<Hello> {
+  const res = await fetch(`${base}/api/chat/hello?owner=${encodeURIComponent(owner)}&hour=${hour}${name ? `&name=${encodeURIComponent(name)}` : ""}`);
   if (!res.ok) throw new HttpError(await errorText(res), res.status);
   const j = await res.json();
   return { text: String(j.text ?? ""), cards: Array.isArray(j.cards) ? j.cards : [], suggestions: Array.isArray(j.suggestions) ? j.suggestions : [] };

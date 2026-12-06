@@ -328,6 +328,7 @@ describe("web_leads: Smart Scout's search and checks, on the server (D53)", () =
       llm: (prompt, model) => {
         if (model === "test/fast") {
           fast++;
+          if (fast === 2) return { action: "record", findings: [{ kind: "lead", name: "Rachel Mills", org: "MrBeast", title: "Head of Casting", quote: "Rachel Mills is the Head of Casting at MrBeast" }] };
           return fast === 1
             ? { action: "record", findings: [
                 { kind: "lead", name: "Rachel Mills", org: "MrBeast", title: "Head of Casting", quote: "Rachel Mills is the Head of Casting at MrBeast" },
@@ -342,6 +343,10 @@ describe("web_leads: Smart Scout's search and checks, on the server (D53)", () =
     expect(log.queries).toEqual(["casting producers at MrBeast"]);
     expect(cardsOf(events)).toEqual([expect.objectContaining({ kind: "person", name: "Rachel Mills", role: "Head of Casting", org: "MrBeast", status: "lead", sourceUrl: RESULT.url, quote: "Rachel Mills is the Head of Casting at MrBeast" })]);
     expect(listPeople(OWNER).find(p => p.name === "Rachel Mills")).toMatchObject({ suggested: true, wantToMeet: true });
+    // After a record the results page is shown again as a search (from the cache), so a second
+    // finding there is still checked inside one result and keeps that result's url, never StanLead's results page.
+    expect(log.llm.filter(l => l.model === "test/fast")[1].prompt).toContain("URL: https://stanlead.local/search?q=");
+    expect(listPeople(OWNER).find(p => p.name === "Rachel Mills")!.evidence.every(e => e.url === RESULT.url)).toBe(true);
     expect(listPeople(OWNER).map(p => p.name)).not.toContain("Jimmy Donaldson");   // not on the page: dropped
     const strong = log.llm.filter(l => l.model === "test/strong");
     expect(strong[1].prompt).toContain('"droppedUnverified":1');
