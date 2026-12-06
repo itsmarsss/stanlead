@@ -91,7 +91,7 @@ Room judging is **4:00** (dev/hack-detail.md). Judges score functionality, creat
 | 9 Text StanLead | s0, s1 | "No app: text it a goal. On our test phone, cached run, the path lands in 43.3 seconds; your cold run takes about a minute." Hand a judge the phone: "The number's on this card. Text it your own goal." | 10 |
 | 10 How it's built | → to s0, → → to s2 (skip s1, s3) | "AI does the work in every step; code referees: verify.ts on every link, a linter on every message." | 8 |
 | 11 Built to work live | skipped: press **End** | If asked: slide 11 (← back from the close, or → through slide 10). | 0 |
-| 12 Hard to copy | from the close, press ← once: slide 12's last click | "Built on Stan, with rules from live misses, and checked: 1,041 tests, all passing." | 10 |
+| 12 Hard to copy | from the close, press ← once: slide 12's last click | "Built on Stan, with rules from live misses, and checked: 1,422 tests, all passing." | 10 |
 | 13 Close | → to s0, s1, s2 | "One engine, any ask. Next: Stanley's voice, Studio clips on the Path Card, and her collaborations through creator APIs, with her permission. That's StanLead: a source for every link, a friend who vouches, her Stan page one tap away. Thank you." | 12 |
 | | | **Total** | **3:43** |
 
@@ -156,7 +156,7 @@ Durations assume about 160 spoken words a minute, plus a second per click for th
 | 8 | s1, transition | — | 25 s |
 | 9 | s0, transition | s1 plus the handover | 25 s |
 | 10 *(compressible)* | s0, s1, s3, transition | s2: **"AI does the work. Code referees: verify.ts on every link, messages.lint.ts on every message."** | 10 s |
-| 11 *(compressible)* | s0, s1, s3, s4, transition | s2: **"The eval fails on any hallucinated link. 1,041 tests, all passing."** | 10 s |
+| 11 *(compressible)* | s0, s1, s3, s4, transition | s2: **"The eval fails on any hallucinated link. 1,422 tests, all passing."** | 10 s |
 | 12 | s0 | s1 only | 20 s |
 | 13 | s0, transition | — | 20 s |
 | | | **Total** | **about 7:00** |
@@ -275,7 +275,7 @@ Tab 1, the saved real run (`?demo=demo`). [SPEAKER 2] drives. Refer to real peop
 |---|---|---|
 | s0 | "One command checks it all." `pnpm run doctor`, "0 critical failures". | "Before we go on stage, one command, pnpm run doctor, checks the env, the database, the disk and our saved demo run, and makes one tiny live call to search and to each model. On the dev laptop it took a second and a half, and it exits with an error if anything critical fails." |
 | s1 | "A step fails. The demo doesn't." Live run → Saved run → Offline replay; "Cached by hash". | "Every step in a run has its own time limit, from 8 to 40 seconds. Past it, the step keeps what it found and the run moves on. If the live run errors, we switch to a saved real run; every search, page read and text-model call is cached by hash, so it replays exactly. Behind that is an offline replay, labelled as an example." |
-| s2 | "Any hallucinated link fails the eval." 28 checks per goal; 1,041 tests. | "Trust comes from the eval. It runs offline on a synthetic world of pages, re-checks every link a run would show against its saved page, with 28 checks per goal, and fails on any hallucinated link. In this run it caught a link the model made up. On top of that: 1,041 tests in 76 files, all passing." |
+| s2 | "Any hallucinated link fails the eval." 28 checks per goal; 1,422 tests. | "Trust comes from the eval. It runs offline on a synthetic world of pages, re-checks every link a run would show against its saved page, with 28 checks per goal, and fails on any hallucinated link. In this run it caught a link the model made up. On top of that: 1,422 tests in 112 files, all passing." |
 | s3 | "We break a page on purpose. The eval catches it." `pnpm eval --corrupt`, "FAIL, exit 1". | "And we test the tester. With --corrupt, the eval overwrites one saved page after the run. Both links that cited that page fail, and the run exits with code 1. The names here are the synthetic fixture's." |
 | s4 | "Fast and cheap enough to run live." Goal to people; per run; first text to Path Card. | "It's also fast and cheap enough to run live. About 60 seconds from goal to people, the median of four live runs at once. Three to four cents a run, measured on live runs on December 5th. And 43.3 seconds from first text to Path Card, on a simulated phone with a cached run." |
 | → transition | | "Anyone could build the pipeline. What's hard to copy is the trust we've built into it." |
@@ -285,7 +285,7 @@ Tab 1, the saved real run (`?demo=demo`). [SPEAKER 2] drives. Refer to real peop
 | Click | What lands on screen | What to say |
 |---|---|---|
 | s0 | "Easy to trust." Three cards: "Built on Stan." (checks the store is hers); "A trust layer built from live misses." (namesakes, shared names, team rosters); "Private by design." (no logins, never sends for you). | "Last thing: why this is hard to copy, and easy to trust. It's built on Stan: it reads what she sells and who it's for from her Stan Store, checks the store is really hers, writes from her own bio and product descriptions, and opens her Stan page for the brand. The AI researches, ranks and writes; code is the referee, with rules that came from live misses: a namesake's page, a doctor who shares a founder's name, a team roster read as friendships. And it's private: nothing to import to get started, no logins, and it never sends for you. It only sees what a search engine shows of LinkedIn, and people-data brokers are blocked in code." |
-| s1 | "Checked, and counted." 1,041 tests, all passing; 41 · 28 · 35. | "And it's checked and counted. Our eval re-checks every link a run would show against its saved page; corrupt one page on purpose and it fails. That's 1,041 tests, all passing, 41 writing rules on every message, 28 checks the eval prints for every goal, and 35 decisions written down as we made them." |
+| s1 | "Checked, and counted." 1,422 tests, all passing; 41 · 28 · 35. | "And it's checked and counted. Our eval re-checks every link a run would show against its saved page; corrupt one page on purpose and it fails. That's 1,422 tests, all passing, 41 writing rules on every message, 28 checks the eval prints for every goal, and 35 decisions written down as we made them." |
 | → transition | | "And none of that is specific to brand deals." |
 
 ### 13. Close (45 s) · 14:25
@@ -381,7 +381,7 @@ Only these. Each one is measured, and the source is given. The deck reads its nu
 | Namesakes and the surname rule | 0 user-side edges in 9 runs and 14 correct `not_about_a` rejections after D35 | DEVLOG D35 entries |
 | A fresh live run costs about three to four cents | $0.025–0.036 per fresh run | DEVLOG Sat Dec 5, 11:55 PM (before D38 added one fast call per run) |
 | Doctor preflight | 1.5 s on the dev laptop | DEVLOG "demo doctor, warm-up" |
-| Tests | **1,041 tests, all passing (Dec 6)**, 76 files | `pnpm test` on main + deck, Dec 6 (`numbers.ts`, `live.tests`) |
+| Tests | **1,422 tests, all passing (Dec 6)**, 112 files | `pnpm test` on main + deck, Dec 6 (`numbers.ts`, `live.tests`) |
 | Real users | 1 real run by a teammate, who recognised someone and got a voice vouch. [N more tried, M recognised someone] | this run; fill the bracket only from a measured tally |
 
 ## Don't say
@@ -397,7 +397,7 @@ Only these. Each one is measured, and the source is given. The deck reads its nu
 - "Media kit", unless you say it is next work.
 - 43.3 s without "on our test phone, cached run". Real iMessage timing is unmeasured.
 - 39 rejected, 11 verified, or any across-run count other than 215 / 9 / 29.
-- "[N] tests", "1000+", or any test count other than 1,041.
+- "[N] tests", "1000+", or any test count other than 1,422.
 - A path recall rate, a reply rate, that anyone accepted, the path scores before the re-pin, or that shared places or memory worked on real data.
 - How many guests D42 recovered, how well lead affinity works (untuned), or anything about boosters' accuracy.
 
