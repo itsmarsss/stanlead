@@ -8,7 +8,7 @@ import { BridgeMarkScene } from "./title/BridgeMark";
 // The mark's lockup pose lives in title/BridgeMark.tsx (POSE); WORD_S1 here must sit beside it.
 
 const WORD_TOP0 = 614;                  // wordmark top on arrival (centred, under the mark)
-const WORD_S1 = { left: 865, top: 236 }; // wordmark in the lockup, right of the mark
+const WORD_S1 = { left: 798, top: 236, scale: 0.82 }; // wordmark in the lockup, right of the mark (lockup centred)
 
 function Slide({ step }: SlideProps) {
   const root = useRef<HTMLDivElement>(null);
@@ -18,12 +18,12 @@ function Slide({ step }: SlideProps) {
     const tag = SplitText.create(".t-tag", { type: "words", mask: "words" });
 
     // Centred with xPercent rather than a measured width, so late font loading can't skew it.
-    tl.set(word, { xPercent: -50, x: 0, y: WORD_TOP0 })
+    tl.set(word, { xPercent: -50, x: 0, y: WORD_TOP0, transformOrigin: "0% 50%" })
       .from(split.chars, { yPercent: 118, rotate: 8, duration: 0.85, ease: "expo.out", stagger: 0.05 }, 1.05)
       .addLabel("s0");
 
-    tl.to(word, { xPercent: 0, x: WORD_S1.left - 960, y: WORD_S1.top, duration: 0.95, ease: "power3.inOut" }, "s0+=0.1")
-      .from(tag.words, { yPercent: 110, duration: 0.7, ease: "expo.out", stagger: 0.035 }, "s0+=0.45")
+    tl.to(word, { xPercent: 0, x: WORD_S1.left - 960, y: WORD_S1.top, scale: WORD_S1.scale, duration: 0.95, ease: "power3.inOut" }, "s0+=0.1")
+      .from(tag.words, { yPercent: 110, autoAlpha: 0, duration: 0.7, ease: "expo.out", stagger: 0.035 }, "s0+=0.45")
       .from(".t-rule", { scaleX: 0, duration: 0.8, ease: "power3.inOut" }, "s0+=0.7")
       .from(".t-meta > span", { y: 18, opacity: 0, duration: 0.5, stagger: 0.07 }, "s0+=0.85")
       .addLabel("s1");
