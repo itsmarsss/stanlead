@@ -15,6 +15,12 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: proper browser use for the LinkedIn tab (D59)
+**Did:** the extension drives its one LinkedIn tab over `chrome.debugger` (CDP): frames forced with screenshots so a background tab renders, real mouse-wheel scrolling in the list's own scroll container until it stops growing, real clicks on Show more / Next (D54's rules unchanged), fallback to page scripts with a log line if Chrome refuses. The sync stops at LinkedIn's own count ("Read N of ~M connections") and, if the list stops short, pages her 1st-degree people search for the rest. A local LinkedIn fixture and a real-Chrome harness (`extension/test/li-fixture.mjs`, `e2e-li-sync.mjs`) prove it.
+**Numbers:** real Chrome, scout tab in the background, 237 fixture connections: main read **30**, this build **237 in 25 s** (3 real Show-more clicks); list stuck at 60 → 237 via 24 search pages; debugger refused → 114. Indexer over a 5-page search: main 4 people / 1 page, this build 50 / 5 pages (4 real Next clicks). 0 forbidden presses.
+**Broke / learned:** a background tab never runs IntersectionObservers: `window.scrollBy` moves nothing that loads. `Page.captureScreenshot` makes Chrome render the hidden tab (~30 ms a frame), and a mouse event in a hidden tab is only acked once a frame comes, so every input is paired with one. A click at a point outside the viewport does nothing: locate, scroll into view, render, locate again, then click.
+📸 before/after: "Read 30 connections" vs "Read 237 of ~237 connections" with Chrome's debugging bar visible.
+
 ## Sun Dec 6 — Mars + Claude: orbit coverage fixes 1 and 2 (D60)
 **Did:** every orbit name that leaves without a `person.near` or a rejection now says why (`debug` tag `drop:<reason>`). Names that failed only the org check, or the per-page cap, are listed as **seen** (`person.seen`, D60): unverified, last in "Tap anyone you know", never drawn, scored, counted or in a path; a tap runs the know-name check.
 **Numbers:** one live re-run of "internships in software" (`r_62f3960f865c`): 29 orbit calls, up to 1,391 output tokens each, 3 names returned in total, all 3 shown, 0 dropped, 0 seen. All 228 cached orbit outputs locally: 98 names, 177 pages with none, max 9 per page, the cap of 12 never reached. 15 local runs' rejections: at most 4 seen names in all.
