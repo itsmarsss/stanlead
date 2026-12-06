@@ -9,7 +9,7 @@ import { getRun, type RunHandle } from "../registry";
 import { applyKnow, phase2, startOrReplay, type KnowResult } from "../runner";
 import type { KnowBody, RunRequest } from "../schemas";
 import { getTransport, type Transport } from "./transport";
-import { isReset, listText, orbitList, parseProfile, parseReply, resolveId, resultTexts, splitText } from "./text";
+import { ASK_GOAL, ASK_PROFILE, isReset, listText, orbitList, parseProfile, parseReply, resolveId, resultTexts, splitText } from "./text";
 
 export type BridgeDeps = {
   send(to: string, text: string): Promise<void>;
@@ -23,9 +23,8 @@ export type BridgeDeps = {
   minPeople: number;       // …and found at least this many
 };
 
-export const ASK_PROFILE = "On it. Who are you, in one line? (or send a link)";
+export { ASK_GOAL, ASK_PROFILE } from "./text";
 export const LOOKING = "Looking for who can say yes…";
-const ASK_GOAL = "What do you want to make happen? One line, e.g. \"get a skincare brand deal\".";
 
 // Live watchers per handle (a run's events → texts). In memory: after a restart the next text
 // re-attaches them from the stored run.
