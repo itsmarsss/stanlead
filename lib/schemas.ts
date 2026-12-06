@@ -163,6 +163,7 @@ export const MessagesSchema = z.object({
   toB: z.string().optional(), forwardable: z.string().optional(), toD: z.string(), subjectLine: z.string().optional(),
   talkingPoints: TalkingPointsSchema,
   style: z.enum(["mine", "generic"]),
+  voiceStrength: z.enum(["weak", "ok"]).optional(),
 }).strict();
 
 export const FallbackSchema = z.object({

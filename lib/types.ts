@@ -126,6 +126,7 @@ export type Messages = {
   toB?: string; forwardable?: string; toD: string; subjectLine?: string;
   talkingPoints: TalkingPoints;
   style: "mine" | "generic";
+  voiceStrength?: "weak" | "ok";   // style "mine" with samples: "weak" from 2 or fewer, or under 200 characters (D38 follow-up 6); additive
 };
 
 // A's writing habits, derived once per run from styleSamples (D38). phrases are verbatim from the samples.

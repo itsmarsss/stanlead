@@ -2,7 +2,7 @@
 // temperature 0.4. Variants: known / direct / company path, style mine / generic, tone.
 // The rubric here is the one lib/messages.lint.ts checks; keep them in step.
 import { z } from "zod";
-import { BIG_ORG, bWorksAt, hookWhen, isHiringHook, MENTION_HOOK, REACTION_HOOK, RECENT_DAYS, stalePast, YEAR_MONTHS } from "../messages.lint";
+import { BIG_ORG, bWorksAt, hookRelevance, hookWhen, isHiringHook, leadHook, MENTION_HOOK, REACTION_HOOK, RECENT_DAYS, stalePast, YEAR_MONTHS } from "../messages.lint";
 import type { Hook, Offer, StyleCard } from "../types";
 
 export type MessagesInput = {
@@ -10,6 +10,7 @@ export type MessagesInput = {
   aName: string; aboutA: string; intent: string;
   aOwn?: string;                                       // A's own words (about + goal as typed): the only source of a pronoun for A (round six)
   domain?: string;                                     // goal.domain: picks the kind of ask
+  goalTerms?: string[];                                // what the goal is about (goalTerms): ranks the hooks to lead with (round seven)
   today?: string;                                      // YYYY-MM-DD: hooks before it are past tense
   kind: "known" | "direct" | "company";
   b?: { name: string; headline?: string; org?: string };   // org: where B works, the only one the messages may name (round six)
@@ -113,10 +114,10 @@ export const FORWARD_ENDINGS = [
 // to be considered for …, if it fits." (not a question). Every shape now ends on a question.
 export const TOD_PATTERNS = [
   "make the ask ONE direct yes/no question (\"Would you be open to …?\").",
-  "name one concrete thing A can send first that fits this ask (a sample, a short clip, a two-line pitch, a reading list request; not always \"a one-page summary\"), then one short question about it.",
+  "name one concrete thing A can share that fits this ask (a sample, a short clip, a project link; not always \"a one-page summary\") in a statement, then the ask itself as the question.",
   "ask whether D takes this kind of request at all, naming the ask, as one question (\"Do you take on … ?\").",
   "ask what D would need to see to consider it, naming the ask in the same question.",
-  "propose one specific small next step with a rough time, as a question (\"Could I send a two-line pitch this week?\").",
+  "propose the ask itself with a rough time, as a question (\"Would you have 20 minutes next week for …?\").",
 ];
 
 /** FNV-1a: a stable hash, so the same path always gets the same patterns. */
@@ -167,8 +168,8 @@ function staleLines(i: MessagesInput): string[] {
 function card(c: StyleCard): string {
   return [
     `A'S VOICE (from A's own writing): ${c.sentenceLength} sentences, ${c.formality}`,
-    c.greeting ? `opens with "${c.greeting}"` : "no set greeting",
-    c.signOff ? `signs off "${c.signOff}"` : "no sign-off",
+    c.greeting ? `opens with "${c.greeting}"` : "never opens with Hi or Hey: start with the name alone (\"Glen, …\")",
+    c.signOff ? `signs off "${c.signOff}"` : "no sign-off: end on the ask",
     `emoji: ${c.emoji}`,
     `punctuation: ${c.punctuation}`,
     ...(c.phrases.length ? [`phrases A uses: ${c.phrases.map(p => `"${p}"`).join(", ")}`] : []),
@@ -202,8 +203,8 @@ const OPENER = [
   "- toD (<= 60 words): the opener, from A to D. After the greeting, the first sentence names D's own recent thing",
   "  from HOOKS ABOUT D, specifically, in the right tense (\"Hi Stefan, you wrote that every serious",
   "  agency will be agentic within 12 months.\"). Then who A is in one clause, the ask in one",
-  "  sentence. Lead with the hook marked NEWEST when there is one; an OLD hook may only be history",
-  "  (\"back in 2020 you…\").",
+  "  sentence. Lead with the hook marked LEAD (it fits the goal best); if it is OLD, tell it as history",
+  "  (\"back in 2020 you…\"). Any other OLD hook may only be history.",
   "  Never open on a job ad or a hiring post (marked JOB AD), or on a hook marked REACTION (D only liked or commented on",
   "  someone else's post). A hook marked TAGGED is someone else's post:",
   "  never say D made, led or did what it is about. Put words in D's mouth (\"you said…\") only when the hook",
@@ -215,7 +216,8 @@ const ASK = [
   "The ask fits the goal; do not default to \"a 15-minute call\". ONE ask per message: pick one option, never",
   "\"X, or Y?\" and never two alternatives, and never a second request joined on (\"…, and would you share…?\",",
   "\"in return\"): one question mark in the ask. The ask is a question ending in \"?\", never a statement and never",
-  "\"if it fits\":",
+  "\"if it fits\". Never ask permission to ask (\"Could I send a pitch to ask for a chat?\", \"Can I ask if you'd…?\"):",
+  "the question IS the ask (\"Would you have 20 minutes for a chat about …?\"):",
   ...ASKS.map(a => `  ${a}`),
 ];
 const SUBJECT = "- subjectLine: for an email to D, <= 8 words, names the specific thing.";
@@ -223,7 +225,7 @@ const POINTS_D = [
   "- talkingPoints.withD: 3 topics to talk about with D. Each is a noun phrase (<= 12 words), not an",
   "  instruction, from a hook or the evidence (\"Glow Recipe's creator fund for long-term reviews\"),",
   "  never generic (\"your journey\", \"their work\", \"the industry\"). Use every hook before the evidence;",
-  "  the first point is the hook marked NEWEST, if any. An OLD hook is history, never framed as current.",
+  "  the first point is the hook marked LEAD, if any. An OLD hook is history, never framed as current.",
   "  A hook marked REACTION (D liked or commented on a post) is never a point: liking something is not a topic.",
   `  [{"point","url"}] with the hook's url when it comes from a hook, url null when it comes from the evidence or`,
   "  HOW A KNOWS. A point you can't source, leave out:",
@@ -298,11 +300,11 @@ function monthsBefore(today: string, n: number): string {
   return t.toISOString().slice(0, 10);
 }
 
-function hookLine(h: Hook, today: string, newest: boolean, intent: string): string {
+function hookLine(h: Hook, today: string, lead: boolean, intent: string): string {
   const w = hookWhen(h, today);
   const when = w.when === "past" ? `${w.date}, already happened: past tense`
     : w.when === "upcoming" ? `${w.date}, upcoming`
-    : w.when === "old" ? `${w.date}, OLD (over 18 months ago): history only, never the lead or the thing to act on`
+    : w.when === "old" ? `${w.date}, OLD (over 18 months ago): history only, ${lead ? "told as history" : "never the lead or the thing to act on"}`
     : "date unknown: no tense claims";
   // Round four: "the workshop in August" for an August 2025 panel, 16 months back. Round five:
   // "December 19" for Dec 2025 and "recently" for a 10-month-old post: the year from 6 months,
@@ -314,7 +316,7 @@ function hookLine(h: Hook, today: string, newest: boolean, intent: string): stri
   const kind = isHiringHook(h, intent) ? ", JOB AD: never the opener"
     : MENTION_HOOK.test(h.hook) ? ", TAGGED: someone else's post, not D's work"
     : REACTION_HOOK.test(h.hook) ? ", REACTION: D only liked or commented on it; never the opener or a talking point" : "";
-  return `${h.hook} (${h.url}, ${when}${year}${recent}${kind}${newest ? ", NEWEST: lead with this one" : ""})`;
+  return `${h.hook} (${h.url}, ${when}${year}${recent}${kind}${lead ? ", LEAD: open with this one" : ""})`;
 }
 
 /**
@@ -342,8 +344,10 @@ export function build(i: MessagesInput): string {
   const links = i.edges.length
     ? `LINKS (the only way to describe how these people are connected; use these verbs, never stronger ones): ${[...new Set(i.edges.map(e => e.says ?? e.relation))].join("; ")}`
     : null;
-  const lead = newestHook(i.hooks, today, i.intent);
+  // Round seven: the lead is the hook that fits the goal (then the latest), not just the newest.
+  const lead = leadHook(i.hooks, today, i.intent, i.goalTerms ?? []);
   const hooks = i.hooks.length ? i.hooks.map(h => hookLine(h, today, h === lead, i.intent)).join("; ") : "none";
+  const leadLine = lead ? [`LEAD WITH: ${lead.hook} (${lead.url})${i.goalTerms?.length && hookRelevance(lead, i.goalTerms) ? ": the hook closest to the goal; the opener's first sentence and the first talking point" : ""}`] : [];
   const pat = patternsFor(seedOf(i));
   const askShape = `  The ask's shape for this message: ${TOD_PATTERNS[pat.toD]}`;
   // Without this, a tap with no note read as "a stranger" and the ask opened like fan mail (seen live).
@@ -368,6 +372,7 @@ export function build(i: MessagesInput): string {
       `A and D have a public connection: ${evidence}. Write as a re-connection; no intro is needed.`,
       ...(links ? [links] : []),
       `HOOKS ABOUT D: ${hooks}`,
+      ...leadLine,
       ...voice(i),
       "",
       `Write JSON {"toD","subjectLine","talkingPoints"}:`,
@@ -401,7 +406,7 @@ export function build(i: MessagesInput): string {
   const big = company && BIG_ORG.test(i.org!.name);
   const sharedRule = big
     ? [`  Do NOT open on ${i.org!.name}: it is a large institution, so being there is not a link. Within the first two`,
-      `  sentences, say why A wants to meet ${i.d.name}, from the hook marked NEWEST (else another hook), by name. Mention`,
+      `  sentences, say why A wants to meet ${i.d.name}, from the hook marked LEAD (else another hook), by name. Mention`,
       `  ${i.org!.name} only later, as context ("since you're both at ${i.org!.name}"), never "you're at ${i.org!.name} with ${i.d.name}".`]
     : company && !bAt
       ? [`  ${b.name}'s own profile doesn't say ${firstOf(b.name)} works at ${i.org!.name}: never "you're at ${i.org!.name}" or "you're both at`,
@@ -419,6 +424,7 @@ export function build(i: MessagesInput): string {
     ...staleLines(i),
     ...(links && !company ? [links] : []),
     `HOOKS ABOUT D: ${hooks}`,
+    ...leadLine,
     ...voice(i),
     "",
     `Write JSON {"toB","forwardable","toD","subjectLine","talkingPoints"}:`,

@@ -36,6 +36,15 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: hooks by goal, Your voice from the card (D38 sixth follow-up)
+**Did:** fixed the judge panel's message findings on the demo run (r_dbbaeb5f713f). Hooks for the opener are ranked by relevance to the goal, then recency, and an opener hook over 24 months old never leads while a newer one exists; a checked quote on D's own LinkedIn post is now a hook (Paul's careers and internships post wasn't one). Your voice opens "Leonice," and drops the sign-off when the card has none; `voiceStrength: "weak"` on two short samples. Step 7 skips stale targets while a fresh one exists. New lint `ask_to_ask` (with `realAsk`) and `hook_lead`.
+**Numbers:** 8 live strong calls (Leonice and Paul, Your voice and Generic, one regeneration each). Paul's opener: Flow API bump → his Shopify Foundations post (Oct 2025, from the careers URL), with the real ask. Leonice: still the 2018 workshop, now told as history, because none of her three hooks is within 24 months and it's the only one that touches the goal.
+**Broke / learned:** the post the judges wanted was in the snapshot only as places and org evidence, never in `snap.hooks`, so ranking alone couldn't reach it. Paul's own post url also carried a quote in someone else's words ("I sat down with Paul Nuschke…"), so a quote that names D is not D's hook. The Results screen only lazily writes paths 4–5, so a stale path in the top 3 stays empty until `app/page.tsx` also requests it.
+
+---
+
+---
+
 ## Sun Dec 6 — Mars + Claude: the target's own post naming a teammate (D42 follow-up 2)
 **Did:** an org-ring quote on the target's own page, in their own voice, naming the colleague ("I work with X", "my teammate X") is now also a `worked_with` edge with `authorMatch` (`teammateOnOwnPage`, same `acceptEdge` + D42 author check), so the pair is a direct path. Pages that say "Reshared from" / "Reposted from" get no author match at all (`ownVoice`).
 **Numbers:** offline replay of run r_dbbaeb5f713f (no LLM): You → Nicolas Grasset → Paul Nuschke stays company, link 0.12, score 0.072, old and new. The quote passes D42 by itself (Paul's byline, "how we enable", Nicolas named in it); with Paul's own voice it would be direct, link 0.8, score 0.42.
@@ -47,7 +56,6 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 **Did:** when B vouches Intro or Mention me on a Path Card, Bridge texts the Text Bridge user whose run owns the card: "{B} just vouched for you ({level}). Send {D} this: {target link}", plus "{B} offered to introduce you; they'll reach out to {D}." for Intro. `textVouch()` in `lib/messaging/conversation.ts` (called at the end of `vouch()`), `vouchText()` in `text.ts`, `handlesForRun()` in `db.ts` (the run, its source and their replays) and an index on `conversations(run_id)`. Once per card per level; web runs, Advice only and Not now send nothing; a failed send is logged and the vouch still succeeds. Spec: 04 § Text Bridge states. Pitch: the 1:55 beat buzzes the presenter's phone when the run came from Text Bridge.
 **Numbers:** 8 new tests in `lib/messaging/vouchText.test.ts` on the sim transport (text run, web run, replay of a text run, conversation on a replay, transport error, duplicates and flips, advice/not now).
 **Broke / learned:** the "once" set is per process; the stored vouch level also blocks a repeat of the same level, so a restart can at most re-text a level after a flip.
-
 ## Sun Dec 6 — Mars + Claude: npm to pnpm
 **Did:** `pnpm import` from package-lock.json (same resolved versions), package-lock.json deleted, `packageManager: pnpm@10.34.9`, `engines.node` now `>=22`. pnpm 10 skips install scripts unless allowed, so `pnpm.onlyBuiltDependencies` lists better-sqlite3 and esbuild (the only two it flagged). No phantom deps, no `.npmrc`. Dockerfile uses `corepack enable` + `pnpm install --frozen-lockfile` and copies corepack's pnpm into the node user's HOME so `as-app pnpm run doctor` works in the Railway shell. Docs and script comments use pnpm commands. `scripts/cli-shared.ts` skips a leading `--`.
 **Numbers:** 1041 tests pass (76 files); `pnpm eval --no-report` 0 blocking failures; `pnpm smoke` PASS locally; image builds and goes healthy with `PORT=8080`.
