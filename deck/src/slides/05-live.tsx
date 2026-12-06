@@ -65,12 +65,13 @@ const def: SlideDef = {
 
 [s1] One goal, three answers. They're the brief's three parts: who you want to reach, who can introduce you, and what to talk about. Let's see them on the real run. (Switch to Tab 1, the saved real run.)
 
-[demo] 1. Our teammate's run: his GitHub link and one goal, a chat with a product manager at Shopify. Answer one: three Shopify product people who can say yes, each with a source. Then the orbit: the people around them drift into rings. (Never comment on a target's job history.)
-2. Click any source chip: the page opens at the exact sentence. Come back.
-3. The counter: 58 pages read, 7 links verified, 1 rejected. Click rejected: a podcast misspelled one target's name, so the link was thrown out. We don't guess.
-4. Answer two: he looked at the orbit and recognised a friend on the product side. Tap him, Know a bit, then Find my path. Only the people you tap make a path.
+[demo] 1. Research. Our teammate's run: his GitHub link and one goal, a chat with a product manager at Shopify. Click Find who can say yes. The research loader ticks off its steps and the targets' faces turn up. Answer one: three Shopify product people who can say yes, each with a source. (Never comment on a target's job history.)
+2. The orbit screen. On the left, Your paths, still empty: "Tap people you know below." On the right, one list, Tap anyone you know: everyone found around the targets; the chips filter it to one target. Click any row's source: the page opens at the exact sentence. Come back.
+3. Honesty. Open Sources checked: 58 pages read, 7 links verified, 1 rejected. Click rejected: a podcast misspelled one target's name, so the link was thrown out. We don't guess. (If the list ends with names marked "Not verified", point at them: seen on a page, never drawn or counted until checked.)
+4. Answer two: he recognised a friend on the product side. Tap his row, Know a bit (press 2, to match the recording). Watch Your paths draw You → friend → target. Then Find my path. His taps make the paths.
 5. Answer three: the path runs through his friend to a product manager, with a receipt: a post from the target's team names the friend. Open Things to talk about, then the ask. He sends it himself.
-6. Create the Path Card and hold up the second phone: the friend opened it, chose Intro, and recorded this. Play the vouch (about 8 s). Back to the deck by 2:55.
+6. Create the Path Card and hold up the second phone: the friend opened it, chose Intro, and recorded this. Play the vouch (about 8 s).
+7. (Optional, if time allows) Open /people: his goals, leads and network in one place, with this run under Goals, its best path and its Path Card. Back to the deck by 2:55.
 If it breaks: reload the saved run; if the host is down, use the example replay (?mock=1) and say the names are illustrative.
 
 [→ next] You just heard a real vouch. Here's what travels with it: a friend vouches, and the brand comes to her.`,

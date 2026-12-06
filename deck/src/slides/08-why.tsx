@@ -14,22 +14,22 @@ import { live } from "../content/numbers";
 //     pickBookingUrl (lib/handles.ts); D44: the parse was tried on three real stores.
 //   Live misses: D30 (namesakes), D35 follow-up (a doctor sharing a founder's name), D42 (team
 //     roster lines read as links).
-//   Counted: 41 LintRule values (lib/messages.lint.ts); 28 checks the eval prints per goal (eval/checks.ts result rows:
-//     24 in outputChecks + checkTargetView + checkExpected's rows); 35 decision entries D14–D49 in
-//     dev/DECISIONS.md (D36 unused, the D28 template excluded); eval/ --corrupt.
-//   Private: README § Privacy, lib/fetchPage.ts (never requests linkedin.com), D31 brokers in
+//   Counted: 43 LintRule values (lib/messages.lint.ts); 28 checks the eval prints per goal (eval/checks.ts result rows:
+//     24 in outputChecks + checkTargetView + checkExpected's rows); 46 decision entries D14–D60 in
+//     dev/DECISIONS.md (D36 and D59 unused, D34 twice, the D28 template excluded); eval/ --corrupt.
+//   Private: README § Privacy, lib/fetchPage.ts (server never requests linkedin.com; LinkedIn is opt-in, read-only, in her browser: D54, D56), D31 brokers in
 //     lib/search.ts, lib/memory.ts (untap forgets).
 
 const TESTS = live.tests;
-const COUNTS = { lintRules: 41, evalChecks: 28, decisions: 35 };
+const COUNTS = { lintRules: 43, evalChecks: 28, decisions: 46 };
 
 type Item = { title: string; line: string };
 // Titles carry the slide; each keeps one glanceable proof point. The paragraphs live in the script.
 const ITEMS: Item[] = [
   { title: "Built on Stan.", line: "Checks the store is hers." },
   { title: "A trust layer built from live misses.", line: "Namesakes, shared names, team rosters." },
-  { title: "Checked, and counted.", line: "Corrupt one page and it fails." },
-  { title: "Private by design.", line: "No logins. Never sends for you." },
+  { title: "Checked, and counted.", line: "Public links quote-checked. Corrupt one page and it fails." },
+  { title: "Private by design.", line: "Never logs in as you. Never sends for you." },
 ];
 const FOCUS = 2;   // the statement that grows at s1
 
@@ -113,9 +113,9 @@ function Slide({ step }: SlideProps) {
 const def: SlideDef = {
   id: "moat", title: "Why it's hard to copy", section: "Why it's hard to copy", steps: 2, Slide,
   notes: [
-    "[s0] Last thing: why this is hard to copy, and easy to trust. It's built on Stan: it reads what she sells and who it's for from her Stan Store, checks the store is really hers, writes from her own bio and product descriptions, and opens her Stan page for the brand. The AI researches, ranks and writes; code is the referee, with rules that came from live misses: a namesake's page, a doctor who shares a founder's name, a team roster read as friendships. And it's private: nothing to import, no logins, it never sends for you, it only sees what a search engine shows of LinkedIn, and people-data brokers are blocked in code.",
+    "[s0] Last thing: why this is hard to copy, and easy to trust. It's built on Stan: it reads what she sells and who it's for from her Stan Store, checks the store is really hers, writes from her own bio and product descriptions, and opens her Stan page for the brand. The AI researches, ranks and writes; code is the referee, with rules that came from live misses: a namesake's page, a doctor who shares a founder's name, a team roster read as friendships. And it's private: nothing to import to start, it never logs in as you, and it never sends for you. LinkedIn is opt-in and read-only, in your own browser; our server never touches it. People-data brokers are blocked in code.",
     "",
-    `[s1] And it's checked and counted. Our eval re-checks every link a run would show against its saved page; corrupt one page on purpose and it fails. That's ${TESTS} tests, all passing, ${COUNTS.lintRules} writing rules on every message, ${COUNTS.evalChecks} checks the eval prints for every goal, and ${COUNTS.decisions} decisions written down as we made them.`,
+    `[s1] And it's checked and counted. Public links are quote-checked, and our eval re-checks every one a run would show against its saved page; corrupt one page on purpose and it fails. Your own LinkedIn data is labelled as yours, never used as proof. That's ${TESTS} tests, all passing, ${COUNTS.lintRules} writing rules on every message, ${COUNTS.evalChecks} checks the eval prints for every goal, and ${COUNTS.decisions} decisions written down as we made them.`,
     "",
     "[→ next] And none of that is specific to brand deals.",
   ].join("\n"),
