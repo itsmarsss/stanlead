@@ -68,10 +68,11 @@ function Slide({ step }: SlideProps) {
 }
 
 const def: SlideDef = {
-  id: "title", title: "Title", section: "StanLead", steps: 2, Slide,
-  notes: [
-    "[s0] This is StanLead. The mark is the whole idea: you on the left, the person who can say yes on the right, and a friend at the top who connects you.",
-    "[s1] StanLead gets a creator her first brand deal through someone she already knows. AI does the research, ranks the paths and writes the ask in her voice; code is the referee on every link. Built for HackAI 3.0 here in Toronto, on top of Stan: it starts from her Stan Store and ends by opening her Stan page.",
-  ].join("\n\n"),
+  id: "title", title: "Title", section: "Intro", steps: 2, Slide,
+  notes: `[s0] Your first brand deal is one friend away. You just don't know which one. This is StanLead.
+
+[s1] StanLead finds that friend. A creator pastes her Stan Store link and a goal. AI researches who at the brand can say yes, ranks the paths through people she already knows, and writes the ask in her voice, and code referees every link it shows. We built it at HackAI 3.0, here in Toronto, on Stan.
+
+[→ next] So why doesn't she just message the brand? Because she can't reach the person who can say yes.`,
 };
 export default def;
