@@ -6,7 +6,7 @@ import { dirname } from "node:path";
 import { getEnv } from "./env";
 import { setEventSink } from "./registry";
 import type { RunEvent } from "./events";
-import type { RunSnapshot } from "./types";
+import type { Profile, RunSnapshot } from "./types";
 
 export const MIGRATIONS = `
 CREATE TABLE IF NOT EXISTS kv (
@@ -51,9 +51,19 @@ CREATE TABLE IF NOT EXISTS vouches (
   audio_path TEXT, mime TEXT,
   created_at INTEGER
 );
+
+CREATE TABLE IF NOT EXISTS conversations (
+  handle TEXT PRIMARY KEY,
+  state TEXT,
+  run_id TEXT,
+  profile TEXT,
+  goal TEXT,
+  picks TEXT,
+  updated_at INTEGER
+);
 `;
 
-export const TABLES = ["kv", "runs", "run_events", "cards", "vouches"] as const;
+export const TABLES = ["kv", "runs", "run_events", "cards", "vouches", "conversations"] as const;
 
 // Next dev hot reload re-evaluates modules; keeping the connection on globalThis avoids
 // opening a new one (and re-running migrations) on every edit.
@@ -135,6 +145,43 @@ export function findPinned(label: string): RunSnapshot | undefined {
   const row = db().prepare("SELECT snapshot FROM runs WHERE pinned_label = ? ORDER BY updated_at DESC LIMIT 1")
     .get(label) as { snapshot: string } | undefined;
   return row ? (JSON.parse(row.snapshot) as RunSnapshot) : undefined;
+}
+
+// ---- Text Bridge conversations (#58): one row per sender handle ----
+
+export type ConvState = "new" | "profile" | "researching" | "numbers" | "done";
+export type Conversation = {
+  handle: string; state: ConvState; runId?: string;
+  profile?: Profile; goal?: string;
+  picks?: string[];          // the person ids behind the numbers we texted, in order
+  updatedAt: number;
+};
+
+type ConvRow = { handle: string; state: ConvState; run_id: string | null; profile: string | null; goal: string | null; picks: string | null; updated_at: number };
+
+export function loadConversation(handle: string): Conversation | undefined {
+  const r = db().prepare("SELECT * FROM conversations WHERE handle = ?").get(handle) as ConvRow | undefined;
+  if (!r) return undefined;
+  return {
+    handle: r.handle, state: r.state, updatedAt: r.updated_at,
+    ...(r.run_id ? { runId: r.run_id } : {}),
+    ...(r.profile ? { profile: JSON.parse(r.profile) as Profile } : {}),
+    ...(r.goal ? { goal: r.goal } : {}),
+    ...(r.picks ? { picks: JSON.parse(r.picks) as string[] } : {}),
+  };
+}
+
+export function saveConversation(c: Conversation): void {
+  db().prepare(`
+    INSERT INTO conversations (handle, state, run_id, profile, goal, picks, updated_at)
+    VALUES (@handle, @state, @runId, @profile, @goal, @picks, @updatedAt)
+    ON CONFLICT(handle) DO UPDATE SET state = excluded.state, run_id = excluded.run_id,
+      profile = excluded.profile, goal = excluded.goal, picks = excluded.picks, updated_at = excluded.updated_at
+  `).run({
+    handle: c.handle, state: c.state, runId: c.runId ?? null,
+    profile: c.profile ? JSON.stringify(c.profile) : null, goal: c.goal ?? null,
+    picks: c.picks ? JSON.stringify(c.picks) : null, updatedAt: c.updatedAt,
+  });
 }
 
 // Every emitted event is persisted to run_events. Wired here (not in registry.ts) so the

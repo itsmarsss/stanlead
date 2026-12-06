@@ -1,0 +1,179 @@
+// The conversation engine on a fake transport and a fake runner: no LLM, no network.
+import { afterEach, describe, expect, it } from "vitest";
+import { db, loadConversation } from "../db";
+import { RunHandle } from "../registry";
+import type { KnowBody, RunRequest } from "../schemas";
+import { emptySnapshot } from "../testing/ctx";
+import type { Person } from "../types";
+import { ASK_PROFILE, LOOKING, handleText, type BridgeDeps } from "./conversation";
+import { createSim } from "./sim";
+
+afterEach(() => { db().exec("DELETE FROM conversations;"); });
+
+const person = (id: string, name: string): Person => ({ id, name, aliases: [], handles: [], urls: [] });
+const edge = (from: string, to: string) => ({ id: `${from}-${to}`, from, to, relation: "collaborated" as const, evidenceUrl: "https://creatorweek.example/p", evidenceQuote: "q", evidenceVia: "page" as const, pageDate: "unknown", confidence: 0.8, foundVia: [] });
+
+type Fake = { deps: BridgeDeps; sent: { to: string; text: string }[]; runs: RunHandle[]; taps: KnowBody[]; reqs: RunRequest[] };
+
+function fake(over: Partial<BridgeDeps> = {}): Fake {
+  const sim = createSim();
+  const f: Fake = { sent: [], runs: [], taps: [], reqs: [], deps: undefined as unknown as BridgeDeps };
+  f.deps = {
+    send: async (to, text) => { f.sent.push({ to, text }); await sim.send(to, text); },
+    start: async req => {
+      f.reqs.push(req);
+      const h = new RunHandle({ ...emptySnapshot(req.profile, req.goal), id: `r_${f.runs.length + 1}`, status: "researching" });
+      f.runs.push(h);
+      return h;
+    },
+    getRun: id => f.runs.find(r => r.snap.id === id),
+    know: (h, body) => { f.taps.push(body); if ("closeness" in body) h.snap.knows[body.personId] = { ...body, at: 0 }; return { ok: true }; },
+    rank: async h => {
+      h.snap.paths = [{ id: "p1", kind: "direct", nodes: ["a", "jordan", "maya"], edges: [], fit: 1, linkStrengths: [], score: 1, weakest: { index: 0, label: "" }, flags: [], why: "Jordan was on a panel with Maya." }];
+      h.snap.messages.p1 = { toB: "Hey Jordan, would you intro me to Maya?", toD: "Hi Maya", style: "generic", talkingPoints: { withB: [], withD: [{ point: "her serum launch", url: null }] } };
+      h.emit({ type: "run.completed" });
+    },
+    cardUrl: (runId, pathId) => `http://bridge.test/c/${runId}-${pathId}?k=tok`,
+    base: "http://bridge.test",
+    listAfterMs: 60_000,
+    minPeople: 6,
+    ...over,
+  };
+  return f;
+}
+
+// Phase 1 of a fake run: a target and n people around it.
+function research(h: RunHandle, n: number, done = true) {
+  const maya = person("maya", "Maya Lee");
+  h.snap.people.maya = maya;
+  h.emit({ type: "target.found", target: { person: maya, fit: 0.9, fitReason: "", sourceUrl: "", sourceQuote: "", named: false } });
+  const names = ["Jordan Park", "Sam Okafor", "Priya Shah", "Ann Bo", "Cy Do", "Di Ek", "Ed Fu", "Fi Gu", "Gil Ho"];
+  for (let i = 0; i < n; i++) {
+    const p = person(i === 0 ? "jordan" : `p${i}`, names[i]);
+    h.snap.people[p.id] = p;
+    h.emit({ type: "person.near", dId: "maya", ring: "linked", person: p, edge: edge(p.id, "maya") });
+  }
+  if (done) h.emit({ type: "research.done", stats: { pagesRead: 1, edgesVerified: n, edgesRejected: 0, people: n, ms: 1 } });
+}
+
+const until = async (ok: () => boolean, ms = 2_000) => {
+  const t0 = Date.now();
+  while (!ok()) { if (Date.now() - t0 > ms) throw new Error("timed out"); await new Promise(r => setTimeout(r, 5)); }
+};
+const textsTo = (f: Fake, to: string) => f.sent.filter(s => s.to === to).map(s => s.text);
+
+describe("conversation", () => {
+  it("goes new → profile → researching → numbers → done", async () => {
+    const f = fake();
+    await handleText(f.deps, "+1", "get a skincare brand deal");
+    expect(loadConversation("+1")?.state).toBe("profile");
+    expect(textsTo(f, "+1")).toEqual([ASK_PROFILE]);
+
+    await handleText(f.deps, "+1", "Kay Brooks, beauty creator https://linktr.ee/kay");
+    expect(f.reqs[0]).toEqual({ profile: { name: "Kay Brooks", about: "beauty creator", links: ["https://linktr.ee/kay"] }, goal: "get a skincare brand deal", mode: "auto" });
+    expect(loadConversation("+1")).toMatchObject({ state: "researching", runId: "r_1" });
+    expect(textsTo(f, "+1").at(-1)).toBe(LOOKING);
+
+    await handleText(f.deps, "+1", "hello?");
+    expect(textsTo(f, "+1").at(-1)).toMatch(/Still looking/);
+
+    research(f.runs[0], 9);
+    await until(() => loadConversation("+1")?.state === "numbers");
+    await until(() => textsTo(f, "+1").some(t => t.startsWith("Prefer tapping?")));
+    const list = textsTo(f, "+1").find(t => t.startsWith("Best person"))!;
+    expect(list).toContain("Maya Lee");
+    expect(list).toContain("1. Jordan Park: collab (creatorweek.example)");
+    expect(list).toContain("8. Fi Gu");
+    expect(list).not.toContain("9.");
+    expect(list).toContain("Reply with the numbers of anyone you know");
+    expect(textsTo(f, "+1").at(-1)).toBe("Prefer tapping? http://bridge.test/?run=r_1");
+    expect(loadConversation("+1")?.picks).toHaveLength(8);
+
+    await handleText(f.deps, "+1", "1 know well we did 2 collabs, 2");
+    expect(f.taps).toEqual([
+      { personId: "jordan", closeness: 3, voiceNote: "know well we did 2 collabs" },
+      { personId: "p1", closeness: 2 },
+    ]);
+    await until(() => textsTo(f, "+1").at(-1) === `Text "new" to start another goal.`);
+    expect(loadConversation("+1")?.state).toBe("done");
+    const out = textsTo(f, "+1");
+    expect(out).toContain("You → Jordan Park → Maya Lee\n\nJordan was on a panel with Maya.");
+    expect(out).toContain("Things to talk about with Maya:\n1. her serum launch");
+    expect(out.some(t => t.startsWith("Your ask to Jordan (ready to forward)"))).toBe(true);
+    expect(out).toContain("Path Card (send it to Jordan to vouch for you): http://bridge.test/c/r_1-p1?k=tok");
+    expect(f.sent.every(s => s.to === "+1")).toBe(true);    // only ever the sender
+  });
+
+  it("sends the list early once enough people are in", async () => {
+    const f = fake({ listAfterMs: 10 });
+    await handleText(f.deps, "+1", "get a skincare brand deal");
+    await handleText(f.deps, "+1", "Kay Brooks");
+    research(f.runs[0], 5, false);
+    await new Promise(r => setTimeout(r, 40));
+    expect(loadConversation("+1")?.state).toBe("researching");   // 5 < 6: keeps waiting
+    research(f.runs[0], 6, false);
+    await until(() => loadConversation("+1")?.state === "numbers");
+  });
+
+  it("asks again when the reply has no numbers", async () => {
+    const f = fake();
+    await handleText(f.deps, "+1", "get a skincare brand deal");
+    await handleText(f.deps, "+1", "Kay Brooks");
+    research(f.runs[0], 3);
+    await until(() => loadConversation("+1")?.state === "numbers");
+    await handleText(f.deps, "+1", "hmm");
+    expect(textsTo(f, "+1").at(-1)).toMatch(/Reply with the numbers/);
+    expect(f.taps).toEqual([]);
+  });
+
+  it("restarts on new, reset or start over, and ignores the old run", async () => {
+    const f = fake();
+    await handleText(f.deps, "+1", "get a skincare brand deal");
+    await handleText(f.deps, "+1", "Kay Brooks");
+    await handleText(f.deps, "+1", "Start over");
+    expect(loadConversation("+1")).toMatchObject({ state: "new" });
+    expect(loadConversation("+1")?.runId).toBeUndefined();
+    research(f.runs[0], 9);
+    await new Promise(r => setTimeout(r, 20));
+    expect(textsTo(f, "+1").some(t => t.startsWith("Best person"))).toBe(false);
+    for (const w of ["reset", "new"]) {
+      await handleText(f.deps, "+1", "a podcast guest spot");
+      await handleText(f.deps, "+1", w);
+      expect(loadConversation("+1")?.state).toBe("new");
+    }
+  });
+
+  it("keeps two handles' conversations apart", async () => {
+    const f = fake();
+    await handleText(f.deps, "+1", "get a skincare brand deal");
+    await handleText(f.deps, "+2", "book a podcast guest");
+    await handleText(f.deps, "+2", "Sam Lee, game dev");
+    expect(loadConversation("+1")).toMatchObject({ state: "profile", goal: "get a skincare brand deal" });
+    expect(loadConversation("+2")).toMatchObject({ state: "researching", goal: "book a podcast guest", runId: "r_1" });
+    expect(textsTo(f, "+1")).toEqual([ASK_PROFILE]);
+    expect(textsTo(f, "+2")).toEqual([ASK_PROFILE, LOOKING]);
+  });
+
+  it("reports a failed run", async () => {
+    const f = fake();
+    await handleText(f.deps, "+1", "get a skincare brand deal");
+    await handleText(f.deps, "+1", "Kay Brooks");
+    f.runs[0].emit({ type: "error", message: "OPENROUTER_API_KEY is not set", recoverable: false });
+    await until(() => loadConversation("+1")?.state === "done");
+    expect(textsTo(f, "+1").at(-1)).toMatch(/Something went wrong: OPENROUTER_API_KEY is not set/);
+  });
+});
+
+describe("sim transport", () => {
+  it("keeps a thread per handle and pushes to that handle's listeners only", async () => {
+    const sim = createSim();
+    const got: string[] = [];
+    sim.onInbound(async (from, text) => { await sim.send(from, `echo ${text}`); });
+    sim.subscribe("+1", m => got.push(`${m.dir}:${m.text}`));
+    await sim.receive("+1", "hi");
+    await sim.receive("+2", "yo");
+    expect(got).toEqual(["in:hi", "out:echo hi"]);
+    expect(sim.history("+2").map(m => m.text)).toEqual(["yo", "echo yo"]);
+  });
+});
+
