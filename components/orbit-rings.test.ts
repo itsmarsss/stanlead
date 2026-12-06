@@ -13,7 +13,7 @@ describe("OrbitRings", () => {
     expect(ringCap(62)).toBeGreaterThan(8);
   });
   it("linked people on the inner ring, same-company people dashed on the outer, faces only", () => {
-    const t: Target = { person: person("john", "John Hu"), fit: 0.9, fitReason: "", sourceUrl: "u", sourceQuote: "q" };
+    const t: Target = { person: person("john", "John Hu"), fit: 0.9, fitReason: "", sourceUrl: "u", sourceQuote: "q", named: true };
     const people = { john: t.person, ricky: person("ricky", "Ricky Patel"), amy: person("amy", "Amy Li") };
     const html = renderToStaticMarkup(h(OrbitRings, {
       targets: [t], people, knows: { ricky: { personId: "ricky", closeness: 2, at: 1 } }, onPerson: () => {},

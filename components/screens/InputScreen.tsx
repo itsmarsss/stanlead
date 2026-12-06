@@ -22,7 +22,6 @@ export function InputScreen({ onSubmit, initial, mock, onMock }: {
   return (
     <main className="min-h-dvh">
       <h1 className="sr-only">StanLead: find your warm intro</h1>
-      <div className="mini-corner mini-corner-start"><AppNav /></div>
       {/* Mock data on: every field takes the recorded run's own inputs, ready to submit. */}
       <GoalInput onSubmit={onSubmit} initial={initial} fill={mock ? MOCK_INPUTS : undefined} />
       <div className="mini-corner">
@@ -36,6 +35,7 @@ export function InputScreen({ onSubmit, initial, mock, onMock }: {
               <span aria-hidden className="mini-mock-dot" />Mock data
             </button>
           : mock && <span className="mini-mock">Mock data</span>}
+        <AppNav />
         <ThemeToggle />
       </div>
     </main>
