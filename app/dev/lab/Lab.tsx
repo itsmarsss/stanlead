@@ -38,6 +38,18 @@ function Receipt({ e }: { e: Edge }) {
   );
 }
 
+// Test profiles for the form. Real people only with their consent; add more here.
+const PROFILES: Record<string, { label: string; goal: string; links: string; name: string; about: string; knows: string }> = {
+  kenny: {
+    label: "Kenny Wu",
+    goal: "Get a 20-minute chat with a product manager at Shopify about breaking into PM",
+    links: "https://github.com/itsmarsss",
+    name: "Kenny Wu",
+    about: "Waterloo CS/BBA double degree student",
+    knows: "",
+  },
+};
+
 export function Lab() {
   const [form, setForm] = useState<RunForm>({ goal: "", links: "", name: "", about: "", knows: "", live: true });
   const [mock, setMock] = useState(false);
@@ -233,6 +245,17 @@ export function Lab() {
         <a href="/dev/phone" className="text-blue-700 underline">Text Bridge (/dev/phone)</a>
         {error && <span className="text-red-700">error: {error}</span>}
       </header>
+
+      <section className={`${box} mb-2 flex flex-wrap items-center gap-2`}>
+        <label htmlFor="lab-profile">Profile</label>
+        <select id="lab-profile" defaultValue="" className="border p-1"
+          onChange={e => { const p = PROFILES[e.target.value]; if (p) setForm({ ...form, goal: p.goal, links: p.links, name: p.name, about: p.about, knows: p.knows }); }}>
+          <option value="" disabled>Choose a profile…</option>
+          {Object.entries(PROFILES).map(([id, p]) => <option key={id} value={id}>{p.label}</option>)}
+        </select>
+        <button className={btn} onClick={() => { const p = PROFILES.kenny; setForm({ ...form, goal: p.goal, links: p.links, name: p.name, about: p.about, knows: p.knows }); }}>Default</button>
+        <button className={btn} onClick={() => setForm({ ...form, goal: "", links: "", name: "", about: "", knows: "" })}>Clear</button>
+      </section>
 
       <section className={`${box} mb-2 grid gap-2 lg:grid-cols-[2fr_1fr_1fr_1fr]`}>
         <label className="flex flex-col">goal
