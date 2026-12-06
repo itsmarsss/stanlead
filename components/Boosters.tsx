@@ -2,13 +2,16 @@
 // Boosters on the Orbit screen's right rail: ways to add people the public research missed,
 // grouped in one card with a row per booster. Every one goes through a server check or is
 // labelled as the user's own data; none of them creates a path without a tap.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { parseConnections } from "@/lib/client/connections";
 import type { Connection } from "@/lib/types";
 import { firstName } from "@/lib/client/labels";
 import { VoiceButton } from "./VoiceButton";
 import { useCharLimit } from "./CharLimit";
 import { LIMITS } from "@/lib/client/limit";
+import { Transcript } from "./Dialogue";
+import { Bubble } from "./talk/TalkScene";
+import { Npc } from "./talk/Npc";
 
 type Msg = { ok: boolean; text: string } | null;
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -165,37 +168,57 @@ export function MutualsPaste({ targetName, onSubmit }: { targetName: string; onS
 }
 
 // #29: "Know anyone at {org}? Type or say a name." The server only adds the person when a
-// search result shows they work there. onSubmit resolves to an error message, or null.
+// search result shows they work there. onSubmit resolves to an error message, or null. Asked as
+// a small talk scene (D34): the guide asks, each name tried stays as a reply bubble (click one
+// to put it back in the field and try again), and the guide answers with the result.
 export function KnowAnyone({ org, onSubmit }: { org: string; onSubmit: (name: string) => Promise<string | null> }) {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [tries, setTries] = useState<{ name: string; ok: boolean; text: string }[]>([]);
   const limit = useCharLimit(LIMITS.knowName, name, setName);
+  const field = useRef<HTMLInputElement>(null);
 
   const submit = async (value = name) => {
     const n = value.trim();
     if (n.length < 3 || busy) return;
     setBusy(true);
-    setMsg(null);
     const err = await onSubmit(n).catch((e: unknown) => (e instanceof Error ? e.message : String(e)));
     setBusy(false);
-    setMsg(err ? { ok: false, text: err } : { ok: true, text: `Added ${n} at ${org} and tapped them.` });
+    setTries(t => [...t, err ? { name: n, ok: false, text: err } : { name: n, ok: true, text: `Added ${n} at ${org} and tapped them.` }]);
     if (!err) setName("");
   };
 
+  const last = tries.at(-1);
+  const line = busy ? `Checking **${name.trim()}** at ${org}…`
+    : !last ? `Know anyone at **${org}?** Say or type a name. I check public results first.`
+    : last.ok ? `Got it! I added **${last.name}** and tapped them. Anyone else at ${org}?`
+    : `Hmm, I couldn't add **${last.name}.** ${last.text}`;
+
   return (
-    <div data-know-name>
-      <label htmlFor="know-name" className="text-[14px] text-muted">Type or say a name. We check public results first.</label>
-      <form className="mt-3 flex items-center gap-2" onSubmit={e => { e.preventDefault(); void submit(); }}>
+    <div data-know-name className="flex flex-col gap-3">
+      {tries.length > 0 && (
+        <Transcript label="Names you tried" items={tries.map((t, i) => ({
+          key: `${i}`, question: t.ok ? "Added" : "Not found", answer: t.name,
+          onJump: () => { setName(t.name); field.current?.focus(); },
+        }))} />
+      )}
+      <div className="flex items-start gap-2">
+        <Npc talking={false} emote={tries.length} className="mt-6 w-14 shrink-0" />
+        <div className="min-w-0 flex-1 [&_.talk-text]:!text-[17px] [&_.talk-bubble]:!px-5 [&_.talk-bubble]:!pb-5 [&_.talk-bubble]:!pt-6 [&_.talk-name]:!text-[14px]">
+          <Bubble speaker="Bridge" line={line} stepKey={`${tries.length}:${busy}`} lineId="know-name-line" />
+        </div>
+      </div>
+      <form className="composer flex items-center gap-2 p-2" onSubmit={e => { e.preventDefault(); void submit(); }}>
         <VoiceButton size="sm" label="Hold to say a name" onInterim={setName} onFinal={t => { if (t) { setName(t); void submit(t); } }} />
-        <input id="know-name" value={name} onChange={e => setName(e.target.value)} placeholder="First and last name" {...limit.inputProps}
-          className="field min-w-0 flex-1 py-2 text-[16px]" />
+        <label htmlFor="know-name" className="sr-only">A name at {org}</label>
+        <input ref={field} id="know-name" value={name} onChange={e => setName(e.target.value)} placeholder="First and last name" {...limit.inputProps}
+          aria-describedby="know-name-line" className="min-w-0 flex-1 bg-transparent py-2 text-[16px] font-semibold outline-none focus-visible:outline-none placeholder:text-muted" />
         <button type="submit" disabled={busy || name.trim().length < 3} className="btn btn-ink btn-sm shrink-0">
           {busy ? "Checking…" : "Check"}
         </button>
       </form>
-      <p className="mt-1 text-right">{limit.counter}</p>
-      <Status msg={msg} />
+      <p className="-mt-2 text-right">{limit.counter}</p>
+      {last && <p role="status" className="sr-only">{last.text}</p>}
     </div>
   );
 }
