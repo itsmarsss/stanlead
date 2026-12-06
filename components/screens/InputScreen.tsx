@@ -2,7 +2,7 @@
 // The Input screen (06 § Screens → Input, D34): one question, a step counter and one field. The
 // guide asks for the goal, the name, a line about you and your links, one at a time.
 import type { Profile } from "@/lib/types";
-import { AppNav } from "../Brand";
+import { AppNav, Logo } from "../Brand";
 import { GoalInput } from "../GoalInput";
 import { forgetInputs, hasSaved } from "@/lib/client/history";
 import { useEffect, useState } from "react";
@@ -23,6 +23,7 @@ export function InputScreen({ onSubmit, initial, mock, onMock, fill }: {
     <main className="min-h-dvh">
       <h1 className="sr-only">StanLead: find your warm intro</h1>
       <GoalInput onSubmit={onSubmit} initial={initial} fill={fill} />
+      <div className="mini-corner mini-corner-start"><Logo compact /></div>
       <div className="mini-corner">
         {saved && !mock && (
           <button type="button" onClick={fresh} className="mini-mock-toggle" title="Forget your saved profile and recent inputs on this device">

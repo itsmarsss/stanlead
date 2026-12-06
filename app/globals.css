@@ -1112,3 +1112,8 @@ button.reply:hover { transform: none; box-shadow: none; background: color-mix(in
 [data-theme="light"] .app-nav a { color: var(--muted); }
 [data-theme="light"] .app-nav a:hover { color: var(--accent-text); background: var(--accent-soft); }
 .mini-corner-start { right: auto; left: 16px; }
+/* The step bar is centred under the field: Back has a fixed width and a blank twin on the right. */
+.mini-back { width: 64px; flex: none; }
+.mini-nav::after { content: ""; width: 64px; flex: none; }
+/* Phones: the logo keeps the left corner, so the right-hand controls start after it. */
+@media (max-width: 639px) { .mini-corner:not(.mini-corner-start) { left: 64px; } }
