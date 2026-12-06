@@ -2,17 +2,21 @@
 // jobs, both started by the user from the side panel, in one LinkedIn tab of the visible
 // "StanLead Scout" group, at a steady pace (one page action every STEP_MS, a plain fixed
 // interval), with Pause and Stop:
-// - Sync my connections: read her connections list, scroll one viewport at a time, press the
-//   page's own "Show more results" when it's there, until nothing new appears, the cap, a wall,
-//   or Stop. Saves in batches of ≤ 200 (POST /api/crm/import).
+// - Sync my connections: read her connections list, scroll for more (D59: real wheel scrolling in
+//   the list's own container until it grows, li-drive.ts), press the page's own "Show more
+//   results" when it's there, until nothing new appears three rounds running, the count LinkedIn
+//   shows, the cap, a wall, or Stop. If the list stopped short of that count, read the rest from
+//   her 1st-degree people search, page by page (network=["F"]), until a page is empty or the same
+//   as the last. Saves in batches of ≤ 200 (POST /api/crm/import).
 // - Check mutuals: for each target, open their profile (or find it by a people search, exact
 //   name only), open "N mutual connections", read every result card, press "Next" up to 10 pages,
 //   and post them to the run (POST /api/run/:id/mutuals).
 // Every url goes through allowedLinkedInUrl and every page action through pageCommand's allow-list.
-import { allowedLinkedInUrl, CONNECTIONS_URL, detectLinkedInWall, normName, peopleSearchUrl, profileUrl, type LiPerson, type PageCmd, type PageRead, type PageReply } from "./li-read";
+import { allowedLinkedInUrl, CONNECTIONS_URL, detectLinkedInWall, firstDegreeSearchUrl, MAX_SEARCH_PAGE, normName, peopleSearchUrl, profileUrl, type LiPerson, type PageCmd, type PageRead, type PageReply } from "./li-read";
 import type { LogLine, RunState } from "./scout-runner";
+import { TEST_MODE } from "./test-mode";
 
-export const STEP_MS = 4_000;
+export const STEP_MS = TEST_MODE?.stepMs ?? 4_000;
 export const DEFAULT_CAP = 500;
 export const MAX_CAP = 2_000;
 export const IMPORT_BATCH = 200;
@@ -82,7 +86,15 @@ export class LinkedInRunner {
     this.resume?.(); this.resume = null;
   }
 
-  private syncLine = () => `Read ${this.read} connection${this.read === 1 ? "" : "s"} · saved ${this.saved}`;
+  /** A line in the log from outside the loop (the tab: no browser control, or she cancelled it). */
+  note(text: string) { this.log({ kind: "Note", cls: "", text }); }
+
+  /** How many connections LinkedIn says she has, when it says (the top of her connections list). */
+  shown: number | undefined;
+
+  private syncLine = () => this.shown
+    ? `Read ${this.read} of ~${this.shown} connections · saved ${this.saved}`
+    : `Read ${this.read} connection${this.read === 1 ? "" : "s"} · saved ${this.saved}`;
 
   /** Waits out a pause; throws Stop once stopped. */
   private async gate(): Promise<void> {
@@ -123,7 +135,7 @@ export class LinkedInRunner {
   private async begin(mode: LiMode, status: string, run: () => Promise<string>): Promise<void> {
     if (this.state === "running" || this.state === "paused") return;
     this.ctl = new AbortController();
-    this.mode = mode; this.read = 0; this.saved = 0; this.done = 0; this.total = 0; this.results = [];
+    this.mode = mode; this.read = 0; this.saved = 0; this.done = 0; this.total = 0; this.results = []; this.shown = undefined;
     this.set("running", status);
     let end: { state: RunState; status: string };
     try {
@@ -154,7 +166,20 @@ export class LinkedInRunner {
           this.progress(this.syncLine());
         }
       };
+      /** Keeps the people not read yet (up to the cap); returns how many were new. */
+      const take = (people: LiPerson[]) => {
+        const fresh = people.filter(c => !seen.has(c.url)).slice(0, limit - seen.size);
+        for (const c of fresh) { seen.add(c.url); pending.push(c); }
+        this.read = seen.size;
+        this.progress(this.syncLine());
+        return fresh.length;
+      };
+      const all = () => this.shown !== undefined && seen.size >= this.shown;
+      /** The end line, after the last batch is saved (so "saved" is the final count). */
+      const finish = async (why: string) => { await flush(true); return `${why} ${this.syncLine()}.`; };
+      const capped = () => finish(`Done at the ${limit}-connection cap.`);
       try {
+        // 1. Her connections list: scroll it (and press Show more) until it stops growing.
         await this.open(CONNECTIONS_URL);
         this.log({ kind: "Page", cls: "page", text: "Your LinkedIn connections", url: CONNECTIONS_URL });
         let stale = 0;
@@ -162,18 +187,39 @@ export class LinkedInRunner {
           await this.gate();
           const page = await this.readPage();
           if (page.kind !== "connections") throw new Stop("stopped", "LinkedIn didn't show your connections list. Is this browser signed in to LinkedIn?");
-          const fresh = page.connections.filter(c => !seen.has(c.url)).slice(0, limit - seen.size);
-          for (const c of fresh) { seen.add(c.url); pending.push(c); }
-          this.read = seen.size;
-          this.progress(this.syncLine());
+          if (page.total) this.shown = page.total;
+          const fresh = take(page.connections);
           await flush();
-          if (seen.size >= limit) return `Done at the ${limit}-connection cap. ${this.syncLine()}.`;
-          stale = fresh.length ? 0 : stale + 1;
-          if (stale >= STALE_ROUNDS) return `Done: no new connections appeared. ${this.syncLine()}.`;
-          if (!fresh.length && page.controls.showMore) await this.act({ op: "click", control: "show-more" });
+          if (seen.size >= limit) return capped();
+          if (all()) return finish("Done: every connection LinkedIn shows.");
+          stale = fresh ? 0 : stale + 1;
+          if (stale >= STALE_ROUNDS) break;
+          if (page.controls.showMore) await this.act({ op: "click", control: "show-more" });
           else await this.act({ op: "scroll" });
           await this.step();
         }
+        // 2. Short of LinkedIn's count (or no count): her 1st-degree people search, page by page.
+        const listed = seen.size;
+        this.log({ kind: "Page", cls: "page", text: `Your connections list stopped at ${listed}${this.shown ? ` of ~${this.shown}` : ""}. Reading the rest from LinkedIn's search of your connections, page by page.`, url: firstDegreeSearchUrl(1) });
+        let quiet = 0, last = "", pages = 0;
+        for (let n = 1; n <= MAX_SEARCH_PAGE; n++) {
+          await this.step();
+          await this.open(firstDegreeSearchUrl(n));
+          await this.deps.page({ op: "scroll", to: "bottom" });     // its last cards render late
+          const page = await this.readPage();
+          if (page.kind !== "search") throw new Stop("stopped", "LinkedIn didn't show your connections search. Is this browser signed in to LinkedIn?");
+          const urls = page.results.map(r => r.url).join(" ");
+          if (!page.results.length || urls === last) break;           // past the last page
+          last = urls; pages = n;
+          const fresh = take(page.results);
+          await flush();
+          if (seen.size >= limit) return capped();
+          if (all()) break;
+          quiet = fresh ? 0 : quiet + 1;
+          if (quiet >= STALE_ROUNDS && !this.shown) break;           // no count to aim for: three pages with nothing new
+        }
+        const extra = seen.size - listed;
+        return finish(`Done: ${extra ? `${extra} more from ${pages} search page${pages === 1 ? "" : "s"}` : "no new connections appeared"}.`);
       } finally {
         await flush(true).catch(err => this.log({ kind: "Error", cls: "error", text: `Couldn't save the last ${pending.length}: ${(err as Error).message}` }));
       }
@@ -234,6 +280,7 @@ export class LinkedInRunner {
     await this.open(link);
     const people = new Map<string, LiPerson>();
     for (let n = 1; n <= MAX_RESULT_PAGES; n++) {
+      await this.deps.page({ op: "scroll", to: "bottom" });       // D59: the last cards and Next render late
       const res = await this.readPage();
       const before = people.size;
       for (const c of res.results) if (normName(c.name) !== normName(t.name)) people.set(c.url, c);

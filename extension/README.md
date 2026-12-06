@@ -5,6 +5,7 @@
 - Build: `corepack pnpm ext:build` → `extension/dist/` and `extension/stanlead-extension.zip` (it type-checks the extension first).
 - Tests: `corepack pnpm exec vitest run extension` (also part of `pnpm test`). Pure parts run in Node on saved HTML in `test/fixtures/`; nothing ever loads linkedin.com.
 - Headless smoke: `extension/test/smoke-chat.mjs` (usage in its header comment): screenshots the setup and the chat at 400×800, light and dark, against a running StanLead or `--mock`.
+- Real-Chrome LinkedIn test (D59): `extension/test/e2e-li-sync.mjs` (usage in its header comment) builds nothing itself; build the test copy with `STANLEAD_TEST_LI_ORIGIN=http://localhost:47123 node extension/build.mjs` (into `extension/dist-test/`, never `dist/` or the zip), and it runs the sync (or `--index`) in a headed Chrome for Testing against `extension/test/li-fixture.mjs`, a local copy of the connections list and people search. It never loads linkedin.com.
 - Look: `static/tokens.css` holds the web app's colour tokens (same names and values as `app/globals.css`'s run screens; dark follows the browser's `prefers-color-scheme`). Every page loads it first; `styles.css` and `chat.css` use only those tokens, and `src/li-button.ts` repeats the values in its shadow root. Change a colour in the app, change it there too.
 
 ## Load it
@@ -23,7 +24,7 @@ The side panel walks you through three screens, then never shows them again (set
 
    > LinkedIn's terms forbid automated browsing, even in your own account. If LinkedIn acts, it's your account that's affected. StanLead only reads, never clicks Connect, Message or Follow.
 
-Why broad host access, asked once (founder decision, D55): the chat opens whatever public page an answer needs (a producer's own site, a podcast page, a team page), which isn't known in advance. Asking per site interrupted every answer. The manifest still requires nothing broad: required permissions are `activeTab`, `storage`, `sidePanel`, `scripting` and `http://localhost:3000/*`; `tabs`, `tabGroups`, `https://*/*` and `http://*/*` are optional and granted only by that one click (`BROWSE_PERMISSIONS` in `src/settings.ts`, tested against the manifest). Take it back any time in `chrome://extensions`. If you had the old Options set, your link and server carry over (you still see setup once, prefilled).
+Why broad host access, asked once (founder decision, D55): the chat opens whatever public page an answer needs (a producer's own site, a podcast page, a team page), which isn't known in advance. Asking per site interrupted every answer. The manifest still requires nothing broad: required permissions are `activeTab`, `storage`, `sidePanel`, `scripting`, `debugger` (D59, see "The debugging bar" below) and `http://localhost:3000/*`; `tabs`, `tabGroups`, `https://*/*` and `http://*/*` are optional and granted only by that one click (`BROWSE_PERMISSIONS` in `src/settings.ts`, tested against the manifest). Take it back any time in `chrome://extensions`. If you had the old Options set, your link and server carry over (you still see setup once, prefilled).
 
 ## Then just chat
 
@@ -38,7 +39,7 @@ Why broad host access, asked once (founder decision, D55): the chat opens whatev
 StanLead's server does the thinking; it asks the panel to act only for these, each in a background tab inside a visible tab group named **StanLead**:
 
 - **browse(url)**: opens one public page, reads its visible text once (title, og tags, main text ≤ 12,000 chars, ≤ 100 links), closes the tab, and sends exactly that back (`POST /api/chat/tool-result`). StanLead keeps only quotes it finds in that text.
-- **linkedin_mutuals(targets)** and **linkedin_sync_connections()**, only with **Use my LinkedIn too** on (refused in the panel otherwise, and by the server): your own LinkedIn, signed in as you, in ONE LinkedIn tab, one step every 4 seconds. It opens only your connections list, a target's profile, and the "N mutual connections" people search; it only reads, scrolls, and presses LinkedIn's own **Show more results** / **Next**. It never types and never presses Connect, Message or Follow; it stops at any sign-in or security check and sends nothing from it. Mutuals go to `POST /api/run/:id/mutuals` and become labelled edges and taps ("LinkedIn mutual · from your LinkedIn"); connections go to `POST /api/crm/import`.
+- **linkedin_mutuals(targets)** and **linkedin_sync_connections()**, only with **Use my LinkedIn too** on (refused in the panel otherwise, and by the server): your own LinkedIn, signed in as you, in ONE LinkedIn tab, one step every 4 seconds. It opens only your connections list, your 1st-degree people search (when the list stops short of the count LinkedIn shows), a target's profile, and the "N mutual connections" people search; it only reads, scrolls, and presses LinkedIn's own **Show more results** / **Next**. It never types and never presses Connect, Message or Follow; it stops at any sign-in or security check and sends nothing from it. Mutuals go to `POST /api/run/:id/mutuals` and become labelled edges and taps ("LinkedIn mutual · from your LinkedIn"); connections go to `POST /api/crm/import`.
 
 Every tool checks Chrome's permissions first and fails in words; closing the panel stops it.
 
@@ -47,6 +48,15 @@ Every tool checks Chrome's permissions first and fails in words; closing the pan
 1. On a creator's public page (a personal site, YouTube channel, LinkedIn profile…), press **Alt+Shift+S** or click the icon.
 2. The popup shows name, role, org and handle, read from this page only. Pick **Know well / Know a bit / Want to meet**, add a note; **What will be sent** shows the one record.
 3. **Save** → "Saved · 12 in your network". **Chat** in the popup opens the side panel.
+
+### The debugging bar: "StanLead started debugging this browser" (D59)
+
+When a LinkedIn job runs (sync, mutuals, indexing), Chrome shows a bar at the top of every window: **"StanLead" started debugging this browser**. That is expected. Why: StanLead's LinkedIn tab is a background tab, and Chrome doesn't render background tabs, so LinkedIn never loads more of a list there and a script's scrolling reads only the first screen (on a local copy of the connections page, the old way read 30 of 237). So StanLead uses Chrome's DevTools protocol (`chrome.debugger`) on that ONE tab only, the one in the StanLead group, for that job only: it makes the tab render (a screenshot each step), scrolls the list with a real mouse wheel until it stops growing, and presses **Show more results** / **Next** with a real click where the button is, after checking it is that button and nothing covers it. The same rules as before: it never types and never presses Connect, Message, Follow or anything else. It detaches when the job ends, and the bar goes away.
+
+- **Cancel** on the bar stops the job ("You stopped StanLead's browser control").
+- If Chrome won't let it attach (DevTools open on that tab, another debugger), the log says so and it reads with page scripts as before, which may stop at the first screen.
+- The sync now says how far it got against LinkedIn's own count: "Read 480 of ~512 connections". If the list stops short, it reads the rest from your 1st-degree people search (`network=["F"]`, page by page), the only search without keywords it may open.
+- After updating, reload the extension in `chrome://extensions` (the new `debugger` permission comes with the reload of an unpacked extension).
 
 ## Your LinkedIn network (D56, with "Use my LinkedIn too" on)
 

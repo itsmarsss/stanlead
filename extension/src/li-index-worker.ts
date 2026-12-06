@@ -9,12 +9,13 @@
 import { claimLiJobs, importConnections, ingestLi, postLiJob } from "./api";
 import { LinkedInIndexer, MAX_PAGES_PER_DAY, type IndexStatus } from "./li-index";
 import { LinkedInRunner } from "./li-runner";
+import { LI_ORIGIN } from "./li-read";
 import { liTab } from "./li-worker";
 import { loadChatSettings, SETTINGS_KEY } from "./settings";
 import { sleep } from "./tabs";
 
 export const APP_SCRIPT_ID = "stanlead-app-mark";
-const LI_PERMS = { permissions: ["tabs", "tabGroups"], origins: ["https://www.linkedin.com/*"] };
+const LI_PERMS = { permissions: ["tabs", "tabGroups"], origins: [`${LI_ORIGIN}/*`] };
 const POLL_MS = 30_000;
 const DAY_KEY = "liIndexDay";
 const ONBOARDED_KEY = "liGraphOnboarded";
@@ -55,7 +56,7 @@ async function blocked(): Promise<string | null> {
 }
 
 function makeIndexer(base: string, owner: string): LinkedInIndexer {
-  const tab = liTab();
+  const tab = liTab(undefined, { note: text => ix.note(text), stop: () => ix.stop() });
   const ix = new LinkedInIndexer({
     open: url => tab.open(url),
     read: () => tab.read(),
@@ -70,7 +71,7 @@ function makeIndexer(base: string, owner: string): LinkedInIndexer {
         open: url => tab.open(url), page: cmd => tab.page(cmd), close: async () => {},
         importBatch: people => importConnections(base, owner, people),
         postMutuals: async () => ({ added: 0, matched: 0, tapped: 0, paths: 0 }),
-        sleep, emit: e => { if (e.type === "state" && e.state === "running") progress(e.read); },
+        sleep, emit: e => { if (e.type === "state" && e.state === "running") progress(e.read, r.shown); },
       });
       signal.addEventListener("abort", () => r.stop(), { once: true });
       await r.sync(cap);
