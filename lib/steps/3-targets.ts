@@ -7,7 +7,7 @@
 import { getEnv } from "../env";
 import { fetchPage } from "../fetchPage";
 import { anySignal, timeoutSignal } from "../http";
-import { linkedInEvidenceText, parseLinkedInTitle } from "../linkedin";
+import { knownOrgIn, linkedInEvidenceText, parseLinkedInTitle, snippetHeadline } from "../linkedin";
 import { llm } from "../llm";
 import { indexFor, normName, normOrg } from "../people";
 import { fitPrompt, type FitPerson } from "../prompts/fit";
@@ -193,10 +193,14 @@ async function discover(ctx: StepCtx, spec: TargetSpec, queries: string[], cands
     const src = (r: Hit) => base + all.indexOf(r);
 
     // LinkedIn results: the title is the evidence, checked against title + snippet. No fetch, no LLM.
+    // Known orgs read "Naturium Influencer Marketing Manager"; a title with no org still gets one
+    // from the snippet's headline when it names a known org ("Senior Scientist at Princess Margaret…").
+    const known = knownOrgs(spec);
     for (const r of all.filter(r => r.snippetOnly)) {
-      const li = parseLinkedInTitle(r.title, r.url);
+      const li = parseLinkedInTitle(r.title, r.url, known);
       if (!li) continue;
-      consider(ctx, spec, cands, { name: li.name, role: li.headline, org: li.org, url: r.url, quote: r.title, src: src(r) }, linkedInEvidenceText(r.title, r.snippet));
+      const orgText = [li.headline, snippetHeadline(r.snippet)].filter(Boolean).join("\n");
+      consider(ctx, spec, cands, { name: li.name, role: li.headline, org: li.org, url: r.url, quote: r.title, src: src(r), orgText }, linkedInEvidenceText(r.title, r.snippet));
     }
 
     // Now search order is known: the top MAX_PAGES are read (a read started from a different
@@ -220,7 +224,7 @@ async function discover(ctx: StepCtx, spec: TargetSpec, queries: string[], cands
     const enoughNow = () => !!done?.() && next >= Math.min(MIN_PAGES, pages.length);
     const apply = (i: number) => {
       const { found, page } = results[i] ?? EMPTY;
-      if (page) for (const m of found) consider(ctx, spec, cands, { ...m, src: src(pages[i]) }, page.text, page);
+      if (page) for (const m of found) consider(ctx, spec, cands, { ...m, src: src(pages[i]), orgText: [m.role, m.quote].filter(Boolean).join("\n") }, page.text, page);
     };
     if (enoughNow()) stop.abort();
     await Promise.all(pages.map((r, i) => reads.get(r.url)!.p.then(out => {
@@ -273,13 +277,32 @@ function addNamedFromResults(ctx: StepCtx, spec: TargetSpec, cands: Map<string, 
   });
 }
 
-type Found = { name: string; role?: string; org?: string; url: string; quote: string; src: number; date?: string };
+// orgText: where a missing org may be read from (a known org named in the role, quote or snippet headline).
+type Found = { name: string; role?: string; org?: string; url: string; quote: string; src: number; date?: string; orgText?: string };
+
+/** The orgs a mention's text may name: the spec's example orgs and named targets' orgs, cleaned. */
+export function knownOrgs(spec: Pick<TargetSpec, "exampleOrgs" | "namedTargets">): string[] {
+  const all = [...spec.exampleOrgs, ...spec.namedTargets.flatMap(t => (t.org ? [t.org] : []))];
+  return [...new Set(all.flatMap(o => { const c = targetOrg(o); return c ? [c] : []; }))];
+}
+
+/**
+ * A mention's org: the one it came with, else a known org its role / quote / snippet headline
+ * names (live round 4: "Assistant Professor … (Investigator, Lunenfeld-Tanenbaum Research
+ * Institute)" had no org and was rejected as target_no_org). `via` says where it came from.
+ */
+export function mentionOrg(m: Pick<Found, "org" | "orgText">, known: string[]): { org?: string; via?: string } {
+  const org = targetOrg(m.org);
+  if (org || !m.orgText) return { org };
+  const k = knownOrgIn(m.orgText, known);
+  return k ? { org: k, via: "known org in text" } : {};
+}
 
 /** Checks one mention (quote on the page, name near it, filters) and adds it. True if kept. */
 function consider(ctx: StepCtx, spec: TargetSpec, cands: Map<string, Cand>, m: Found, text: string, page?: Page): boolean {
   const name = m.name.trim();
   if (!hasFullName(name) || isA(ctx, name)) return false;
-  const org = targetOrg(m.org);
+  const { org, via } = mentionOrg(m, knownOrgs(spec));
   const aOrgs = (ctx.snap.normalized?.orgs ?? []).map(normOrg).filter(Boolean);
   if (org && aOrgs.includes(normOrg(org))) return false;
   const v = verifyQuote(m.quote, text);
@@ -288,6 +311,7 @@ function consider(ctx: StepCtx, spec: TargetSpec, cands: Map<string, Cand>, m: F
   if (at < 0 || Math.abs(at - v.at!) > NEAR) return false;
 
   const { id } = addMention(ctx, { name, role: m.role || undefined, org, url: m.url, quote: m.quote });
+  if (via) ctx.run.emit({ type: "debug", kind: "page", detail: { tag: "targets:org-from-text", cache: false, url: m.url, note: `${name} @ ${org} (${via})` } });
   // The centre node's photo (#27): only from a read page that names the target.
   if (page) attachPhoto(ctx.snap.people[id], page, name);
   const named = spec.namedTargets.findIndex(t => normName(t.name) === normName(name));

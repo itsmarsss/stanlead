@@ -22,6 +22,13 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+---
+
+## Sun Dec 6 — Mars + Claude: target orgs from LinkedIn titles and known orgs
+**Did:** `parseLinkedInTitle` reads "Role, Org" (not a credential, place or job area after the comma) and "Org Role" when the leading words are a spec org (`knownOrgs`). Step 3 passes the spec's orgs, and a mention still without an org takes a known org named in its headline, snippet headline, role or quote (`targets:org-from-text` debug).
+**Numbers:** goal c live, cold then warm: `target_no_org` 6 → 2 rejections per run (round 4 had 34/78 across goals). Maggie Rummel (cocokind) is now target 1, fit 0.82; Karren Nguyen (Naturium) is a scored candidate. Targets: Rummel @ cocokind, Desiree Verdejo @ Hyper Skin, Jessica Lafleur @ Stark Skincare (was: Claire Davidson, an ex-employee, at Province Apothecary). 790 → 798 tests.
+**Broke / learned:** Exa's LinkedIn titles have no "| LinkedIn" suffix and the snippet starts with "# Name / headline / location", so the snippet's first block is a second headline worth reading. Goal d's Haibe-Kains and Selin Jessa are covered by unit tests on their live text, not re-run.
+
 ## Sun Dec 6 — Mars + Claude: why lint wired in, booster edges deduped
 **Did:** step 6 now runs `jargonIn` and `whyInverted` on every why; a failing path gets one regeneration naming the problem and the right `says` sentence, else the template, with a `why.lint` debug event. Booster edges (connections import, mutuals screenshot) go through `storeBoostEdge` (id or `edgeKey`, update in place, id kept), so a re-upload can't store a link twice.
 **Numbers:** 786 → 790 tests (2 rank, 2 boosters); offline eval PASS. No live runs.
