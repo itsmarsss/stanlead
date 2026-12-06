@@ -5,7 +5,7 @@ import { parseBody } from "@/lib/apiUtil";
 import { CrmPatchBody, forgetPeople, updatePerson } from "@/lib/crm";
 import { badOwner, preflight, withCors } from "@/lib/crm-http";
 import { guard } from "@/lib/http";
-import { ownerKeyForClaim } from "@/lib/memory";
+import { ownerFrom } from "@/lib/auth/session";
 
 type Ctx = { params: Promise<{ personKey: string }> };
 
@@ -17,7 +17,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
   const body = await parseBody(req, CrmPatchBody);
   if ("res" in body) return withCors(req, body.res);
   const { owner: claim, ...patch } = body.data;
-  const owner = ownerKeyForClaim(claim);
+  const owner = ownerFrom(req, claim);
   if (!owner) return withCors(req, badOwner());
   const person = updatePerson(owner, decodeURIComponent((await params).personKey), patch);
   if (!person) return withCors(req, Response.json({ error: "Person not found" }, { status: 404 }));
@@ -28,7 +28,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
 export async function DELETE(req: Request, { params }: Ctx) {
   const limited = guard(req, "crm");
   if (limited) return withCors(req, limited);
-  const owner = ownerKeyForClaim(new URL(req.url).searchParams.get("owner") ?? "");
+  const owner = ownerFrom(req, new URL(req.url).searchParams.get("owner") ?? "");
   if (!owner) return withCors(req, badOwner());
   const { personKey } = await params;
   forgetPeople(owner, decodeURIComponent(personKey));

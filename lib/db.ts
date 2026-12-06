@@ -156,6 +156,36 @@ CREATE TABLE IF NOT EXISTS owner_aliases (
 );
 CREATE INDEX IF NOT EXISTS owner_aliases_canonical ON owner_aliases(canonical);
 
+-- D65: phone login. One live code per phone (hashed with a per-code salt, never stored or logged
+-- in clear), and its send window for the per-phone rate limit.
+CREATE TABLE IF NOT EXISTS otp_codes (
+  phone TEXT PRIMARY KEY,
+  code_hash TEXT,
+  salt TEXT,
+  expires_at INTEGER,
+  attempts INTEGER,
+  sent_at INTEGER,
+  window_start INTEGER,
+  sends INTEGER
+);
+
+-- D65: a signed-in browser. Only the token's SHA-256 is kept; the cookie holds the token.
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,
+  owner_key TEXT,
+  phone TEXT,
+  created_at INTEGER,
+  last_seen INTEGER
+);
+CREATE INDEX IF NOT EXISTS sessions_phone ON sessions(phone);
+
+-- D65: a phone that has proved itself once. Its number is then no longer accepted as a typed
+-- owner claim from the web; only its session reads its network.
+CREATE TABLE IF NOT EXISTS verified_phones (
+  phone TEXT PRIMARY KEY,
+  verified_at INTEGER
+);
+
 -- D64: numbers that texted STOP (or Pingram reported unsubscribed). StanLead never texts them.
 CREATE TABLE IF NOT EXISTS sms_optouts (
   handle TEXT PRIMARY KEY,
@@ -199,7 +229,7 @@ export function migrate(conn: Database.Database): void {
 // connection opened under an older schema is migrated again on its next use.
 const SCHEMA = JSON.stringify([MIGRATIONS, KNOWN_PEOPLE_COLUMNS, LI_PEOPLE_COLUMNS, "runs.owner_key"]);
 
-export const TABLES = ["kv", "runs", "run_events", "cards", "vouches", "conversations", "inbound_messages", "known_people", "crm_evidence", "crm_nudges", "li_people", "li_links", "li_jobs", "owner_aliases", "sms_optouts"] as const;
+export const TABLES = ["kv", "runs", "run_events", "cards", "vouches", "conversations", "inbound_messages", "known_people", "crm_evidence", "crm_nudges", "li_people", "li_links", "li_jobs", "owner_aliases", "sms_optouts", "otp_codes", "sessions", "verified_phones"] as const;
 
 // Next dev hot reload re-evaluates modules; keeping the connection on globalThis avoids
 // opening a new one (and re-running migrations) on every edit.
@@ -732,6 +762,62 @@ export function moveLiGraph(from: string, to: string): void {
 setEventSink(insertEvent);
 
 // Tests only.
+// ---- Phone login (D65): one-time codes, sessions, verified phones ----
+
+export type OtpRow = { phone: string; codeHash: string; salt: string; expiresAt: number; attempts: number; sentAt: number; windowStart: number; sends: number };
+type OtpDb = { phone: string; code_hash: string; salt: string; expires_at: number; attempts: number; sent_at: number; window_start: number; sends: number };
+
+export function getOtp(phone: string): OtpRow | undefined {
+  const r = db().prepare("SELECT * FROM otp_codes WHERE phone = ?").get(phone) as OtpDb | undefined;
+  return r && { phone: r.phone, codeHash: r.code_hash, salt: r.salt, expiresAt: r.expires_at, attempts: r.attempts, sentAt: r.sent_at, windowStart: r.window_start, sends: r.sends };
+}
+
+export function putOtp(o: OtpRow): void {
+  db().prepare(`INSERT INTO otp_codes (phone, code_hash, salt, expires_at, attempts, sent_at, window_start, sends)
+    VALUES (@phone, @codeHash, @salt, @expiresAt, @attempts, @sentAt, @windowStart, @sends)
+    ON CONFLICT(phone) DO UPDATE SET code_hash = excluded.code_hash, salt = excluded.salt, expires_at = excluded.expires_at,
+      attempts = excluded.attempts, sent_at = excluded.sent_at, window_start = excluded.window_start, sends = excluded.sends`).run(o);
+}
+
+/** Counts a wrong guess; the new attempt count. */
+export function bumpOtpAttempts(phone: string): number {
+  const r = db().prepare("UPDATE otp_codes SET attempts = attempts + 1 WHERE phone = ? RETURNING attempts").get(phone) as { attempts: number } | undefined;
+  return r?.attempts ?? 0;
+}
+
+/** Burns the live code (used or locked) but keeps the send window, so the rate limit survives. */
+export function burnOtp(phone: string): void {
+  db().prepare("UPDATE otp_codes SET code_hash = '', expires_at = 0 WHERE phone = ?").run(phone);
+}
+
+export type SessionRow = { tokenHash: string; ownerKey: string; phone: string; createdAt: number; lastSeen: number };
+type SessionDb = { token_hash: string; owner_key: string; phone: string; created_at: number; last_seen: number };
+
+export function putSession(s: SessionRow): void {
+  db().prepare("INSERT INTO sessions (token_hash, owner_key, phone, created_at, last_seen) VALUES (@tokenHash, @ownerKey, @phone, @createdAt, @lastSeen)").run(s);
+}
+
+export function getSession(tokenHash: string): SessionRow | undefined {
+  const r = db().prepare("SELECT * FROM sessions WHERE token_hash = ?").get(tokenHash) as SessionDb | undefined;
+  return r && { tokenHash: r.token_hash, ownerKey: r.owner_key, phone: r.phone, createdAt: r.created_at, lastSeen: r.last_seen };
+}
+
+export function touchSession(tokenHash: string, now: number): void {
+  db().prepare("UPDATE sessions SET last_seen = ? WHERE token_hash = ?").run(now, tokenHash);
+}
+
+export function deleteSession(tokenHash: string): void {
+  db().prepare("DELETE FROM sessions WHERE token_hash = ?").run(tokenHash);
+}
+
+export function markPhoneVerified(phone: string, now: number): void {
+  db().prepare("INSERT INTO verified_phones (phone, verified_at) VALUES (?, ?) ON CONFLICT(phone) DO NOTHING").run(phone, now);
+}
+
+export function phoneVerified(phone: string): boolean {
+  return !!db().prepare("SELECT 1 FROM verified_phones WHERE phone = ?").get(phone);
+}
+
 export function closeDbForTests() {
   g.__bridgeDb?.close();
   g.__bridgeDb = undefined;
