@@ -46,7 +46,10 @@ function Slide({ step }: SlideProps) {
     tl.addLabel("a1");
     tl.to([".rc-goal", ".rc-read"], { opacity: 0, y: -8, duration: 0.45, ease: "power2.in" }, "a1");
     activate(1, "a1");
-    tl.to({}, { duration: 1.2 }, "a1").addLabel("s1");
+    // Once the three have risen, the best fit is marked and the other two step back.
+    tl.to(".rc-tcard:not(.best)", { opacity: 0.45, duration: 0.6, ease: "out" }, "a1+=1.2")
+      .from(".rc-tcard.best .fit", { opacity: 0, y: 8, duration: 0.6, ease: "out" }, "a1+=1.2")
+      .addLabel("s1");
 
     // s2: the orbit fills; the count ticks with the arrivals.
     tl.addLabel("a2");
@@ -66,7 +69,7 @@ function Slide({ step }: SlideProps) {
       .set(".rc-ghost", { autoAlpha: 1 }, "a4+=0.25")
       .set(".rc-card .rj", { autoAlpha: 0 }, "a4")
       .fromTo(".rc-ghost",
-        { x: () => at(".rc-j .nm").x, y: () => at(".rc-j .nm").y, scale: 1, color: "#30FFB4" },
+        { x: () => at(".rc-j .nm").x, y: () => at(".rc-j .nm").y, scale: 1, color: "#FFFFFF" },
         { x: () => at(".rc-card .rj").x, y: () => at(".rc-card .rj").y, scale: 30 / 28, color: "#6355FF",
           duration: 1.1, ease: "inout", immediateRender: false }, "a4+=0.25")
       .set(".rc-card .rj", { autoAlpha: 1 }, "a4+=1.35")
@@ -88,8 +91,9 @@ function Slide({ step }: SlideProps) {
   return (
     <div ref={root} className="slide dark rc">
       <h2 className="rc-h">You don't remember your network.<br />You <span className="hl">recognise</span> it.</h2>
-      <div className="rc-goal"><span className="lbl">Goal</span>{creator.goal} <span className="url">stan.store/kaybeauty</span></div>
-      <div className="rc-read">{`From her Stan Store: ${creator.name} · ${creator.about} · ${OFFERS} offers`}</div>
+      <div className="rc-goal"><span className="lbl">Goal</span>{creator.goal}<span className="sep">·</span><span className="lbl">Knows</span>{JORDAN.name}<span className="sep">·</span>
+        <span className="url">stan.store/kaybeauty</span></div>
+      <div className="rc-read">{`From her Stan Store: ${creator.name} · ${creator.about} · ${OFFERS.join(", ")}`}</div>
 
       <ol className="rc-list">
         {ITEMS.map(([t, sub], i) => (
@@ -103,8 +107,9 @@ function Slide({ step }: SlideProps) {
       <div className="rc-labels">
         {TARGETS.map(t => (
           <div key={t.id} className="rc-lbl" ref={reg(`t:${t.id}`)}>
-            <div className="rc-tcard"><div className="nm">{t.name}</div><div className="org">{t.org}</div>
-              {t.id === MAYA.id && <div className="fit">best fit for the goal</div>}</div>
+            <div className={`rc-tcard${t.id === MAYA.id ? " best" : ""}`}><div className="nm">{t.name}</div><div className="org">{t.org}</div>
+              <div className="why">{t.reason}</div>
+              {t.id === MAYA.id && <div className="fit">Best fit for the goal</div>}</div>
           </div>
         ))}
         <div className="rc-lbl" ref={reg("maya")}>
@@ -117,7 +122,6 @@ function Slide({ step }: SlideProps) {
               {p.id === JORDAN.id ? (
                 <div className={`${side} ${jCls}`}>
                   <span className="ring" />
-                  <span className="badge">You mentioned {FIRST(JORDAN.name)}</span>
                   <span className="who"><span className="nm">{p.name}</span><span className="check"> ✓</span></span>
                 </div>
               ) : (
@@ -127,7 +131,7 @@ function Slide({ step }: SlideProps) {
           );
         })}
         <div className="rc-lbl" ref={reg("hop1")}><div className="rc-hop up">you know {FIRST(JORDAN.name)}</div></div>
-        <div className="rc-lbl" ref={reg("hop2")}><div className="rc-hop dn">on a panel together, sourced</div></div>
+        <div className="rc-lbl" ref={reg("hop2")}><div className="rc-hop dn">on a panel together</div></div>
         <div className="rc-lbl" ref={reg("you")}>
           <div className="rc-you"><div className="nm">You</div><div className="sm">{creator.name}</div></div>
         </div>
@@ -156,9 +160,9 @@ const def: SlideDef = {
   id: "recognise", title: "Recognise, don't recall", section: "How it works", steps: 5, dark: true, Slide, Scene,
   notes: [
     "Ask anyone who in their network knows someone at a brand: they go blank. Show them a face and they know at once. Kay types one goal and her Stan link, and StanLead reads her store: who she is and what she sells.",
-    "Part one, pick who to reach: StanLead finds three people who can actually say yes. Kay picks Maya Lee at Glow Recipe.",
+    "Part one, pick who to reach: StanLead's AI researches and ranks three people who can actually say yes, each with a reason. Maya Lee at Glow Recipe is the best fit; Kay picks her.",
     "Part two, who can introduce you: StanLead maps the people around Maya from public pages and search results. Inner ring is linked to Maya on a page, outer ring works at Glow Recipe.",
-    "Kay mentioned Jordan when she set her goal, so StanLead checked Jordan first and found him next to Maya. She recognises him and taps: yes, I know Jordan.",
+    "Kay named Jordan when she set her goal, so StanLead checked Jordan first and found him next to Maya. She recognises him and taps: yes, I know Jordan.",
     "Part three, things to talk about: the path lights, You, Jordan, Maya, and Jordan's name lands in the route of a talking point quoted from the page that proves Jordan and Maya know each other.",
   ].join("\n\n"),
 };

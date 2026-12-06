@@ -4,17 +4,17 @@ import { fillOrder, type Slot } from "@app/lib/client/orbit";
 import { near, targets, creator, pathCard } from "../../content/mock";
 
 export { creator };
-export const OFFERS = pathCard.creator.offers.length;          // offers on her Stan Store (demo-card fixture)
+export const OFFERS = pathCard.creator.offers.map(o => o.title);   // what she sells on her Stan Store (demo-card fixture)
 
 // World layout (camera z 10, fov 35: 1 unit ≈ 171 px, screen ≈ (960 + x·171, 540 − y·171)).
 export const CENTRE: [number, number, number] = [2.1, -0.35, 0];   // the chosen target, ≈ (1320, 600) px
-export const YOU: [number, number, number] = [-1.4, -0.58, 0];    // ≈ (720, 640) px
+export const YOU: [number, number, number] = [-0.5, -0.35, 0];    // ≈ (875, 600) px: just outside the outer ring, on its left edge
 export const R = { linked: 2.0, org: 2.45 } as const;                 // ring radii (world)
 export const TILT = Math.PI / 6;                                    // rings seen from 30° above
 
 // The three people StanLead found who can say yes, in the order the run found them.
 export const TARGETS = targets.map(t => ({ id: t.person.id, name: t.person.name, org: t.person.org ?? "",
-  role: t.person.headline ?? "", fit: t.fit }));
+  role: t.person.headline ?? "", fit: t.fit, reason: t.fitReason }));
 export const CHOSEN = TARGETS.findIndex(t => t.id === "maya-lee@glow-recipe");
 export const MAYA = TARGETS[CHOSEN];
 
@@ -57,4 +57,4 @@ export const TALK = { point: "Her Creator Week 2025 panel on brand-creator trust
 
 // DOM labels live on the slide layer (crisp text); the scene positions them every frame.
 export const labelEls: Record<string, HTMLDivElement | null> = {};
-export const STREAM = { delay: 0.25, gap: 0.14 };                  // s2: when each person arrives (s)
+export const STREAM = { delay: 0.7, gap: 0.14 };                     // s2: when each person arrives (s)
