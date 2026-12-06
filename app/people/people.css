@@ -23,15 +23,16 @@
 .pp-select option { background: var(--bg); color: var(--ink); }
 .pp-skel { height: 96px; border-radius: 16px; }
 
-/* ---- Setup ---- */
-.pp-setup { display: grid; place-items: start center; min-height: calc(100dvh - 80px); padding: clamp(32px, 14vh, 140px) 16px 48px; }
-.pp-setup-card { display: flex; width: min(560px, 100%); flex-direction: column; gap: 14px; padding: 28px; }
-
-/* ---- Her identity and the extension's ---- */
-.pp-ident { display: flex; flex-direction: column; gap: 10px; }
-.pp-ident-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin: 0; font-size: 14px; }
-.pp-ident-line b { font-weight: 600; overflow-wrap: anywhere; }
-.pp-also { padding: 12px; border: 1px solid var(--line); border-radius: 14px; }
+/* ---- Her profile, and the extension when it isn't signed in as her ---- */
+.pp-profile { gap: 12px; }
+.pp-prof-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.pp-links { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.pp-linkrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; border-bottom: 1px solid var(--line); }
+.pp-linkrow:first-child { border-top: 1px solid var(--line); }
+.pp-linkurl { min-width: 0; overflow: hidden; color: var(--ink); font-size: 15px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.pp-linkurl:hover { text-decoration: underline; text-underline-offset: 3px; }
+.pp-linkrow .pp-link { flex: none; font-size: 14px; }
+.pp-link:disabled { cursor: default; opacity: .6; }
 .pp-offer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin-bottom: 18px; padding: 16px 18px;
   border-color: var(--accent) !important; }
 .pp-offer > div { display: flex; min-width: 0; flex: 1 1 320px; flex-direction: column; gap: 4px; }
@@ -128,7 +129,6 @@
   .pp-tab { padding: 0 12px; font-size: 14px; }
   .pp-card { padding: 14px; }
   .pp-grid { grid-template-columns: 1fr; }
-  .pp-setup-card { padding: 22px 18px; }
   .pp-actions .btn-sm { min-height: 34px; padding-inline: 10px; font-size: 13.5px; }
 }
 @media (prefers-reduced-motion: reduce) { .pp-panel, .pp-toast { animation: none; } .pp-dot-live { animation: none; } }
@@ -137,24 +137,16 @@
    tabs keep that look, so the strip itself is just the page background. */
 .pp-tabs { gap: 8px; background: transparent; border-color: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
 
-/* ---- Layout: title and the setup chip on one line, the tabs sticky under the top bar, each
+/* ---- Layout: title and the profile chip on one line, the tabs sticky under the top bar, each
    list's own actions in a toolbar right above it ---- */
 .pp-head { flex-direction: row; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; margin-bottom: 14px; }
 .pp-head-text { display: flex; min-width: 0; flex: 1 1 360px; flex-direction: column; gap: 6px; }
 
-.pp-me { position: relative; flex: none; }
-.pp-me > summary { display: inline-flex; align-items: center; gap: 7px; max-width: min(320px, calc(100vw - 32px)); height: 36px; padding: 0 12px;
-  border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 13.5px; font-weight: 500;
-  list-style: none; cursor: pointer; }
-.pp-me > summary::-webkit-details-marker { display: none; }
-.pp-me > summary:hover, .pp-me[open] > summary { color: var(--ink); }
-.pp-me > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pp-me { display: inline-flex; flex: none; align-items: center; gap: 7px; max-width: min(320px, calc(100vw - 32px)); height: 36px; padding: 0 12px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 13.5px; font-weight: 500; cursor: pointer; }
+.pp-me:hover { color: var(--ink); }
+.pp-me:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .pp-me-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pp-me-caret { flex: none; transition: transform .15s; }
-.pp-me[open] .pp-me-caret { transform: rotate(180deg); }
-.pp-me-pop { position: absolute; top: calc(100% + 8px); right: 0; z-index: 25; display: flex; width: min(400px, calc(100vw - 32px)); flex-direction: column; gap: 12px;
-  padding: 16px; box-shadow: var(--shadow-lift) !important; animation: fold-in .2s var(--ease-out); }
-.pp-me-pop .pp-offer { margin: 0; padding: 12px; }
 
 .pp-tabs-bar { position: sticky; top: 63px; z-index: 20; margin: 0 -8px 16px; padding: 8px; border-radius: 0 0 20px 20px;
   background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
@@ -170,10 +162,8 @@
 
 @media (max-width: 560px) {
   .pp-head { align-items: flex-start; }
-  .pp-me-pop { right: auto; left: 0; }
   .pp-tabs-bar { margin-inline: -16px; padding: 8px 16px; border-radius: 0; }
   .pp-tabs { gap: 6px; }
   .pp-tab { flex: 1 1 auto; min-width: 0; padding: 0 6px; gap: 4px; font-size: 13px; }
   .pp-tab .pp-count { min-width: 18px; padding: 0 5px; font-size: 11.5px; line-height: 18px; }
 }
-@media (prefers-reduced-motion: reduce) { .pp-me-pop { animation: none; } .pp-me-caret { transition: none; } }

@@ -1,5 +1,5 @@
 // The People page's pure parts (/people, D57): owner keys as the server computes them (so the page
-// can tell whether the extension's link is already hers), goal grouping, lead and network filters,
+// can tell whether the extension's link is one of hers), goal grouping, lead and network filters,
 // and what the extension says about itself on <html>. No I/O; the page does the fetching.
 import type { CrmPerson } from "../crm";
 import type { GoalRun } from "../goals";
@@ -50,14 +50,19 @@ export function extensionState(root: Root | null | undefined): ExtensionState {
   };
 }
 
+/** A key the server gave ("web:…", "sms:…") as is, else the key of a link or phone she typed. */
+export const keyOf = (s: string) => (/^(web|sms):/i.test(s.trim()) ? s.trim().toLowerCase() : claimKeyOf(s));
+
 /**
- * The extension's link when it is someone the page doesn't know as her yet: neither her own key
- * nor one of her linked identities. That's the one-click "link this identity" offer.
+ * The extension's link when it isn't her: neither her phone's owner key nor one of her profile's
+ * links. Its saves then land in another network, so the page asks her to sign the extension in
+ * with her phone.
  */
-export function unlinkedExtensionOwner(ext: ExtensionState, canonical: string | undefined, aliases: string[]): string | undefined {
-  if (!ext.installed || !ext.ownerLink || !canonical) return undefined;
-  const k = claimKeyOf(ext.ownerLink);
-  return k && k !== canonical && !aliases.includes(k) ? ext.ownerLink : undefined;
+export function extensionElsewhere(ext: ExtensionState, owner: string | undefined, links: string[]): string | undefined {
+  if (!ext.installed || !ext.ownerLink || !owner) return undefined;
+  const k = keyOf(ext.ownerLink);
+  if (!k || k === owner.toLowerCase()) return undefined;
+  return links.some(l => keyOf(l) === k) ? undefined : ext.ownerLink;
 }
 
 // ---- Goals ----
