@@ -921,3 +921,22 @@ button.reply:hover { transform: none; box-shadow: none; background: #C6F51F; }
 [data-theme="light"] .mini-mock-toggle { color: #6B6B80; border-color: #E6E6EB; background: #fff; }
 [data-theme="light"] .mini-mock-toggle:hover { color: #1A1A2E; }
 [data-theme="light"] .mini-mock-toggle.on { color: #7C5CF0; border-color: #D9D2FB; background: #F4F2FE; }
+
+/* ---- Help us find more: one flat card, a row of tabs (title + what it gets you), the open body ---- */
+.boosters-tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
+.boosters-tabs button { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 12px; text-align: left; cursor: pointer;
+  border: 1px solid var(--line); background: transparent; transition: border-color .15s, background .15s, box-shadow .15s; }
+.boosters-tabs button:hover { background: rgb(124 92 240 / .05); }
+.boosters-tabs button.on { border-color: var(--accent, #7C5CF0); box-shadow: 0 0 0 3px rgb(124 92 240 / .12); }
+.boosters-title { font-size: 15px; font-weight: 600; color: var(--ink); }
+.boosters-gain { font-size: 13px; line-height: 1.35; color: var(--muted); }
+.boosters-body { padding-top: 18px; }
+.boosters-who { margin-bottom: 12px; font-size: 14px; color: var(--muted); }
+.boosters-who b { color: var(--ink); font-weight: 600; }
+.steps kbd { padding: .05em .4em; border-radius: 5px; border: 1px solid var(--line); font: 500 12px/1.4 ui-monospace, monospace; color: var(--ink); }
+.dropzone { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; margin-top: 14px; padding: 22px 16px;
+  border: 1.5px dashed var(--line); border-radius: 14px; text-align: center; cursor: pointer; transition: border-color .15s, background .15s; }
+.dropzone:hover, .dropzone.over, .dropzone:focus-within { border-color: var(--accent, #7C5CF0); background: rgb(124 92 240 / .05); }
+.dropzone-main { font-size: 15px; font-weight: 500; color: var(--ink); }
+.dropzone-sub { font-size: 13px; color: var(--muted); }
+[data-theme="light"] .dropzone { border-color: #D6D6DE; }

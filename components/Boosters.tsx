@@ -21,36 +21,39 @@ function Status({ msg }: { msg: Msg }) {
 
 type Row = "name" | "shot" | "csv";
 
-// The grouped card. Panels stay mounted while closed, so pasting a screenshot works anytime.
+// One flat card: a row of tabs (quickest first) and the open one's body. Each tab says what it
+// is and what it gets you. Panels stay mounted while hidden, so pasting a screenshot works anytime.
 export function Boosters({ targetName, org, showKnowAnyone, onKnowName, onMutuals, onConnections }: {
   targetName: string; org?: string; showKnowAnyone: boolean;
   onKnowName?: (name: string) => Promise<string | null>;
   onMutuals?: (image: string) => Promise<string>;
   onConnections?: (list: Connection[]) => Promise<string>;
 }) {
-  const [open, setOpen] = useState<Row | null>(showKnowAnyone ? "name" : null);
-  // "Know anyone at {org}?" opens itself when research ends with no one tapped near the target.
-  useEffect(() => { if (showKnowAnyone) setOpen(o => o ?? "name"); }, [showKnowAnyone]);
-  const rows: { id: Row; title: string; body: ReactNode }[] = [];
-  if (showKnowAnyone && org && onKnowName) rows.push({ id: "name", title: `Know anyone at ${org}?`, body: <KnowAnyone org={org} onSubmit={onKnowName} /> });
-  if (onMutuals) rows.push({ id: "shot", title: `Screenshot of ${firstName(targetName)}'s mutuals`, body: <MutualsPaste targetName={targetName} onSubmit={onMutuals} /> });
-  if (onConnections) rows.push({ id: "csv", title: "Your LinkedIn connections", body: <ConnectionsUpload onUpload={onConnections} /> });
+  const first = firstName(targetName);
+  const rows: { id: Row; title: string; gain: string; body: ReactNode }[] = [];
+  if (showKnowAnyone && org && onKnowName) rows.push({ id: "name", title: `Name someone at ${org}`,
+    gain: `Checked against public results, then tapped for you.`, body: <KnowAnyone org={org} onSubmit={onKnowName} /> });
+  if (onMutuals) rows.push({ id: "shot", title: `Add ${first}'s mutuals`,
+    gain: `Finds paths through people you both know.`, body: <MutualsPaste targetName={targetName} org={org} onSubmit={onMutuals} /> });
+  if (onConnections) rows.push({ id: "csv", title: "Import your LinkedIn connections",
+    gain: `Once, for every goal: finds who you know at each target's company.`, body: <ConnectionsUpload onUpload={onConnections} /> });
+  const [pick, setPick] = useState<Row | null>(null);
   if (!rows.length) return null;
+  const open = rows.find(r => r.id === pick) ?? rows[0];
   return (
-    <section aria-label="Add people we missed" className="card h-full overflow-hidden">
-      <h2 className="border-b border-line px-5 py-4 text-[18px] font-semibold">Know someone we missed?</h2>
-      <ul className="divide-y divide-line">
+    <section aria-label="Add people we missed" className="boosters">
+      <div role="tablist" aria-label="Ways to add people" className="boosters-tabs">
         {rows.map(r => (
-          <li key={r.id}>
-            <button type="button" aria-expanded={open === r.id} aria-controls={`booster-${r.id}`} onClick={() => setOpen(o => o === r.id ? null : r.id)}
-              className="flex min-h-14 w-full items-center justify-between gap-3 px-5 py-3 text-left text-[15px] font-medium transition hover:bg-soft">
-              {r.title}
-              <svg viewBox="0 0 24 24" aria-hidden className={`h-4 w-4 shrink-0 text-muted transition-transform duration-200 ${open === r.id ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
-            </button>
-            <div id={`booster-${r.id}`} hidden={open !== r.id} className="px-5 pb-5">{r.body}</div>
-          </li>
+          <button key={r.id} type="button" role="tab" id={`booster-tab-${r.id}`} aria-selected={open.id === r.id} aria-controls={`booster-${r.id}`}
+            onClick={() => setPick(r.id)} className={open.id === r.id ? "on" : ""}>
+            <span className="boosters-title">{r.title}</span>
+            <span className="boosters-gain">{r.gain}</span>
+          </button>
         ))}
-      </ul>
+      </div>
+      {rows.map(r => (
+        <div key={r.id} role="tabpanel" id={`booster-${r.id}`} aria-labelledby={`booster-tab-${r.id}`} hidden={open.id !== r.id} className="boosters-body">{r.body}</div>
+      ))}
     </section>
   );
 }
@@ -122,8 +125,11 @@ const readDataUrl = (file: Blob) => new Promise<string>((resolve, reject) => {
 
 // #30: "Paste a screenshot of {D}'s mutual connections". Cmd/Ctrl+V anywhere on the page (outside
 // a text field) or upload. The image is sent once, read by the server, and not kept (D29).
-export function MutualsPaste({ targetName, onSubmit }: { targetName: string; onSubmit: (dataUrl: string) => Promise<string> }) {
+export function MutualsPaste({ targetName, org, onSubmit }: { targetName: string; org?: string; onSubmit: (dataUrl: string) => Promise<string> }) {
   const [image, setImage] = useState<string | null>(null);
+  const [over, setOver] = useState(false);
+  const [key, setKey] = useState("Ctrl+V");
+  useEffect(() => { if (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) setKey("⌘V"); }, []);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
 
@@ -162,30 +168,33 @@ export function MutualsPaste({ targetName, onSubmit }: { targetName: string; onS
 
   return (
     <div data-mutuals>
+      <p className="boosters-who">For <b>{targetName}</b>{org ? <>, your target at {org}</> : null}.</p>
       <Steps>
         <li><span>Open {firstName(targetName)}&rsquo;s LinkedIn profile.</span></li>
         <li><span>Screenshot the mutual connections line under their name, or the full list.</span></li>
-        <li><span>Paste it here with Ctrl/⌘+V, or upload it.</span></li>
+        <li><span>Paste it with <kbd>{key}</kbd>, drop it below, or choose a file.</span></li>
       </Steps>
-      <p className="steps-note">We read the names once and don&rsquo;t keep the image.</p>
-      {image && (
-        <img src={image} alt="Screenshot preview" className="mt-2 max-h-40 w-full rounded-ctl border border-line object-contain" />
-      )}
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        <label className="btn btn-outline btn-sm cursor-pointer">
-          {image ? "Change" : "Upload image"}
-          <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="sr-only"
-            onChange={e => { void take(e.target.files?.[0]); e.target.value = ""; }} />
-        </label>
-        {image && (
-          <>
+      {image ? (
+        <>
+          <img src={image} alt="Screenshot preview" className="mt-3 max-h-40 w-full rounded-ctl border border-line object-contain" />
+          <div className="mt-2 flex flex-wrap items-center gap-2">
             <button type="button" onClick={() => void send()} disabled={busy} className="btn btn-ink btn-sm">
               {busy ? "Reading names…" : "Read names"}
             </button>
             <button type="button" onClick={() => setImage(null)} disabled={busy} className="btn btn-ghost btn-sm">Remove</button>
-          </>
-        )}
-      </div>
+          </div>
+        </>
+      ) : (
+        <label className={`dropzone ${over ? "over" : ""}`}
+          onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
+          onDrop={e => { e.preventDefault(); setOver(false); void take(e.dataTransfer.files?.[0]); }}>
+          <span className="dropzone-main">Paste or drop the screenshot here</span>
+          <span className="dropzone-sub">or <u>choose a file</u> (PNG, JPEG, WebP or GIF, under 4 MB)</span>
+          <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="sr-only"
+            onChange={e => { void take(e.target.files?.[0]); e.target.value = ""; }} />
+        </label>
+      )}
+      <p className="steps-note">We read the names once and don&rsquo;t keep the image.</p>
       <Status msg={msg} />
     </div>
   );
