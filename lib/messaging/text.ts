@@ -3,7 +3,7 @@
 import { RELATION_LABEL, domainOf, firstName } from "../client/labels";
 import { RELATION_VERB } from "../prompts/why";
 import type { RunEvent } from "../events";
-import type { Edge, KnownName, Person, Profile, Ring, RunSnapshot, Target } from "../types";
+import type { Edge, KnownName, Person, Profile, Ring, RunSnapshot, Target, VouchLevel } from "../types";
 
 export const MAX_TEXT = 600;
 
@@ -291,4 +291,18 @@ function fallbackTexts(snap: RunSnapshot): string[] {
   const d = nameIn(snap, f.dId);
   const steps = f.steps.map((s, i) => `${i + 1}. ${s.action}${s.where ? ` (${s.where})` : ""}${s.url ? ` ${s.url}` : ""}`).join("\n");
   return splitText(`No warm path to ${d} yet. Ways to earn a link:\n${steps}\n\n${NEXT_GOAL}`);
+}
+
+// ---- The vouch text ----
+
+// Only the levels that make the card Vouched get a text: Advice only and Not now are not a
+// vouch D should see. The link is the target view (never the bridge's `?k=` link).
+const VOUCH_LABEL: Partial<Record<VouchLevel, string>> = { intro: "intro", mention: "mention me" };
+
+export function vouchText(bName: string, dName: string, level: VouchLevel, targetUrl: string): string | undefined {
+  const label = VOUCH_LABEL[level];
+  if (!label) return undefined;
+  const b = firstName(bName), d = firstName(dName);
+  const line = `${b} just vouched for you (${label}). Send ${d} this: ${targetUrl}`;
+  return level === "intro" ? `${line}\n${b} offered to introduce you; they'll reach out to ${d}.` : line;
 }
