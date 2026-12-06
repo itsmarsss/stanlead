@@ -1,0 +1,40 @@
+/* Stan colours, read off stan.store's own CSS (Dec 6 2026): --stan-primary-primary-color #6355FF,
+   --stan-text-dark-color #131F60, --sx-mint #30FFB4, footer panel #F2F4F8, about-page night
+   #10092F. Type is Plus Jakarta Sans, as on the marketing site. Use these tokens, never raw hex. */
+:root {
+  --purple: #6355FF;  --purple-deep: #4D3DF2;  --purple-dark: #3A2ECC;  --purple-soft: #B5BCFF;
+  --lavender: #EBEDFF;  --lavender-2: #F4F2FF;
+  --navy: #131F60;  --ink: #18234C;  --night: #10092F;
+  --mint: #30FFB4;  --yellow: #FFBB00;  --ok: #01B88C;  --no: #FF5050;
+  --paper: #FFFFFF;  --mist: #F2F4F8;  --muted: #808EB6;
+  --grad: linear-gradient(135deg, #3E68FF 0%, #6D55FF 100%);   /* Stan's badge gradient */
+  --sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  --r: 28px;  --r-sm: 16px;
+  --shadow: 0 2px 6px rgb(19 31 96 / .06), 0 18px 48px rgb(19 31 96 / .12);
+  --ease: cubic-bezier(.22, 1, .36, 1);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body, #root { height: 100%; }
+body { background: var(--night); color: var(--navy); font-family: var(--sans); overflow: hidden;
+  -webkit-font-smoothing: antialiased; }
+
+/* Shared slide vocabulary. Slides are laid out on a 1920x1080 canvas. */
+.slide { position: absolute; inset: 0; padding: 112px 144px; overflow: hidden; }
+.slide.dark { color: var(--paper); }
+.kicker { font-family: var(--mono); font-weight: 600; font-size: 26px; letter-spacing: .12em;
+  text-transform: uppercase; color: var(--purple); }
+.dark .kicker { color: var(--mint); }
+.h1 { font-weight: 800; font-size: 112px; line-height: 1; letter-spacing: -.035em; }
+.h2 { font-weight: 800; font-size: 80px; line-height: 1.04; letter-spacing: -.03em; }
+.lead { font-size: 40px; line-height: 1.3; font-weight: 500; color: var(--muted); max-width: 1400px; }
+.dark .lead { color: var(--purple-soft); }
+.hl { color: var(--purple); }
+.dark .hl { color: var(--mint); }
+.card { background: var(--paper); border-radius: var(--r); box-shadow: var(--shadow); }
+.pill { display: inline-flex; align-items: center; gap: 12px; border-radius: 999px; padding: 12px 28px;
+  font-weight: 700; font-size: 28px; background: var(--lavender); color: var(--purple-dark); }
+.mono { font-family: var(--mono); }
+.foot { position: absolute; left: 144px; right: 144px; bottom: 44px; font-family: var(--mono);
+  font-size: 18px; color: var(--muted); }
