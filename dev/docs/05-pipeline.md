@@ -499,6 +499,16 @@ One priority queue feeds the search, page and LLM pools. Higher numbers run firs
 
 A URL is fetched once. If two focal people need the same page, it's extracted once per focal person; the LLM cache makes repeats free.
 
+### When the step ends
+
+40 s is an upper bound, not a wait. The step resolves as soon as the queue is idle: nothing queued and nothing running. A work item pushes its follow-up work (a search pushes one item per result, the last wave item pushes the lead round, the lead round pushes its searches) before it settles, so the queue is never idle between a search resolving and its pages being queued. A finish this way is not `partial`.
+
+- **20 s:** each D whose first wave is still running gets its lead round queued anyway.
+- **37 s (timeout − 3 s):** the drain: no new work starts; work already running continues.
+- **40 s:** the step signal aborts whatever is still running and the step ends `partial`.
+
+A run that uses the whole 40 s without being `partial` was waiting on a straggler, not on an empty queue: typically a page read on the slow path (8 s direct timeout, then up to 10 s on Jina, then the snippet) or a model call near its 20 s timeout, with no events while it waits. `lib/steps/4-orbit.idle.test.ts` pins all three endings on a fake clock.
+
 ### First-wave queries per D (top 4 results each)
 
 | D has an org | D has no org (e.g. a named creator) |
@@ -595,7 +605,7 @@ Low-cost research on A's own public footprint. **It only suggests.** A path exis
 ### Stats and research.done
 
 - `ctx.bumpStats` keeps `{ pagesRead, edgesVerified, edgesRejected, people, ms }` and emits `stats` at most every 500 ms. These drive the honesty counter.
-- **End:** when the queue is empty and nothing is in flight, or at the timeout, stop scheduling and let in-flight work finish (up to 3 s, then abort). The runner then emits `research.done`.
+- **End:** when the queue is empty and nothing is in flight (often well inside the budget), or at the drain 3 s before the 40 s timeout: stop scheduling, let in-flight work finish, abort it at 40 s (Step 4 → When the step ends). The runner then emits `research.done`.
 
 ---
 
