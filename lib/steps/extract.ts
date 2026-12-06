@@ -183,7 +183,7 @@ export async function extractPage(ctx: StepCtx, focal: Focal, page: Page, o: Pag
   // colleague, not a link: it goes to the org-ring check, or is rejected where there's no org ring.
   const linked: Extracted[] = [], listed: Extracted[] = [];
   for (const p of people.filter(p => p.ring === "linked")) (rosterNotLink(p.quote, p.name, focal, page) ? listed : linked).push(p);
-  for (const p of orgRing ? [] : listed) reject(ctx, { url: page.url, from: focal.id, to: p.name.trim(), quote: p.quote, reason: "name_missing" });
+  for (const p of orgRing ? [] : listed) reject(ctx, { url: page.url, from: focal.id, to: p.name.trim(), quote: p.quote, reason: "name_missing" }, page.text, refOf(focal), { name: p.name.trim(), aliases: p.handle?.trim() ? [p.handle.trim()] : [] });
   const routed = listed.map(p => ({ ...p, ring: "org" as const, relation: "other" }));
   const org = orgRing ? capOrg([...people.filter(p => p.ring === "org"), ...routed], ctx.snap.spec?.roles) : [];
   const author = ownVoice(page) ? pageAuthorMatch(page, { ...refOf(focal), handles: focal.handles, urls: focal.urls ?? [] }) : null;
@@ -300,7 +300,7 @@ function onLinked(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, foundVia
     const ok = acceptEdge(p.quote, fRef, refOf(a), page.text, author);
     // D42 follow-up: A's own post naming D ("I was on Maya Lee's show") is A speaking.
     const byA = ok.ok ? null : byOther(page, p.quote, a, fRef);
-    if (!ok.ok && !byA) { reject(ctx, { url: page.url, from: focal.id, to: "a", quote: p.quote, reason: ok.reason }); return; }
+    if (!ok.ok && !byA) { reject(ctx, { url: page.url, from: focal.id, to: "a", quote: p.quote, reason: ok.reason }, page.text, fRef, refOf(a)); return; }
     const edge = storeLink(ctx, focal, "a", p, page, foundVia, byA, ok.ok ? ok.authorMatch : undefined);
     if (edge) { ctx.snap.aLinked[focal.id] ??= edge.id; suggestFor(ctx, focal.id); }
     return;
@@ -314,7 +314,7 @@ function onLinked(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, foundVia
   const mention = { name, aliases: pRef.aliases, handles: handle ? [handle] : [], urls: [page.url] };
   const failed = ok.ok ? null : ok.reason;
   const tentative = failed ? byOther(page, p.quote, mention, fRef) : null;
-  if (failed && !tentative) { reject(ctx, { url: page.url, from: focal.id, to: name, quote: p.quote, reason: failed }); return; }
+  if (failed && !tentative) { reject(ctx, { url: page.url, from: focal.id, to: name, quote: p.quote, reason: failed }, page.text, fRef, pRef); return; }
   // The quote names A in full, but the page may be about a namesake (D35 follow-up).
   if (!about) { reject(ctx, { url: page.url, from: focal.id, to: name, quote: p.quote, reason: "not_about_a" }); return; }
   const { id: pid } = addMention(ctx, {
@@ -325,7 +325,7 @@ function onLinked(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, foundVia
   if (pid === "a") { if (focal.id !== "a") onLinked(ctx, focal, page, { ...p, name: ctx.snap.people.a.name }, foundVia, about, author); return; }
   // The eval re-derives the author from the stored person, so the stored person must reproduce it.
   const byP = tentative ? byOther(page, p.quote, ctx.snap.people[pid], fRef, name) : null;
-  if (failed && !byP) { reject(ctx, { url: page.url, from: focal.id, to: name, quote: p.quote, reason: failed }); return; }
+  if (failed && !byP) { reject(ctx, { url: page.url, from: focal.id, to: name, quote: p.quote, reason: failed }, page.text, fRef, pRef); return; }
   const edge = storeLink(ctx, focal, pid, p, page, foundVia, byP, ok.ok ? ok.authorMatch : undefined);
   if (!edge) return;
   // Before person.near goes out, so the chip arrives with its photo (#27).
@@ -361,7 +361,7 @@ function onOrg(ctx: StepCtx, focal: Focal, page: Page, foundVia: string[], p: Ex
   if (isFocal(focal, name) || isA(ctx, name, handle) || dropNotAName(ctx, page, name, handle) || (!hasFullName(name) && !handle)) return;
   const pRef: NameRef = { name, aliases: handle ? [handle] : [] };
   if (!orgEvidenceOk(p.quote, pRef, org, page.text)) {
-    reject(ctx, { url: page.url, from: focal.id, to: name, quote: p.quote, reason: orgRejectReason(p.quote, pRef, page.text) });
+    reject(ctx, { url: page.url, from: focal.id, to: name, quote: p.quote, reason: orgRejectReason(p.quote, pRef, page.text) }, page.text, null, pRef);
     return;
   }
   const { id: pid } = addMention(ctx, {

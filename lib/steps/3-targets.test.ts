@@ -124,7 +124,8 @@ describe("step 3 · targets", () => {
     const nina = Object.values(ctx.snap.people).find(p => p.name === "Nina Volkova")!;
     expect(nina).toBeDefined();
     expect(ctx.snap.rejected.filter(r => r.to === nina.id)).toEqual([
-      { url: URL.team, from: "targets", to: nina.id, quote: "Nina Volkova leads global partnerships for the brand.", reason: "target_no_org" },
+      { url: URL.team, from: "targets", to: nina.id, quote: "Nina Volkova leads global partnerships for the brand.", reason: "target_no_org",
+        detail: "no org on the page to tell Nina Volkova from namesakes" },
     ]);
     const fit = net.llm.filter(c => c.prompt.includes("Score each person 0-1"));
     expect(fit.length).toBeGreaterThan(0);

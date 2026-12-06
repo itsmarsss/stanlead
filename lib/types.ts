@@ -149,6 +149,8 @@ export type RejectedEdge = {
     | "target_no_org"
     // A link found on an A-side search page that names none of A's orgs, handles or own links (D35 follow-up).
     | "not_about_a";
+  // Plain-English reason, at most ~20 words (explainReject in lib/verify.ts); older runs omit it.
+  detail?: string;
 };
 
 // Shared places (D39): an event, org, school, show or campaign a page says someone took part in.

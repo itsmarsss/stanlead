@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { acceptEdge, findName, isTeamPage, norm, orgEvidenceOk, pageAuthorMatch, pageNamesOrg, textByline, urlHandle, verifyQuote } from "./verify";
+import { REJECT_LABEL, acceptEdge, editDistance, explainReject, findName, nearSpelling, isTeamPage, norm, orgEvidenceOk, pageAuthorMatch, pageNamesOrg, textByline, urlHandle, verifyQuote } from "./verify";
 
 const MAYA = { name: "Maya Lee", aliases: [] };
 const JORDAN = { name: "Jordan Park", aliases: ["@jordanpark"] };
@@ -300,5 +300,62 @@ describe("D42 follow-up: the bylines and handles real pages use", () => {
     expect(acceptEdge(text, zara, { name: "Omar Penn", aliases: [] }, text, author)).toMatchObject({ ok: true, authorMatch: "handle" });
     expect(acceptEdge(text, zara, { name: 'Omar "Big O" Pennington', aliases: [] }, text, author).ok).toBe(false);
     expect(pageAuthorMatch({ url, title: "", text }, { ...zara, name: "Zara Lundgren", urls: [] })).toBeNull();
+  });
+});
+
+describe("explainReject", () => {
+  // Real run r_dbbaeb5f713f: a podcast transcript spells Paul Nuschke "Paul Nushka".
+  const NUSHKA_QUOTE = "We're gonna hear from senior product lead, the man who is responsible for and building flow for us, Paul Nushka, and uh Shopify merchant who set up flow for a bike retailer full cycle Maddie P. Linan.";
+  const NUSHKA_PAGE = ", and that's going to save you money. " + NUSHKA_QUOTE + " And uh well, take it away. So Paul, who are you and what do you do?\nYeah, uh I'm a product manager uh for Shopify. I work on the Flow product.";
+  const PAUL = { name: "Paul Nuschke", aliases: [] };
+  const MADDIE = { name: "Maddie P. Linan", aliases: [] };
+  const words = (s: string) => s.split(/\s+/).length;
+
+  it("names the page's spelling of a missing name and doesn't guess (the Nushka case)", () => {
+    expect(acceptEdge(NUSHKA_QUOTE, PAUL, MADDIE, NUSHKA_PAGE)).toEqual({ ok: false, reason: "name_missing" });
+    const d = explainReject("name_missing", NUSHKA_QUOTE, NUSHKA_PAGE, PAUL, MADDIE);
+    expect(d).toBe("the page spells the name 'Paul Nushka', not Nuschke; we don't guess");
+    expect(words(d)).toBeLessThanOrEqual(20);
+    expect(editDistance("nushka", "nuschke")).toBe(2);
+  });
+
+  it("finds near spellings only within the per-word slack", () => {
+    expect(nearSpelling("Paul Nuschke", NUSHKA_PAGE)).toEqual({ text: "Paul Nushka", not: "Nuschke" });
+    expect(nearSpelling("Jo Li", "Jo Wu said hi to everyone here")).toBeNull();   // short words need an exact match
+    expect(nearSpelling("Maya Lee", "nothing like it here at all")).toBeNull();
+  });
+
+  it("says how far a present name is from the quote", () => {
+    const q = "Panel: Building brand-creator trust, with Maya Lee and friends.";
+    const page = "Jordan Park" + pad(900) + " " + q;
+    expect(acceptEdge(q, MAYA, JORDAN, page)).toEqual({ ok: false, reason: "names_far_from_quote" });
+    const d = explainReject("names_far_from_quote", q, page, MAYA, JORDAN);
+    expect(d).toMatch(/^the page names Jordan Park, but \d+0 characters away from the quote$/);
+    expect(Number(d.match(/(\d+) characters/)![1])).toBeGreaterThan(600);
+  });
+
+  it("says the sentence isn't on the page", () => {
+    expect(explainReject("quote_not_found", "Maya Lee and Jordan Park co-founded a studio together.", PANEL, MAYA, JORDAN))
+      .toBe("that sentence isn't on the page");
+  });
+
+  it("says a missing name is missing, and a roster quote never names the focal person", () => {
+    const q = "Panel: Building brand-creator trust, with Maya Lee (Glow Recipe)";
+    expect(explainReject("name_missing", q, PANEL, MAYA, { name: "Zed Quorra", aliases: [] })).toBe("the page never names Zed Quorra");
+    expect(explainReject("name_missing", q, PANEL, JORDAN, MAYA)).toBe("the quote never names Jordan Park");
+  });
+
+  it("explains the reasons that need no page", () => {
+    expect(explainReject("quote_too_short", "hi", null)).toBe("the quote is too short to check (under 20 characters)");
+    expect(explainReject("not_about_a", "x", null)).toBe("the page doesn't mention your org, handle or links");
+    expect(explainReject("target_no_org", "x", null, null, MAYA)).toBe("no org on the page to tell Maya Lee from namesakes");
+  });
+
+  it("falls back to the code label when nothing better fits", () => {
+    expect(explainReject("quote_not_found", "Maya Lee and Jordan Park co-founded a studio.", null)).toBe(REJECT_LABEL.quote_not_found);
+    expect(explainReject("name_missing", "not on the page at all, this quote", PANEL, MAYA, JORDAN)).toBe(REJECT_LABEL.name_missing);
+    expect(explainReject("target_no_org", "x", null)).toBe(REJECT_LABEL.target_no_org);
+    const long = { name: Array(25).fill("Word").join(" "), aliases: [] };
+    expect(explainReject("target_no_org", "x", null, null, long)).toBe(REJECT_LABEL.target_no_org);   // never more than 20 words
   });
 });

@@ -5,6 +5,13 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 **Template**
 
 ```
+## Sun Dec 6 — Mars + Claude: why a link was thrown out
+**Did:** every rejection now carries `detail`, a plain-English reason from `explainReject` in `lib/verify.ts` (pure, no model calls, at most ~20 words), filled in by `reject()`. Text Bridge results add "I threw out N links I couldn't prove, e.g. {detail}." when there are rejections. HonestyCounter needs one line from Tim: `r.detail ?? REASON[r.reason]`.
+**Numbers:** run r_dbbaeb5f713f's one rejection, re-explained from the cached transcript page: "the page spells the name 'Paul Nushka', not Nuschke; we don't guess".
+**Broke / learned:** the rule was right to drop it: a transcript's spelling is a guess, and the edit-distance match is only ever used to explain, never to accept.
+
+---
+
 ## Sun Dec 6, 3:30 AM — Mars + Claude: first real recognition test (#2)
 **Did:** a real teammate (Waterloo CS/BBA) ran his own goal, "Get a 20-minute chat with a product manager at Shopify about breaking into PM", with only his GitHub link. Run r_dbbaeb5f713f: 3 Shopify PM targets in 25 s (Cole Atkinson 0.85, Leonice Cheung 0.75, Paul Nuschke 0.60), 10 people around them, 58 pages read, 7 links verified, 1 rejected.
 **Result:** he recognised people in the orbit. First real evidence that recognition works; issue #2 was never run before tonight.
