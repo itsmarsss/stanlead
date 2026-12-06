@@ -2,14 +2,17 @@
 // link and server, one permission click, LinkedIn opt-in), stored in chrome.storage.local and never
 // shown again (Edit setup in the ⋯ menu reopens it). Then a chat: she types, StanLead works (one
 // collapsible "Working…" row), answers with cards, and asks this panel to browse when it must.
-// Opening the panel greets her with what changed in her network, without a click.
+// Opening the panel greets her with what changed in her network, without a click. Every chat is kept
+// (History) and her CRM is one tab away (People).
 import { HttpError } from "./api";
 import { act, healthy, hello, postToolResult, streamChat, writeMessages } from "./chat/api";
-import { applyEvent, chatKey, finish, forStorage, fromStorage, greeting, historyForServer, MESSAGE_MAX, newId, SUGGESTIONS } from "./chat/model";
+import { ChatStore, when } from "./chat/history";
+import { applyEvent, finish, greeting, historyForServer, MESSAGE_MAX, newId, SUGGESTIONS } from "./chat/model";
 import { NeedsPermission, runTool } from "./chat/tools";
 import type { ChatEvent, ClientTool, Item, PathCard, PersonAction, PersonCard } from "./chat/types";
 import { renderItem, type Handlers } from "./chat/view";
 import { $ } from "./dom";
+import { createPeople } from "./people/view";
 import { BROWSE_PERMISSIONS, DEFAULT_BASE, LI_NOTICE, loadChatSettings, normalizeBase, saveChatSettings, type ChatSettings } from "./settings";
 
 let settings: ChatSettings;
@@ -24,19 +27,20 @@ const composer = $<HTMLFormElement>("composer"), send = $<HTMLButtonElement>("se
 
 // ---- Storage ----
 
+let store: ChatStore;
+
 async function loadChat(): Promise<void> {
-  const k = chatKey(settings.owner);
-  const s = await chrome.storage.local.get([k]).catch(() => ({} as Record<string, unknown>));
-  const v = s[k] as { chatId?: string; items?: unknown } | undefined;
-  items = fromStorage(v?.items);
-  chatId = typeof v?.chatId === "string" ? v.chatId : newId("chat");
+  store = new ChatStore(chrome.storage.local, settings.owner);
+  ({ chatId, items } = await store.load());
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 function persist(): void {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => { void chrome.storage.local.set({ [chatKey(settings.owner)]: { chatId, items: forStorage(items) } }).catch(() => {}); }, 150);
+  saveTimer = setTimeout(() => { void store.save(chatId, items).then(() => { if (!historyView.hidden) renderHistory(); }); }, 150);
 }
+/** Saves now (before switching to another chat). */
+async function flush(): Promise<void> { clearTimeout(saveTimer); await store.save(chatId, items); }
 
 // ---- Rendering (keyed: only changed rows are rebuilt) ----
 
@@ -220,14 +224,100 @@ $("starters").replaceChildren(...SUGGESTIONS.map(s => {
   return b;
 }));
 
-function newChat(): void {
+async function newChat(): Promise<void> {
   busy?.abort();
+  await flush();
   chatId = newId("chat");
   open.clear();
   set([]);
+  show("chat");
   void greet();
   input.focus();
 }
+
+// ---- History: every conversation, per owner (chat/history.ts) ----
+
+const historyView = $("history"), hiList = $("hi-list");
+
+/** Continues a past conversation: its rows on screen, its chatId and history sent with the next turn. */
+async function openChat(id: string): Promise<void> {
+  if (id !== chatId) {
+    busy?.abort();
+    await flush();
+    const c = await store.open(id);
+    if (!c) { renderHistory(); return; }
+    chatId = c.chatId; open.clear();
+    rendered.clear(); list.replaceChildren();
+    items = c.items; render();
+    await store.setCurrent(id);
+  }
+  show("chat");
+  input.focus();
+}
+
+async function deleteChat(id: string): Promise<void> {
+  await store.delete(id);
+  if (id === chatId) { busy?.abort(); chatId = newId("chat"); open.clear(); set([]); }
+  renderHistory();
+}
+
+function renderHistory(): void {
+  const chats = store.chats;
+  $("hi-empty").hidden = chats.length > 0;
+  hiList.replaceChildren(...chats.map(c => {
+    const li = document.createElement("li");
+    li.className = "hi-row" + (c.id === chatId ? " current" : "");
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "hi-open";
+    const t = document.createElement("span"); t.className = "hi-title"; t.textContent = c.title;
+    const d = document.createElement("span"); d.className = "hi-date"; d.textContent = c.id === chatId ? `${when(c.updated)} · open now` : when(c.updated);
+    b.append(t, d);
+    b.addEventListener("click", () => void openChat(c.id));
+    const del = document.createElement("button");
+    del.type = "button"; del.className = "icon-btn ghost hi-del";
+    del.setAttribute("aria-label", `Delete chat: ${c.title}`); del.title = "Delete";
+    del.innerHTML = TRASH;   // a constant icon, no server text
+    let armed: ReturnType<typeof setTimeout> | undefined;
+    del.addEventListener("click", () => {
+      if (armed) { clearTimeout(armed); void deleteChat(c.id); return; }
+      del.classList.add("armed"); del.textContent = "Delete?"; del.setAttribute("aria-label", `Confirm: delete chat ${c.title}`);
+      armed = setTimeout(() => { armed = undefined; del.classList.remove("armed"); del.innerHTML = TRASH; del.setAttribute("aria-label", `Delete chat: ${c.title}`); }, 4_000);
+    });
+    li.append(b, del);
+    return li;
+  }));
+}
+const TRASH = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+$("hi-new").addEventListener("click", () => void newChat());
+
+// ---- People (people/view.ts) ----
+
+const people = createPeople({ base: () => settings.base, owner: () => settings.owner });
+
+// ---- Tabs: Chat · History · People ----
+
+type View = "chat" | "history" | "people";
+const tabs = $("tabs"), tabBtns = Array.from(tabs.querySelectorAll<HTMLButtonElement>(".tab"));
+let view: View = "chat";
+function show(v: View, focus = false): void {
+  view = v;
+  for (const b of tabBtns) {
+    const on = b.dataset.view === v;
+    b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1;
+    if (on && focus) b.focus();
+  }
+  chat.hidden = v !== "chat";
+  historyView.hidden = v !== "history";
+  if (v === "history") renderHistory();
+  if (v === "people") people.show(); else people.hide();
+}
+for (const b of tabBtns) b.addEventListener("click", () => show(b.dataset.view as View));
+tabs.addEventListener("keydown", e => {
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+  e.preventDefault();
+  const i = tabBtns.findIndex(b => b.dataset.view === view);
+  show(tabBtns[(i + (e.key === "ArrowRight" ? 1 : -1) + tabBtns.length) % tabBtns.length].dataset.view as View, true);
+});
 
 // ---- Menu ----
 
@@ -245,8 +335,8 @@ menu.addEventListener("keydown", e => {
   if (e.key === "Escape") { toggleMenu(false); menuBtn.focus(); }
   else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); bs[(i + (e.key === "ArrowDown" ? 1 : -1) + bs.length) % bs.length].focus(); }
 });
-$("new-chat").addEventListener("click", newChat);
-$("m-new").addEventListener("click", () => { toggleMenu(false); newChat(); });
+$("new-chat").addEventListener("click", () => void newChat());
+$("m-new").addEventListener("click", () => { toggleMenu(false); void newChat(); });
 $("m-edit").addEventListener("click", () => { toggleMenu(false); showSetup(1); });
 $("m-open").addEventListener("click", () => { toggleMenu(false); void chrome.tabs.create({ url: settings.base }); });
 $("m-options").addEventListener("click", () => { toggleMenu(false); void chrome.runtime.openOptionsPage(); });
@@ -269,6 +359,7 @@ function showSetup(n = 1): void {
   ownerIn.value = settings.owner; nameIn.value = settings.name; baseIn.value = settings.base;
   liSwitch.checked = settings.linkedin; liNotice.hidden = true;
   setup.hidden = false; chat.hidden = true; $("new-chat").hidden = true;
+  tabs.hidden = true; historyView.hidden = true; people.hide();
   showStep(n);
   if (n === 1) void detect();
   void chrome.permissions.contains(BROWSE_PERMISSIONS).then(ok => { $("s2-ok").hidden = !ok; $("s2-skip").hidden = ok; $("allow").textContent = ok ? "Continue" : "Allow StanLead to browse for you"; }).catch(() => {});
@@ -347,7 +438,9 @@ function watchIndexing(): void {
 }
 
 async function startChat(): Promise<void> {
-  setup.hidden = true; chat.hidden = false; $("new-chat").hidden = false;
+  setup.hidden = true; $("new-chat").hidden = false; tabs.hidden = false;
+  people.reset();
+  show("chat");
   watchIndexing();
   rendered.clear(); list.replaceChildren();
   await loadChat();
