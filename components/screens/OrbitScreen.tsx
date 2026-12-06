@@ -161,7 +161,7 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
             </Fold>
           )}
           {target && !s.ranking && (
-            <Fold title="Help us find more" meta="A name, your connections, a mutuals screenshot" open={!!target.person.org && s.researchDone && !byD[dId!]}>
+            <Fold title="Help us find more" meta="Each one can open a warmer path" open={!!target.person.org && s.researchDone && !byD[dId!]}>
               <Boosters key={dId} targetName={target.person.name} org={target.person.org}
                 showKnowAnyone={!!target.person.org && s.researchDone && !byD[dId!]}
                 onKnowName={h.onKnowName && (name => h.onKnowName!(dId!, name))}

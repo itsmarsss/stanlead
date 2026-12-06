@@ -136,13 +136,15 @@ describe("Restyle (D32)", () => {
     expect(own).not.toContain("Opens the source");
     expect(renderToStaticMarkup(h(SourceChip, { edge }))).toContain("bg-ok-soft");
   });
-  it("boosters sit in one card; Know anyone at {org}? only when asked for", () => {
+  it("boosters are one row of tabs, quickest first; Name someone at {org} only when asked for", () => {
     const all = renderToStaticMarkup(h(Boosters, { targetName: "Maya Lee", org: "Glow Recipe", showKnowAnyone: true,
       onKnowName: async () => null, onMutuals: async () => "", onConnections: async () => "" }));
-    for (const t of ["Know someone we missed?", "Know anyone at Glow Recipe?", "Screenshot of Maya&#x27;s mutuals", "Your LinkedIn connections"]) expect(all).toContain(t);
-    expect(all).toContain('aria-expanded="true"');            // the name check starts open
+    for (const t of ["Name someone at Glow Recipe", "Add Maya&#x27;s mutuals", "Import your LinkedIn connections", "your target at Glow Recipe"]) expect(all).toContain(t);
+    expect(all.indexOf("Name someone")).toBeLessThan(all.indexOf("Add Maya"));
+    expect(all.indexOf("Add Maya")).toBeLessThan(all.indexOf("Import your"));
+    expect(all).toMatch(/aria-selected="true"[^>]*><span class="boosters-title">Name someone/);   // the name check starts open
     const some = renderToStaticMarkup(h(Boosters, { targetName: "Maya Lee", org: "Glow Recipe", showKnowAnyone: false, onMutuals: async () => "" }));
-    expect(some).not.toContain("Know anyone at");
+    expect(some).not.toContain("Name someone at");
     expect(renderToStaticMarkup(h(Boosters, { targetName: "Maya Lee", showKnowAnyone: false }))).toBe("");
   });
 });
