@@ -2,7 +2,7 @@
 // Schofield" when Ale hosted Glen), and the linter catches a why that turns one around.
 import { describe, expect, it } from "vitest";
 import { whyInverted, whyPronoun } from "../messages.lint";
-import { orientLinks, whyPrompt, type WhyPath } from "./why";
+import { orientLinks, WEAK_ENDINGS, weakEnding, weakestFor, whyPrompt, type WhyPath } from "./why";
 
 // Live run b2: stored ale-gengis-penno -> glen-schofield guest_of for "Ale with Glen Schofield,
 // creator of Dead Space." on Ale's own show page.
@@ -51,5 +51,33 @@ describe("why: link direction", () => {
     expect(whyPrompt.build([b2])).toContain("Never write he, she, his, her, him or hers for anyone unless an evidence quote");
     expect(whyPronoun("You know Glen Schofield, and Ale hosted him on The Party Is Full.", b2)).toContain('"him"');
     expect(whyPronoun("You know Glen Schofield, and Ale hosted Glen on The Party Is Full.", b2)).toBeNull();
+  });
+
+  it("round five: the weakest-link clause is one of three phrasings, or none for one hop or a plain company path", () => {
+    const p = whyPrompt.build([b2]);
+    expect(p).toContain("Never write \"the thinnest link\"");
+    expect(WEAK_ENDINGS).toContain(weakEnding(b2));
+    expect(p).toContain(`"ending":${JSON.stringify(weakEnding(b2))}`);
+    const ids = ["p_a_b", "p_c_d", "p_e_f", "p_g_h", "p_i_j", "p_k_l"].map(pathId => weakEnding({ ...b2, pathId }));
+    expect(new Set(ids).size).toBeGreaterThan(1);
+    expect(weakEnding({ ...b2, kind: "known", nodes: b2.nodes.slice(0, 2) })).toBeNull();
+    expect(weakEnding({ ...b2, kind: "company" })).toBeNull();
+    expect(weakEnding({ ...b2, kind: "company", weakOrg: true })).not.toBeNull();
+    expect(whyPrompt.build([{ ...b2, kind: "known", nodes: b2.nodes.slice(0, 2) }])).toContain('"ending":"none"');
+  });
+
+  it("round five: 'a large organisation' only for an org whose name says it is large", () => {
+    const co = (org: string, weakOrg?: true): WhyPath => ({
+      ...b2, kind: "company", edges: [], orgEvidence: "q", ...(weakOrg ? { weakOrg } : {}),
+      nodes: [b2.nodes[0], { name: "Maria M", role: "CMO", org }, { name: "Maggie Rummel", role: "Director", org }],
+      weakest: `Maria and Maggie are both at ${org}, a large organisation`,
+    });
+    const big = (o: string) => /university/i.test(o);
+    expect(weakestFor(co("cocokind", true), big)).toBe("Maria and Maggie are both at cocokind, maybe on different teams");
+    expect(weakestFor(co("cocokind"), big)).toBe("Maria and Maggie are both at cocokind");
+    expect(weakestFor(co("University of Toronto", true), big)).toBe("Maria and Maggie are both at University of Toronto, a large organisation");
+    expect(whyPrompt.build([co("cocokind", true)])).not.toContain("cocokind, a large organisation");
+    expect(whyPrompt.build([co("cocokind", true)])).not.toContain('"largeOrg":true');
+    expect(whyPrompt.build([co("University of Toronto", true)])).toContain('"largeOrg":true');
   });
 });

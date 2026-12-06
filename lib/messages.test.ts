@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { fitWords, messagesInput, styleCardFor, toStyleCard, unknownProperNouns, writeMessages } from "./messages";
-import { EASY_OUTS, FORWARD_ENDINGS, FORWARD_PATTERNS, messagesPrompt, patternsFor, TOB_NOTES, TOB_PATTERNS, TOD_PATTERNS, type MessagesInput } from "./prompts/messages";
+import { EASY_OUTS, FORWARD_ENDINGS, FORWARD_PATTERNS, messagesPrompt, newestHook, patternsFor, TOB_NOTES, TOB_PATTERNS, TOD_PATTERNS, type MessagesInput } from "./prompts/messages";
 import { fakeNet, resetNet, stubKeys } from "./testing/fakeNet";
 import { RunHandle } from "./registry";
 import { makeTestCtx } from "./testing/ctx";
@@ -201,8 +201,9 @@ describe("prompt variants", () => {
     expect(known).toContain("Write as a re-connection; no intro is needed.");
     expect(known).not.toContain("toB (<= 90 words)");
     const direct = messagesPrompt.build(messagesInput(snap, path("direct", JM, snap), "mine", undefined, "2026-12-05"));
-    expect(direct).toContain('collaborated: "Panel: Building brand-creator trust, with Maya Lee (Glow Recipe) and Jordan Park"');
-    expect(direct).toContain("HOOKS ABOUT D: Launched a creator fund (https://glowrecipe.example/blog/creator-fund, 2026-01-20, already happened: past tense, NEWEST: lead with this one)");
+    expect(direct).toContain('Maya Lee collaborated with Jordan Park: "Panel: Building brand-creator trust, with Maya Lee (Glow Recipe) and Jordan Park"');
+    expect(direct).toContain("LINKS (the only way to describe how these people are connected; use these verbs, never stronger ones): Maya Lee collaborated with Jordan Park");
+    expect(direct).toContain(`HOOKS ABOUT D: Launched a creator fund (https://glowrecipe.example/blog/creator-fund, 2026-01-20, already happened: past tense; over 6 months ago: say the year with its month ("in January 2026"), NEWEST: lead with this one)`);
     expect(direct).toContain("TODAY: 2026-12-05");
     expect(direct).toContain("creator brand deals");
     expect(direct).not.toContain("card link below");
@@ -336,7 +337,7 @@ describe("message truth (round three)", () => {
     const snap = snapshot();
     snap.hooks["maya-lee@glow-recipe"] = [{ hook: "Panelist at the creator economy workshop", url: "https://glowrecipe.example/ws", date: "2025-08-18" }];
     const pr = messagesPrompt.build(messagesInput(snap, path("direct", JM, snap), "mine", undefined, "2026-12-05"));
-    expect(pr).toContain(`2025-08-18, already happened: past tense; over a year ago: say the year with its month ("in August 2025")`);
+    expect(pr).toContain(`2025-08-18, already happened: past tense; over 6 months ago: say the year with its month ("in August 2025")`);
   });
 
   it("round four: a pronoun or invented claim still there after the regeneration is rewritten, never shipped", async () => {
@@ -371,8 +372,8 @@ describe("message truth (round three)", () => {
     ];
     const p = messagesPrompt.build(messagesInput(snap, path("direct", JM, snap), "mine", undefined, "2026-12-05"));
     expect(p).toContain("(https://glowrecipe.example/2020, 2020, OLD (over 18 months ago): history only, never the lead or the thing to act on)");
-    expect(p).toContain("(https://glowrecipe.example/pod, 2026-10-02, already happened: past tense, NEWEST: lead with this one)");
-    expect(p).toContain("(https://glowrecipe.example/blog/creator-fund, 2026-01-20, already happened: past tense)");
+    expect(p).toContain("(https://glowrecipe.example/pod, 2026-10-02, already happened: past tense, RECENT, NEWEST: lead with this one)");
+    expect(p).toContain(`(https://glowrecipe.example/blog/creator-fund, 2026-01-20, already happened: past tense; over 6 months ago: say the year with its month ("in January 2026"))`);
     // An upcoming event beats a past one.
     snap.hooks["maya-lee@glow-recipe"].push({ hook: "Speaks at Indie Beauty Expo on January 20, 2027", url: "https://glowrecipe.example/expo", date: "2026-11-30" });
     const q = messagesPrompt.build(messagesInput(snap, path("direct", JM, snap), "mine", undefined, "2026-12-05"));
@@ -424,5 +425,34 @@ describe("message truth (round three)", () => {
     expect(out!.messages.toD.split(/\s+/).length).toBeLessThanOrEqual(60);
     expect(out!.messages.toD).toMatch(/^Maya, your creator fund is why I'm writing\..*Could I send a sample review\?$/s);
     expect(out?.lint?.issues.some(i => i.rule === "length")).toBeFalsy();
+  });
+
+  it("round five: the prompt marks job ads, tags and recent hooks, lists each link's verb, and never leads on a job ad", () => {
+    const snap = snapshot();
+    snap.hooks["maya-lee@glow-recipe"] = [
+      { hook: "Hiring a Senior Graphic Designer at Glow Recipe", url: "https://glowrecipe.example/jobs", date: "2026-11-20" },
+      { hook: "Tagged in a post analysing the Glow Recipe x OLIPOP collaboration", url: "https://glowrecipe.example/tag", date: "2026-11-25" },
+      { hook: "Launched a creator fund", url: "https://glowrecipe.example/blog/creator-fund", date: "2026-10-02" },
+    ];
+    const p = messagesPrompt.build(messagesInput(snap, path("direct", JM, snap), "mine", undefined, "2026-12-05"));
+    expect(p).toContain("(https://glowrecipe.example/jobs, 2026-11-20, already happened: past tense, RECENT, JOB AD: never the opener)");
+    expect(p).toContain("TAGGED: someone else's post, not D's work");
+    expect(p).toContain("(https://glowrecipe.example/blog/creator-fund, 2026-10-02, already happened: past tense, RECENT, NEWEST: lead with this one)");
+    expect(p).toContain("Never upgrade a");
+    expect(p).toContain("never a second request joined on");
+    expect(p).toContain("never B's own name in it");
+    // A job goal may lead on the job ad.
+    expect(newestHook(snap.hooks["maya-lee@glow-recipe"], "2026-12-05", "Get a design job at a skincare brand")?.url).toBe("https://glowrecipe.example/jobs");
+    expect(newestHook(snap.hooks["maya-lee@glow-recipe"], "2026-12-05", "Land a paid deal")?.url).toBe("https://glowrecipe.example/blog/creator-fund");
+  });
+
+  it("round five: a double ask and a bare sign-off still there after the regeneration are repaired", async () => {
+    const net = fakeNet({ llm: replies(() => msgs("Maya, your creator fund is why I'm writing. Could I send a sample review, and would you share your creator brief in return?\n\nThanks,")) });
+    const snap = snapshot();
+    const out = await writeMessages(undefined, snap, path("direct", JM, snap), { style: "mine" });
+    expect(writes(net)).toHaveLength(2);
+    expect(writes(net)[1].prompt).toContain("toD: double_ask");
+    expect(out?.messages.toD).toBe("Maya, your creator fund is why I'm writing. Could I send a sample review?\n\nThanks,\nKay");
+    expect(out?.lint?.issues.some(i => i.rule === "double_ask" || i.rule === "sign_off")).toBeFalsy();
   });
 });
