@@ -52,7 +52,7 @@ CREATE TABLE IF NOT EXISTS vouches (
   created_at INTEGER
 );
 
--- D40, additive: who each user told Bridge they know (05 § Network memory)
+-- D40, additive: who each user told StanLead they know (05 § Network memory)
 CREATE TABLE IF NOT EXISTS known_people (
   owner_key TEXT,                -- sms:+1555… | web:host/path | name:first last
   person_key TEXT,               -- normName, plus "@" + normOrg when the org is known
@@ -66,7 +66,7 @@ CREATE TABLE IF NOT EXISTS known_people (
 CREATE INDEX IF NOT EXISTS known_people_seen ON known_people(owner_key, last_seen);
 ```
 
-(`conversations` and `inbound_messages` for Text Bridge are listed in `lib/db.ts`.)
+(`conversations` and `inbound_messages` for Text StanLead are listed in `lib/db.ts`.)
 
 ### Keys
 
@@ -143,7 +143,7 @@ If Find my path is pressed mid-replay, stop re-emitting phase 1 and copy the sou
 
 The hosted app is open to anyone with the link. What guards it (security review, Dec 6):
 
-- **SSRF:** every page Bridge reads (the user's links, search results, links found on pages) goes through `publicUrlBlockReason` in `lib/http.ts` before each request and again on every redirect hop (`lib/fetchPage.ts` follows redirects by hand). Refused: non-http(s) schemes, credentials in the URL, `localhost`, single-label hosts, `*.internal` / `.local` / `.localhost`, and any host that is or resolves to a loopback, private, link-local, CGNAT, multicast, reserved or metadata address (127/8, 10/8, 172.16/12, 192.168/16, 169.254/16, 100.64/10, 0/8, ::1, fc00::/7, fe80::/10, IPv4-mapped forms). A refused page is just "no page". Known gap: DNS rebinding between the check and the fetch (#120).
+- **SSRF:** every page StanLead reads (the user's links, search results, links found on pages) goes through `publicUrlBlockReason` in `lib/http.ts` before each request and again on every redirect hop (`lib/fetchPage.ts` follows redirects by hand). Refused: non-http(s) schemes, credentials in the URL, `localhost`, single-label hosts, `*.internal` / `.local` / `.localhost`, and any host that is or resolves to a loopback, private, link-local, CGNAT, multicast, reserved or metadata address (127/8, 10/8, 172.16/12, 192.168/16, 169.254/16, 100.64/10, 0/8, ::1, fc00::/7, fe80::/10, IPv4-mapped forms). A refused page is just "no page". Known gap: DNS rebinding between the check and the fetch (#120).
 - **Rate limits:** an in-memory token bucket per client IP (Railway's `X-Real-IP`, else the last `X-Forwarded-For` hop) and route group. `RATE_LIMIT_PER_MIN` (default 10) is the budget for `POST /api/run` and `/paths`; `/messages`, `/know-name`, `/mutuals` get 2×, card create / vouch / accept and `/api/sms/sim` 3×, taps and connections 12×. Over it: 429 "Too many requests from your network. Wait a minute and try again." with `Retry-After: 60`. `SSE_MAX_PER_IP` (default 20) caps open streams per IP. `0` turns either off. Bodies over a route's cap are a 413 (64 KB JSON, 2 MB + framing for a vouch, 6 MB mutuals, 8 MB connections, 256 KB webhook).
 - **The demo team:** a venue's Wi-Fi puts the whole room behind one IP. Put the team's IP in `RATE_LIMIT_ALLOW_IPS` (comma-separated) or, for scripts and curl, send `x-bridge-team: $TEAM_SECRET`; both skip the limits and the stream cap. Allowlisting a shared venue IP lifts the limit for everyone on it: prefer a phone hotspot for the demo laptop and allowlist that.
 - **Cards:** the bridge token `k` is 128 random bits, compared in constant time; card ids are 60 random bits. Vouch audio is checked against the 4 MIME types and 2 MB, saved as `audio/<card id>.<ext>` (never a name from the request), and served with its stored type and `nosniff`. The card page sends no `Referer`, so `?k=` never leaks to the links on it.
@@ -154,10 +154,10 @@ The hosted app is open to anyone with the link. What guards it (security review,
 
 ### Real iMessage (BlueBubbles, #59)
 
-Text Bridge texts go out as blue bubbles from a BlueBubbles server on the team Mac. Full checklist: `dev/demo/imessage-setup.md`.
+Text StanLead texts go out as blue bubbles from a BlueBubbles server on the team Mac. Full checklist: `dev/demo/imessage-setup.md`.
 
 1. Install BlueBubbles Server from the GitHub releases (`BlueBubblesApp/bluebubbles-server`; the Homebrew cask is disabled). Right-click → Open the first time.
-2. Sign Messages into the dedicated Bridge Apple ID (not a personal one). Grant Full Disk Access, Accessibility and Automation (Messages). Sending uses AppleScript: no SIP changes, no Private API.
+2. Sign Messages into the dedicated StanLead Apple ID (not a personal one). Grant Full Disk Access, Accessibility and Automation (Messages). Sending uses AppleScript: no SIP changes, no Private API.
 3. In BlueBubbles: set a server password and turn on the Cloudflare (or ngrok) proxy for a public URL. Add a webhook for **new messages** → `https://<app>.up.railway.app/api/sms/inbound?secret=<SMS_WEBHOOK_SECRET>`.
 4. On Railway: `MESSAGING=bluebubbles`, `BLUEBUBBLES_URL=<the proxy URL>`, `BLUEBUBBLES_PASSWORD`, `SMS_WEBHOOK_SECRET`; redeploy.
 5. Keep the Mac awake through judging: power plugged in, auto-updates off, and `caffeinate -dimsu` in a Terminal left open. The Cloudflare URL changes when BlueBubbles restarts: update `BLUEBUBBLES_URL` if it does.
@@ -179,7 +179,7 @@ A slow page or a failed call never stops a run. Steps write as they go and stop 
 
 A page read's worst case is **10 s** (before D37 it was 18 s: an 8 s direct timeout, then Jina serially for up to 10 s). Pool wait in `pools.page` comes on top of that.
 
-**Several runs at once (measured Dec 6, fake network).** The pools are process-wide, so two judges texting Bridge while the web demo runs share them. `lib/concurrency.test.ts` runs three at once on renamed copies of the fake world and checks each ends exactly as it does alone (people, edges, events, stats, memory rows, `people.merged`, SSE stream), and that one stopped by Find my path leaves the others alone. With fake timings of search 1.2 s, page 0.9 s, fast call 2.5 s and strong call 7 s (the strong figure is on the slow side), one run alone takes 34.8 s to `research.done` and 56.4 s to `run.completed`. One run alone already fills the strong pool (3 of 3) and the search pool (5 of 5).
+**Several runs at once (measured Dec 6, fake network).** The pools are process-wide, so two judges texting StanLead while the web demo runs share them. `lib/concurrency.test.ts` runs three at once on renamed copies of the fake world and checks each ends exactly as it does alone (people, edges, events, stats, memory rows, `people.merged`, SSE stream), and that one stopped by Find my path leaves the others alone. With fake timings of search 1.2 s, page 0.9 s, fast call 2.5 s and strong call 7 s (the strong figure is on the slow side), one run alone takes 34.8 s to `research.done` and 56.4 s to `run.completed`. One run alone already fills the strong pool (3 of 3) and the search pool (5 of 5).
 
 | Pools (search / page / fast / strong) | Runs | Latest research.done / run.completed | Added vs alone | Tightest step |
 |---|---|---|---|---|
@@ -378,4 +378,4 @@ Three commands, in this order (details and timings in [demo-day-checklist.md](..
 1. **The full theme** ("AI × Voice × …"): ask your mentor. If it changes the direction, it changes these docs first.
 2. **Which search provider is primary?** Exa returns page text with the results, which lets step 3 skip most fetches. Pick it if it has credits.
 3. **Who is the demo A, and what's the demo goal?** Decided in #24, after the spike.
-4. **Name:** Bridge or Keystone (or something else) before the first Build in Public post that shows the product.
+4. **Name:** StanLead or Keystone (or something else) before the first Build in Public post that shows the product.

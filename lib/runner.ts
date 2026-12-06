@@ -86,7 +86,7 @@ export function createReplay(profile: ProfileInput, goal: string, sourceId: stri
 
 // `auto` (the default) replays the newest completed run for this (profile, goal), a pinned one
 // first, else runs live. `live` always runs live. `replay` returns null (404) if nothing is cached.
-// `ownerKey` names whose network memory the run uses (Text Bridge: the sender's handle);
+// `ownerKey` names whose network memory the run uses (Text StanLead: the sender's handle);
 // by default it comes from the profile (D40).
 export async function startOrReplay(body: RunRequest, ownerKey?: string): Promise<RunHandle | null> {
   if (body.mode !== "live") {

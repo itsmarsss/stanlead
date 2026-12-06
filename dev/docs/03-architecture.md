@@ -1,6 +1,6 @@
 # 03 · Architecture
 
-Spec **v3 (recognition flow)**. This file and the ones after it specify how each part of Bridge works, in enough detail to build from directly. [01-plan.md](01-plan.md) covers scope, timeline and roles. Work is tracked in GitHub issues; each issue links back to the section it implements.
+Spec **v3 (recognition flow)**. This file and the ones after it specify how each part of StanLead works, in enough detail to build from directly. [01-plan.md](01-plan.md) covers scope, timeline and roles. Work is tracked in GitHub issues; each issue links back to the section it implements.
 
 ## The flow
 

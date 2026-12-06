@@ -5,14 +5,14 @@ import "./globals.css";
 // Self-hosted at build time by next/font: no request to Google from the browser.
 const body = Inter({ subsets: ["latin"], variable: "--font-body", display: "swap" });
 
-const DESCRIPTION = "Say a goal. Bridge finds who can say yes, shows who you know near them, and writes the warm intro.";
+const DESCRIPTION = "Say a goal. StanLead finds who can say yes, shows who you know near them, and writes the warm intro.";
 
 export const metadata: Metadata = {
-  title: { default: "Bridge · Warm intros to the person who can say yes", template: "%s · Bridge" },
+  title: { default: "StanLead · Warm intros to the person who can say yes", template: "%s · StanLead" },
   description: DESCRIPTION,
-  applicationName: "Bridge",
-  openGraph: { title: "Bridge", description: DESCRIPTION, siteName: "Bridge", type: "website" },
-  twitter: { card: "summary_large_image", title: "Bridge", description: DESCRIPTION },
+  applicationName: "StanLead",
+  openGraph: { title: "StanLead", description: DESCRIPTION, siteName: "StanLead", type: "website" },
+  twitter: { card: "summary_large_image", title: "StanLead", description: DESCRIPTION },
   formatDetection: { telephone: false, email: false, address: false },
 };
 

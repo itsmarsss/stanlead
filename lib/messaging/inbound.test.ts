@@ -40,7 +40,7 @@ describe("POST /api/sms/inbound", () => {
     expect(delivered).toEqual([{ from: "+15551234567", text: "get a skincare brand deal" }]);
   });
 
-  it("ignores Bridge's own texts", async () => {
+  it("ignores StanLead's own texts", async () => {
     const { d, delivered } = deps();
     const res = await handleWebhook(post(current({ isFromMe: true, guid: "mine" })), d);
     expect(await res.json()).toMatchObject({ handled: false, reason: "from me" });

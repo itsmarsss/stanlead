@@ -1,5 +1,5 @@
-// The vouch text: B vouches on a Path Card and Bridge texts the person who started that run over
-// Text Bridge (the sim transport), never B or D, never a web run, once per card per level.
+// The vouch text: B vouches on a Path Card and StanLead texts the person who started that run over
+// Text StanLead (the sim transport), never B or D, never a web run, once per card per level.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -79,7 +79,7 @@ describe("vouchText", () => {
   });
 });
 
-describe("a vouch texts the Text Bridge user", () => {
+describe("a vouch texts the Text StanLead user", () => {
   it("a run started by text: that handle gets the target link, B and D get nothing", async () => {
     const h = handle();
     const snap = await run("r_sms");

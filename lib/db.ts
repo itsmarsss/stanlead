@@ -167,7 +167,7 @@ export function findPinned(label: string): RunSnapshot | undefined {
   return row ? (JSON.parse(row.snapshot) as RunSnapshot) : undefined;
 }
 
-// ---- Text Bridge conversations (#58): one row per sender handle ----
+// ---- Text StanLead conversations (#58): one row per sender handle ----
 
 export type ConvState = "new" | "profile" | "researching" | "numbers" | "done";
 export type Conversation = {
@@ -223,7 +223,7 @@ export function markInbound(guid: string): boolean {
   return db().prepare("INSERT OR IGNORE INTO inbound_messages (guid, received_at) VALUES (?, ?)").run(guid, Date.now()).changes === 1;
 }
 
-// ---- Network memory (D40): who each owner told Bridge they know ----
+// ---- Network memory (D40): who each owner told StanLead they know ----
 
 export type KnownRow = {
   ownerKey: string; personKey: string; name: string; org?: string;
@@ -264,7 +264,7 @@ export function listKnown(ownerKey: string): KnownRow[] {
   }));
 }
 
-// One person, or everyone this owner told Bridge about. Returns the rows deleted.
+// One person, or everyone this owner told StanLead about. Returns the rows deleted.
 export function deleteKnown(ownerKey: string, personKey?: string): number {
   return (personKey === undefined
     ? db().prepare("DELETE FROM known_people WHERE owner_key = ?").run(ownerKey)

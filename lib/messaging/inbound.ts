@@ -1,5 +1,5 @@
 // The BlueBubbles webhook (#59), kept out of the route file so it is unit-tested without Next.
-// Checks the shared secret, maps a "new-message" payload to (from, text), drops Bridge's own
+// Checks the shared secret, maps a "new-message" payload to (from, text), drops StanLead's own
 // texts and repeats, and hands the rest to `deliver` without waiting for the reply.
 import { createHash, timingSafeEqual } from "node:crypto";
 import { z } from "zod";

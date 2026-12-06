@@ -84,7 +84,7 @@ describe("matchKnown", () => {
 
   it("labels the suggestion as the user's own words, with the day and closeness", () => {
     const t = new Date(2026, 11, 6, 12).getTime();
-    expect(memoryQuote(known("Jordan Park", undefined, { closeness: 3, lastSeen: t }))).toBe("You told Bridge you know Jordan Park (Sun Dec 6), know well");
+    expect(memoryQuote(known("Jordan Park", undefined, { closeness: 3, lastSeen: t }))).toBe("You told StanLead you know Jordan Park (Sun Dec 6), know well");
     expect(memoryQuote(known("Sam Okafor", undefined, { lastSeen: t }))).toMatch(/know a bit$/);
   });
 });
@@ -179,7 +179,7 @@ describe("runs", () => {
     const s = suggestions(r2.events);
     expect(s).toHaveLength(1);
     expect(s[0]).toMatchObject({ personId: JORDAN.id, dId: HOST.id, edge: { from: "a", to: JORDAN.id, evidenceVia: "memory", evidenceUrl: "" } });
-    expect(s[0].edge!.evidenceQuote).toMatch(/^You told Bridge you know Jordan Park \(.+\), know well$/);
+    expect(s[0].edge!.evidenceQuote).toMatch(/^You told StanLead you know Jordan Park \(.+\), know well$/);
     for (const e of r2.events) expect(RunEventSchema.safeParse(e).success).toBe(true);
     // Right after the person.near that introduced Jordan, before research ends.
     const near = r2.events.findIndex(e => e.type === "person.near" && e.person.id === JORDAN.id);
@@ -227,7 +227,7 @@ describe("runs", () => {
   });
 
   it("a replay doesn't re-remember, and only glows its own owner's people", async () => {
-    // Source run by one Text Bridge sender, who taps Jordan.
+    // Source run by one Text StanLead sender, who taps Jordan.
     const src = createRun({ name: "Kay Brooks", links: [] }, "a goal", orbitSteps(HOST, [JORDAN, MAYA]), "sms:+1");
     await src.phase1Done;
     applyKnow(src, { personId: JORDAN.id, closeness: 3, voiceNote: "collab" });
@@ -247,7 +247,7 @@ describe("runs", () => {
   });
 });
 
-describe("Text Bridge", () => {
+describe("Text StanLead", () => {
   it("keys the run by the sender's handle and says it will remember", async () => {
     const runs: RunHandle[] = [];
     const sent: string[] = [];
