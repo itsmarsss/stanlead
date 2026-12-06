@@ -281,6 +281,7 @@ export function resultTexts(snap: RunSnapshot, cardUrl?: string, remembered: str
     const kit = snap.normalized?.offers?.length ? `\n${KIT_LINE}` : "";
     out.push(`Path Card${b ? ` (send it to ${firstName(b)} to vouch for you)` : ""}: ${cardUrl}${kit}`);
   }
+  const why = snap.rejected?.find(r => r.detail)?.detail; if (why) out.push(`I threw out ${snap.rejected.length} link${snap.rejected.length === 1 ? "" : "s"} I couldn't prove, e.g. ${why}.`);
   out.push(memo ? `${memo} ${NEXT_GOAL}` : NEXT_GOAL);
   return out.flatMap(t => splitText(t));
 }
