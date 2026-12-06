@@ -387,6 +387,9 @@ export function lintMessages(m: Messages, i: MessagesInput): LintResult {
     for (const x of inventedClaims(text, i)) {
       add(f, "invented_fact", `"${x}" claims something A never said (A watched/read/follows it, or a past conversation); say what they did: "you released…", "your episode with…"`);
     }
+    for (const x of inventedDeeds(text, f, i)) {
+      add(f, "invented_fact", `"${x}" says ${firstName(i.aName)} did something (wrote, posted, shared, reached out, met, attended) that A's own words never say; a hook is what the other person did`);
+    }
   }
 
   // Courtesy (round four): toB and toD greet the person by name; one "!" per message at most.
@@ -540,6 +543,69 @@ export function inventedClaims(text: string, i: MessagesInput): string[] {
     const n = norm(x);
     return (!consumeOk && (subject.test(n) || OPINION.test(n))) || (!historyOk && HISTORY.test(n));
   }).map(x => x.trim());
+}
+
+// D50 live: C's note to D said Kenny "wrote about your Shopify Foundations role". The hook was
+// D's own post; A wrote nothing. Like consuming, a deed of A's (wrote, posted, commented, shared,
+// reached out, messaged, met, spoke with, attended) is only said when A's own words say it.
+const DEEDS: { family: string; verb: string; own: RegExp }[] = [
+  { family: "wrote", verb: String.raw`wrote|written`, own: /\b(wrote|written|write|writes|writing|blog)/ },
+  { family: "posted", verb: String.raw`posted|blogged`, own: /\b(post|posted|posting|blog)/ },
+  { family: "commented", verb: String.raw`commented|replied`, own: /\b(comment|replied|reply)/ },
+  { family: "shared", verb: String.raw`shared|reshared|reposted|retweeted`, own: /\b(shared|reshared|reposted|retweeted)\b/ },
+  { family: "reached out", verb: String.raw`reached out|messaged|dm'?e?d|emailed|pinged|wrote to`, own: /\b(reached out|messaged|dm'?e?d|emailed|pinged|wrote to)\b/ },
+  { family: "met", verb: String.raw`met|spoke (?:with|to)|talked (?:with|to)|chatted (?:with|to)|caught up with|connected with`, own: /\b(met|meet|spoke|talked|chatted|caught up|connected)\b/ },
+  { family: "attended", verb: String.raw`attended|went to|showed up at`, own: /\b(attend|went to|showed up)/ },
+];
+// The aux and adverbs between the subject and the verb: "Kenny has also written", "I've just posted".
+const DEED_AUX = String.raw`(?:'s|'ve|'d|,? who|\s+(?:has|have|had|also|recently|just|actually|already|once|even|previously|personally|really|did))*`;
+// "I've written a short note below", "I shared a blurb you can forward": about this message, not a claim.
+const ABOUT_THIS = /^\s*(?:you\s+)?(?:a |an |the |this |my |our )?(?:short |quick |brief |little )?(?:note|blurb|message|intro|summary|draft|below|above|here)\b/;
+const PRONOUN_SUBJ = /\b(he|she|they)(?='s|'ve|'d|\s)/g;
+
+const voiceOfA = (f: LintField) => f === "toB" || f === "toD" || f === "subjectLine" || f === "withB" || f === "withD";
+const forwardField = (f: LintField) => f === "forwardable" || f === "forwardableToD";
+
+/**
+ * Sentences that say A did something (wrote, posted, commented, shared, reached out, met, spoke
+ * with, attended) that A's own words (aOwn, else ABOUT A; HOW A KNOWS and the voice note) don't
+ * say. A is "I"/"we" in A's own fields, A's name anywhere, and he/she/they in a forward when the
+ * last person named before it is A. Sentences come back as splitSentences gives them, trimmed.
+ */
+export function inventedDeeds(text: string, f: LintField, i: MessagesInput): string[] {
+  const own = norm(`${i.aOwn ?? i.aboutA}\n${i.sharedContext ?? ""}`);
+  const families = DEEDS.filter(d => !d.own.test(own));
+  if (!families.length || !text.trim()) return [];
+  const aNames = [...new Set([i.aName, firstName(i.aName)].map(n => norm(n)).filter(Boolean))];
+  const subjects = [...aNames.map(escapeRe), ...(voiceOfA(f) ? ["i", "we"] : [])];
+  if (!subjects.length) return [];
+  const verbs = families.map(d => d.verb).join("|");
+  const re = (subj: string) => new RegExp(`(?:^|[^\\p{L}'])(?:${subj})${DEED_AUX}\\s+(?:${verbs})\\b(.*)$`, "u");
+  const named = re(subjects.join("|"));
+  const pron = re("he|she|they");
+  const others = [i.b?.name, i.c?.name, i.d.name].filter((n): n is string => !!n).flatMap(n => [norm(n), norm(firstName(n))]);
+  const lastIsA = (before: string) => {
+    const at = (ns: string[]) => Math.max(-1, ...ns.map(n => before.lastIndexOf(n)));
+    const a = at(aNames);
+    return a >= 0 && a >= at(others);
+  };
+  const deed = (n: string, rx: RegExp) => { const m = n.match(rx); return !!m && !ABOUT_THIS.test(m[1]); };
+  const out: string[] = [];
+  let before = "";
+  for (const line of text.split("\n")) {
+    for (const s of line.split(SENTENCE_END)) {
+      const n = norm(s);
+      let bad = deed(n, named);
+      if (!bad && forwardField(f)) {
+        for (const m of n.matchAll(PRONOUN_SUBJ)) {
+          if (lastIsA(`${before} ${n.slice(0, m.index)}`) && deed(n.slice(m.index), pron)) { bad = true; break; }
+        }
+      }
+      if (bad && s.trim()) out.push(s.trim());
+      before += ` ${n}`;
+    }
+  }
+  return out;
 }
 
 const RAW_CONSUME = CONSUME.replace(/'/g, "['’]");
@@ -765,11 +831,14 @@ export function repairMessages(m: Messages, i: MessagesInput, greeting = "Hi"): 
   const people = [i.aName, ...(i.b ? [i.b.name] : []), ...(i.c ? [i.c.name] : []), i.d.name];
   const invented = (s: string, f: LintField) => inventedClaims(s, i).length > 0
     || inventedAudience(s, src.a, f === "forwardable" || f === "forwardableToD" ? src.a : src.all).length > 0
-    || bKnowsD(s, f, i).length > 0;
+    || bKnowsD(s, f, i).length > 0
+    || inventedDeeds(s, f, i).length > 0;
   const body = (f: "toB" | "forwardable" | "forwardableToD" | "toD", text: string): string => {
     const aboutA = f === "forwardable" || f === "forwardableToD";
     let t = text.split("\n").map(l => splitSentences(l).flatMap(x => unclaim(x, i) ?? []).join(" ")).join("\n");
-    t = roundSix(dropSentences(t, s => invented(s, f)), f, i);
+    // A pronoun's deed needs the sentences before it ("Kenny is… He wrote about…"), so whole-text.
+    const deeds = new Set(inventedDeeds(t, f, i));
+    t = roundSix(dropSentences(t, s => deeds.has(s.trim()) || invented(s, f)), f, i);
     const sets = badPronouns(t, aboutA ? src.a : src.all).map(x => x.set);
     t = fixPronouns(t, sets, people, aboutA ? firstName(i.aName) : undefined);
     t = addYears(capExclaim(t), i, today);
