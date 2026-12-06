@@ -2,13 +2,13 @@
 // Shared by step 7 (top 3 paths) and POST /api/messages (regenerate, paths 4–5, generic style).
 // After writing, every proper noun must appear in the inputs and the messages must pass the
 // rubric (lib/messages.lint.ts, D38): one regeneration with "Do not mention: …" and the broken
-// rules, then the better of the two drafts is kept. Unknown words come back as `flagged`; a lint
+// rules, then the better of the two drafts is kept. Unknown words come back as `flagged`. The
+// kept draft then gets a deterministic pass (repairMessages, round four): invented claims and
+// pronouns never ship, toB and toD greet the person by name, one "!" at most. Any other lint
 // failure is only logged (a debug event), never blocks the run.
-// After writing, every proper noun must appear in the inputs: one regeneration with
-// "Do not mention: …", then whatever is still unknown is returned as `flagged`.
 import { hooksWithPlaces } from "./hooks";
 import { llm } from "./llm";
-import { lintLines, lintMessages, WORD_LIMITS, type LintResult } from "./messages.lint";
+import { BLOCKING, lintLines, lintMessages, repairMessages, sourcedPoints, WORD_LIMITS, type LintResult } from "./messages.lint";
 import { messagesPrompt, VOICE_SAMPLES, type MessagesInput, type MessagesOut } from "./prompts/messages";
 import { styleCardPrompt, type StyleCardOut } from "./prompts/styleCard";
 import type { RunHandle } from "./registry";
@@ -203,8 +203,20 @@ export type Written = { messages: Messages; flagged?: string[]; lint?: LintResul
 
 type Draft = { messages: Messages; unknown: string[]; lint: LintResult };
 
-// An invented name is worse than a broken style rule.
-const cost = (d: Draft) => d.unknown.length * 2 + d.lint.issues.length;
+// An invented name or claim is worse than a broken style rule.
+const cost = (d: Draft) => d.unknown.length * 2 + d.lint.issues.reduce((n, x) => n + (BLOCKING.includes(x.rule) ? 3 : 1), 0);
+
+// The card's greeting word when it is a plain one ("Hey"); otherwise "Hi". The name is always added.
+const greetWord = (i: MessagesInput) => {
+  const g = i.styleCard?.greeting?.trim().replace(/[,!.]+$/, "");
+  return g && /^(hi|hey|hello|dear)$/i.test(g) ? g[0].toUpperCase() + g.slice(1).toLowerCase() : "Hi";
+};
+
+/** The deterministic pass on the kept draft, then the word limits again (the greeting adds two words). */
+function repaired(d: Draft, input: MessagesInput, prompt: string): Draft {
+  const messages = repairMessages(d.messages, input, greetWord(input));
+  return fitLengths({ messages, unknown: unknownProperNouns(messages, prompt), lint: lintMessages(messages, input) }, input);
+}
 
 /** Writes one path's messages. null when the model call failed (nothing is stored). */
 export async function writeMessages(
@@ -221,6 +233,8 @@ export async function writeMessages(
     }, h);
     if (!out) return null;
     const messages = toMessages(out, path.kind, o.style, input.hooks);
+    // A withD point with no source is dropped (round four), never padded with a generic one.
+    messages.talkingPoints.withD = sourcedPoints(messages.talkingPoints.withD, input);
     // The avoid and fix lines are not inputs: words are checked against the original prompt only.
     return { messages, unknown: unknownProperNouns(messages, prompt), lint: lintMessages(messages, input) };
   };
@@ -235,7 +249,7 @@ export async function writeMessages(
     }));
     if (second && cost(second) <= cost(first)) best = second;
   }
-  best = fitLengths(best, input);
+  best = repaired(fitLengths(best, input), input, prompt);
   if (!best.lint.ok) {
     h?.emit({ type: "debug", kind: "messages", detail: {
       tag: "messages.lint", cache: false, note: `${path.id} (${o.style}) kept with: ${lintLines(best.lint).join(" | ")}` } });
