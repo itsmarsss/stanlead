@@ -14,12 +14,13 @@ import type { RunHandle } from "../registry";
 import { canonicalEdge, edgeKey, edgeUrlKey, edgeUrls, mirrorKey } from "../graph";
 import { edgeConfidence } from "../score";
 import { canonicalUrl } from "../search";
-import type { AuthorMatch, Edge, Page, Person, Place, Relation, Ring } from "../types";
+import type { AuthorMatch, Edge, Page, Person, Place, Relation, Ring, Seen } from "../types";
 import { MIN_QUOTE, WIDEN_MAX, acceptEdge, escapeRe, findName, firstPersonByAuthor, isTeamPage, norm, orgEvidenceOk, pageAuthorMatch, pageNamesOrg, sentenceSpans, tok, verifyQuote, widenQuote, type NameRef, type Span } from "../verify";
 import { addMention, edgeId, hasFullName, isA, reject, soft } from "./shared";
 import type { StepCtx } from "./types";
 
 export const MAX_ORG_PER_PAGE = 12;
+export const MAX_SEEN_PER_TARGET = 12;
 const NEAR = 600;
 // Roles worth keeping when a team page lists more people than the org-ring cap.
 // People who can decide or deliver, whatever the goal; the spec's own roles rank first (D34).
@@ -200,6 +201,7 @@ export async function extractPage(ctx: StepCtx, focal: Focal, page: Page, o: Pag
   const author = ownVoice(page) ? pageAuthorMatch(page, { ...refOf(focal), handles: focal.handles, urls: focal.urls ?? [] }) : null;
   for (const p of linked) onLinked(ctx, focal, page, p, o.foundVia, about, author, o.ring2);
   for (const p of org) onOrg(ctx, focal, page, o.foundVia, p);
+  for (const p of pool) if (!org.includes(p)) addSeen(ctx, focal, page, p, "cap");
   if (about) onPlaces(ctx, focal, page, out.places ?? []);
 }
 
@@ -438,6 +440,7 @@ function onOrg(ctx: StepCtx, focal: Focal, page: Page, foundVia: string[], p: Ex
   p = widen(p, page, [refOf(focal), pRef], true);
   if (!orgEvidenceOk(p.quote, pRef, org, page.text)) {
     reject(ctx, { url: page.url, from: focal.id, to: name, quote: p.quote, reason: orgRejectReason(p.quote, pRef, page.text) }, page.text, null, pRef);
+    addSeen(ctx, focal, page, p, "org_check");
     return;
   }
   const { id: pid } = addMention(ctx, {
@@ -454,6 +457,32 @@ function onOrg(ctx: StepCtx, focal: Focal, page: Page, foundVia: string[], p: Ex
   const edge = author ? storeEdge(ctx, focal.id, pid, "worked_with", page, p.quote, foundVia, { authorMatch: author, focalId: focal.id, speaker: focal.id, widened: p.widened }) : undefined;
   if (edge) addNear(ctx, focal.id, pid, "linked", { edge, check: () => acceptEdge(edge.evidenceQuote, refOf(focal), refOfPerson(ctx, pid, pRef), page.text, edge.authorMatch).ok });
   else addNear(ctx, focal.id, pid, "org", { orgEvidence: evidence, check: () => orgEvidenceOk(evidence.quote, refOfPerson(ctx, pid, pRef), org, page.text) });
+}
+
+/**
+ * D60: a name on a fetched page about the target's org that failed only the org check, or was cut
+ * by the per-page cap, is listed as seen: unverified, with its url and quote. The quote must be on
+ * the page and name them (verifyQuote, unchanged), so the only thing unproven is the org. A seen
+ * name is never a Person, never near, never an edge and never counted (rules 1 and 2); tapping it
+ * runs the known-name check (#29), and only what that proves joins the orbit. One entry per name
+ * per run, none for someone already in the index, at most MAX_SEEN_PER_TARGET per target.
+ */
+function addSeen(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, why: Seen["why"]) {
+  if (page.via === "snippet" || !ctx.snap.targets.some(t => t.person.id === focal.id)) return;
+  const name = p.name.trim();
+  if (!hasFullName(name) || notAName(name) || isFocal(focal, name) || isA(ctx, name)) return;
+  if (!verifyQuote(p.quote, page.text).ok || findName(name, [], p.quote) < 0) return;
+  const key = normName(name);
+  const known = (n: string) => normName(n) === key;
+  if (Object.values(ctx.snap.people).some(x => [x.name, ...x.aliases].some(known))) return;
+  const all = (ctx.snap.seen ??= {});
+  if (Object.values(all).some(list => list.some(s => known(s.name)))) return;
+  const list = (all[focal.id] ??= []);
+  if (list.length >= MAX_SEEN_PER_TARGET) return;
+  const role = p.role?.trim();
+  const seen: Seen = { name, ...(role ? { role } : {}), url: page.url, quote: p.quote.trim(), why };
+  list.push(seen);
+  ctx.run.emit({ type: "person.seen", dId: focal.id, seen: structuredClone(seen) });
 }
 
 // A reshare or repost carries someone else's post under the sharer's name and URL, so its "I"

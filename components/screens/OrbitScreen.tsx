@@ -135,8 +135,8 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
                 <h2 className="run-h2">Tap anyone you know</h2>
               </div>
               <PeopleList targets={s.targets} people={s.people} near={s.near} edges={s.edges} knows={s.knows}
-                suggested={s.suggested} dismissed={s.dismissed} loading={!s.researchDone}
-                only={only} onOnly={onOnly} onPerson={open} />
+                suggested={s.suggested} dismissed={s.dismissed} seen={s.seen} loading={!s.researchDone}
+                only={only} onOnly={onOnly} onPerson={open} onSeen={!s.ranking ? h.onKnowName : undefined} />
             </section>
           </>
         ) : (

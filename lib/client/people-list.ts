@@ -1,8 +1,10 @@
 // The orbit screen's two views of one graph (06 § Orbit view). Pure: no DOM, no React.
 // - peopleRows: everyone found around any target, once each, for the "who's around them" list.
+// - seenRows: unverified names (D60), listed after everyone else, never drawn.
 // - pathGraph: only you, the people you said you know, and the targets each one reaches.
-import type { Edge, Know, Near, Path, Ring, Target } from "../types";
-import { edgesBetween } from "./labels";
+import { normName } from "../people";
+import type { Edge, Know, Near, Path, Person, Ring, Seen, Target } from "../types";
+import { domainOf, edgesBetween } from "./labels";
 
 export type PersonRow = {
   id: string;
@@ -47,6 +49,28 @@ export function peopleRows(
     .filter(r => !onlyD || r.dIds.includes(onlyD))
     .sort((a, b) => rank(a) - rank(b) || b.dIds.length - a.dIds.length || a.seen - b.seen)
     .map(({ seen: _s, ...r }) => r);
+}
+
+export type SeenRow = Seen & { dId: string; host: string };
+
+/**
+ * D60: names read on a page about a target's org that failed only the org check (or the per-page
+ * cap). Listed last, once each, labelled unverified; never in peopleRows, pathGraph or a path.
+ * Anyone the index already holds (a later page or a tap verified them) is left out.
+ */
+export function seenRows(targets: Target[], seen: Record<string, Seen[]>, people: Record<string, Pick<Person, "name" | "aliases">>, onlyD?: string): SeenRow[] {
+  const have = new Set(Object.values(people).flatMap(p => [p.name, ...p.aliases]).map(normName));
+  const out: SeenRow[] = [];
+  for (const t of targets) {
+    if (onlyD && t.person.id !== onlyD) continue;
+    for (const s of seen[t.person.id] ?? []) {
+      const key = normName(s.name);
+      if (!key || have.has(key)) continue;
+      have.add(key);
+      out.push({ ...s, dId: t.person.id, host: domainOf(s.url) ?? s.url });
+    }
+  }
+  return out;
 }
 
 export type GraphNode = { id: string; dIds: string[] };
