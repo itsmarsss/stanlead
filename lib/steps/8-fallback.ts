@@ -3,10 +3,12 @@
 // With no hooks, the steps are built from the pages that found the target (its source quote,
 // org evidence and verified edges) instead; a step whose url isn't one of the urls given to
 // the model is dropped. Only a target with neither hooks nor sources gets steps: [].
+// With no target at all, the plan says how to find who can say yes, from the spec and the pages
+// step 3 read (snap.searchSources); with none of those either, one honest sentence (`note`).
 import { hooksFor } from "../hooks";
 import { llm } from "../llm";
 import { fallbackPrompt } from "../prompts/fallback";
-import { canonicalUrl } from "../search";
+import { canonicalUrl, domainOf } from "../search";
 import type { Fallback, RunSnapshot } from "../types";
 import type { Step, StepCtx } from "./types";
 
@@ -25,7 +27,7 @@ async function run(ctx: StepCtx) {
   if (snap.paths?.length) return;
   const focus = snap.focusD && snap.people[snap.focusD] ? snap.focusD : undefined;
   const dId = focus ?? snap.targets[0]?.person.id;
-  if (!dId) return emit(ctx, { dId: "", steps: [] });
+  if (!dId) return noTarget(ctx);
   const d = snap.people[dId];
   ctx.progress(`Looking for ways to get on ${d?.name ?? "their"}'s radar`);
   const hooks = await hooksFor(ctx.run, dId, ctx.signal);
@@ -46,17 +48,54 @@ async function run(ctx: StepCtx) {
       ...(snap.normalized?.offers?.length ? { offers: snap.normalized.offers, audience: snap.normalized.audience } : {}),
     }),
   }, ctx.run);
-  const allowed = hooks.length ? hooks.map(h => h.url) : sources.map(s => s.url);
+  emit(ctx, { dId, steps: keepSourced(out?.steps, hooks.length ? hooks.map(h => h.url) : sources.map(s => s.url)) });
+}
+
+type Step8 = Fallback["steps"][number];
+
+// A step whose url isn't one of the urls given to the model is dropped (rule 3).
+function keepSourced(steps: Step8[] | undefined, allowed: string[]): Step8[] {
   const byUrl = new Map(allowed.map(u => [canonicalUrl(u), u]));
-  const steps = (out?.steps ?? [])
+  return (steps ?? [])
     .filter(s => s.action.trim() && byUrl.has(canonicalUrl(s.url)))
     .map(s => ({ action: s.action.trim(), where: s.where.trim(), url: byUrl.get(canonicalUrl(s.url))!, why: s.why.trim() }))
     .slice(0, MAX_STEPS);
-  emit(ctx, { dId, steps });
+}
+
+export const NO_SOURCES_NOTE = "Bridge found no public pages for this goal, so there's nothing sourced to plan from yet: try naming an organisation or a person in the goal.";
+
+/** No target at all: how to find who can say yes this week, from the spec and the pages step 3 read. Never empty. */
+async function noTarget(ctx: StepCtx) {
+  const snap = ctx.snap;
+  const sources = snap.searchSources ?? [];
+  if (!sources.length) return emit(ctx, { dId: "", steps: [], note: NO_SOURCES_NOTE });
+  ctx.progress("Planning how to find who can say yes");
+  const spec = snap.spec;
+  const out = await llm({
+    tier: "strong", tag: "fallback", signal: ctx.signal, schema: fallbackPrompt.schema,
+    prompt: fallbackPrompt.buildNoTarget({
+      aName: snap.people.a?.name ?? snap.profile.name,
+      aboutA: snap.normalized?.aboutA || snap.profile.about || "",
+      intent: snap.normalized?.goal.intent ?? snap.goal,
+      roles: spec?.roles ?? [], orgTypes: spec?.orgTypes ?? [], exampleOrgs: spec?.exampleOrgs ?? [],
+      ties: spec?.ties, mustHave: spec?.mustHave, sources,
+    }),
+  }, ctx.run);
+  const steps = keepSourced(out?.steps, sources.map(s => s.url));
+  emit(ctx, { dId: "", steps: steps.length ? steps : findSteps(sources, spec?.roles[0]) });
+}
+
+/** When the model gives nothing usable: one plain step per page read, from code, nothing invented. */
+export function findSteps(sources: { url: string; quote: string }[], role = "person who decides"): Step8[] {
+  return sources.slice(0, MAX_STEPS).map(s => {
+    const title = s.quote.length > 60 ? `${s.quote.slice(0, 57).trimEnd()}…` : s.quote;
+    return { action: `Open "${title}" and find who the ${role} is there`, where: domainOf(s.url) || "the page", url: s.url, why: "To find who can say yes" };
+  });
 }
 
 /** Checked pages about the target: the quote that found them, their org evidence, their verified edges. */
 export function targetSources(snap: RunSnapshot, dId: string): { url: string; quote: string; date?: string }[] {
+  if (!dId) return (snap.searchSources ?? []).slice();      // no target: the pages step 3 read
   const t = snap.targets.find(x => x.person.id === dId);
   const d = snap.people[dId];
   const all = [
