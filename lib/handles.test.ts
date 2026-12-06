@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { parseHtml } from "./fetchPage";
+import { cleanText, parseHtml } from "./fetchPage";
 import {
-  handleFromUrl, handlesFromUrls, isLinkInBio, isStorefront, offerKind, offersOnPages, parseStorefront, pickBookingUrl,
-  productUrlFor, storefrontUrl,
+  firstPersonPassages, handleFromUrl, handlesFromUrls, isFirstPerson, isLinkInBio, isStorefront, newsletterIndex, offerKind,
+  offersOnPages, parseStorefront, pickBookingUrl, pickStyleSamples, postLinks, productUrlFor, storeSamples, storefrontUrl,
 } from "./handles";
 
 describe("handleFromUrl", () => {
@@ -134,5 +134,85 @@ describe("Stan Store offers (D43)", () => {
     expect(storefrontUrl(["https://instagram.com/kay"])).toBeUndefined();
     expect(productUrlFor("1:1 Routine Call", ["https://stan.store/kaybeauty/p/11-routine-call?lang=en"], STORE)).toBe("https://stan.store/kaybeauty/p/11-routine-call");
     expect(productUrlFor("Something Else", ["https://stan.store/kaybeauty/p/11-routine-call"], STORE)).toBeUndefined();
+  });
+});
+
+describe("writing samples (D38 follow-up)", () => {
+  const src = { url: "https://kay.example/about", kind: "page" as const };
+
+  it("the store's bio and product descriptions, from the text fetchPage keeps with keepShort", async () => {
+    const p = await parseHtml(STAN_HTML, STORE);
+    const text = cleanText(p.bodyText!, [], true);
+    expect(storeSamples({ ...p, text }, STORE)).toEqual([
+      { url: STORE, kind: "bio", text: "Honest skincare for oily and acne-prone skin, filmed in a tiny Toronto bathroom." },
+      { url: STORE, kind: "offer", text: "A 4-week video course: build a routine for oily, acne-prone skin that you can keep." },
+      { url: STORE, kind: "offer", text: "30 minutes on Zoom: we go through your shelf and build your routine together." },
+    ]);   // no titles, prices, display name, or the template card's stock line
+  });
+
+  it("a real store's shape: buttons written twice, a block without a price, Stan's footer", () => {
+    const text = [
+      "Jo Coach", "Start improving your mobility with me today", "Mobility Plan", "Twelve weeks of joint work you can do from your living room.",
+      "$99", "Get My Guide", "Get My Guide", "Book a call with me and we will build your plan together", "Book a call with me and we will build your plan together",
+      "Privacy Policy", "EnglishFrançaisEspañol", "Try 14 Days Free",
+    ].join("\n");
+    const out = storeSamples({ title: "Jo Coach (@jo) | Stan", text, links: ["https://stan.store/jo/p/mobility-plan"] }, "https://stan.store/jo");
+    expect(out.map(c => [c.kind, c.text])).toEqual([
+      ["bio", "Start improving your mobility with me today"],
+      ["offer", "Twelve weeks of joint work you can do from your living room."],
+    ]);
+  });
+
+  it("first-person passages only: whole sentences, 40-400 characters, no boilerplate, links or other voices", () => {
+    const text = [
+      "Kay Brooks makes honest skincare reviews for oily skin from Toronto.",              // third person
+      "I film every review in my tiny bathroom. Then I tell you what broke me out. Short.",
+      "We use cookies to improve your experience on our site, as described in our policy.",
+      "© 2026 Kay Brooks. All rights reserved and we mean it, every single one of them.",
+      "\"Kay changed my whole routine and I am so grateful for her help,\" says a client.", // a testimonial
+      "Follow my journey at https://instagram.com/kaybeauty for daily routines and more.",
+      "Home | About | Shop | Contact | My Blog | Our Story",
+      "I'm short.",
+    ].join("\n");
+    expect(firstPersonPassages(text, src).map(c => c.text)).toEqual(["I film every review in my tiny bathroom. Then I tell you what broke me out. Short."]);
+    expect(isFirstPerson("The US market is big")).toBe(false);
+    expect(isFirstPerson("We ship to the US")).toBe(true);
+  });
+
+  it("picks at most 8, first-person first, at most 4 per page, without duplicates", () => {
+    const fp = (i: number, url = src.url) => ({ url, kind: "page" as const, text: `I wrote passage number ${i} about my oily skin routine this week.` });
+    const bio = { url: STORE, kind: "bio" as const, text: "Honest skincare for oily and acne-prone skin, filmed in Toronto." };
+    const { samples, sources } = pickStyleSamples([
+      bio, fp(1), fp(2), fp(3), fp(4), fp(5),                                  // the fifth from one page is over the cap
+      { ...fp(1), text: "  I wrote passage number 1 about my oily skin routine this week. " },   // a duplicate
+      { url: "https://kay.example/b", kind: "page", text: "I wrote passage number 6 about my oily skin routine" },  // inside fp(6)
+      fp(6, "https://kay.example/b"), fp(7, "https://kay.example/b"), fp(8, "https://kay.example/c"), fp(9, "https://kay.example/c"),
+      { url: src.url, kind: "page", text: "Cookie settings: I accept that my data is used to improve the site." },
+      { url: src.url, kind: "page", text: "I model it.", model: true },
+    ]);
+    expect(samples).toHaveLength(8);
+    expect(samples.slice(0, 4)).toEqual([1, 2, 3, 4].map(i => fp(i).text));
+    expect(samples).not.toContain(fp(5).text);
+    expect(samples.filter(s => s.includes("number 6"))).toHaveLength(1);
+    expect(samples).not.toContain(bio.text);                                  // first-person ones filled the 8
+    expect(sources[0]).toEqual({ url: src.url, kind: "page" });
+    expect(pickStyleSamples([bio]).sources).toEqual([{ url: STORE, kind: "bio" }]);
+    expect(pickStyleSamples([])).toEqual({ samples: [], sources: [] });
+  });
+
+  it("A's newsletter: the post list from A's own URLs, and only that publication's posts", () => {
+    expect(newsletterIndex(["https://instagram.com/kay", "https://kaywrites.substack.com/"])).toBe("https://kaywrites.substack.com/archive");
+    expect(newsletterIndex(["https://www.substack.com/home"])).toBeUndefined();
+    expect(newsletterIndex(["https://kay.beehiiv.com/p/x"])).toBe("https://kay.beehiiv.com/");
+    expect(newsletterIndex(["https://medium.com/@kay?source=x"])).toBe("https://medium.com/@kay");
+    expect(newsletterIndex(["https://instagram.com/kay"])).toBeUndefined();
+    const index = "https://kaywrites.substack.com/archive";
+    expect(postLinks([
+      "https://kaywrites.substack.com/about", "https://otherwriter.substack.com/p/their-post",   // a recommended publication
+      "https://kaywrites.substack.com/p/my-first-post?utm_source=x", "https://kaywrites.substack.com/p/my-first-post",
+      "https://kaywrites.substack.com/p/second", "https://kaywrites.substack.com/p/third",
+    ], index)).toEqual(["https://kaywrites.substack.com/p/my-first-post", "https://kaywrites.substack.com/p/second"]);
+    expect(postLinks(["https://medium.com/@kay/my-routine-3f9a2b1c4d5e", "https://medium.com/@other/x-3f9a2b1c4d5e", "https://medium.com/@kay/followers"], "https://medium.com/@kay"))
+      .toEqual(["https://medium.com/@kay/my-routine-3f9a2b1c4d5e"]);
   });
 });

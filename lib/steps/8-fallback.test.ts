@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { makeTestCtx } from "../testing/ctx";
 import { fakeNet, resetNet, stubKeys } from "../testing/fakeNet";
 import type { Person, Target } from "../types";
-import { fallback, targetSources } from "./8-fallback";
+import { NO_SOURCES_NOTE, fallback, findSteps, targetSources } from "./8-fallback";
 
 beforeEach(() => stubKeys());
 afterEach(() => resetNet());
@@ -63,5 +63,52 @@ describe("step 8 with no hooks known", () => {
     const { ctx } = setup();
     ctx.snap.edges.push({ ...edge, id: "e2", from: "a", to: "d", evidenceUrl: "https://example.com/a-side" });
     expect(targetSources(ctx.snap, "d").map(s => s.url)).toEqual([SRC, EDGE_URL]);
+  });
+});
+
+describe("step 8 with no target at all (D41 follow-up)", () => {
+  const LIST = "https://clutch.example/web-agencies/toronto";
+  const POST = "https://blog.example/choosing-an-agency";
+  const spec = { namedTargets: [], roles: ["Agency Founder"], orgTypes: ["web design agency"], exampleOrgs: ["Pixel Union"], queries: [], mustHave: ["works with B2B SaaS"], why: "", ties: ["case study OR client"] };
+  function bare(reply: unknown) {
+    const prompts: string[] = [];
+    fakeNet({ llm: (p: string) => { prompts.push(p); return reply; } });
+    const { ctx, events } = makeTestCtx({
+      people: { a: { id: "a", name: "Marcus Chen", aliases: [], handles: [], urls: [] } }, targets: [], spec,
+      searchSources: [{ url: LIST, quote: "Top Web Design Agencies in Toronto" }, { url: POST, quote: "How to choose a web agency", date: "2026-10-02" }],
+    }, { step: "fallback" });
+    return { ctx, events, prompts };
+  }
+
+  it("plans how to find who can say yes from the spec and the pages read, keeping only steps that cite them", async () => {
+    const { ctx, prompts } = bare({ steps: [
+      { action: "Shortlist three agencies on the Toronto list that show SaaS case studies", where: "the Clutch list", url: LIST, why: "Their founders decide" },
+      { action: "Email a made-up founder", where: "nowhere", url: "https://made-up.example", why: "Invented" },
+    ] });
+    await fallback.run(ctx);
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).toContain("couldn't name one person who can say yes");
+    expect(prompts[0]).toContain("Agency Founder");
+    expect(prompts[0]).toContain("Pixel Union");
+    expect(prompts[0]).toContain("case study OR client");
+    expect(prompts[0]).toContain(LIST);
+    expect(ctx.snap.fallback).toEqual({ dId: "", steps: [{ action: "Shortlist three agencies on the Toronto list that show SaaS case studies", where: "the Clutch list", url: LIST, why: "Their founders decide" }] });
+    expect(targetSources(ctx.snap, "").map(s => s.url)).toEqual([LIST, POST]);
+  });
+
+  it("still gives steps from the pages read when the model gives nothing usable", async () => {
+    const { ctx } = bare(undefined);
+    await fallback.run(ctx);
+    expect(ctx.snap.fallback?.steps).toEqual(findSteps(ctx.snap.searchSources!, "Agency Founder"));
+    expect(ctx.snap.fallback?.steps.map(s => s.url)).toEqual([LIST, POST]);
+    expect(ctx.snap.fallback?.steps[0].action).toBe('Open "Top Web Design Agencies in Toronto" and find who the Agency Founder is there');
+  });
+
+  it("says so in one sentence when there are no sources at all", async () => {
+    const { ctx, prompts } = bare({ steps: [] });
+    ctx.snap.searchSources = [];
+    await fallback.run(ctx);
+    expect(prompts).toHaveLength(0);
+    expect(ctx.snap.fallback).toEqual({ dId: "", steps: [], note: NO_SOURCES_NOTE });
   });
 });

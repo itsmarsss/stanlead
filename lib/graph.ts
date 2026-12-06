@@ -2,7 +2,7 @@
 // The graph is undirected; paths only go through people the user tapped, and are at most
 // one hop (A → B → D) or a known target (A → D).
 import { normName, normOrg } from "./people";
-import type { Edge, Know, Path, Person, RunSnapshot, RunStats } from "./types";
+import type { Edge, Know, Path, Person, Relation, RunSnapshot, RunStats } from "./types";
 
 export type Graph = { people: Record<string, Person>; adj: Map<string, Map<string, Edge[]>> };
 export type PathKind = Path["kind"];
@@ -16,7 +16,8 @@ export function buildGraph(people: Record<string, Person>, edges: Edge[]): Graph
     if (!list.some(o => o.id === e.id)) list.push(e);
     row.set(y, list);
   };
-  for (const e of edges) {
+  // One record per link (edgeKey), so a duplicate can't show up twice as a receipt.
+  for (const e of dedupeEdges(edges)) {
     if (e.from === e.to) continue;
     link(e.from, e.to, e);
     link(e.to, e.from, e);
@@ -75,11 +76,63 @@ export function dedupe(paths: Path[]): Path[] {
 
 const pairKey = (x: string, y: string) => (x < y ? `${x}\u0000${y}` : `${y}\u0000${x}`);
 
+// Relations that are one link seen from either end: guest_of(A→B) is hosted(B→A). The pair is
+// unordered in every key, so the canonical relation is enough to make the two one edge.
+export const INVERSE: Partial<Record<Relation, Relation>> = { guest_of: "hosted" };
+export const canonicalRelation = (r: Relation): Relation => INVERSE[r] ?? r;
+
+/** The edge as stored once: an inverse relation turned around (guest_of A→B becomes hosted B→A). */
+export function canonicalEdge<E extends Pick<Edge, "from" | "to" | "relation">>(e: E): E {
+  const r = INVERSE[e.relation];
+  return r ? { ...e, from: e.to, to: e.from, relation: r } : e;
+}
+
+/**
+ * The evidence url as one page: lib/search.ts canonicalUrl (https, no utm_ / ref / fbclid, no
+ * trailing slash), plus a lowercase host without "www." (live, Dec 6: one LinkedIn quote stored
+ * under linkedin.com and www.linkedin.com). Kept here so the graph stays pure.
+ */
+export function edgeUrlKey(u: string): string {
+  let x: URL;
+  try { x = new URL(u.trim()); } catch { return u.trim(); }
+  if (x.protocol !== "http:" && x.protocol !== "https:") return u.trim();
+  for (const k of [...x.searchParams.keys()]) {
+    if (/^utm_/i.test(k) || k === "ref" || k === "fbclid") x.searchParams.delete(k);
+  }
+  const qs = x.searchParams.toString();
+  return `https://${x.host.toLowerCase().replace(/^www\./, "")}${x.pathname.replace(/\/+$/, "")}${qs ? "?" + qs : ""}`;
+}
+
+const quoteKey = (q: string) => q.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/**
+ * One link from one page (05 § People index → Edge dedupe): the unordered pair, the canonical
+ * relation, the evidence url (edgeUrlKey) and, unless `quote` is false, the normalised quote.
+ */
+export function edgeKey(e: Pick<Edge, "from" | "to" | "relation" | "evidenceUrl" | "evidenceQuote">, quote = true): string {
+  const k = `${pairKey(e.from, e.to)}\u0000${canonicalRelation(e.relation)}\u0000${edgeUrlKey(e.evidenceUrl)}`;
+  return quote ? `${k}\u0000${quoteKey(e.evidenceQuote)}` : k;
+}
+
+/** Edges with one record per edgeKey: the higher-confidence one, in first-seen order. */
+export function dedupeEdges(edges: Edge[]): Edge[] {
+  const best = new Map<string, number>();
+  const out: Edge[] = [];
+  for (const e of edges) {
+    const k = edgeKey(e);
+    const i = best.get(k);
+    if (i === undefined) { best.set(k, out.length); out.push(e); }
+    else if (e.confidence > out[i].confidence) out[i] = e;
+  }
+  return out;
+}
+
 /**
  * The honesty counter's three counts, computed from the snapshot (05 § Stats and research.done),
  * so duplicates and merges can't inflate them:
- * - edgesVerified: distinct (unordered pair, relation, evidence url) over quote-checked edges
- *   (page or snippet); two quotes for one link on one page are one link. Imported / screenshot
+ * - edgesVerified: distinct (unordered pair, canonical relation, evidence url) over quote-checked
+ *   edges (page or snippet); two quotes for one link on one page are one link, and so are
+ *   guest_of(A→B) and hosted(B→A), or one page under www. and without. Imported / screenshot
  *   edges are A's own data, not verified, so they don't count.
  * - edgesRejected: distinct (from, candidate name, url) in snap.rejected.
  * - people: distinct people in any target's orbit (either ring), not A and not a target.
@@ -87,7 +140,7 @@ const pairKey = (x: string, y: string) => (x < y ? `${x}\u0000${y}` : `${y}\u000
 export function exactCounts(snap: Pick<RunSnapshot, "edges" | "rejected" | "near" | "targets">): Pick<RunStats, "edgesVerified" | "edgesRejected" | "people"> {
   const verified = new Set(snap.edges
     .filter(e => e.from !== e.to && (e.evidenceVia === "page" || e.evidenceVia === "snippet"))
-    .map(e => `${pairKey(e.from, e.to)}\u0000${e.relation}\u0000${e.evidenceUrl}`));
+    .map(e => edgeKey(e, false)));
   const rejected = new Set(snap.rejected.map(r => [r.from, normName(r.to) || r.to.trim().toLowerCase(), r.url].join("\u0000")));
   const skip = new Set(["a", ...snap.targets.map(t => t.person.id)]);
   const people = new Set(Object.values(snap.near).flat().map(n => n.personId).filter(id => !skip.has(id)));

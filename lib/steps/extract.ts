@@ -11,6 +11,7 @@ import { placeIsTheirs, placeKey, placeOnPage, samePlace, sharedPlaces, toPlaceT
 import { orbitPrompt, toRelation, type OrbitOut } from "../prompts/orbit";
 import type { Queue } from "../queue";
 import type { RunHandle } from "../registry";
+import { canonicalEdge, edgeKey } from "../graph";
 import { edgeConfidence } from "../score";
 import { canonicalUrl } from "../search";
 import type { AuthorMatch, Edge, Page, Person, Place, Ring } from "../types";
@@ -282,8 +283,11 @@ function onLinked(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, foundVia
   if (focal.id !== "a" && isA(ctx, name, handle)) {
     const a = ctx.snap.people.a;
     const ok = acceptEdge(p.quote, fRef, refOf(a), page.text, author);
-    if (!ok.ok) { reject(ctx, { url: page.url, from: focal.id, to: "a", quote: p.quote, reason: ok.reason }); return; }
-    const edge = storeEdge(ctx, focal.id, "a", p.relation, page, p.quote, foundVia, ok.authorMatch);
+    // D42 follow-up: A's own post naming D ("I was on Maya Lee's show") is A speaking.
+    const byA = ok.ok ? null : byOther(page, p.quote, a, fRef);
+    if (!ok.ok && !byA) { reject(ctx, { url: page.url, from: focal.id, to: "a", quote: p.quote, reason: ok.reason }); return; }
+    const edge = byA ? storeEdge(ctx, "a", focal.id, p.relation, page, p.quote, foundVia, byA)
+      : storeEdge(ctx, focal.id, "a", p.relation, page, p.quote, foundVia, ok.ok ? ok.authorMatch : undefined);
     if (edge) { ctx.snap.aLinked[focal.id] ??= edge.id; suggestFor(ctx, focal.id); }
     return;
   }
@@ -291,7 +295,12 @@ function onLinked(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, foundVia
 
   const pRef: NameRef = { name, aliases: handle ? [handle] : [] };
   const ok = acceptEdge(p.quote, fRef, pRef, page.text, author);
-  if (!ok.ok) { reject(ctx, { url: page.url, from: focal.id, to: name, quote: p.quote, reason: ok.reason }); return; }
+  // D42 follow-up: the other person wrote the page ("I just sat down with Ale Penno …" on their
+  // own post). Tried only with what the mention itself would store; re-derived below once stored.
+  const mention = { name, aliases: pRef.aliases, handles: handle ? [handle] : [], urls: [page.url] };
+  const failed = ok.ok ? null : ok.reason;
+  const tentative = failed ? byOther(page, p.quote, mention, fRef) : null;
+  if (failed && !tentative) { reject(ctx, { url: page.url, from: focal.id, to: name, quote: p.quote, reason: failed }); return; }
   // The quote names A in full, but the page may be about a namesake (D35 follow-up).
   if (!about) { reject(ctx, { url: page.url, from: focal.id, to: name, quote: p.quote, reason: "not_about_a" }); return; }
   const { id: pid } = addMention(ctx, {
@@ -300,7 +309,11 @@ function onLinked(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, foundVia
   });
   if (pid === focal.id) return;
   if (pid === "a") { if (focal.id !== "a") onLinked(ctx, focal, page, { ...p, name: ctx.snap.people.a.name }, foundVia, about, author); return; }
-  const edge = storeEdge(ctx, focal.id, pid, p.relation, page, p.quote, foundVia, ok.authorMatch);
+  // The eval re-derives the author from the stored person, so the stored person must reproduce it.
+  const byP = tentative ? byOther(page, p.quote, ctx.snap.people[pid], fRef, name) : null;
+  if (failed && !byP) { reject(ctx, { url: page.url, from: focal.id, to: name, quote: p.quote, reason: failed }); return; }
+  const edge = byP ? storeEdge(ctx, pid, focal.id, p.relation, page, p.quote, foundVia, byP)
+    : storeEdge(ctx, focal.id, pid, p.relation, page, p.quote, foundVia, ok.ok ? ok.authorMatch : undefined);
   if (!edge) return;
   // Before person.near goes out, so the chip arrives with its photo (#27).
   attachPhoto(ctx.snap.people[pid], page, name);
@@ -309,7 +322,23 @@ function onLinked(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, foundVia
     suggestFor(ctx, pid);
     return;
   }
-  addNear(ctx, focal.id, pid, "linked", { edge, check: () => acceptEdge(edge.evidenceQuote, refOf(focal), refOfPerson(ctx, pid, pRef), page.text, edge.authorMatch).ok });
+  const [from, to] = edge.from === focal.id ? [refOf(focal), refOfPerson(ctx, pid, pRef)] : [refOfPerson(ctx, pid, pRef), refOf(focal)];
+  addNear(ctx, focal.id, pid, "linked", { edge, check: () => acceptEdge(edge.evidenceQuote, from, to, page.text, edge.authorMatch).ok });
+}
+
+/**
+ * D42 in the other direction (follow-up): the page's author is the *other* person, not the focal
+ * one, and the quote is them speaking in the first person and naming the focal person inside the
+ * quote. The same acceptEdge rule with the two ends swapped; the edge is stored from the author,
+ * as the eval re-derives the match for an edge's `from`. `mentionName` is how this page names
+ * the author when a merge stored them under another spelling.
+ */
+function byOther(page: Page, quote: string, who: { name: string; aliases: string[]; handles: string[]; urls?: string[] }, focalRef: NameRef, mentionName?: string): AuthorMatch | null {
+  const author = pageAuthorMatch(page, { name: who.name, aliases: who.aliases, handles: who.handles, urls: who.urls ?? [] });
+  if (!author) return null;
+  const ref: NameRef = { name: mentionName ?? who.name, aliases: [...who.aliases, ...who.handles, who.name] };
+  const ok = acceptEdge(quote, ref, focalRef, page.text, author);
+  return ok.ok && ok.authorMatch ? author : null;
 }
 
 function onOrg(ctx: StepCtx, focal: Focal, page: Page, p: Extracted) {
@@ -346,12 +375,16 @@ function refOfPerson(ctx: StepCtx, pid: string, mention: NameRef): NameRef {
   return p ? { name: mention.name, aliases: [...mention.aliases, p.name, ...p.aliases, ...p.handles] } : mention;
 }
 
+// One record per link (05 § People index → Edge dedupe): the same quote under www. and not, or
+// as guest_of one way and hosted the other, is a repeat. A repeat with higher confidence
+// replaces the stored fields in place (the id other records point at stays); either way it
+// returns undefined, so no second person.near or edge.added goes out.
 function storeEdge(ctx: StepCtx, from: string, to: string, relation: string, page: Page, quote: string, foundVia: string[], authorMatch?: AuthorMatch): Edge | undefined {
   const id = edgeId(from, to, page.url, quote);
   if (ctx.snap.edges.some(e => e.id === id)) return undefined;
   const rel = toRelation(relation);
   const edge: Edge = {
-    id, from, to, relation: rel,
+    id, ...canonicalEdge({ from, to, relation: rel }),
     evidenceUrl: page.url, evidenceQuote: quote.trim(),
     evidenceVia: page.via === "snippet" ? "snippet" : "page",
     pageDate: page.date,
@@ -359,6 +392,12 @@ function storeEdge(ctx: StepCtx, from: string, to: string, relation: string, pag
     foundVia: [...foundVia],
     ...(authorMatch ? { authorMatch } : {}),
   };
+  const key = edgeKey(edge);
+  const have = ctx.snap.edges.find(e => edgeKey(e) === key);
+  if (have) {
+    if (edge.confidence > have.confidence) Object.assign(have, { ...edge, id: have.id, foundVia: [...new Set([...have.foundVia, ...foundVia])] });
+    return undefined;
+  }
   ctx.snap.edges.push(edge);
   ctx.bumpStats({ edgesVerified: 1 });
   return edge;

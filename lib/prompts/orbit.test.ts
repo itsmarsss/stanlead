@@ -26,6 +26,14 @@ describe("orbit prompt", () => {
     expect(a).toContain('Do not return any "org" entries.');
   });
 
+  it("asks for places on every page, with a quote that names the place, not both (D39 follow-up)", () => {
+    const p = build(input(true));
+    expect(p).not.toContain("name both the place");
+    expect(p).toContain("The quote is one sentence that names the place itself");
+    expect(p).toContain("on Mike Arnone's own post, profile or site, is Mike Arnone speaking in the first person");
+    expect(p).toContain("also when no\n  person qualifies");
+  });
+
   it("keeps the page last, so the fake world's orbitKey still reads it", () => {
     expect(build(input(true))).toMatch(/\nPAGE \(https:\/\/example\.com\/p, published unknown\):\nPAGE TEXT$/);
   });

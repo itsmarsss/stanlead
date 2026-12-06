@@ -6,7 +6,7 @@ import { llm } from "../llm";
 import { applyMerge, indexFor } from "../people";
 import { RELATION_VERB, whyPrompt, type WhyPath } from "../prompts/why";
 import { jargonIn } from "../messages.lint";
-import { linkEdges, pickTop, ratePath, RELATION_PHRASE } from "../score";
+import { linkEdges, pickTop, ratePath, RELATION_PHRASE, weakOrgPath } from "../score";
 import { domainOf } from "../search";
 import type { Path, Person, RunSnapshot } from "../types";
 import { soft } from "./shared";
@@ -47,9 +47,11 @@ async function run(ctx: StepCtx) {
 export function rankPaths(snap: RunSnapshot): Path[] {
   const g = buildGraph(snap.people, snap.edges);
   const fit = new Map(snap.targets.map(t => [t.person.id, t.fit]));
+  const source = new Map(snap.targets.map(t => [t.person.id, t.sourceUrl]));
   const raw = findPaths(g, "a", snap.targets.map(t => t.person.id), snap.knows);
   const rated = raw.map(p => ratePath(p, {
     fit: fit.get(p.nodes.at(-1)!) ?? 0, people: snap.people, knows: snap.knows, notes: snap.parsedNotes,
+    dSourceUrl: source.get(p.nodes.at(-1)!),
   }));
   return pickTop(rated.filter(p => p.score > 0), TOP);
 }
@@ -73,7 +75,12 @@ async function explain(ctx: StepCtx, paths: Path[]): Promise<Map<string, string>
   return why;
 }
 
-export function whyInput(p: Path, snap: RunSnapshot): WhyPath {
+const weakOrg = (p: Path, snap: RunSnapshot) =>
+  weakOrgPath(p, snap.people, snap.targets.find(t => t.person.id === p.nodes.at(-1))?.sourceUrl);
+
+// weakOrg (D46): a company path through a university or very large org, so the text can say
+// "both at University of Toronto" rather than imply they work together.
+export function whyInput(p: Path, snap: RunSnapshot): WhyPath & { weakOrg?: true } {
   const node = (id: string) => {
     const x = id === "a" ? snap.people.a : snap.people[id];
     return { name: id === "a" ? "You" : x?.name ?? id, role: x?.headline ?? null, org: x?.org ?? null };
@@ -88,6 +95,7 @@ export function whyInput(p: Path, snap: RunSnapshot): WhyPath {
     orgEvidence: p.orgEvidence?.quote ?? null,
     sharedContext: snap.parsedNotes[p.nodes[1]]?.sharedContext ?? null,
     ...(p.weakest.label ? { weakest: p.weakest.label } : {}),
+    ...(weakOrg(p, snap) ? { weakOrg: true as const } : {}),
   };
 }
 
@@ -102,6 +110,7 @@ export function templateWhy(p: Path, snap: RunSnapshot): string {
   const how = shared ? `(${shared})` : know?.closeness === 3 ? "well" : "a bit";
   if (p.kind === "known") return `You already know ${D?.name ?? "them"} ${how}.`;
   const ab = `You know ${first(B)} ${how}`;
+  if (p.kind === "company" && weakOrg(p, snap)) return `${ab}, and ${first(B)} and ${first(D)} are both at ${D?.org ?? B?.org ?? "the same org"}, though maybe not on the same team.`;
   if (p.kind === "company") return `${ab}, and ${first(B)} works at ${D?.org ?? B?.org ?? "the same org"} with ${first(D)}.`;
   const best = [...linkEdges(p)].sort((x, y) => y.confidence - x.confidence)[0];
   if (!best) return `${ab}, and ${first(B)} is publicly linked to ${first(D)}.`;

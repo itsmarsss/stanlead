@@ -22,6 +22,47 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: cold runs read pages while searches finish (D41 follow-up)
+**Did:** fixed live round 3's cold-run starvation (a1: 0 targets, an empty plan). Step 3's searches now have their own window and pages start reading as each search answers; extraction's 10 s starts at the first readable page, and results still apply in search order. Round 1 reads at least 10 pages before its early stop. Nobody over 0.5 → the closest candidates come back as `weak: true` targets; nobody at all → step 8 plans from the spec and the pages read (or says in one sentence there was nothing). `parseLinkedInTitle` reads `@` as `at` ("@ Cossette") and returns places as `location`.
+**Numbers:** cold goal (a): 0 targets / 15 pages → 3 targets (Derek Vaz @ With 0.6, Shawn Johnston 0.6, Pam Kearley 0.55 @ Forge and Smith), 12/12 pages applied, step 13.0 s; the warm rerun gave the same 3 with the same fits in 45 ms. Cold goal (c): 1 target / 31 pages → 2 targets (Graydon Moffat 0.8, Sherlyn Gregory 0.72), 10/12 pages, step 14.7 s; warm: 3 targets, 12/12, 10.6 s. The fake-world test with one slow search reads 6 of 12 pages under the old clock and 10+ now.
+**Broke / learned:** a second warm run of (c) after rebasing onto #98 rescored everyone (Moffat 0.9, Gregory 0.7, Wesel dropped): the new `slug(name)` ids changed every fit prompt, so the cache missed. That's a one-off from the id change, not arrival order. Cold vs warm can still differ when the cold run hits the extraction deadline (aborted reads aren't cached), as D41 says. The web UI doesn't show `Fallback.note` or `Target.weak` yet.
+**Next:** render the weak flag and the note in the results screen.
+
+---
+
+## Sun Dec 6 — Mars + Claude: why places and author matches gave nothing live (D39, D42 follow-ups)
+**Did:** reproduced live3's zero `place.shared` and zero `authorMatch` on the real pages (4 fetched, 6 orbit calls). Author matches: Kit's "Name / date" byline is read, a Medium/Kit/Substack/Beehiiv subdomain or personal domain spelled from the full name is a handle, and either end of a link may be the page's author (edge stored from the author). Places: the prompt no longer demands one sentence naming both the place and the person, a first-person place under the person's own byline is theirs, and a year may sit just outside the quote.
+**Numbers:** A had 0 places in all 9 runs (64 of 65 A-side pages were namesakes, 1 a store front page). Old prompt: 0 places on 3 real pages. New prompt: 3 (newsletter), 3 (thepartyisfull.com), 1 (Wolf's Medium post); 6 of 7 pass `placeOnPage` (EA, two letters, is refused) and 5 have an owner. Mike Arnone's newsletter: 2 edges `names_far_from_quote` → 2 `byline` edges; Wolf's Medium post and site: 2 rejected → 2 `handle` edges.
+**Broke / learned:** two live misses are names, not D42: the target "Mike Arone" (his newsletter says Arnone) and "Alessandro Penno" vs `Ale "Gengis" Penno` on Zachary's post. Personas with no public pages will never share a place.
+
+---
+
+## Sun Dec 6 — Mars + Claude: stable ids, org-less merges, one edge per link (D43 follow-up)
+**Did:** looked into why 9 live runs had 0 `people.merged` and 4 edges for 2 links. No run ever had two ids for one person. The duplicates were ids drifting between runs (Frank `@x` in c2, `@in-good-company-podcast` in c3) and edges stored twice (`linkedin.com` vs `www.linkedin.com`, `guest_of` vs `hosted`). Fixes: new ids are `slug(name)` (only namesakes get `@org`), so the order mentions arrive in and an uncached org no longer change the id; a person keeps their id and gains the org. New rule 2c merges an org-less id into the same name with an org (vetoed when its headline names another org, or the name fits two orgs), at mention time and in a sweep at the start of `finalPass`. `storeEdge` dedupes on (pair, canonical relation, url without `www.`, quote), with `guest_of(A→B)` stored as `hosted(B→A)`. Memory reuses an existing row's key when the orgs agree and collapses duplicate rows.
+**Numbers:** every order of the 6 live mentions (720 orders) now gives one outcome, `brandon-nickerson` (Tiller Digital) and `frank-spadafora` (In Good Company Podcast). It gave 8 outcomes before. c2's 4 edges now count as 2, Frank and Bill's 4 memory rows become 2, and restored `@x` / `@org` pairs emit `people.merged`. 702 → 715 tests; offline eval PASS.
+**Broke / learned:** "0 merges" was the right answer for those runs. The real gaps only showed in unit tests: an `@x` id next to an `@org` id never merged, and nothing re-checked when no new mention came.
+
+---
+
+## Sun Dec 6 — Mars + Claude: a shared university is not a shared team (D46)
+**Did:** the company link is now a function of the org (`companyLink` in `lib/score.ts`): 0.35 for a normal company or when B was found on D's own team page, 0.12 for a university, hospital, government or very large org, 0.06 when their headlines name different departments or labs. A verified edge is never added to the org link (it is the edge, with the org link as a floor). Discounted paths read "both at {org}" and the why input carries `weakOrg: true`.
+**Numbers:** d2 replayed in a fake world: Marinella → Röst (same university) 0.28 → 0.10; Marinella → Morris (his team page) stays 0.21 and is now first; with a lab edge it scores 0.45. 720 → 728 tests (6 score, 2 rank); offline eval PASS.
+**Broke / learned:** in d2 there was no Marinella–Morris edge at all, only the org ring from Morris's `/team` page, so a discount alone would have sunk both paths equally; the "same page as D's source" rule is what puts Morris first.
+
+## Sun Dec 6 — Mars + Claude: the Path Card is a media kit (D45)
+**Did:** the card API now serves a `creator` block on both views: name, handle, Stan Store and booking links, up to 3 offers, audience, platforms, and `proof` (only the path's verified edges and the places shared with D). Frozen with the card from the run snapshot, no new column. Text Bridge asks creator-first ("a brand deal, a podcast slot, a collab?", then "Send your Stan Store or link-in-bio") and, when the run read offers, says the card shows what you sell. The demo card fixture carries a filled-in block for the frontend; `eval/goals.example.json` has brand deal / podcast / collab / sponsor templates. The engine is untouched (D34).
+**Numbers:** 702 → 708 tests; offline eval PASS. No live calls.
+📸 the target view with Kay's course, call and audience above the path receipts
+
+---
+
+## Sun Dec 6 — Mars + Claude: Your voice learns from the Stan Store bio and posts (D38 follow-up)
+**Did:** "Your voice vs Generic" only works with writing samples, and they came only from what the model picked out of Readability's text, which drops a store's bio. Step 1 now reads A's own pages with `fetchPage(..., { keepShort: true })`, which adds `Page.ownText` (whole body, short lines kept; `text` unchanged), and takes samples in code: the Stan Store bio and block descriptions, first-person passages on A's links and link-in-bio targets, and the first 2 posts of A's own Substack / Beehiiv / Medium (read alongside the profile call, 2.5 s cap each). Boilerplate, links, menus and quoted voices are dropped; first-person first, 4 per page, 8 in all. Each sample keeps its page and kind in `normalized.styleSampleSources`, so the UI can say "learned from your Stan bio".
+**Numbers:** 2 real public stores through fetchPage: one gave 4 samples (bio + 3 descriptions), and the full step 1 run live took 3.7 s with `hasVoice` true; the other gave 4 (4 block descriptions; its bio is a 28-character label, under the 40-character minimum), `hasVoice` true. Kay's fixture run now has 5 samples (it had 1). 700 tests; offline eval PASS.
+**Broke / learned:** a Substack home page read directly is a subscribe page with a testimonial in quotes and no post links; `/archive` lists the posts. A Bluesky profile gives no text through fetchPage (null), so it adds nothing. A separate cache key for `keepShort` broke the eval's offer re-check (it reads the default key), so `keepShort` adds a field to the same cache entry instead.
+
+---
+
 ## Sun Dec 6 — Mars + Claude: the outreach says what the creator sells (D44 follow-up)
 **Did:** the messages prompt now gets A's Stan Store offers (at most 3) and audience: the opener and the forward may introduce the creator with one offer and who it's for when it fits D's work; never a pitch, a link or a price; the ask to B skips it when B knows A well (closeness 3). The linter checks it in code (`offer_unknown`, `offer_count`, `offer_price`, `offer_to_b`) inside the same one-regeneration flow. The earn-a-link prompt gets the offers too. New blocking eval check `Offers named are A's offers`.
 **Numbers:** 6 live strong calls on Kay's fixture (routine course $49, routine call $35, "people with acne-prone skin"). Before: Kay is "I review skincare for oily skin on YouTube" everywhere. After: the opener and forward add "run a 4-week oily-skin routine course for people with acne-prone skin", no price, no second offer; Jordan's ask (closeness 3) leaves it out; Sam's ask (closeness 2) mentions it once; one earn-a-link step ties the course to Maya's creator fund. 0 offer lint issues on all three live drafts. 688 → 702 tests; offline eval PASS.

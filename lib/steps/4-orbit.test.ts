@@ -205,3 +205,33 @@ ${filler}</article></body></html>`;
     for (const t of ctx.snap.targets) expect(t.person.photoUrl).toBeUndefined();   // no target is named next to an image
   });
 });
+
+describe("edge dedupe at store time (live, Dec 6)", () => {
+  // c2/c3: one LinkedIn quote stored under linkedin.com and www.linkedin.com, once as guest_of
+  // and once as hosted: 4 edges and a verified count of 4 for 2 links.
+  it("stores one edge for the same quote under www. and not, as guest_of one way and hosted the other", async () => {
+    const [bare, www] = ["https://dup.example/ep-4", "https://www.dup.example/ep-4/"];
+    const quote = "Maya Lee was a guest on the Glow Recipe Talks show hosted by Omar Haddad this spring";
+    const page = htmlPage("Glow Recipe Talks, episode 4", [`${quote}.`, "The episode covers creator briefs and how brands pick partners for a launch."]);
+    const w: FakeWorld = {
+      ...world,
+      search: (q, d) => (/"Maya Lee" "Glow Recipe" interview/.test(q) ? [{ url: bare, title: "Episode 4" }, { url: www, title: "Episode 4" }] : world.search!(q, d)),
+      pages: { ...PAGES, [bare]: page, [www.replace(/\/$/, "")]: page },
+      llm: p => {
+        const k = orbitKey(p);
+        if (k?.url === bare) return { people: [{ name: "Omar Haddad", handle: null, role: null, org: null, ring: "linked", relation: "guest_of", quote }] };
+        if (k?.url?.startsWith("https://www.dup.example")) return { people: [{ name: "Omar Haddad", handle: null, role: "Host", org: null, ring: "linked", relation: "hosted", quote }] };
+        return llmReply(p);
+      },
+    };
+    const { ctx, orbitEvents, net } = await research(w);
+    expect(net.pages.filter(u => u.includes("dup.example"))).toHaveLength(2);
+    const omar = Object.values(ctx.snap.people).find(p => p.name === "Omar Haddad")!;
+    const maya = ctx.snap.targets[0].person.id;
+    const edges = ctx.snap.edges.filter(e => [e.from, e.to].includes(omar.id));
+    expect(edges).toHaveLength(1);
+    expect(edges[0]).toMatchObject({ from: omar.id, to: maya, relation: "hosted" });   // guest_of is stored as its inverse
+    expect(near(orbitEvents).filter(e => e.person.id === omar.id)).toHaveLength(1);
+    expect(orbitEvents.filter(e => e.type === "edge.added" && e.personId === omar.id)).toEqual([]);
+  });
+});

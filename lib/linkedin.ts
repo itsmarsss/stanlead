@@ -13,7 +13,12 @@
 // poppi"), truncations ("Manager at ..."), a "- LinkedIn" suffix and "Prev." chains. A wrong org
 // becomes a wrong target and wrong org-ring evidence, so anything that looks like a job title,
 // is cut off, or is LinkedIn itself is never returned as the org.
-type Parsed = { name: string; headline?: string; org?: string };
+//
+// Live round 3: "Name - VP, Managing Director @ Cossette / Executive Leader / …" lost its org
+// (only "at" was read), and "Rochelle Jacobs - New York City Metropolitan Area" made a location
+// the org. "@" now reads like "at", " / " separates headline segments like "|", and a place
+// ("… Area", "Greater …", "…, ON", "Canada") is returned as `location` (additive), never as the org.
+type Parsed = { name: string; headline?: string; org?: string; location?: string };
 
 export function parseLinkedInTitle(title: string, url?: string): Parsed | null {
   if (url !== undefined && !/linkedin\.com\/in\//i.test(url)) return null;
@@ -24,10 +29,22 @@ export function parseLinkedInTitle(title: string, url?: string): Parsed | null {
   if (parts.length === 1) return url !== undefined ? { name } : null;
   // A tagline after the real org ("Role at Acme - Building the future") is dropped.
   if (parts.length > 2 && isTagline(parts.at(-1)!)) return parseLinkedInTitle(parts.slice(0, -1).join(" - "), url);
+  // "Name - Role @ Acme - Greater Toronto Area": the place is kept aside and the rest parsed.
+  if (parts.length > 2 && isLocation(parts.at(-1)!)) {
+    const rest = parseLinkedInTitle(parts.slice(0, -1).join(" - "), url);
+    return rest && { ...rest, location: rest.location ?? parts.at(-1)!.trim() };
+  }
   if (parts.length === 2) {
-    const m = parts[1].match(/^(.*?)\s+at\s+(.*)$/i);
-    if (m) { const org = cleanOrg(m[2]); return result(name, !org && notAnOrg(m[2]) ? parts[1] : m[1], org); }   // a too-long or sentence org stays in the headline
-    const [first, ...rest] = parts[1].split(/\s*[|·•]\s*/);
+    const m = parts[1].match(/^(.*?)(?:\s+at\s+|\s*@\s*)(.*)$/i);
+    if (m) {
+      const place = locationOf(m[2]);
+      if (place) return { ...result(name, m[1], undefined), location: place };
+      const org = cleanOrg(m[2]);
+      return result(name, !org && notAnOrg(m[2]) ? parts[1] : m[1], org);   // a too-long or sentence org stays in the headline
+    }
+    const [first, ...rest] = parts[1].split(SEGMENT);
+    const place = locationOf(rest.length ? first : parts[1]);
+    if (place && !looksLikeRole(first)) return { name, location: place };
     // "Acme | Building the future": the first segment is the org when the rest is a tagline.
     const org = rest.length && rest.every(isTagline) && !looksLikeRole(first) ? cleanOrg(first)
       : looksLikeRole(parts[1]) ? undefined : cleanOrg(parts[1]);
@@ -36,6 +53,21 @@ export function parseLinkedInTitle(title: string, url?: string): Parsed | null {
   const org = cleanOrg(parts.at(-1)!);
   return result(name, (org ? parts.slice(1, -1) : parts.slice(1)).join(" - "), org);
 }
+
+// Headline segments: "|", "·", "•", or a spaced "/" ("@ Cossette / Executive Leader / …").
+const SEGMENT = /\s*[|·•]\s*|\s+\/\s+/;
+
+// Places LinkedIn puts where an org would go. Province and state codes only after a comma.
+const REGION = "ON|BC|QC|AB|MB|SK|NS|NB|NL|PE|YT|NT|NU|AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC";
+const LOCATION = [
+  /\barea$/i,
+  /^greater\s+\S/i,
+  new RegExp(`,\\s*(?:${REGION})$`),
+  /(?:^|,\s*)(?:canada|united states(?: of america)?|usa|united kingdom|uk|ontario|quebec|british columbia|alberta)$/i,
+];
+const isLocation = (s: string) => { const t = s.trim(); return !!t && LOCATION.some(re => re.test(t)); };
+// The place in an org slot (first segment, Prev. chain cut), or undefined when it isn't one.
+const locationOf = (raw: string) => { const s = raw.split(SEGMENT)[0].trim().replace(/[,;:]+$/, ""); return isLocation(s) ? s : undefined; };
 
 // Live runs (Dec 5) got "marcello gortana, mba" and "Douglas Lui, CPA, CA": the credentials
 // became part of the person id and findName couldn't match the page's "Marcello Gortana".
@@ -76,7 +108,7 @@ function cleanOrg(raw: string): string | undefined {
 }
 
 function bareOrg(raw: string): string | undefined {
-  const s = raw.split(/\s*[|·•]\s*/)[0]
+  const s = raw.split(SEGMENT)[0]
     .replace(/[,;]?\s*\bprev(?:ious(?:ly)?)?\b\.?.*$/i, "")
     .trim().replace(/[,;:]+$/, "").trim();
   if (!s || TRUNCATED.test(s) || /^linkedin$/i.test(s) || ROLE.test(s)) return undefined;
@@ -84,7 +116,7 @@ function bareOrg(raw: string): string | undefined {
 }
 
 function result(name: string, headline: string, org: string | undefined): Parsed {
-  const h = headline.split(/\s*[|·•]\s*/)[0].replace(TRUNCATED, "").trim();
+  const h = headline.split(SEGMENT)[0].replace(TRUNCATED, "").trim();
   return { name, ...(h ? { headline: h } : {}), ...(org ? { org } : {}) };
 }
 
