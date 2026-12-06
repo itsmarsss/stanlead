@@ -184,6 +184,8 @@ CREATE INDEX IF NOT EXISTS sessions_phone ON sessions(phone);
 CREATE TABLE IF NOT EXISTS verified_phones (
   phone TEXT PRIMARY KEY,
   verified_at INTEGER
+);
+
 -- D64: numbers that texted STOP (or Pingram reported unsubscribed). StanLead never texts them.
 CREATE TABLE IF NOT EXISTS sms_optouts (
   handle TEXT PRIMARY KEY,
