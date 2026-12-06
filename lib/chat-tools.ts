@@ -12,7 +12,7 @@ import { type Card, type ChatCtx, type MessagesCard, type NudgeCard, type PathCa
 import { agentStep, type Kept, type Page as AgentPage } from "./crm-agent";
 import { findRow, forgetPeople, listPeople, savePerson } from "./crm";
 import { ingestPage, scout } from "./crm-scout";
-import { listCrmRows, listRunsByOwner, saveSnapshot } from "./db";
+import { listCrmRows, listRunsByOwner, sameOwner, saveSnapshot } from "./db";
 import type { RunEvent } from "./events";
 import { fetchPage } from "./fetchPage";
 import { hooksFor } from "./hooks";
@@ -55,7 +55,7 @@ const plain = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[\u0300-
 export function ownRun(ctx: Pick<ChatCtx, "ownerKey">, runId: string): RunHandle {
   const h = getRun(runId);
   if (!h) throw new ToolError(`No run with id ${runId}`);
-  if (h.snap.ownerKey !== ctx.ownerKey) throw new ToolError("That run belongs to someone else");
+  if (!sameOwner(h.snap.ownerKey, ctx.ownerKey)) throw new ToolError("That run belongs to someone else");
   return h;
 }
 

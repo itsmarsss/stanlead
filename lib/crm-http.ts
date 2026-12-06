@@ -15,7 +15,7 @@ export function crmCors(req: Request): Record<string, string> {
   if (!ok) return { Vary: "Origin" };
   return {
     "Access-Control-Allow-Origin": origin!,
-    "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
     "Access-Control-Allow-Headers": "content-type, x-bridge-team",
     "Access-Control-Max-Age": "600",
     Vary: "Origin",
