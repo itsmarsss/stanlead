@@ -47,17 +47,27 @@ function quad(a: THREE.Vector3, b: THREE.Vector3, lift: number, n: number) {
 }
 const paths = clusterPos.map((c, k) => [...quad(new THREE.Vector3(), friendPos[k], 0.7, 40), ...quad(friendPos[k], c, 0.22, 16).slice(1)]);
 
-// The flat mark's geometry (ui/Mark.tsx viewBox 7.5 17.5 49 32) mapped from its DOM box on the
-// 1920 frame into world units at z 0 (1 unit ≈ 171.4 px with the deck camera).
+// The open-door mark's outline (ui/Mark.tsx, viewBox 0 0 128 128, path
+// `M74 100.66A38 38 0 1 0 54 100.66V66a10 10 0 0 1 20 0Z`): the disc rim (centre 64,64, r 38)
+// broken at the bottom by the doorway (x 54–74, round top r 10 at y 66). Sampled as an evenly
+// spaced polyline, mapped from the mark's DOM box on the 1920 frame into world units at z 0
+// (1 unit ≈ 171.4 px with the deck camera).
 const PX = 540 / (10 * Math.tan(THREE.MathUtils.degToRad(35 / 2)));
 type Box = { left: number; top: number; width: number };
 function markShape(box: Box) {
-  const k = box.width / 49;
-  const P = (x: number, y: number) => new THREE.Vector3((box.left + (x - 7.5) * k - 960) / PX, (540 - (box.top + (y - 17.5) * k)) / PX, 0);
-  const curve = new THREE.CurvePath<THREE.Vector3>();
-  curve.add(new THREE.CubicBezierCurve3(P(14, 42), P(18, 29), P(24, 23), P(32, 23)));
-  curve.add(new THREE.CubicBezierCurve3(P(32, 23), P(40, 23), P(46, 29), P(50, 42)));
-  return { curve, nodes: [P(14, 43.5), P(32, 23), P(50, 43.5)], r: (5.5 * k) / PX };
+  const k = box.width / 128;
+  const P = (x: number, y: number) => new THREE.Vector3((box.left + x * k - 960) / PX, (540 - (box.top + y * k)) / PX, 0);
+  const svg: [number, number][] = [];
+  const gap = Math.asin(10 / 38);                       // half-angle of the doorway at the rim
+  for (let j = 0; j <= 120; j++) {                       // rim: from the door's right jamb round to its left
+    const a = Math.PI / 2 + gap + (j / 120) * (2 * Math.PI - 2 * gap);
+    svg.push([64 + 38 * Math.cos(a), 64 + 38 * Math.sin(a)]);
+  }
+  for (let j = 1; j <= 12; j++) svg.push([54, 100.66 - (j / 12) * 34.66]);                    // left jamb up
+  for (let j = 1; j <= 16; j++) { const a = Math.PI + (j / 16) * Math.PI; svg.push([64 + 10 * Math.cos(a), 66 + 10 * Math.sin(a)]); } // round top
+  for (let j = 1; j <= 12; j++) svg.push([74, 66 + (j / 12) * 34.66]);                        // right jamb down
+  const curve = new THREE.CatmullRomCurve3(svg.map(([x, y]) => P(x, y)), true, "centripetal");
+  return { curve, jitter: (2.5 * k) / PX };
 }
 
 // ---------- point sprites: plain soft discs, normal blending, no glow ----------
@@ -128,16 +138,14 @@ function buildField(box: Box): Field {
     put(r() < 0.6 ? C.purple : C.soft, 0.03 + r() * 0.025, 0.25 + r() * 0.3,
       new THREE.Vector3(Math.cos(arm) * rad, y, Math.sin(arm) * rad));
   }
-  // Who flies into the mark: every person, plus a little dust; most along the arch, some on the nodes.
+  // Who flies into the mark: every person, plus a little dust, spread evenly along its outline.
   const dustIdx = Array.from({ length: DUST }, (_, d) => people + d).sort(() => r() - 0.5).slice(0, DUST_TO_ARCH);
   const goers = [...Array.from({ length: people }, (_, p) => p), ...dustIdx];
   const v = new THREE.Vector3();
   goers.forEach((id, gi) => {
     f.toArch[id] = 1;
-    const u = r(), onArch = u < 0.75;
-    if (onArch) mark.curve.getPointAt((gi * 0.618034) % 1, v);
-    else v.copy(mark.nodes[u < 0.83 ? 0 : u < 0.91 ? 1 : 2]);
-    const a = r() * Math.PI * 2, rr = Math.sqrt(r()) * mark.r * (onArch ? 0.45 : 0.9);
+    mark.curve.getPointAt((gi * 0.618034) % 1, v);
+    const a = r() * Math.PI * 2, rr = Math.sqrt(r()) * mark.jitter;
     v.x += Math.cos(a) * rr; v.y += Math.sin(a) * rr;
     f.arch.set([v.x, v.y, v.z], id * 3);
     f.delay[id] = r();
@@ -208,7 +216,7 @@ export function Galaxy({ step }: SlideProps) {
     if (s.t0 < 0) s.t0 = t;
     const convTo = step >= 2 ? 1 : 0;
     if (reducedMotion()) { s.pull = 1; s.conv = convTo; }
-    else { easing.damp(s, "pull", t - s.t0 > 0.2 ? 1 : 0, 0.5, dt); easing.damp(s, "conv", convTo, 0.32, dt); }
+    else { easing.damp(s, "pull", t - s.t0 > 0.2 ? 1 : 0, 0.5, dt); easing.damp(s, "conv", convTo, 0.42, dt); }
     const pull = s.pull, conv = s.conv;
 
     pts.m.uniforms.uPx.value = (state.size.height * state.viewport.dpr) / (2 * Math.tan(THREE.MathUtils.degToRad(35 / 2)));
@@ -253,7 +261,7 @@ export function Galaxy({ step }: SlideProps) {
         }
       }
       Pp[i3] = v.x; Pp[i3 + 1] = v.y; Pp[i3 + 2] = v.z;
-      AL[i] = f.toArch[i] ? f.alpha[i] * (1 - smooth((mix - 0.55) / 0.45)) : f.alpha[i] * (1 - conv * 0.6);
+      AL[i] = f.toArch[i] ? f.alpha[i] * (1 - smooth((mix - 0.85) / 0.15)) : f.alpha[i] * (1 - conv * 0.6);
     }
     pts.g.attributes.position.needsUpdate = true;
     pts.g.attributes.aAlpha.needsUpdate = true;
