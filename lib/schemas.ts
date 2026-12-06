@@ -121,6 +121,7 @@ export type VouchFields = z.infer<typeof VouchFields>;
 
 export const StepIdSchema = z.enum(["profile", "spec", "targets", "orbit", "notes", "rank", "messages", "fallback"]);
 export const RingSchema = z.enum(["linked", "org"]);
+export const SeenSchema = z.object({ name: z.string(), role: z.string().optional(), url: z.string(), quote: z.string(), why: z.enum(["org_check", "cap"]) }).strict();
 export const RelationSchema = z.enum([
   "cofounded", "worked_with", "same_team", "hosted", "guest_of",
   "coauthored", "sponsored", "collaborated", "invested_in", "mentored", "other",
@@ -248,6 +249,7 @@ export const RunEventSchema = z.discriminatedUnion("type", [
   ev({ type: z.literal("edge.added"), dId: z.string(), personId: z.string(), edge: EdgeSchema, via: z.string().optional(), depth: z.literal(2).optional() }),
   ev({ type: z.literal("deeper.started"), dIds: z.array(z.string()), around: z.array(z.string()), queries: z.number().int().min(0) }),
   ev({ type: z.literal("deeper.done"), added: z.number().int().min(0), paths: z.number().int().min(0), ms: z.number().min(0), partial: z.boolean().optional() }),
+  ev({ type: z.literal("person.seen"), dId: z.string(), seen: SeenSchema }),
   ev({ type: z.literal("person.suggested"), personId: z.string(), dId: z.string(), edgeId: z.string(), edge: EdgeSchema.optional() }),
   ev({ type: z.literal("people.merged"), into: z.string(), from: z.array(z.string()) }),
   ev({ type: z.literal("place.shared"), personId: z.string(), place: z.object({ name: z.string(), type: PlaceTypeSchema }).strict(),
@@ -272,6 +274,7 @@ type Mutual<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 export type _ContractChecks = [
   Assert<Equals<z.infer<typeof PersonSchema>, T.Person>>,
   Assert<Equals<z.infer<typeof EdgeSchema>, T.Edge>>,
+  Assert<Equals<z.infer<typeof SeenSchema>, T.Seen>>,
   Assert<Equals<z.infer<typeof TargetSpecSchema>, T.TargetSpec>>,
   Assert<Equals<z.infer<typeof TargetSchema>, T.Target>>,
   Assert<Equals<z.infer<typeof PathSchema>, T.Path>>,

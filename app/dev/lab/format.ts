@@ -42,6 +42,7 @@ export function summarize(e: RunEvent): string {
     case "edge.added":       return `${e.personId} → ${e.dId}: ${e.edge.relation}${e.via ? ` (via ${e.via})` : ""}`;
     case "deeper.started":   return `deeper around ${e.around.join(", ") || "nobody"} (${e.queries} searches)`;
     case "deeper.done":      return `deeper: ${e.added} added, ${e.paths} paths (${e.ms} ms${e.partial ? ", partial" : ""})`;
+    case "person.seen":      return `${e.seen.name} seen near ${e.dId} (unverified, ${e.seen.why})`;
     case "person.suggested": return `${e.personId} near ${e.dId} (we think you know them)`;
     case "people.merged":    return `${e.from.join(", ")} → ${e.into}`;
     case "place.shared":     return `${e.personId}: ${e.place.name} (${e.place.type})`;

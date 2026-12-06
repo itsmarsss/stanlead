@@ -62,6 +62,8 @@
 {"seq":61,"t":56000,"type":"stats","stats":{"pagesRead":38,"edgesVerified":17,"edgesRejected":6,"people":21,"ms":56000}}
 {"seq":62,"t":57200,"type":"person.near","dId":"lena-ortiz@lumen-skin","ring":"linked","person":{"id":"dana-wu@x","name":"Dana Wu","aliases":[],"handles":[],"urls":[],"headline":"Partnerships, Brightline Agency"},"edge":{"id":"e18","from":"lena-ortiz@lumen-skin","to":"dana-wu@x","relation":"worked_with","evidenceUrl":"https://brightline.example/clients","evidenceQuote":"Dana Wu worked with Lena Ortiz on Lumen Skin's first creator retreat","evidenceVia":"page","pageDate":"2024-02-18","confidence":0.8,"foundVia":["lead:D3:retreat"]}}
 {"seq":63,"t":58000,"type":"stats","stats":{"pagesRead":39,"edgesVerified":18,"edgesRejected":7,"people":22,"ms":58000}}
-{"seq":64,"t":60000,"type":"stats","stats":{"pagesRead":41,"edgesVerified":18,"edgesRejected":7,"people":22,"ms":60000}}
-{"seq":65,"t":61000,"type":"step.completed","step":"orbit","summary":"22 people around 3 targets (7 rejected)","ms":39380}
-{"seq":66,"t":61010,"type":"research.done","stats":{"pagesRead":41,"edgesVerified":18,"edgesRejected":7,"people":22,"ms":61010}}
+{"seq":64,"t":58100,"type":"person.seen","dId":"maya-lee@glow-recipe","seen":{"name":"Nora Vance","role":"Packaging Designer","url":"https://glowrecipe.example/about","quote":"Nora Vance redesigned the watermelon toner bottle for the spring line.","why":"org_check"}}
+{"seq":65,"t":58200,"type":"person.seen","dId":"maya-lee@glow-recipe","seen":{"name":"Theo Marsh","role":"Content Producer","url":"https://glowrecipe.example/about","quote":"Theo Marsh, Content Producer, films the weekly routine videos.","why":"cap"}}
+{"seq":66,"t":60000,"type":"stats","stats":{"pagesRead":41,"edgesVerified":18,"edgesRejected":7,"people":22,"ms":60000}}
+{"seq":67,"t":61000,"type":"step.completed","step":"orbit","summary":"22 people around 3 targets (7 rejected)","ms":39380}
+{"seq":68,"t":61010,"type":"research.done","stats":{"pagesRead":41,"edgesVerified":18,"edgesRejected":7,"people":22,"ms":61010}}

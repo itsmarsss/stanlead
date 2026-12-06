@@ -260,6 +260,7 @@ type RunEvent = { seq: number; t: number } & (
   | { type: "edge.added"; dId: string; personId: string; edge: Edge; via?: string; depth?: 2 }   // D43: a later edge for someone already near; D50: via/depth as above
   | { type: "deeper.started"; dIds: string[]; around: string[]; queries: number }  // D50
   | { type: "deeper.done"; added: number; paths: number; ms: number; partial?: boolean }   // D50: ends the /deeper stream
+  | { type: "person.seen"; dId: string; seen: Seen }                             // D60: an unverified name, listed only
   | { type: "person.suggested"; personId: string; dId: string; edgeId: string }   // "we think you know them"
   | { type: "people.merged"; into: string; from: string[] }
   | { type: "place.shared"; personId: string; place: { name: string; type: PlaceType }; aQuote: string; theirQuote: string; urls: string[] }   // D39
@@ -273,7 +274,9 @@ type RunEvent = { seq: number; t: number } & (
   | { type: "error"; step?: StepId; message: string; recoverable: boolean }
 );
 
-type DebugInfo = { tag: string; cache: boolean; ms?: number; model?: string; inTok?: number; outTok?: number; url?: string; query?: string };
+type DebugInfo = { tag: string; cache: boolean; ms?: number; model?: string; inTok?: number; outTok?: number; url?: string; query?: string; note?: string };
+// Step 4 tags every name the orbit model returned that gets neither a person.near nor a rejection:
+// "drop:<reason>" (no-name, no-quote, no-org-ring, cap, focal, is-a, no-full-name, dup), note = the name.
 ```
 
 | Event | Emitted by | What the UI does |
@@ -287,6 +290,7 @@ type DebugInfo = { tag: string; cache: boolean; ms?: number; model?: string; inT
 | `deeper.started` | go-deeper pass (D50) | "Looking one step further" state; `around` are the ring-1 people being expanded (their chips can pulse) |
 | `person.near` with `depth: 2` | go-deeper pass (D50) | A ring-2 chip, drawn outside `via`'s chip (its edge joins it to `via`); tappable like any chip |
 | `deeper.done` | go-deeper pass (D50) | Ends the pass and the `/deeper` stream: "{added} more people one step further out"; any `path.ranked` before it already replaced the results |
+| `person.seen` | step 4 (D60) | An unverified name (`Seen { name, role?, url, quote, why: "org_check" \| "cap" }`), at most 12 per target, once per name. The reducer keeps it in `seen[dId]`; the people list shows it last, "unverified · seen on {host}". Never a person, chip, edge, path or count. A tap calls `know-name` with `{ dId, name }` |
 | `person.suggested` | step 4 (A side) | The chip glows: "We think you know them" (with the A-side receipt) |
 | `people.merged` | step 4 / step 6 | Collapses duplicate chips; moves taps to the kept id |
 | `place.shared` | step 4 (D39) | A and this person share a checked place: a cue chip "You and Maya: Creator Week 2025" (not built yet; the reducer ignores it). Both quotes are on their pages. `snap.places.shared` holds the same entries |
