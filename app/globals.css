@@ -530,3 +530,141 @@ button.reply:hover { transform: none; box-shadow: none; background: #C6F51F; }
 .mini-back:hover:not(:disabled) { color: var(--g-ink); background: rgb(242 244 248 / .06); }
 .mini-back:disabled { opacity: 0; pointer-events: none; }
 @media (pointer: coarse) { .mini-back { height: 44px; } }
+
+/* ==== Run screens (orbit, results): the question screen's look carried through ====
+   Same graphite + grain backdrop, light text, glass panels with one hairline, no halftone,
+   no hard offset shadows. Done by re-pointing the tokens inside .run, plus a few overrides. */
+.run {
+  --bg: #101118; --surface: rgb(24 25 38 / .78); --ink: #F2F4F8; --muted: #9A9CB0; --line: rgb(242 244 248 / .1);
+  --soft: rgb(242 244 248 / .06); --accent: #6B5CFF; --accent-strong: #8577FF; --accent-soft: rgb(107 92 255 / .18);
+  --butter: rgb(107 92 255 / .35); --cream: rgb(24 25 38 / .9); --paper: #101118;
+  --ok: #4BE3A4; --ok-soft: rgb(48 255 180 / .1); --warn: #F5B25C; --warn-soft: rgb(245 178 92 / .12); --err: #FF6B6B;
+  --dot: rgb(242 244 248 / .2); --dot-soft: rgb(242 244 248 / .06);
+  --shadow: none; --shadow-lift: 0 12px 40px rgb(0 0 0 / .45);
+  position: relative; color: var(--ink); background: #101118; font-family: var(--font-body), system-ui, sans-serif;
+}
+/* The backdrop sits behind everything without forcing positions on the content (the top bar is
+   sticky, the dock and popovers fixed): its own stacking context, the backdrop at z -1. */
+.run { isolation: isolate; }
+.run > .mini-bg { z-index: -1; }
+.run-col { width: min(760px, 100% - 40px); margin: 0 auto; }
+.run-col-wide { width: min(1040px, 100% - 40px); }
+.run-h1 { font-size: clamp(28px, 4vw, 40px); font-weight: 500; letter-spacing: -.025em; line-height: 1.1; }
+.run-h2 { font-size: 20px; font-weight: 500; letter-spacing: -.01em; }
+.run .font-display { font-family: var(--font-body), system-ui, sans-serif; font-weight: 600; letter-spacing: -.01em; }
+.run .font-extrabold, .run .font-bold { font-weight: 600; }
+
+/* Panels: glass, one hairline, no halftone shadow. */
+.run .card, .run .card-raised { background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.run .card::before, .run .card-raised::before { display: none; }
+.run .skeleton { background-color: rgb(242 244 248 / .06); }
+.run .skeleton::after { background-image: none; }
+/* Halftone-era chunky borders and offset shadows go quiet. */
+.run [class*="border-[3px]"], .run [class*="border-[2.5px]"], .run .border-2.border-ink { border-width: 1px; border-color: var(--line); }
+.run [class*="_0_var(--ink)"], .run [class*="_0_var(--accent)"], .run [class*="var(--butter)"] { box-shadow: none; }
+.run .border-dashed { border-color: var(--line); }
+
+/* Buttons: light primary (mint on hover), hairline outline, quiet ghost. */
+.run .btn-primary { background: var(--ink); color: #101118; border: 0; box-shadow: none; }
+.run .btn-primary:hover:not(:disabled) { background: var(--g-mint); transform: none; }
+.run .btn-primary:disabled { opacity: .45; }
+.run .btn-outline { background: transparent; color: var(--ink); border: 1px solid rgb(242 244 248 / .18); box-shadow: none; }
+.run .btn-outline:hover { border-color: rgb(242 244 248 / .4); background: rgb(242 244 248 / .04); }
+.run .btn-ghost { color: var(--muted); }
+.run .btn-ghost:hover { color: var(--ink); background: rgb(242 244 248 / .06); }
+.run .bg-ink { color: #101118; }
+.run .bg-ink .text-muted { color: #4a4c5c; }
+.run input, .run textarea, .run select { color: var(--ink); }
+.run ::placeholder { color: rgb(242 244 248 / .35); }
+
+/* Top bar: transparent, blurred, one hairline; the goal is a quiet pill. */
+.run header.sticky { background: rgb(16 17 24 / .6); border-bottom: 1px solid var(--line); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+.run header.sticky button[title] { height: 44px; background: rgb(242 244 248 / .05); border: 1px solid var(--line); box-shadow: none; }
+.run header.sticky button[title]:hover { transform: none; border-color: rgb(242 244 248 / .22); }
+.run header.sticky button[title] > span:last-child { border: 0; background: rgb(242 244 248 / .1); color: var(--ink); }
+.run header .font-display.text-\[22px\] { font-size: 18px; }
+
+/* Fold: a quiet row that opens in place. */
+.fold { border: 1px solid var(--line); border-radius: 14px; background: rgb(24 25 38 / .55);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.fold > summary { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 16px 0 20px; cursor: pointer; list-style: none; border-radius: 14px; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary:hover { background: rgb(242 244 248 / .03); }
+.fold > summary:focus-visible { outline: 2px solid var(--g-indigo); outline-offset: 2px; }
+.fold-title { font-size: 15px; font-weight: 500; white-space: nowrap; }
+.fold-meta { min-width: 0; flex: 1; font-size: 14px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fold-chev { flex: none; color: var(--muted); transition: transform .3s var(--ease-out); }
+.fold[open] .fold-chev { transform: rotate(180deg); }
+.fold-body { padding: 0 20px 20px; animation: fold-in .35s var(--ease-out); }
+@keyframes fold-in { from { opacity: 0; transform: translateY(-6px); } }
+/* Panels inside a fold lose their own frame: the fold is the frame. */
+.fold-body .card, .fold-body .card-raised { background: none; border: 0; backdrop-filter: none; border-radius: 0; }
+.fold-body .card > .border-b:first-child { display: none; }        /* the card's own title repeats the fold's */
+
+/* The dock: the next action, pinned to the bottom on every size. */
+.run-dock { position: fixed; z-index: 30; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+  width: min(640px, calc(100% - 24px)); padding: 10px 10px 10px 18px; border-radius: 16px; border: 1px solid var(--line);
+  background: rgb(20 21 32 / .82); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: 0 16px 48px rgb(0 0 0 / .45); }
+.run-dock > div { max-width: none; }
+.run-dock .btn-primary { height: 48px; border-radius: 12px; }
+
+@media (max-width: 520px) {
+  .run-col, .run-col-wide { width: calc(100% - 32px); }
+  .fold-meta { display: none; }
+}
+@media (pointer: coarse) { .fold > summary { min-height: 56px; } }
+@media (prefers-reduced-motion: reduce) { .fold-body { animation: none; } .fold-chev { transition: none; } }
+
+/* Modal: a compact centred panel on a dim scrim; a bottom sheet on phones. */
+.modal-scrim { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 20px;
+  background: rgb(6 7 12 / .62); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); animation: mini-fade .2s ease-out; }
+.modal { width: min(480px, 100%); max-height: min(720px, calc(100dvh - 40px)); display: flex; flex-direction: column; overflow: hidden;
+  color: var(--ink); background: #171826; border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 24px 80px rgb(0 0 0 / .55);
+  animation: modal-in .32s var(--ease-out); }
+@keyframes modal-in { from { opacity: 0; transform: translateY(12px) scale(.98); } }
+.modal-head { display: flex; align-items: center; gap: 12px; padding: 18px 14px 14px 20px; border-bottom: 1px solid var(--line); }
+.modal-avatar { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 50%; font-size: 15px; font-weight: 600;
+  background: rgb(242 244 248 / .08); color: var(--ink); transition: background .25s, color .25s; }
+.modal-avatar.on { background: var(--g-mint); color: #101118; }
+.modal-x { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 10px; color: var(--muted); }
+.modal-x:hover { color: var(--ink); background: rgb(242 244 248 / .06); }
+.modal-body { display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; overflow-y: auto; }
+.modal-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 12px; border-radius: 10px;
+  font-size: 14px; background: var(--accent-soft); color: #C9C2FF; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; border-radius: 12px; background: rgb(242 244 248 / .05); border: 1px solid var(--line); }
+.seg button { display: flex; align-items: center; justify-content: center; gap: 8px; height: 44px; border-radius: 9px; font-size: 15px; color: var(--muted); transition: background .2s, color .2s; }
+.seg button:hover { color: var(--ink); }
+.seg button.on { background: var(--ink); color: #101118; }
+.seg kbd { font: 500 11px/1 var(--mono); padding: 2px 5px; border-radius: 4px; background: rgb(242 244 248 / .08); color: inherit; opacity: .7; }
+.seg button.on kbd { background: rgb(16 17 24 / .1); }
+.modal-field { display: flex; align-items: flex-start; gap: 8px; padding: 8px; border-radius: 12px; background: rgb(242 244 248 / .04); border: 1px solid var(--line); }
+.modal-field:focus-within { border-color: rgb(107 92 255 / .7); box-shadow: 0 0 0 3px rgb(107 92 255 / .18); }
+.modal-field textarea { flex: 1; min-height: 56px; resize: vertical; padding: 6px 4px; background: transparent; outline: none; font-size: 16px; line-height: 1.45; }
+.modal-sources > summary { cursor: pointer; font-size: 14px; list-style: none; display: inline-flex; gap: 4px; }
+.modal-sources > summary::-webkit-details-marker { display: none; }
+.modal-sources > summary::after { content: "›"; margin-left: 4px; transition: transform .2s; color: var(--muted); }
+.modal-sources[open] > summary::after { transform: rotate(90deg); }
+.modal-foot { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); }
+.modal .btn-primary { background: var(--ink); color: #101118; border: 0; box-shadow: none; }
+.modal .btn-primary:hover { background: var(--g-mint); }
+.modal .btn-ghost { color: var(--muted); }
+.modal .btn-ghost:hover { color: var(--ink); background: rgb(242 244 248 / .06); }
+@media (max-width: 560px) {
+  .modal-scrim { place-items: end stretch; padding: 0; }
+  .modal { width: 100%; max-height: 88dvh; border-radius: 18px 18px 0 0; padding-bottom: env(safe-area-inset-bottom); animation-name: sheet-in; }
+  @keyframes sheet-in { from { transform: translateY(100%); } }
+}
+@media (prefers-reduced-motion: reduce) { .modal, .modal-scrim { animation: none; } }
+/* Checked-source chips: light mint text on the dark tint (the light theme's dark green is unreadable here). */
+.run .text-\[\#14532D\] { color: #7CF0C0; }
+.run .bg-ok-soft { background-color: rgb(48 255 180 / .1); }
+/* Paths fold too: only the chosen one shows its receipts and why; the others are one compact row. */
+.run article[data-path] { background: var(--surface); border-color: var(--line); backdrop-filter: blur(14px); padding: 18px 20px;
+  transition: border-color .25s, background .25s; }
+.run article[data-path]:hover { border-color: rgb(242 244 248 / .22); }
+.run article[data-path]:has([aria-pressed="true"]) { border-color: rgb(107 92 255 / .65); background: rgb(30 29 52 / .8); }
+.run article[data-path]:not(:has([aria-pressed="true"])) > :not(:first-child) { display: none; }
+.run article[data-path] h3 button { font-size: 20px; font-weight: 500; }
+.run article[data-path]:has([aria-pressed="true"]) > :not(:first-child) { animation: fold-in .35s var(--ease-out); }
+.fold-chev { margin-left: auto; }
