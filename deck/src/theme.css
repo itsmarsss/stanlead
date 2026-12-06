@@ -54,7 +54,7 @@ body { background: var(--night); color: var(--navy); font-family: var(--sans); o
 
 /* Persistent chrome (deck/Deck.tsx): slide number + section top-left, wordmark top-right.
    Quiet, never animated. Slides keep clear of the top 120 px band. */
-.chrome { position: absolute; left: 144px; right: 144px; top: 52px; display: flex; justify-content: space-between;
+.chrome { position: absolute; left: 144px; right: 144px; top: 64px; display: flex; justify-content: space-between;
   font-family: var(--sans); font-size: 22px; font-weight: 500; color: var(--muted); pointer-events: none; z-index: 6; }
 .chrome b { font-weight: 600; color: var(--navy); margin-right: 18px; font-variant-numeric: tabular-nums; }
 .chrome span:last-child { font-weight: 700; color: var(--navy); letter-spacing: -.01em; }
