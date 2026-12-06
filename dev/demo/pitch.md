@@ -149,6 +149,8 @@ Source: run snapshot, `paths[0].orgEvidence`: Paul Nuschke's LinkedIn post, "Wor
 
 Source: `cards` row `zcbf-LQGr0` (status `vouched`), `vouches` row (level `intro`, audio recorded). After the re-pin the card id changes only if the path changes; [CHECK the card opens with the vouch from the re-pinned run's results].
 
+**Vouch text (Text Bridge runs only):** the demo run was started on the web, so a vouch sends no text. If you rehearse a Text Bridge run instead, the vouch texts the presenter's phone at once ("Nicolas just vouched for you (intro). Send Leonice this: …/c/{id}"): keep the phone unmuted. Each level texts once per card, so rehearse on a copy or vouch at another level first and flip to Intro live.
+
 ### 2:15 · Text Bridge: a judge texts it (25 s, then it runs on)
 
 **Screen:** hand a judge their own phone (or the stage phone) with [BRIDGE TEXT ADDRESS] on a card. **Default: our simulated phone at `/dev/phone`.** Real iMessage only if the BlueBubbles smoke test passed.
