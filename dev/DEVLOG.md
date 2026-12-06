@@ -15,6 +15,12 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: backend lab at /dev/lab
+**Did:** a dev-only page (ALLOW_MOCK=1) to exercise the backend end to end without the real UI: run form (goal, links, name, about, known names, Live), raw event feed (debug behind a toggle), targets with each orbit's receipts and Know well / Know a bit / Untap, stats, rejected, places, known names from the snapshot, then paths, both message styles, talking points, lint notes, the earn-a-link plan and Create Path Card with the card JSON. It runs on the real client reducer (`app/state.ts`) and `lib/client/api.ts`, plus `GET /api/run/:id` every 4 s while streaming. `?mock=1&go=1` plays the fixture.
+**Broke / learned:** the real client's `startRun` has no `knows`, so the lab posts `/api/run` through `streamEvents` with the same body plus `knows`. Headless `--screenshot` / `--dump-dom` fire before React hydrates; a CDP script that waits works.
+
+---
+
 ## Sun Dec 6 — Mars + Claude: one ask, links as the evidence tells them (D38 fourth follow-up)
 **Did:** fixed live round five's message findings. New lint rules with code repairs: `double_ask` (cut at ", and would you…" / "in return"), `overstated_link` (no collaboration / working relationship the edge, D's own hook or A's note doesn't state; the clause or point goes), `stale_recent` ("recently" only within 90 days), `hook_kind` (no job-ad opener), `sign_off` (A's name added), `b_third_person` (B's name in B's forward becomes "me"), `parens`; `hook_year` from 6 months. The prompt gets each link's `says` sentence and a LINKS line, RECENT / JOB AD / TAGGED hook marks, and `newestHook` skips job ads and tags. The plan prompt dates old sources with their year and makes every step act toward the target. The why ends in one of three phrasings or not at all, and says "large organisation" only for a big-named weakOrg org.
 **Numbers:** offline, the recorded a2/b2/c2/d2 sets now raise 2 `double_ask`, 3 `overstated_link`, 1 `stale_recent`, 1 `hook_kind`, 2 `sign_off`, 1 `b_third_person`; `repairMessages` clears all but `hook_kind` (regeneration only). Live, 7 strong calls (c2 Maggie and Sherlyn, d2 Jüri, one why call): all three sets lint clean, Maggie opens on the Dec 2025 brand trip with its year instead of the job ad, no "recently", "collaboration" or "working relationship", one ask each. Tests 861 → 875.
