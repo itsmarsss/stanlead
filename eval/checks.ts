@@ -256,8 +256,6 @@ export function outputChecks(snap: RunSnapshot, pageText: PageText): CheckResult
   return [
     checkEdges(snap, pageText), checkOrgEvidence(snap, pageText), checkTargets(snap, pageText),
     checkHooks(snap, pageText), checkTalkingPoints(snap), checkFallback(snap), checkFallbackQuality(snap), checkCards(snap),
-    checkMessageNames(snap),
-    checkHooks(snap, pageText), checkTalkingPoints(snap), checkFallback(snap), checkCards(snap),
     checkPlaces(snap, pageText), checkMessageNames(snap),
   ];
 }
