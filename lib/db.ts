@@ -186,6 +186,14 @@ CREATE TABLE IF NOT EXISTS verified_phones (
   verified_at INTEGER
 );
 
+-- D67: the phone is the identity. Her name, as she gave it in "Add your links"; her links are the
+-- web: keys aliased to her phone (owner_aliases).
+CREATE TABLE IF NOT EXISTS owner_profiles (
+  owner_key TEXT PRIMARY KEY,
+  name TEXT,
+  updated_at INTEGER
+);
+
 -- D64: numbers that texted STOP (or Pingram reported unsubscribed). StanLead never texts them.
 CREATE TABLE IF NOT EXISTS sms_optouts (
   handle TEXT PRIMARY KEY,
@@ -237,7 +245,7 @@ export function migrate(conn: Database.Database): void {
 // connection opened under an older schema is migrated again on its next use.
 const SCHEMA = JSON.stringify([MIGRATIONS, KNOWN_PEOPLE_COLUMNS, LI_PEOPLE_COLUMNS, "runs.owner_key"]);
 
-export const TABLES = ["kv", "runs", "run_events", "cards", "vouches", "conversations", "inbound_messages", "known_people", "crm_evidence", "crm_nudges", "li_people", "li_links", "li_jobs", "owner_aliases", "sms_optouts", "sms_chats", "otp_codes", "sessions", "verified_phones"] as const;
+export const TABLES = ["kv", "runs", "run_events", "cards", "vouches", "conversations", "inbound_messages", "known_people", "crm_evidence", "crm_nudges", "li_people", "li_links", "li_jobs", "owner_aliases", "sms_optouts", "sms_chats", "otp_codes", "sessions", "verified_phones", "owner_profiles"] as const;
 
 // Next dev hot reload re-evaluates modules; keeping the connection on globalThis avoids
 // opening a new one (and re-running migrations) on every edit.
@@ -758,6 +766,23 @@ export function putAlias(alias: string, canonical: string, now = Date.now()): vo
     conn.prepare("DELETE FROM owner_aliases WHERE alias = ?").run(canonical);
     conn.prepare("INSERT INTO owner_aliases (alias, canonical, created_at) VALUES (?, ?, ?) ON CONFLICT(alias) DO UPDATE SET canonical = excluded.canonical").run(alias, canonical, now);
   })();
+}
+
+/** Unlinks one identity (D67: she removed a link). What was merged from it stays in her network. */
+export function deleteAlias(alias: string, canonical: string): boolean {
+  return db().prepare("DELETE FROM owner_aliases WHERE alias = ? AND canonical = ?").run(alias, canonical).changes > 0;
+}
+
+/** Her own name as she gave it (D67), or undefined. */
+export function getOwnerName(ownerKey: string): string | undefined {
+  const r = db().prepare("SELECT name FROM owner_profiles WHERE owner_key = ?").get(ownerKey) as { name: string | null } | undefined;
+  return r?.name ?? undefined;
+}
+
+/** Sets (or, with undefined, clears) her name. */
+export function putOwnerName(ownerKey: string, name: string | undefined, now = Date.now()): void {
+  db().prepare("INSERT INTO owner_profiles (owner_key, name, updated_at) VALUES (?, ?, ?) ON CONFLICT(owner_key) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at")
+    .run(ownerKey, name ?? null, now);
 }
 
 /**

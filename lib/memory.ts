@@ -55,10 +55,10 @@ export function ownerKeyFor(x: Profile | { handle: string }): string | undefined
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
- * The owner key for the CRM's `owner` claim (D51): the user's own link, keyed exactly as a run
- * keys its profile's first link ("https://github.com/itsmarsss" and "github.com/itsmarsss" are
- * both "web:github.com/itsmarsss"), or a Text StanLead handle (phone or iMessage email). A claim,
- * not a login (issue #119). Anything else is undefined. Pure: no alias lookup (ownerKeyForClaim).
+ * The key of a link she adds to her identity (D67), keyed exactly as a run keys its profile's first
+ * link ("https://github.com/kay" and "github.com/kay" are both "web:github.com/kay"), or of a Text
+ * StanLead handle (phone or iMessage email). Anything else is undefined. Pure: no alias lookup.
+ * Never an owner by itself: only a session is (lib/auth/session.ts ownerFrom).
  */
 export function claimKey(owner: string): string | undefined {
   const o = owner.trim();
@@ -68,15 +68,6 @@ export function claimKey(owner: string): string | undefined {
   if (!link) return undefined;
   try { if (!new URL(link).hostname.includes(".")) return undefined; } catch { return undefined; }
   return profileKey({ name: "", links: [link] });
-}
-
-/**
- * The owner key every route uses: the claim's key (claimKey), or the key it is linked to when she
- * said that link is also her (D57), so her GitHub and her LinkedIn read and write one network.
- */
-export function ownerKeyForClaim(owner: string): string | undefined {
-  const k = claimKey(owner);
-  return k && canonicalOwner(k);
 }
 
 // normName plus the org when known, so namesakes at different orgs stay apart. With the owner's

@@ -28,7 +28,7 @@ export const RESULT_CHARS = 3_500;
 export const RECENT_RUNS = 5;
 
 export const ChatBody = z.object({
-  owner: z.string().trim().min(1).max(300),
+  owner: z.string().max(300).optional(),   // ignored (D67): the session is the owner
   name: z.string().trim().max(100).optional(),
   chatId: z.string().trim().min(1).max(80),
   message: z.string().trim().min(1).max(2000),
@@ -38,7 +38,7 @@ export const ChatBody = z.object({
 export type ChatBody = z.infer<typeof ChatBody>;
 
 export const ToolResultBody = z.object({
-  owner: z.string().trim().min(1).max(300),
+  owner: z.string().max(300).optional(),   // ignored (D67): the session is the owner
   callId: z.string().trim().min(1).max(80),
   ok: z.boolean(),
   result: z.record(z.unknown()).optional(),
@@ -81,8 +81,8 @@ export type ChatDeps = {
 
 export type ChatCtx = {
   ownerKey: string;
-  /** The owner claim as the extension sent it (their link). */
-  owner: string;
+  /** The links on her phone identity (D67), a run's `links` when she starts one from the chat. */
+  links: string[];
   name?: string;
   linkedin: boolean;
   /** D66: the turn came in as a text message (lib/messaging/agent-sms.ts). */

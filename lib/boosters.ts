@@ -249,13 +249,13 @@ export type RouteResult = { status: number; body: unknown };
 const isTarget = (h: RunHandle, dId: string) => h.snap.targets.some(t => t.person.id === dId);
 
 /** POST /api/run/:id/know-name, minus the HTTP plumbing: on proof the person is also tapped (closeness 2). */
-export async function knowNameRoute(h: RunHandle, body: KnowNameBody, signal?: AbortSignal): Promise<RouteResult> {
+export async function knowNameRoute(h: RunHandle, body: KnowNameBody, signal?: AbortSignal, opts: { remember?: boolean } = {}): Promise<RouteResult> {
   if (!isTarget(h, body.dId)) return { status: 404, body: { error: `Unknown target: ${body.dId}` } };
   if (!tapsOpen(h)) return { status: 409, body: { error: tapsClosedReason(h) } };
   try { requireEnv("SEARCH_API_KEY"); } catch (e) { return { status: 503, body: { error: (e as Error).message } }; }
   const r = await knowName(h, body.dId, body.name, signal);
   if (!r.ok) return { status: 200, body: r };
-  const tap = applyKnow(h, { personId: r.person.id, closeness: 2 });   // saves the snapshot
+  const tap = applyKnow(h, { personId: r.person.id, closeness: 2 }, opts);   // saves the snapshot
   if (!tap.ok) return { status: tap.status, body: { error: tap.error } };
   const know = h.snap.knows[r.person.id];
   return { status: 200, body: { ok: true, person: r.person, near: r.near, know, events: r.events } };

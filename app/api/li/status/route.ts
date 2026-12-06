@@ -1,10 +1,10 @@
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-import { badOwner, preflight, withCors } from "@/lib/crm-http";
+import { preflight, withCors } from "@/lib/crm-http";
 import { guard } from "@/lib/http";
 import { status } from "@/lib/li-graph";
-import { ownerFrom } from "@/lib/auth/session";
+import { ownerFrom, signIn } from "@/lib/auth/session";
 
 // GET ?owner=… (D56) → { people: { 1, 2, 3 }, links, lastSync?, lastIndex?, queued, running,
 // jobs: JobView[] (waiting or running), recent: JobView[] (last 5 finished) }. A JobView carries
@@ -13,8 +13,8 @@ import { ownerFrom } from "@/lib/auth/session";
 export async function GET(req: Request) {
   const limited = guard(req, "crm");
   if (limited) return withCors(req, limited);
-  const owner = ownerFrom(req, new URL(req.url).searchParams.get("owner") ?? "");
-  if (!owner) return withCors(req, badOwner());
+  const owner = ownerFrom(req);
+  if (!owner) return withCors(req, signIn());
   return withCors(req, Response.json(status(owner)));
 }
 
