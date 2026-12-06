@@ -163,14 +163,7 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
     <form ref={stage} className="mini" onSubmit={e => { e.preventDefault(); go(); }} noValidate>
       <MiniBackdrop />
       <div className="mini-col" key={stepKey} data-dir={s.dir}>
-        <p className="mini-steps" aria-label={`Step ${s.index + 1} of ${INPUT_STEPS.length}`}>
-          {INPUT_STEPS.map((st, i) => (
-            <button key={st.id} type="button" disabled={i > s.furthest || i === s.index} aria-current={i === s.index ? "step" : undefined}
-              aria-label={`Step ${i + 1}: ${COPY[st.id].short}`} onClick={() => move({ type: "jump", index: i })}
-              className={i === s.index ? "on" : i < s.index ? "done" : i <= s.furthest ? "seen" : ""} />
-          ))}
-          <span className="mini-steps-n">{s.index + 1}/{INPUT_STEPS.length}</span>
-        </p>
+
         <h2 id={lineId} className="mini-q">{plain}</h2>
         <div data-composer className={`mini-field ${errClass}`}>
           {step.id === "goal" ? (
@@ -209,6 +202,13 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
             <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden><path d="M4 10h11M11 5l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </button>
         </div>
+        <p className="mini-steps" aria-label={`Step ${s.index + 1} of ${INPUT_STEPS.length}`}>
+          {INPUT_STEPS.map((st, i) => (
+            <button key={st.id} type="button" disabled={i > s.furthest || i === s.index} aria-current={i === s.index ? "step" : undefined}
+              aria-label={`Step ${i + 1}: ${COPY[st.id].short}`} onClick={() => move({ type: "jump", index: i })}
+              className={i === s.index ? "on" : i < s.index ? "done" : i <= s.furthest ? "seen" : ""} />
+          ))}
+        </p>
         <p className="mini-err" role="alert">{s.error ?? ""}</p>
       </div>
     </form>

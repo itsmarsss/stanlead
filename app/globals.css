@@ -450,3 +450,8 @@ button.reply:hover { transform: none; box-shadow: none; background: #C6F51F; }
               radial-gradient(16% 13% at 50% 78%, rgb(48 255 180 / .08), transparent 70%); }
 @keyframes mini-orbit { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .mini-spin { animation: none; } }
+/* The step bar sits under the field, as wide as it: one segment per step, the current one filled. */
+.mini-steps { display: flex; gap: 6px; margin: 14px 0 0; }
+.mini-steps button { flex: 1; width: auto; height: 3px; }
+.mini-steps button.on { width: auto; }
+.mini-q { margin-bottom: 32px; }
