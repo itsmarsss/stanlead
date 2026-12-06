@@ -38,6 +38,24 @@ async function liveRun() {
 }
 
 describe("replay", () => {
+  it("a run with only a link reads A's name, and its replay has the same name (D48)", async () => {
+    fakeNet(world);
+    const src = createRun({ links: PROFILE.links }, GOAL);
+    expect(src.snap.people.a!.name).toBe("You");
+    await src.phase1Done;
+    expect(src.snap.profile.name).toBe("Kay Brooks");
+    expect(src.snap.people.a!.name).toBe("Kay Brooks");
+    tap(src);
+    await phase2(src);
+    expect(src.snap.status).toBe("completed");
+    fakeNet(world);
+    const h = (await startOrReplay({ profile: { links: PROFILE.links }, goal: GOAL }))!;
+    expect(h.snap.sourceRunId).toBe(src.snap.id);
+    await h.phase1Done;
+    expect(h.snap.profile.name).toBe("Kay Brooks");
+    expect(h.snap.people.a!.name).toBe("Kay Brooks");
+  });
+
   it("auto mode replays a completed run: phase 1 and the same taps' phase 2, with zero network calls", async () => {
     const src = await liveRun();
     const net = fakeNet(world);
