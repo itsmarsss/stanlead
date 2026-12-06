@@ -21,6 +21,7 @@ import {
 } from "../handles";
 import { llm } from "../llm";
 import { indexFor } from "../people";
+import { samePlace, schoolIn, schoolOf } from "../places";
 import { profilePrompt, type ProfileOut } from "../prompts/profile";
 import { domainOf } from "../search";
 import type { Offer, OfferKind, Page, RunSnapshot, StyleSource } from "../types";
@@ -63,6 +64,7 @@ async function run(ctx: StepCtx) {
   const fromPages = codeSamples(pages, store);
   const base = {
     ...snap.normalized!, aliases: storeName, handles: handlesFromUrls(own), bookingUrl: pickBookingUrl(own),
+    isCreator: isCreatorOf(own, [snap.profile.about ?? "", snap.goal]),
     ...(platforms.length ? { platforms } : {}), ...(offers.length ? { offers, ...audienceOf("", offers) } : {}),
     ...samplesOf(fromPages),
   };
@@ -104,11 +106,55 @@ async function run(ctx: StepCtx) {
     },
     aliases: unique([...storeName, ...out.aliases].filter(a => a.trim() && a.trim().toLowerCase() !== snap.profile.name.trim().toLowerCase())),
     orgs: unique(out.orgs.filter(Boolean)),
-    isCreator: out.isCreator,
+    isCreator: isCreatorOf(own, [snap.profile.about ?? "", snap.goal, out.aboutA]),
     ...samplesOf([...fromModel, ...fromPages, ...fromPosts]),
     ...world(out, platforms),
     ...(store ? storeFields(out, offers, store, pageTexts) : {}),
   });
+  seedSchools(ctx, out.schools ?? [], readable);
+}
+
+// Platforms where a handle means A publishes to an audience (GitHub, X and Medium don't, alone).
+const CONTENT_PLATFORMS = new Set(["YouTube", "TikTok", "Instagram", "Twitch", "Substack"]);
+const CREATOR_WORDS = /\b(audiences?|followers?|subscribers?|creators?|content|influencers?|brand deals?|sponsors?(hips?)?)\b/i;
+
+/**
+ * Is A a creator? Code decides (D45 follow-up), never the model: live, a Waterloo CS student with
+ * only a GitHub link came back `isCreator: true`. A creator has a home for an audience among A's
+ * own links (a link-in-bio page or Stan Store, or a profile handle on a content platform) AND
+ * A's words (the about line, the goal, the model's summary of A's pages) talk about an audience,
+ * followers, content or being a creator. A developer with a GitHub link is not one.
+ */
+export function isCreatorOf(own: string[], words: string[]): boolean {
+  const home = own.some(u => isLinkInBio(u) || (!!handleFromUrl(u) && platformsFromUrls([u]).some(p => CONTENT_PLATFORMS.has(p))));
+  return home && words.some(w => CREATOR_WORDS.test(w));
+}
+
+const MAX_MENTION = 300;
+
+/**
+ * A's schools as A's own places (D39 follow-up 2), so a target's checked place whose quote names
+ * the school becomes shared ground. Only a school A's about line or one of A's pages names, the
+ * quote being that text; it is labelled as A's own words (fromProfile, url ""), never a public
+ * source, and the target's side must still be a checked quote on their page.
+ */
+function seedSchools(ctx: StepCtx, schools: string[], pages: Read[]) {
+  const about = ctx.snap.profile.about?.trim() ?? "";
+  for (const name of unique(schools)) {
+    const quote = mentionOf(name, about) ?? pages.map(p => mentionOf(name, p.page.text)).find(q => q !== undefined);
+    if (!quote) continue;
+    const list = ((ctx.snap.places ??= { found: {}, shared: [] }).found.a ??= []);
+    if (list.some(p => p.fromProfile && samePlace(p, { name, type: "school" }))) continue;
+    list.push({ name, type: "school", quote, url: "", fromProfile: true });
+  }
+}
+
+// The line of `text` that names the school (its own words, or the alias table's), or undefined.
+function mentionOf(name: string, text: string): string | undefined {
+  const school = schoolOf(name);
+  const names = (line: string) => line.toLowerCase().includes(name.toLowerCase()) || (!!school && schoolIn(line)?.school === school);
+  const line = text.split("\n").map(l => l.trim()).find(l => l && names(l));
+  return line ? line.slice(0, MAX_MENTION) : undefined;
 }
 
 // Code's samples from the pages already read: the store's bio and descriptions, and first-person

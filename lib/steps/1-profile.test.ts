@@ -4,7 +4,7 @@ import type { RunEvent } from "../events";
 import { makeTestCtx } from "../testing/ctx";
 import { htmlPage } from "../testing/fakeFetch";
 import { fakeNet, resetNet, stubKeys } from "../testing/fakeNet";
-import { platformsFromUrls, profile } from "./1-profile";
+import { isCreatorOf, platformsFromUrls, profile } from "./1-profile";
 
 beforeEach(() => stubKeys());
 afterEach(() => resetNet());
@@ -306,5 +306,43 @@ describe("step 1 · profile", () => {
   it("reads A's platforms from the hosts of A's own links, in code (D39)", () => {
     expect(platformsFromUrls(["https://www.youtube.com/@kaybeauty", "https://youtu.be/x", "https://www.tiktok.com/@kay", "https://stan.store/kay", "nope"]))
       .toEqual(["YouTube", "TikTok"]);
+  });
+});
+
+describe("isCreator is decided in code (D45 follow-up)", () => {
+  const GH = "https://github.com/itsmarsss";
+
+  it("a CS student with only a GitHub link is not a creator; a creator with a store or channel is", () => {
+    // The real demo run: the model said true for this profile.
+    expect(isCreatorOf([GH], ["Waterloo CS/BBA double degree student", "Get a 20-minute chat with a product manager at Shopify"])).toBe(false);
+    expect(isCreatorOf([GH], ["I make content about TypeScript"])).toBe(false);                     // no home for an audience
+    expect(isCreatorOf(["https://linktr.ee/kaybeauty"], ["beauty creator, 40k on YouTube"])).toBe(true);
+    expect(isCreatorOf(["https://stan.store/kaybeauty"], ["", "get a skincare brand deal"])).toBe(true);
+    expect(isCreatorOf(["https://youtube.com/@kaybeauty"], ["40k subscribers who love skincare"])).toBe(true);
+    expect(isCreatorOf(["https://youtube.com/@kaybeauty"], ["Software engineer"])).toBe(false);   // a channel, but no audience words
+    expect(isCreatorOf(["https://youtube.com/watch?v=abc"], ["creator"])).toBe(false);            // a video link isn't a handle
+  });
+
+  it("step 1 ignores the model's isCreator and keeps A's school as A's own place", async () => {
+    const page = htmlPage("itsmarsss (Kenny Ro) · GitHub", ["Kenny Ro builds Chrome extensions and Discord bots."]);
+    const net = fakeNet({ pages: { [GH]: page }, llm: () => ({
+      aboutA: "Kenny Ro is a Waterloo CS/BBA double degree student.", goal: { intent: "PM chat", domain: "product management", constraints: [] },
+      aliases: [], orgs: [], isCreator: true, styleSamples: [], schools: ["Waterloo"],
+    }) });
+    const { ctx } = makeTestCtx({ profile: { name: "Kenny Ro", about: "Waterloo CS/BBA double degree student", links: [GH] }, goal: "Get a 20-minute chat with a product manager at Shopify" }, { step: "profile" });
+    await profile.run(ctx);
+    expect(net.llm).toHaveLength(1);
+    expect(net.llm[0].prompt).not.toContain("isCreator");
+    expect(ctx.snap.normalized).toMatchObject({ isCreator: false, schools: ["Waterloo"] });
+    expect(ctx.snap.places?.found.a).toEqual([{ name: "Waterloo", type: "school", quote: "Waterloo CS/BBA double degree student", url: "", fromProfile: true }]);
+  });
+
+  it("a school neither A's about line nor A's pages name is not kept", async () => {
+    fakeNet({ pages: { [GH]: htmlPage("itsmarsss · GitHub", ["Kenny Ro builds Chrome extensions and Discord bots."]) }, llm: () => ({
+      aboutA: "", goal: { intent: "", domain: "", constraints: [] }, aliases: [], orgs: [], styleSamples: [], schools: ["Stanford"],
+    }) });
+    const { ctx } = makeTestCtx({ profile: { name: "Kenny Ro", about: "CS student", links: [GH] }, goal: "PM chat" }, { step: "profile" });
+    await profile.run(ctx);
+    expect(ctx.snap.places?.found.a ?? []).toEqual([]);
   });
 });
