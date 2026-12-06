@@ -180,7 +180,11 @@ export async function extractPage(ctx: StepCtx, focal: Focal, page: Page, o: Pag
     prompt: orbitPrompt.build({ focal, allowOrgRing: o.allowOrgRing, url: page.url, date: page.date, text: page.text }),
   }, ctx.run);
   if (!out || ctx.signal.aborted) return;
-  const people = out.people.filter(p => p.name.trim() && p.quote.trim());
+  const people: Extracted[] = [];
+  for (const p of out.people) {
+    if (p.name.trim() && p.quote.trim()) people.push(p);
+    else drop(ctx, page, p.name.trim() ? "no-quote" : "no-name", p.name);
+  }
   const orgRing = o.allowOrgRing && focal.id !== "a" && !!focal.org;
   // A roster line ("Vishu Mahajan, Head of Design") that never names the focal person proves a
   // colleague, not a link: it goes to the org-ring check, or is rejected where there's no org ring.
@@ -188,7 +192,11 @@ export async function extractPage(ctx: StepCtx, focal: Focal, page: Page, o: Pag
   for (const p of people.filter(p => p.ring === "linked")) (rosterNotLink(p.quote, p.name, focal, page) ? listed : linked).push(p);
   for (const p of orgRing ? [] : listed) reject(ctx, { url: page.url, from: focal.id, to: p.name.trim(), quote: p.quote, reason: "name_missing" }, page.text, refOf(focal), { name: p.name.trim(), aliases: p.handle?.trim() ? [p.handle.trim()] : [] });
   const routed = listed.map(p => ({ ...p, ring: "org" as const, relation: "other" }));
-  const org = orgRing ? capOrg([...people.filter(p => p.ring === "org"), ...routed], ctx.snap.spec?.roles) : [];
+  const orgListed = people.filter(p => p.ring === "org");
+  if (!orgRing) for (const p of orgListed) drop(ctx, page, "no-org-ring", p.name);
+  const pool = orgRing ? [...orgListed, ...routed] : [];
+  const org = capOrg(pool, ctx.snap.spec?.roles);
+  for (const p of pool) if (!org.includes(p)) drop(ctx, page, "cap", p.name);
   const author = ownVoice(page) ? pageAuthorMatch(page, { ...refOf(focal), handles: focal.handles, urls: focal.urls ?? [] }) : null;
   for (const p of linked) onLinked(ctx, focal, page, p, o.foundVia, about, author, o.ring2);
   for (const p of org) onOrg(ctx, focal, page, o.foundVia, p);
@@ -297,6 +305,17 @@ export function notAName(name: string, handle?: string): boolean {
   return normName(name) === "" || (!handle && !isPersonName(name));
 }
 
+export type DropReason = "no-name" | "no-quote" | "no-org-ring" | "cap" | "focal" | "is-a" | "no-full-name" | "dup";
+
+/**
+ * Orbit coverage fix 1: a name the orbit model returned that leaves with neither a person.near nor
+ * a rejection says why in the debug feed (tag "drop:<reason>"), so a thin run shows where its
+ * names went. Debug only; nothing else changes.
+ */
+function drop(ctx: StepCtx, page: Page, reason: DropReason, name: string) {
+  ctx.run.emit({ type: "debug", kind: "page", detail: { tag: `drop:${reason}`, cache: false, url: page.url, note: name.trim() } });
+}
+
 function dropNotAName(ctx: StepCtx, page: Page, name: string, handle?: string): boolean {
   if (!notAName(name, handle)) return false;
   ctx.run.emit({ type: "debug", kind: "page", detail: { tag: "skip:not-a-name", cache: false, url: page.url, note: name } });
@@ -306,7 +325,9 @@ function dropNotAName(ctx: StepCtx, page: Page, name: string, handle?: string): 
 function onLinked(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, foundVia: string[], about = true, author: AuthorMatch | null = null, ring2?: PageOpts["ring2"]) {
   const name = p.name.trim();
   const handle = p.handle?.trim() || undefined;
-  if (isFocal(focal, name) || dropNotAName(ctx, page, name, handle) || (!hasFullName(name) && !handle)) return;
+  if (isFocal(focal, name)) return drop(ctx, page, "focal", name);
+  if (dropNotAName(ctx, page, name, handle)) return;
+  if (!hasFullName(name) && !handle) return drop(ctx, page, "no-full-name", name);
   const fRef = refOf(focal);
 
   // A on a target's page: an A–D link, shown as "We think you know them" on D itself.
@@ -318,10 +339,12 @@ function onLinked(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, foundVia
     const byA = ok.ok ? null : byOther(page, pa.quote, a, fRef);
     if (!ok.ok && !byA) { reject(ctx, { url: page.url, from: focal.id, to: "a", quote: pa.quote, reason: ok.reason }, page.text, fRef, refOf(a)); return; }
     const edge = storeLink(ctx, focal, "a", pa, page, foundVia, byA, ok.ok ? ok.authorMatch : undefined);
-    if (edge) { ctx.snap.aLinked[focal.id] ??= edge.id; suggestFor(ctx, focal.id); }
+    if (!edge) return drop(ctx, page, "dup", name);
+    ctx.snap.aLinked[focal.id] ??= edge.id;
+    suggestFor(ctx, focal.id);
     return;
   }
-  if (focal.id === "a" && isA(ctx, name, handle)) return;
+  if (focal.id === "a" && isA(ctx, name, handle)) return drop(ctx, page, "is-a", name);
 
   const pRef: NameRef = { name, aliases: handle ? [handle] : [] };
   p = widen(p, page, [fRef, pRef]);
@@ -338,13 +361,16 @@ function onLinked(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, foundVia
     name, ...(handle ? { handle } : {}), ...(p.role ? { role: p.role } : {}), ...(p.org ? { org: p.org } : {}),
     url: page.url, quote: p.quote,
   });
-  if (pid === focal.id) return;
-  if (pid === "a") { if (focal.id !== "a") onLinked(ctx, focal, page, { ...p, name: ctx.snap.people.a.name }, foundVia, about, author, ring2); return; }
+  if (pid === focal.id) return drop(ctx, page, "focal", name);
+  if (pid === "a") {
+    if (focal.id === "a") return drop(ctx, page, "is-a", name);
+    return onLinked(ctx, focal, page, { ...p, name: ctx.snap.people.a.name }, foundVia, about, author, ring2);
+  }
   // The eval re-derives the author from the stored person, so the stored person must reproduce it.
   const byP = tentative ? byOther(page, p.quote, ctx.snap.people[pid], fRef, name) : null;
   if (failed && !byP) { reject(ctx, { url: page.url, from: focal.id, to: name, quote: p.quote, reason: failed }, page.text, fRef, pRef); return; }
   const edge = storeLink(ctx, focal, pid, p, page, foundVia, byP, ok.ok ? ok.authorMatch : undefined);
-  if (!edge) return;
+  if (!edge) return drop(ctx, page, "dup", name);
   // Before person.near goes out, so the chip arrives with its photo (#27).
   attachPhoto(ctx.snap.people[pid], page, name);
   if (focal.id === "a") {
@@ -402,7 +428,10 @@ function onOrg(ctx: StepCtx, focal: Focal, page: Page, foundVia: string[], p: Ex
   const name = p.name.trim();
   const handle = p.handle?.trim() || undefined;
   const org = focal.org!;
-  if (isFocal(focal, name) || isA(ctx, name, handle) || dropNotAName(ctx, page, name, handle) || (!hasFullName(name) && !handle)) return;
+  if (isFocal(focal, name)) return drop(ctx, page, "focal", name);
+  if (isA(ctx, name, handle)) return drop(ctx, page, "is-a", name);
+  if (dropNotAName(ctx, page, name, handle)) return;
+  if (!hasFullName(name) && !handle) return drop(ctx, page, "no-full-name", name);
   const pRef: NameRef = { name, aliases: handle ? [handle] : [] };
   // A roster prints one name per line, so the widened run may span lines; it must still name
   // the target too, and orgEvidenceOk (unchanged) still wants the org within 600 characters.
@@ -414,7 +443,7 @@ function onOrg(ctx: StepCtx, focal: Focal, page: Page, foundVia: string[], p: Ex
   const { id: pid } = addMention(ctx, {
     name, ...(handle ? { handle } : {}), ...(p.role ? { role: p.role } : {}), org, url: page.url, quote: p.quote,
   });
-  if (pid === focal.id || pid === "a") return;
+  if (pid === focal.id || pid === "a") return drop(ctx, page, pid === "a" ? "is-a" : "focal", name);
   const person = ctx.snap.people[pid];
   attachPhoto(person, page, name);
   const evidence = { url: page.url, quote: p.quote, ...(p.widened ? { quoteWidened: true as const } : {}) };
