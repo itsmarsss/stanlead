@@ -1,9 +1,11 @@
 // Step 2 · Target spec (dev/docs/05-pipeline.md § Step 2, #12). One strong-model call that
 // picks reachable decision-makers, cleaned up in code. If it fails: the fast model, then a
 // template built from the goal. A fatal error (bad key, no credits) still ends the run.
+import { anySignal, timeoutSignal } from "../http";
 import { llm } from "../llm";
 import { specPrompt, type SpecOut } from "../prompts/spec";
 import type { Goal, RunSnapshot, TargetSpec } from "../types";
+import { soft } from "./shared";
 import { DEFAULT_TIES, MAX_TIES } from "./ties";
 import type { Step, StepCtx } from "./types";
 
@@ -18,13 +20,19 @@ export const spec: Step = {
   run,
 };
 
+// The strong call stops this long into the step, so the fast retry still has time to answer
+// (live spec calls take 6-8 s; without a cap a slow strong call used the whole 12 s).
+export const STRONG_MS = 8_500;
+
 async function run(ctx: StepCtx) {
   const { aboutA, goal } = inputs(ctx.snap);
-  const ask = (tier: "strong" | "fast") => llm({
-    tier, tag: "spec", signal: ctx.signal,
+  const ask = (tier: "strong" | "fast", signal: AbortSignal) => soft(() => llm({
+    tier, tag: "spec", signal,
     system: specPrompt.system, prompt: specPrompt.build({ aboutA, goal }), schema: specPrompt.schema,
-  }, ctx.run);
-  const out = (await ask("strong")) ?? (await ask("fast"));
+  }, ctx.run), null);
+  // Anything but a fatal error ends in a spec (the template at worst): step 3 and the UI need one.
+  const out = (await ask("strong", anySignal(ctx.signal, timeoutSignal(STRONG_MS)))) ?? (await ask("fast", ctx.signal));
+  if (!out) ctx.progress("The planner didn't answer, using a spec built from your goal");
   ctx.snap.spec = out ? cleanSpec(out) : templateSpec(goal);
   ctx.run.emit({ type: "spec.ready", spec: ctx.snap.spec });
 }
