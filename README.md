@@ -1,8 +1,8 @@
 # Bridge
 
-**Bridge gets a creator their first brand deal through people they already know.**
+**Bridge lets you reach anyone through people you already know.**
 
-The engine is goal-agnostic: the same eight steps work for an agency, an investor, a podcast or a mentor. It answers the HackAI 3.0 prompt, "a tool that lets you reach people through people you already know", in three parts:
+Built for creators: our first real user is a student, and the same engine runs a creator's brand deal. The engine is goal-agnostic: the same eight steps work for a PM chat, a brand deal, an agency, an investor or a mentor. It answers the HackAI 3.0 prompt, "a tool that lets you reach people through people you already know", in three parts:
 
 | Prompt | What Bridge does |
 |---|---|
@@ -14,32 +14,34 @@ The engine is goal-agnostic: the same eight steps work for an agency, an investo
 
 ```
 goal + one link ──▶ targets ──▶ orbit ──▶ honesty gate ──▶ you tap ──▶ path, talking points, messages ──▶ Path Card
- (Stan, site,       (3 who can   (people    (quote must be     (who you     (ranked by fit x weakest link)     (friend vouches
+ (GitHub, Stan,     (3 who can   (people    (quote must be     (who you     (ranked by fit x weakest link)     (friend vouches
   or a name)         say yes)     nearby)    on the page)       know)                                          by voice)
 ```
 
-1. **You give a goal and one link** (a Stan Store, a personal site, a Linktree, or just a name). Bridge reads your name, what you sell and how you write from the page.
+1. **You give a goal and one link** (a GitHub, a Stan Store, a personal site, a Linktree, or just a name). Bridge reads who you are and how you write from the page.
 2. **It finds who can say yes:** three named targets, each backed by a public source and scored against the goal.
 3. **It maps the orbit:** the people around each target, from team pages, podcasts, panels and public search results.
 4. **The honesty gate.** Every link is quote-checked in code: the quote has to be on the page, both full names close to it, and the page has to name the target's company. Links that fail are rejected, counted and listed on screen, never shown as connections.
 5. **You tap who you know** (and can say how, in a 5-second voice note, or name people up front). Only people you tap become paths.
-6. **It writes the path,** things to talk about and the messages in your voice, then makes a **Path Card**: your friend vouches by voice and the target books a call on your Stan page. You send everything yourself.
+6. **It writes the path,** things to talk about and the messages in your voice, then makes a **Path Card**: your friend vouches on it by voice. You send everything yourself. (For creators, next: the card as her media kit, with Book a call on her Stan page.)
 
-**Measured:** across four cold live runs (round four, one per goal, after all fixes), Bridge read **215 pages**, verified **9 links** and rejected **29**. About 3 of every 4 links our own model proposed were thrown out.
+**A real run:** our teammate Kenny gave his GitHub link and the goal "Get a 20-minute chat with a product manager at Shopify about breaking into PM". Bridge found three Shopify product people (and flagged the best fit as stale: his own farewell post says he left Shopify), read 58 pages, kept 7 links and threw out 1 (a podcast transcript spelled the target "Paul Nuhort"). Kenny recognised Nikolai Garnett in the orbit; the path went You → Nikolai → a Shopify PM, and Nikolai vouched by voice on the Path Card.
+
+**Across runs:** in four cold live runs (one per goal), Bridge threw out **29 of 38** candidate links its own model proposed.
 
 ## What makes it different
 
 Voice is table stakes; proof isn't.
 
 - **Proof, not plausibility.** Every link is quote-checked against its source, and the rejected count is on screen.
-- **It works live.** Several measured live rounds, a preflight doctor, deterministic targets on a warm cache, and a fallback chain.
+- **It works live.** Several live rounds overnight, a real user's run, a preflight doctor, deterministic targets on a warm cache, and a fallback chain.
 - **The judge participates.** Text Bridge from your own phone and get a path back.
-- **Built on Stan.** Her Stan Store is the input; the Path Card is her media kit.
+- **It catches stale facts.** A target whose own post says they left is flagged and ranked down.
 - **Recognition, not import.** We never ask for contacts; you recognise people in the orbit.
 
 ## Try it
 
-**Web.** Open the app, type a goal ("Land a paid brand deal with an indie skincare brand") and paste one link. Watch the orbit fill, click a source chip to see the quote, click **rejected** to see what was thrown out, tap someone you know, then **Find my path**.
+**Web.** Open the app, type a goal ("Get a 20-minute chat with a product manager at Shopify", or for a creator, "Land a paid brand deal with an indie skincare brand") and paste one link. Watch the orbit fill, click a source chip to see the quote, click **rejected** to see what was thrown out, tap someone you know, then **Find my path**.
 
 **Offline.** Open `/?mock=1` to replay recorded runs with no API keys (needs `ALLOW_MOCK=1`; the names there are synthetic).
 
@@ -53,6 +55,8 @@ Voice is table stakes; proof isn't.
 pnpm cli --goal "Land a brand deal with an indie skincare brand" \
   --link https://stan.store/yourhandle --know "Jordan Park:3"
 ```
+
+**Demo day.** `./scripts/demo.sh pin|warm|doctor|smoke|show` wraps the demo commands.
 
 **Preflight.** `pnpm run doctor` is the preflight: env, database, disk, the pinned demo run and one tiny live call to each provider. It prints a table and exits 1 if anything critical failed.
 
@@ -71,7 +75,7 @@ Copy [`.env.example`](.env.example) to `.env.local` and fill in what you need. V
 ```sh
 pnpm install
 pnpm dev                       # http://localhost:3000
-pnpm test                      # 921 tests across 73 files, all passing on main
+pnpm test                      # 1000+ tests, all passing on main
 pnpm typecheck
 pnpm eval --no-report          # offline eval on a fake world: free, numbers are synthetic, fails on any hallucinated link
 ```
