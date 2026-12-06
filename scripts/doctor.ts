@@ -7,7 +7,7 @@ import { dirname, resolve } from "node:path";
 import { loadDotEnv } from "./load-env";
 import { cacheKey } from "../lib/cache";
 import { TABLES, db, findPinned } from "../lib/db";
-import { getEnv, type Env } from "../lib/env";
+import { getEnv, isLocalUrl, type Env } from "../lib/env";
 import { fetchPage } from "../lib/fetchPage";
 import { httpFetch, timeoutSignal } from "../lib/http";
 import { RunHandle } from "../lib/registry";
@@ -65,7 +65,9 @@ function envVars(): Env | undefined {
 
 function config(env: Env) {
   const url = env.PUBLIC_BASE_URL;
-  if (!process.env.PUBLIC_BASE_URL?.trim()) fail("PUBLIC_BASE_URL", "not set; card links will point at localhost");
+  const deployed = process.env.NODE_ENV === "production" ? "NODE_ENV=production" : process.env.RAILWAY_ENVIRONMENT?.trim() ? "RAILWAY_ENVIRONMENT is set" : "";
+  if (!process.env.PUBLIC_BASE_URL?.trim()) fail("PUBLIC_BASE_URL", `not set; card and Text Bridge links will point at ${url}`);
+  else if (deployed && isLocalUrl(url)) warn("PUBLIC_BASE_URL", `${url} is localhost but ${deployed}: card and Text Bridge links won't open for anyone else. Set it to the public https URL`);
   else if (!url.startsWith("https://")) warn("PUBLIC_BASE_URL", `${url}: not HTTPS, so card links and the vouch mic won't work on phones`);
   else ok("PUBLIC_BASE_URL", url);
   if (env.ALLOW_MOCK) ok("ALLOW_MOCK", "1: /?mock=1 and the demo card are available as a fallback", false);
