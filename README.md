@@ -60,7 +60,7 @@ pnpm cli --goal "Land a brand deal with an indie skincare brand" \
 
 Prerequisites: Node 20 or later, an OpenRouter key and a search API key (Exa and Jina are optional). Mock mode needs no keys.
 
-Copy [`dev/env.example`](dev/env.example) to `.env.local` and fill in what you need. Variables, by name:
+Copy [`.env.example`](.env.example) to `.env.local` and fill in what you need. Variables, by name:
 
 - Models: `OPENROUTER_API_KEY`, `MODEL_FAST`, `MODEL_STRONG`, `MODEL_VISION`, `LLM_REASONING_EFFORT`
 - Search and pages: `SEARCH_PROVIDER`, `SEARCH_API_KEY`, `SEARCH_FALLBACK`, `SEARCH_FALLBACK_KEY`, `EXA_API_KEY`, `JINA_API_KEY`, `BLOCK_DOMAINS`, `SNIPPET_ONLY_DOMAINS`, `JINA_DOMAINS`
