@@ -58,32 +58,64 @@ const ASKS = [
   "job or hiring: a referral / 20 minutes on the team",
   "otherwise: the smallest concrete next step that fits the goal",
 ];
-const EASY_OUTS = `"If now's a bad time, no worries."; "Happy to hear a no."; "If it's not a fit, all good."; "Totally fine to pass."; ` +
-  `"Totally your call."; "Either way is fine."; "If the timing's off, just say so."`;
+// Round four: "If the timing's off, just say so." x4 and "Totally your call." x3 in 9 sets. The
+// model writes one path at a time, so each path is handed ONE line from the pool (patternsFor).
+export const EASY_OUTS = [
+  "If now's a bad time, no worries.",
+  "Happy to hear a no.",
+  "Fine to pass if it's not the right moment.",
+  "Either way is fine.",
+  "If it feels like a stretch, say so and I'll drop it.",
+  "No pressure if the timing's wrong.",
+  "If the timing's off, just say so.",
+  "Totally your call.",
+];
 
 // Round three: every ask to B said "I've written a short blurb you can forward" plus a pass line,
 // and 6 of 7 forwards ended "Can I send you her email?". The model writes one path at a time, so
 // variety comes from a pattern per message picked by a hash of the path id (patternsFor).
+// Round four: 9 of 9 asks still said "I've written / drafted a note you can forward", so the note
+// is its own line, worded one of five ways or left out (the app shows B the note anyway).
 export const TOB_PATTERNS = [
-  "open with the shared thing as a short observation, then the ask as a direct yes/no question, then why D in one clause; last, the easy out, and a separate short line saying the note below is ready to forward.",
-  "open with what A is working on in one sentence, then the shared thing as the reason A is asking B in particular, then the ask as a statement (\"I'd love an intro to …\") with the forwardable note folded into it (\"… I drafted a note you could pass on as-is\"); end with the easy out.",
-  "two or three short sentences only: the shared thing, the ask with why D in the same sentence, and the easy out; then a final \"P.S.\" line about the note for D.",
-  "put the ask in the first sentence, joined to the shared thing (\"Since you did the panel with Maya, would you …?\"), then one sentence on why D, then mention the forwardable note in your own words; close on an easy out about timing.",
-  "open with A's note on how they know B in a few words, then the shared thing, then ask whether B is comfortable making the intro (the easy out is built into that question, so no separate easy-out line), then say the note for D is below.",
+  "open with the shared thing as a short observation, then the ask as a direct yes/no question, then why D in one clause; last, the easy out.",
+  "open with what A is working on in one sentence, then the shared thing as the reason A is asking B in particular, then the ask as a statement (\"I'd love an intro to …\"); end with the easy out.",
+  "two or three short sentences only: the shared thing, the ask with why D in the same sentence, and the easy out.",
+  "put the ask in the first sentence after the greeting, joined to the shared thing (\"Since you did the panel with Maya, would you …?\"), then one sentence on why D; close on the easy out.",
+  "open with A's note on how they know B in a few words, then the shared thing, then ask whether B is comfortable making the intro (the easy out is built into that question, so no separate easy-out line).",
 ];
+export const TOB_NOTES = [
+  "say, in about these words, \"The note for {D} is below if it helps.\"",
+  "end with a P.S.: \"Below are a few lines you can send {D} as they are.\"",
+  "say, in about these words, \"I put two lines about me below so this takes you a minute.\"",
+  "say, in about these words, \"Forward the bit below, or put it your own way.\"",
+  "say, in about these words, \"The short version for {D} is underneath.\"",
+  "don't mention the forwardable note at all; B sees it anyway.",
+];
+// Round four: "Happy to connect you two by email." ended 4 of 9 forwards.
 export const FORWARD_PATTERNS = [
-  "open with who A is in one clause, then why A fits D's work; close by offering to connect them by email (\"Happy to connect you two by email.\").",
-  "open with D's own work (the hook or evidence), then how A fits it; close with one question about D's interest in that specific work (\"Worth a chat about …?\").",
-  "open with B's own one-line take on A, then why A fits D's work; close by saying A can send a short note or outline first if that's easier.",
-  "two sentences of context; close with a yes/no question about looping A in by first name (\"OK if I loop them in?\", with A's first name).",
-  "open with why B thought of D for this (the specific work), then A in one clause; close by asking whether D would like A's details.",
+  "open with who A is in one clause, then why A fits D's work.",
+  "open with D's own work (the hook or evidence), then how A fits it.",
+  "open with B's own one-line take on A, then why A fits D's work.",
+  "two sentences of context: A, then the specific work of D's that A fits.",
+  "open with why B thought of D for this (the specific work), then A in one clause.",
 ];
+export const FORWARD_ENDINGS = [
+  "Happy to connect you two by email.",
+  "OK if I loop {A} in?",
+  "Would a short note from {A} be useful?",
+  "Shall I pass along {A}'s details?",
+  "If it sounds relevant, I'll introduce you properly.",
+  "Let me know and I'll put you two in touch.",
+  "Worth a quick chat with {A} about it?",
+];
+// Round four: 3 of 9 asks were "I can send a one-page X first. Would that…?" and 2 of 9 "I'd love
+// to be considered for …, if it fits." (not a question). Every shape now ends on a question.
 export const TOD_PATTERNS = [
   "make the ask ONE direct yes/no question (\"Would you be open to …?\").",
-  "offer one concrete thing A will send first (an outline, a sample, a one-page summary), then one short question about it.",
-  "state the ask as a plain sentence with a condition (\"I'd love to be considered for …, if it fits.\"), no question.",
+  "name one concrete thing A can send first that fits this ask (a sample, a short clip, a two-line pitch, a reading list request; not always \"a one-page summary\"), then one short question about it.",
+  "ask whether D takes this kind of request at all, naming the ask, as one question (\"Do you take on … ?\").",
   "ask what D would need to see to consider it, naming the ask in the same question.",
-  "propose one specific small next step with a rough time (\"Could I send a two-line pitch this week?\").",
+  "propose one specific small next step with a rough time, as a question (\"Could I send a two-line pitch this week?\").",
 ];
 
 /** FNV-1a: a stable hash, so the same path always gets the same patterns. */
@@ -93,16 +125,25 @@ function hash(s: string): number {
   return h;
 }
 
-/** Which pattern each message of a path uses: hash(pathId + message) % n. */
-export function patternsFor(seed: string): { toB: number; forwardable: number; toD: number } {
+export type Patterns = { toB: number; forwardable: number; toD: number; easyOut: number; note: number; ending: number };
+
+/** Which pattern and pool line each message of a path uses: hash(pathId + field) % n. */
+export function patternsFor(seed: string): Patterns {
+  const pick = (field: string, n: number) => hash(`${seed}:${field}`) % n;
   return {
-    toB: hash(`${seed}:toB`) % TOB_PATTERNS.length,
-    forwardable: hash(`${seed}:forwardable`) % FORWARD_PATTERNS.length,
-    toD: hash(`${seed}:toD`) % TOD_PATTERNS.length,
+    toB: pick("toB", TOB_PATTERNS.length),
+    forwardable: pick("forwardable", FORWARD_PATTERNS.length),
+    toD: pick("toD", TOD_PATTERNS.length),
+    easyOut: pick("easyOut", EASY_OUTS.length),
+    note: pick("note", TOB_NOTES.length),
+    ending: pick("ending", FORWARD_ENDINGS.length),
   };
 }
 
 const seedOf = (i: MessagesInput) => i.pathId ?? `${i.aName}|${i.b?.name ?? ""}|${i.d.name}`;
+
+const firstOf = (name: string) => name.replace(/["“”][^"“”]*["“”]/g, " ").split(/\s+/)
+  .find(p => p && !/^(dr|prof|mr|mrs|ms|mx|sir)\.?$/i.test(p)) ?? name;
 
 const hl = (p: { name: string; headline?: string }) => `${p.name} (${p.headline || "no headline"})`;
 
@@ -141,7 +182,7 @@ function tail(i: MessagesInput): string[] {
 }
 
 const OPENER = [
-  "- toD (<= 60 words): the opener, from A to D. The first sentence names D's own recent thing",
+  "- toD (<= 60 words): the opener, from A to D. After the greeting, the first sentence names D's own recent thing",
   "  from HOOKS ABOUT D, specifically, in the right tense (\"Hi Stefan, you wrote that every serious",
   "  agency will be agentic within 12 months.\"). Then who A is in one clause, the ask in one",
   "  sentence. Lead with the hook marked NEWEST when there is one; an OLD hook may only be history",
@@ -151,7 +192,8 @@ const OPENER = [
 ];
 const ASK = [
   "The ask fits the goal; do not default to \"a 15-minute call\". ONE ask per message: pick one option, never",
-  "\"X, or Y?\" and never two alternatives:",
+  "\"X, or Y?\" and never two alternatives. The ask is a question ending in \"?\", never a statement and never",
+  "\"if it fits\":",
   ...ASKS.map(a => `  ${a}`),
 ];
 const SUBJECT = "- subjectLine: for an email to D, <= 8 words, names the specific thing.";
@@ -160,7 +202,9 @@ const POINTS_D = [
   "  instruction, from a hook or the evidence (\"Glow Recipe's creator fund for long-term reviews\"),",
   "  never generic (\"your journey\", \"their work\", \"the industry\"). Use every hook before the evidence;",
   "  the first point is the hook marked NEWEST, if any. An OLD hook is history, never framed as current.",
-  `  [{"point","url"}] with the hook's url when it comes from a hook, else url null.`,
+  `  [{"point","url"}] with the hook's url when it comes from a hook, url null when it comes from the evidence or`,
+  "  HOW A KNOWS. A point you can't source, leave out:",
+  "  two sourced points beat three with a generic one (\"How the agency works with a 12-person startup\" is generic).",
 ];
 const RULES = [
   `Rules: use only the facts given; never invent a url. No links or placeholders like "[card link]": the`,
@@ -173,6 +217,14 @@ const RULES = [
   `offers don't state ("8k followers on Bluesky", never "8k followers, mostly indie developers"), and never`,
   "promise something A didn't offer (sharing, promoting, featuring someone). Never he/she/his/her/him for A, B or D",
   "unless the inputs above use that word for them: use the name, or they/their.",
+  "Never claim A (or B) watched, read, listened to, saw, loved, follows or keeps thinking about anything",
+  "(\"I watched your interview\", \"Kay also read your interview\") unless ABOUT A or HOW A KNOWS says so: a hook is",
+  "evidence of what D did, not of what A consumed. Say what they did: \"you released…\", \"your episode with…\",",
+  "\"you wrote that…\". Never claim history between A and B or D (\"recent conversations\", \"our existing",
+  "connection\", \"when we spoke\") beyond what HOW A KNOWS says. Not as an opinion either (\"your episode stuck with me\").",
+  "toB and toD are in A's own voice (\"I\"): never A's own name in the third person there.",
+  "Courtesy, whatever A's style: toB and toD open with a greeting that names the person (\"Hi Glen,\", \"Hey Glen,\" or",
+  "\"Glen,\" as A's style has it; the name is always there), and at most one exclamation mark per message.",
 ];
 
 // A goal about pricing is the only time a price belongs in a message.
@@ -203,13 +255,24 @@ function offerRules(i: MessagesInput): string[] {
   ];
 }
 
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+function monthsBefore(today: string, n: number): string {
+  const t = new Date(`${today.slice(0, 10)}T00:00:00Z`);
+  t.setUTCMonth(t.getUTCMonth() - n);
+  return t.toISOString().slice(0, 10);
+}
+
 function hookLine(h: Hook, today: string, newest: boolean): string {
   const w = hookWhen(h, today);
   const when = w.when === "past" ? `${w.date}, already happened: past tense`
     : w.when === "upcoming" ? `${w.date}, upcoming`
     : w.when === "old" ? `${w.date}, OLD (over 18 months ago): history only, never the lead or the thing to act on`
     : "date unknown: no tense claims";
-  return `${h.hook} (${h.url}, ${when}${newest ? ", NEWEST: lead with this one" : ""})`;
+  // Round four: "the workshop in August" for an August 2025 panel, 16 months back.
+  const year = w.date && /^\d{4}-\d\d/.test(w.date) && w.date < monthsBefore(today, 12)
+    ? `; over a year ago: say the year with its month ("in ${MONTHS[Number(w.date.slice(5, 7)) - 1]} ${w.date.slice(0, 4)}")` : "";
+  return `${h.hook} (${h.url}, ${when}${year}${newest ? ", NEWEST: lead with this one" : ""})`;
 }
 
 /**
@@ -295,19 +358,21 @@ export function build(i: MessagesInput): string {
     `Write JSON {"toB","forwardable","toD","subjectLine","talkingPoints"}:`,
     "- toB (<= 90 words): the ask, to B from A, who already knows B: never a stranger or a fan.",
     ...sharedRule,
-    "  ONE concrete ask: an intro to D, and why D in one clause. Exactly one easy out, in your own words",
-    `  or from these, never two: ${EASY_OUTS}. Let B know there's a note B can forward.`,
+    "  ONE concrete ask: an intro to D, and why D in one clause. Exactly one easy out, never two; for this",
+    `  message use: "${EASY_OUTS[pat.easyOut]}" (as written or the same idea in a few words).`,
     `  Structure for this message: ${TOB_PATTERNS[pat.toB]}`,
+    `  The forwardable note: ${TOB_NOTES[pat.note].replaceAll("{D}", firstOf(i.d.name))}`,
     "- forwardable (<= 70 words): the note B forwards to D, written as B would send it (B's plain",
     "  voice, A in the third person, by name). Say why A is relevant to D's actual work, from a hook or",
-    "  the evidence, specifically. End with one tiny next step.",
-    `  Structure for this message: ${FORWARD_PATTERNS[pat.forwardable]}`,
+    "  the evidence, specifically.",
+    `  Structure for this message: ${FORWARD_PATTERNS[pat.forwardable]} End with: "${FORWARD_ENDINGS[pat.ending].replaceAll("{A}", firstOf(i.aName))}" (or the same idea in a few words).`,
     ...OPENER.map(l => l.replace("the opener, from A to D.", "the opener A sends D after the intro.")),
     askShape,
     ...ASK,
     SUBJECT,
     "- talkingPoints.withB: 3 topics to talk about with B, noun phrases (<= 12 words), not instructions:",
-    "  from how A knows B or the shared thing, then the exact ask, then what's in it for B.",
+    "  from the A–B relationship only (HOW A KNOWS B, or the B–D link B was part of), then the exact ask, then",
+    "  what's in it for B. Never invent shared history or conversations.",
     ...POINTS_D,
     ...(i.kind === "company"
       ? ["- toB asks B for an introduction to a colleague. It must NOT claim or imply that B knows D personally."]

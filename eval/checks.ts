@@ -12,7 +12,7 @@ import { hooksWithPlaces } from "../lib/hooks";
 import { placeIsTheirs, placeOnPage, samePlace } from "../lib/places";
 import type { RunEvent } from "../lib/events";
 import { messagesInput, msgKey, unknownProperNouns } from "../lib/messages";
-import { lintMessages, offerContext, unknownOffers, whyInverted } from "../lib/messages.lint";
+import { lintMessages, offerContext, unknownOffers, whyInverted, whyPronoun } from "../lib/messages.lint";
 import { orientLinks } from "../lib/prompts/why";
 import { whyInput } from "../lib/steps/6-rank";
 import { messagesPrompt } from "../lib/prompts/messages";
@@ -375,6 +375,36 @@ export function checkMessageFacts(snap: RunSnapshot): CheckResult {
   return r;
 }
 
+const COURTESY = new Set(["greeting", "exclaim", "ask_question", "hook_year", "few_points"]);
+
+/** Round four: toB and toD greet by name, one "!" at most, the opener asks a question, old hooks carry their year, 2+ sourced points. Reported. */
+export function checkMessageCourtesy(snap: RunSnapshot): CheckResult {
+  const r = result("Messages greet, ask and cite", false);
+  const runDay = new Date(snap.createdAt).toISOString().slice(0, 10);
+  for (const path of snap.paths ?? []) {
+    for (const style of ["mine", "generic"] as const) {
+      const m = snap.messages[msgKey(path.id, style)];
+      if (!m) continue;
+      r.checked++;
+      const bad = lintMessages(m, messagesInput(snap, path, style, undefined, runDay)).issues.filter(x => COURTESY.has(x.rule));
+      if (bad.length) r.failures.push(`${path.id} (${style}): ${bad.map(x => `${x.field} ${x.rule}`).join("; ")}`);
+    }
+  }
+  return r;
+}
+
+/** Round four: a why never gives anyone a gendered pronoun the quotes and shared context don't use. Reported. */
+export function checkWhyPronouns(snap: RunSnapshot): CheckResult {
+  const r = result("Why adds no pronouns", false);
+  for (const path of snap.paths ?? []) {
+    if (!path.why) continue;
+    r.checked++;
+    const bad = whyPronoun(path.why, whyInput(path, snap));
+    if (bad) r.failures.push(`${path.id}: ${bad}`);
+  }
+  return r;
+}
+
 const ACT_ON = /\b(comment\w*|repl(y|ies|ied)|respond\w*|shar(e|es|ing)|congratulat\w*|react\w*|reshar\w*|repost\w*)\b/i;
 
 /** Earn-a-link steps never act on a hook more than 18 months old (round three: "Comment on his March 2020 … post"). Reported. */
@@ -420,6 +450,8 @@ export function outputChecks(snap: RunSnapshot, pageText: PageText): CheckResult
     checkWhyDirection(snap),
     checkMessageFacts(snap),
     checkFallbackFresh(snap),
+    checkMessageCourtesy(snap),
+    checkWhyPronouns(snap),
     checkFallbackTarget(snap),
   ];
 }
