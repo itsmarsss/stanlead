@@ -1,5 +1,6 @@
 // Path scoring (dev/docs/05-pipeline.md § Scoring, § Step 6 weakest-link labels, D22).
 // Pure: no network or database. The worked example in 05 is the unit test.
+import { normOrg } from "./people";
 import type { Edge, Know, ParsedNote, Path, Person, Relation } from "./types";
 
 export const RELATION_WEIGHT: Record<Relation, number> = {
@@ -22,7 +23,70 @@ export const edgeConfidence = (rel: Relation, date: string | "unknown", now = ne
 export const publicStrength = (edges: Edge[]) =>
   Math.min(.95, 1 - edges.reduce((acc, e) => acc * (1 - e.confidence), 1));
 
-export const COMPANY_LINK = .35;
+// Same-organisation links (D46). Sharing a normal company is fair evidence that two people know
+// each other; sharing a university, hospital, government or very large company is not.
+export const COMPANY_LINK = .35;        // a normal company, or B was found on D's own team page
+export const BIG_ORG_LINK = .12;        // a university, hospital, government or very large org
+export const OTHER_UNIT_LINK = .06;     // ... and their headlines name different departments or labs
+export const BIG_ORG_PEOPLE = 12;       // more people than this at one org in a run = very large
+
+const BIG_ORG_WORDS = /\b(university|universite|universidad|universitat|college|school|institute|hospital|health|government|ministry|city of|bank|group|holdings|metropolitan|area)\b/;
+const fold = (s: string) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+// Very large by name, or by how many people this run has seen there (a corporate suffix like
+// "Inc" says nothing about size, so a big company is caught by the count instead).
+export function isBigOrg(org: string, people: Record<string, Person> = {}): boolean {
+  if (BIG_ORG_WORDS.test(fold(org).replace(/[^a-z0-9]+/g, " "))) return true;
+  const key = normOrg(org);
+  if (!key) return false;
+  const seen = Object.values(people).filter(p => p.id !== "a" && p.org && normOrg(p.org) === key).length;
+  return seen > BIG_ORG_PEOPLE;
+}
+
+const UNIT_OF = /\b(?:department|dept|faculty|school|division|centre|center|institute|program|programme) (?:of|for) ([a-z][a-z &'-]*?)(?=\s*(?:,|;|\||\(|\)| at | @ | - |$))/g;
+const LAB = /\b([a-z][a-z'-]*) (?:lab|laboratory)\b(?! (?:manager|technician|coordinator|assistant|lead|director|head))/g;
+const NOT_A_LAB_NAME = new Set(["the", "a", "our", "research", "senior", "junior", "wet", "dry", "head", "of"]);
+
+// The departments, faculties and labs a headline names ("Department of Molecular Genetics",
+// "Morris Lab"), folded so "Röst Lab" = "rost lab".
+export function unitsIn(headline?: string): string[] {
+  if (!headline) return [];
+  const h = fold(headline).replace(/\s+/g, " ");
+  const units = [...h.matchAll(UNIT_OF)].map(m => m[1].trim());
+  for (const m of h.matchAll(LAB)) if (!NOT_A_LAB_NAME.has(m[1])) units.push(`${m[1]} lab`);
+  return [...new Set(units)];
+}
+
+const pageKey = (url?: string) => {
+  if (!url) return null;
+  try {
+    const u = new URL(url);
+    const host = u.hostname.replace(/^www\./, "");
+    if (host.endsWith("linkedin.com")) return null;       // one host for everyone: says nothing about a team
+    return `${host}${u.pathname.replace(/\/+$/, "")}`;
+  } catch { return null; }
+};
+
+export type OrgLink = { strength: number; weakOrg: boolean };
+
+// Is this a company path through a university or very large org? (Path has no field for it, so
+// step 6 asks again when it explains the path.)
+export const weakOrgPath = (path: Path, people: Record<string, Person>, dSourceUrl?: string) =>
+  path.kind === "company" && companyLink(people[path.nodes[1]], people[path.nodes.at(-1)!], people, dSourceUrl).weakOrg;
+
+// The B–D strength of a shared org. Full weight for a normal company, or when B's org evidence
+// is the very page D was found on (a lab's team page: they are on the same team). A very large
+// org gets BIG_ORG_LINK, and OTHER_UNIT_LINK when their headlines name different units.
+export function companyLink(B: Person | undefined, D: Person | undefined, people: Record<string, Person>, dSourceUrl?: string): OrgLink {
+  const org = D?.org ?? B?.org ?? "";
+  const full = { strength: COMPANY_LINK, weakOrg: false };
+  if (!isBigOrg(org, people)) return full;
+  const bPage = pageKey(B?.orgEvidence?.url);
+  if (bPage && [dSourceUrl, D?.orgEvidence?.url].some(u => pageKey(u) === bPage)) return full;
+  const bu = unitsIn(B?.headline), du = unitsIn(D?.headline);
+  const otherUnit = bu.length > 0 && du.length > 0 && !bu.some(u => du.includes(u));
+  return { strength: otherUnit ? OTHER_UNIT_LINK : BIG_ORG_LINK, weakOrg: true };
+}
 
 export const closenessStrength = (c: 1 | 2 | 3) => ({ 3: 1, 2: .7, 1: .45 } as const)[c];
 
@@ -69,7 +133,8 @@ const firstName = (p?: Person) => p?.name.split(/\s+/)[0] ?? "Someone";
 const domainOf = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; } };
 
 // The label for the weakest link (05 § Step 6). Uses path.linkStrengths, so rate the path first.
-export function weakestLabel(path: Path, people: Record<string, Person>, knows: Record<string, Know>): string {
+// weakOrg (D46): a company path through a very large org reads "both at", never "works at".
+export function weakestLabel(path: Path, people: Record<string, Person>, knows: Record<string, Know>, weakOrg = false): string {
   const s = path.linkStrengths;
   const index = s.length ? s.indexOf(Math.min(...s)) : 0;
   const [, first] = path.nodes;
@@ -78,7 +143,9 @@ export function weakestLabel(path: Path, people: Record<string, Person>, knows: 
     return `You → ${firstName(people[first])}: you know them ${how}`;
   }
   const [, B, D] = path.nodes;
-  if (path.kind === "company") return `${firstName(people[B])} works at ${people[D]?.org ?? people[B]?.org ?? "the same org"}`;
+  const org = people[D]?.org ?? people[B]?.org ?? "the same org";
+  if (path.kind === "company" && weakOrg) return `${firstName(people[B])} and ${firstName(people[D])} are both at ${org}, a large organisation`;
+  if (path.kind === "company") return `${firstName(people[B])} works at ${org}`;
   const best = [...linkEdges(path)].sort((a, b) => b.confidence - a.confidence)[0];
   if (!best) return `${firstName(people[B])} → ${firstName(people[D])}`;
   if (best.evidenceVia === "screenshot") return `${firstName(people[B])} → ${firstName(people[D])}: mutual connection (your screenshot)`;   // D29
@@ -90,7 +157,10 @@ export type RateCtx = {
   people: Record<string, Person>;
   knows: Record<string, Know>;
   notes?: Record<string, ParsedNote>;
+  dSourceUrl?: string;                        // the page D was found on (target.sourceUrl), D46
 };
+
+const sharesOrg = (b?: Person, d?: Person) => !!b?.org && !!d?.org && !!b.orgEvidence && normOrg(b.org) === normOrg(d.org);
 
 // Fills linkStrengths, score, weakest and flags. A path whose first hop isn't tapped scores 0.
 export function ratePath(path: Path, ctx: RateCtx): Path {
@@ -98,14 +168,18 @@ export function ratePath(path: Path, ctx: RateCtx): Path {
   const know = ctx.knows[first];
   const note = ctx.notes?.[first];
   const a = know ? closenessStrength(finalCloseness(know, note)) : 0;
-  const linkStrengths = path.kind === "known" ? [a]
-    : path.kind === "company" ? [a, COMPANY_LINK]
-    : [a, publicStrength(linkEdges(path))];
+  const [B, D] = [ctx.people[first], ctx.people[path.nodes.at(-1)!]];
+  const org = path.kind === "known" ? null : companyLink(B, D, ctx.people, ctx.dSourceUrl);
+  // A verified edge and a shared org are not added together (D46): the edge decides, and the
+  // shared org is only a floor, so a direct path never rates below the company path it replaced.
+  const link = path.kind === "company" ? org!.strength
+    : Math.max(publicStrength(linkEdges(path)), sharesOrg(B, D) ? org!.strength : 0);
+  const linkStrengths = path.kind === "known" ? [a] : [a, link];
   const hesitant = note?.willingToAsk === false;
   const flags: Path["flags"] = [];
   if (hesitant) flags.push("unsure");
   if (note?.lastContact === "years_ago") flags.push("dormant");     // a badge only (D22)
   const rated = { ...path, fit: ctx.fit, linkStrengths, score: scorePath(ctx.fit, linkStrengths, hesitant), flags };
   const index = linkStrengths.indexOf(Math.min(...linkStrengths));
-  return { ...rated, weakest: { index, label: weakestLabel(rated, ctx.people, ctx.knows) } };
+  return { ...rated, weakest: { index, label: weakestLabel(rated, ctx.people, ctx.knows, path.kind === "company" && org!.weakOrg) } };
 }
