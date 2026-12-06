@@ -23,5 +23,5 @@ node scripts/shot.mjs --walk 3     # one shot per build step of slide 3
 ## Content rules
 
 - Stan colours only, through the tokens in `src/theme.css` (purple `#6355FF`, navy, mint, mist, night). Plus Jakarta Sans.
-- Numbers: live numbers only from `src/data/numbers.ts` (from `dev/demo/pitch.md`); the mock run (`src/data/mock.ts`, fictional Kay Brooks → Jordan Park → Maya Lee) must be labelled "mock data". Never put both on one slide.
+- Numbers: live numbers only from `src/content/numbers.ts` (from `dev/demo/pitch.md`); the mock run (`src/content/mock.ts`, fictional Kay Brooks → Jordan Park → Maya Lee) must be labelled "mock data". Never put both on one slide.
 - No Stan logo or impersonation; "Built on Stan" in text is fine.
