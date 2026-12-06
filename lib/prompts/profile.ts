@@ -59,8 +59,11 @@ function storeLines(offers: Offer[]): string {
   return `OFFERS ALREADY READ FROM THEIR STAN STORE:\n${list || "none"}\n`;
 }
 
+// Live round 4: two offers on the page and no audience in the reply. The key is required in
+// words (the schema stays lenient so an older reply parses), comes before the offers list, and
+// says where to read it from; code derives a line from the offer titles when it is still empty.
 const STORE_FIELDS = `,
-  "audience": "one line, <= 20 words: who their offers are for, e.g. women over 40 who want more energy",
+  "audience": "REQUIRED, always a string: one line, <= 20 words, who buys their offers, read from the offer titles, descriptions and bio, e.g. women over 40 who want more energy. \"\" only if nothing says who they are for",
   "offers": [up to 5 products or services on their store that are NOT listed above, paid ones first:
              {"title": "copied verbatim from the page", "kind": "digital product|coaching|course|community|membership|event|freebie", "price": "as shown, e.g. $49, or null"}]`;
 

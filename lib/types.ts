@@ -183,6 +183,8 @@ export type RunSnapshot = {
                  schools?: string[]; locations?: string[]; platforms?: string[]; topics?: string[];
                  // What A sells and for whom, from A's Stan Store (D43). Optional: older runs omit them.
                  offers?: Offer[]; audience?: string;
+                 // "derived": the model gave no audience, so code wrote it from the offer titles. Optional.
+                 audienceSource?: "model" | "derived";
                  // Where each style sample was read, same order as styleSamples (D38 follow-up). Optional.
                  styleSampleSources?: StyleSource[] };
   spec?: TargetSpec;
