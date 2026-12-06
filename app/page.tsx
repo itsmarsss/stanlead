@@ -287,7 +287,10 @@ export default function Home() {
   // Path Cards (#21) may not exist on the server yet: a failure is shown in the panel, not thrown.
   const onCreateCard = async (pathId: string) => {
     if (!api || !runId.current) throw new Error("no run yet");
-    const links = await api.createCard(runId.current, pathId);
+    // Your edits go on the card: the text you see is the text B and D get.
+    const m = latest.current.messages[msgKey(pathId, latest.current.style)];
+    const edits = m ? { toB: m.toB || undefined, forwardable: m.forwardable || undefined, toD: m.toD || undefined } : undefined;
+    const links = await api.createCard(runId.current, pathId, edits);
     setCardError(undefined);
     dispatch({ type: "cardCreated", pathId, card: links });
   };

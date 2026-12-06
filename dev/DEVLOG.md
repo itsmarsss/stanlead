@@ -15,6 +15,10 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Tim + Claude: the Lead carries your edited messages
+**Did:** `POST /api/cards` takes optional `edits` ({ toB, forwardable, toD }, additive). A new card freezes the edited text; an existing card takes edits until it's vouched on or accepted. The opened path is now your message plus Create Lead, which opens a modal with each stage (you send B the link, B forwards, D opens the card).
+**Broke / learned:** before this, edits in the UI never reached the card: it froze the run's original messages.
+
 ## Sun Dec 6 — Tim + Claude: a named target is the goal; new demo is Kenny → Ricky Patel → John Hu
 **Did:** fixed two backend bugs found while building the Stan demo. The fit prompt now says a person the goal names *is* the goal, and code floors their fit at 0.85 (`namedFloor`, not when a must-have or an outdated source capped it). The ranking always leads with a named target's best path (`withNamed`), even when the 2-per-introducer limit spent every slot. Re-pointed `scripts/demo.sh` at "Get an intro to John Hu, the CEO of Stan", knowing Ricky Patel, and pinned the local run as `demo`.
 **Numbers:** before: John Hu fit 0.3 ("the target himself, not an intermediary") and both paths went to his staff. After (`r_ea8e10fb3018`): John Hu 0.9, path 1 is Kenny → Ricky Patel (Head of Engineering @ Stan, luma.com event page) → John Hu (CEO, stan.store blog), score 0.32.

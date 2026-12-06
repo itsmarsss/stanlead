@@ -2,7 +2,7 @@
 // The Lead, stage by stage: who gets what along the intro. Review and edit, then create it; once
 // created, the link to send and how far it has got (the ladder). On a direct path there is one
 // stage before the card: you send the link to D yourself.
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CardRef, MessageField } from "@/app/state";
 import type { Messages } from "@/lib/types";
 import { CopyButton, FlaggedTextarea } from "./MessagePanel";
@@ -22,8 +22,14 @@ type Props = {
 
 export function LeadModal(p: Props) {
   const dialog = useRef<HTMLDivElement>(null);
-  const close = useRef(p.onClose);
-  close.current = p.onClose;
+  // Edits made here (or on the page) go onto an existing Lead when you send, copy or leave;
+  // the server keeps them until someone vouches on it.
+  const [dirty, setDirty] = useState(false);
+  const sync = () => { if (p.card && dirty) { setDirty(false); void p.onCreate(); } };
+  const leave = () => { sync(); p.onClose(); };
+  const close = useRef(leave);
+  close.current = leave;
+  const edit = (f: MessageField, v: string) => { setDirty(true); p.onEdit(f, v); };
 
   useEffect(() => {
     dialog.current?.querySelector<HTMLElement>(".modal-x")?.focus();
@@ -47,6 +53,7 @@ export function LeadModal(p: Props) {
   const flagged = m?.flagged ?? [];
   const bridge = p.card ? absolute(p.card.bridgeUrl) : "";
   const share = async () => {
+    sync();
     const nav = navigator as Navigator & { share?: (d: ShareData) => Promise<void> };
     if (nav.share) { try { await nav.share({ title: "Lead", url: bridge }); return; } catch {} }
     window.open(bridge, "_blank", "noopener");
@@ -59,27 +66,27 @@ export function LeadModal(p: Props) {
   if (p.bName) stages.push({
     who: p.bName, title: `${p.bName} forwards it to ${p.dName}`,
     body: m?.forwardable !== undefined
-      ? <Editable label={`What ${p.bName} forwards`} value={m.forwardable ?? ""} flagged={flagged} onChange={v => p.onEdit("forwardable", v)} />
+      ? <Editable label={`What ${p.bName} forwards`} value={m.forwardable ?? ""} flagged={flagged} onChange={v => edit("forwardable", v)} />
       : <p className="text-[15px] text-muted">As is, or in their own words.</p>,
   });
   stages.push({
     who: p.dName, title: `${p.dName} opens your card`,
     body: <>
-      {m ? <Editable label="Your note on the card" value={m.toD ?? ""} flagged={flagged} onChange={v => p.onEdit("toD", v)} />
+      {m ? <Editable label="Your note on the card" value={m.toD ?? ""} flagged={flagged} onChange={v => edit("toD", v)} />
         : <p className="text-[15px] text-muted">Your note, and who vouched for you.</p>}
       <PointList title="If you get the call" points={p.withD} />
     </>,
   });
 
   return (
-    <div className="modal-scrim" onMouseDown={e => { if (e.target === e.currentTarget) p.onClose(); }}>
+    <div className="modal-scrim" onMouseDown={e => { if (e.target === e.currentTarget) leave(); }}>
       <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="lead-title" onKeyDown={trap} className="modal lead-modal">
         <header className="modal-head">
           <div className="min-w-0 flex-1">
             <h2 id="lead-title" className="text-[18px] font-semibold leading-tight">Your Lead</h2>
             <p className="truncate text-[14px] text-muted">{p.bName ? `You to ${p.bName} to ${p.dName}` : `You to ${p.dName}`}</p>
           </div>
-          <button type="button" onClick={p.onClose} aria-label="Close" aria-keyshortcuts="Escape" className="modal-x">
+          <button type="button" onClick={leave} aria-label="Close" aria-keyshortcuts="Escape" className="modal-x">
             <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
           </button>
         </header>
@@ -108,7 +115,7 @@ export function LeadModal(p: Props) {
           {p.card ? <>
             <input readOnly value={bridge} aria-label={`Link for ${p.first}`} onFocus={e => e.currentTarget.select()}
               className="field min-w-0 flex-1 bg-soft py-2 font-mono text-[13px]" />
-            <CopyButton text={bridge} label="Copy link" />
+            <span onClickCapture={sync} className="contents"><CopyButton text={bridge} label="Copy link" /></span>
             <button type="button" onClick={share} className="btn btn-primary btn-sm">Send to {p.first}</button>
           </> : <>
             <p className="min-w-0 flex-1 text-[14px] text-muted">
