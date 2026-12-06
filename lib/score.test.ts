@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { loadPhase } from "./mock/fixtures";
 import { buildGraph, findPaths, makePath } from "./graph";
 import {
-  COMPANY_LINK, closenessStrength, edgeConfidence, finalCloseness, pickTop, publicStrength,
+  BIG_ORG_LINK, COMPANY_LINK, OTHER_UNIT_LINK, closenessStrength, companyLink, isBigOrg, unitsIn, edgeConfidence, finalCloseness, pickTop, publicStrength,
   ratePath, recency, scorePath, weakestLabel,
 } from "./score";
 import type { Edge, Know, ParsedNote, Path, Person } from "./types";
@@ -112,9 +112,104 @@ describe("score", () => {
     expect(weakestLabel(known, people, {})).toBe("You → Maya: you know them a bit");
   });
 
-  it("is pure: imports only types", () => {
+  it("is pure: imports only types and the pure people module (normOrg)", () => {
     const src = readFileSync(new URL("./score.ts", import.meta.url), "utf8");
     const imports = [...src.matchAll(/^import (type )?.* from "(.+)";$/gm)].map(m => [m[1], m[2]]);
-    expect(imports).toEqual([["type ", "./types"]]);
+    expect(imports).toEqual([[undefined, "./people"], ["type ", "./types"]]);
+  });
+});
+
+// D46: a shared university, hospital, government or very large company is weak evidence that two
+// people know each other. The d2 world from live measurement 3: Marinella is John Morris's lab
+// manager (his own team page), and Hannes Röst is another PI at the same university.
+describe("same-organisation links (D46)", () => {
+  const UofT = "University of Toronto";
+  const person = (id: string, name: string, org: string, headline: string, evidenceUrl?: string): Person => ({
+    id, name, aliases: [], handles: [], org, headline, urls: [],
+    ...(evidenceUrl ? { orgEvidence: { url: evidenceUrl, quote: `${name}, ${headline}` } } : {}),
+  });
+  const MARINELLA = "marinella-gebbia@university-of-toronto", MORRIS = "john-a-morris@university-of-toronto";
+  const ROST = "hannes-rost@university-of-toronto", IVY = "ivy-lao@university-of-toronto";
+  const world = (marinellaEvidence = "https://morris-lab.org/team"): Record<string, Person> => ({
+    a: person("a", "Sam", "", "Biochemistry student"),
+    [MARINELLA]: person(MARINELLA, "Marinella Gebbia", UofT, "Lab Manager", marinellaEvidence),
+    [IVY]: person(IVY, "Ivy Lao", UofT, "Undergraduate Student", "https://morris-lab.org/team"),
+    [MORRIS]: person(MORRIS, "John A. Morris", UofT, "Assistant Professor, Principal Investigator"),
+    [ROST]: person(ROST, "Hannes Röst", UofT, "Principal Investigator"),
+  });
+  const fit: Record<string, number> = { [ROST]: .8, [MORRIS]: .6 };
+  const source: Record<string, string> = { [ROST]: "https://roestlab.org/members.html", [MORRIS]: "https://morris-lab.org/team" };
+  const rate = (people: Record<string, Person>, edges: Edge[], knows: Record<string, Know>) =>
+    findPaths(buildGraph(people, edges), "a", [ROST, MORRIS], knows)
+      .map(p => ratePath(p, { fit: fit[p.nodes.at(-1)!], people, knows, dSourceUrl: source[p.nodes.at(-1)!] }));
+  const labEdge: Edge = {
+    id: "e1", from: MORRIS, to: MARINELLA, relation: "same_team", evidenceUrl: "https://morris-lab.org/team",
+    evidenceQuote: "Marinella Gebbia, Lab Manager", evidenceVia: "page", pageDate: "unknown", confidence: .75, foundVia: [],
+  };
+  const route = (p: Path) => p.nodes.slice(1).join(">");
+
+  it("d2: Marinella → Morris (lab edge) outranks Marinella → Röst (same university)", () => {
+    const top = pickTop(rate(world(), [labEdge], { [MARINELLA]: know(MARINELLA, 3) }));
+    expect(top.map(route)).toEqual([`${MARINELLA}>${MORRIS}`, `${MARINELLA}>${ROST}`]);
+    const [morris, rost] = top;
+    expect(morris.kind).toBe("direct");
+    expect(morris.score).toBeCloseTo(.6 * .75, 6);
+    expect(rost.kind).toBe("company");
+    expect(rost.linkStrengths[1]).toBe(BIG_ORG_LINK);
+    expect(rost.score).toBeCloseTo(.8 * BIG_ORG_LINK, 6);
+    expect(rost.weakest.label).toBe("Marinella and Hannes are both at University of Toronto, a large organisation");
+  });
+
+  it("d2 as it ran (no edge, org ring from Morris's team page): the team page keeps the full weight", () => {
+    const top = pickTop(rate(world(), [], { [MARINELLA]: know(MARINELLA, 3), [IVY]: know(IVY, 2) }));
+    expect(top.map(route).slice(0, 2)).toEqual([`${MARINELLA}>${MORRIS}`, `${IVY}>${MORRIS}`]);
+    expect(top[0].linkStrengths[1]).toBe(COMPANY_LINK);
+    expect(top[0].weakest.label).toBe("Marinella works at University of Toronto");
+    expect(top.filter(p => p.nodes[2] === ROST).every(p => p.linkStrengths[1] === BIG_ORG_LINK)).toBe(true);
+  });
+
+  it("a normal company keeps 0.35", () => {
+    const people = { b: person("b", "Priya Shah", "Glow Recipe", "Brand Manager", "https://glowrecipe.com/team"), d: person("d", "Maya Lee", "Glow Recipe", "Head of Partnerships") };
+    expect(companyLink(people.b, people.d, people)).toEqual({ strength: COMPANY_LINK, weakOrg: false });
+    expect(isBigOrg("Glow Recipe")).toBe(false);
+    for (const org of ["University of Toronto", "Mount Sinai Hospital", "Government of Ontario", "City of Toronto", "RBC Holdings", "New York City Metropolitan Area", "Ministry of Health"])
+      expect(isBigOrg(org), org).toBe(true);
+  });
+
+  it("an org seen with many people in one run counts as very large", () => {
+    const people: Record<string, Person> = {};
+    for (let i = 0; i < 13; i++) people[`p${i}`] = person(`p${i}`, `P ${i}`, "Shopify Inc.", "Engineer");
+    expect(isBigOrg("Shopify", people)).toBe(true);
+    delete people.p0;
+    expect(isBigOrg("Shopify", people)).toBe(false);
+  });
+
+  it("different departments or labs at a very large org drop to 0.06; the same one stays 0.12", () => {
+    const people = {
+      b: person("b", "Leon Xu", UofT, "PhD student, Department of Molecular Genetics", "https://utoronto.ca/x"),
+      d: person("d", "Jo Ray", UofT, "Professor, Department of Computer Science at University of Toronto"),
+      e: person("e", "Al Kim", UofT, "Postdoc, Department of Molecular Genetics"),
+      f: person("f", "Bo Li", UofT, "Röst Lab, research associate"),
+      g: person("g", "Cy Wu", UofT, "Morris Lab member"),
+    };
+    expect(unitsIn(people.b.headline)).toEqual(["molecular genetics"]);
+    expect(unitsIn("Lab Manager")).toEqual([]);
+    expect(unitsIn(people.f.headline)).toEqual(["rost lab"]);
+    expect(companyLink(people.b, people.d, people)).toEqual({ strength: OTHER_UNIT_LINK, weakOrg: true });
+    expect(companyLink(people.b, people.e, people)).toEqual({ strength: BIG_ORG_LINK, weakOrg: true });
+    expect(companyLink(people.f, people.g, people)).toEqual({ strength: OTHER_UNIT_LINK, weakOrg: true });
+  });
+
+  it("no double counting: a direct edge at the same org is the edge, with the org link only as a floor", () => {
+    const people = { a: person("a", "Sam", "", ""), b: person("b", "Priya Shah", "Glow Recipe", "PM", "https://glowrecipe.com/team"), d: person("d", "Maya Lee", "Glow Recipe", "Head") };
+    const edge = (confidence: number): Edge => ({ ...labEdge, id: `e${confidence}`, from: "b", to: "d", confidence });
+    const knows = { b: know("b", 3) };
+    const only = (edges: Edge[]) => findPaths(buildGraph(people, edges), "a", ["d"], knows).map(p => ratePath(p, { fit: 1, people, knows }));
+    const strong = only([edge(.8)]);
+    expect(strong.map(p => p.kind)).toEqual(["direct"]);                 // one path, not direct + company
+    expect(strong[0].linkStrengths[1]).toBe(.8);                         // not 1 − (1 − .8)(1 − .35)
+    const weak = only([edge(.3)]);
+    expect(weak[0].linkStrengths[1]).toBe(COMPANY_LINK);                 // never below the company path it replaced
+    expect(only([])[0].linkStrengths[1]).toBe(COMPANY_LINK);
   });
 });
