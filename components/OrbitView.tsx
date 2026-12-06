@@ -11,6 +11,7 @@ import { Avatar } from "./Avatar";
 import { OrbitChip } from "./OrbitChip";
 import { useStaggerIn } from "./motion";
 import type { ChipState } from "./OrbitChip";
+import { Meta, Tally } from "./Meta";
 
 export type OrbitViewProps = {
   target: Target; people: Record<string, Person>; near: Near[]; edges: Record<string, Edge>;
@@ -200,7 +201,7 @@ function YouNode({ g, active }: { g: Geometry; active: boolean }) {
 
 function CentreNode({ g, target, known, onCentre }: { g: Geometry; target: Target; known?: Know; onCentre: () => void }) {
   const p = target.person;
-  const role = [p.headline, p.org].filter(Boolean).join(" · ");
+  const role = [p.headline, p.org].filter(Boolean) as string[];
   return (
     <div className="absolute flex flex-col items-center text-center" style={{ left: g.cx - g.centre.w / 2, top: g.cy - 100, width: g.centre.w }}>
       <Avatar name={p.name} photoUrl={p.photoUrl}
@@ -209,7 +210,7 @@ function CentreNode({ g, target, known, onCentre }: { g: Geometry; target: Targe
       {/* A backing so the ring-1 spokes pass behind the name, not through it. */}
       <div className="mt-2 flex w-full flex-col items-center rounded-ctl bg-surface/95 px-2 pb-1">
       <h2 className="w-full truncate text-[21px] font-semibold leading-tight">{p.name}</h2>
-      {role && <p className="w-full truncate text-[15px] text-muted">{role}</p>}
+      {role.length > 0 && <p className="w-full truncate text-[15px] text-muted"><Meta parts={role} /></p>}
       <div className="mt-2 flex items-center gap-3 text-[14px]">
         <span className="whitespace-nowrap font-medium" title={target.fitReason}>{pct(target.fit)} match</span>
         <button type="button" onClick={onCentre} className={`btn btn-sm !min-h-8 !py-1 whitespace-nowrap ${known ? "btn-primary" : "btn-outline"}`}>
@@ -239,7 +240,7 @@ export function OrbitList(props: OrbitViewProps) {
           className={`h-16 w-16 rounded-full bg-soft text-xl font-semibold ${knows[p.id] ? "ring-2 ring-accent text-accent" : "ring-1 ring-line"}`} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-[20px] font-semibold leading-tight">{p.name}</p>
-          <p className="truncate text-[14px] text-muted">{[p.headline, p.org].filter(Boolean).join(" · ")}</p>
+          <p className="truncate text-[14px] text-muted"><Meta parts={[p.headline, p.org]} /></p>
           <div className="mt-2 flex flex-wrap items-center gap-3 text-[14px]">
             <span className="font-medium">{pct(target.fit)} match</span>
             <button type="button" onClick={onCentre} className={`btn btn-sm ${knows[p.id] ? "btn-primary" : "btn-outline"}`}>
@@ -255,7 +256,7 @@ export function OrbitList(props: OrbitViewProps) {
         if (!list.length) return null;
         return (
           <section key={gr.ring} aria-label={gr.title}>
-            <h3 className="mb-3 text-[15px] font-semibold">{gr.title} · {list.length}</h3>
+            <h3 className="mb-3 text-[15px] font-semibold">{gr.title}<Tally n={list.length} /></h3>
             <ul className="flex flex-col gap-2">
               {list.map(n => (
                 <li key={n.personId} data-enter>

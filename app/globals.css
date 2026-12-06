@@ -668,3 +668,54 @@ button.reply:hover { transform: none; box-shadow: none; background: #C6F51F; }
 .run article[data-path] h3 button { font-size: 20px; font-weight: 500; }
 .run article[data-path]:has([aria-pressed="true"]) > :not(:first-child) { animation: fold-in .35s var(--ease-out); }
 .fold-chev { margin-left: auto; }
+
+/* ==== Glass ==== Indigo-tinted glass with grain; each panel draws its edge with a masked ::after
+   ring (a gradient border without tinting the face), lit where the pointer is. */
+:is(.run .card, .run .card-raised, .run article[data-path], .fold, .modal, .run [role=tab]) { position: relative; isolation: isolate; }
+/* The dock stays pinned: the glass rule above must not make it relative. */
+.run-dock { position: fixed; isolation: isolate; }
+:is(.run .card, .run .card-raised, .run article[data-path], .fold, .run-dock, .modal, .run [role=tab])::after {
+  content: ""; position: absolute; inset: 0; z-index: 2; border-radius: inherit; padding: 1px; pointer-events: none;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+
+:is(.run .card, .run .card-raised, .run article[data-path], .fold, .run-dock, .modal, .run [role=tab]) {
+  background:
+    radial-gradient(420px circle at var(--mx, 50%) var(--my, -20%), rgb(124 110 255 / .16), transparent 60%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+    linear-gradient(160deg, rgb(58 50 140 / .32), rgb(20 21 34 / .55) 55%, rgb(20 40 44 / .4)) !important;
+  border-color: transparent !important; backdrop-filter: blur(18px) saturate(150%); -webkit-backdrop-filter: blur(18px) saturate(150%);
+  box-shadow: 0 14px 44px rgb(0 0 0 / .4) !important; }
+:is(.run .card, .run .card-raised, .run article[data-path], .fold, .run-dock, .modal, .run [role=tab])::after {
+  background:
+    radial-gradient(260px circle at var(--mx, 50%) var(--my, -40%), rgb(180 170 255 / .9), transparent 70%),
+    linear-gradient(rgb(255 255 255 / .09), rgb(255 255 255 / .09)); }
+.run article[data-path]:has([aria-pressed="true"])::after,
+.run [role=tab][aria-selected="true"]::after {
+  background: radial-gradient(300px circle at var(--mx, 30%) var(--my, 0%), rgb(48 255 180 / .9), transparent 70%), linear-gradient(135deg, rgb(140 128 255 / .7), rgb(107 92 255 / .2)); }
+/* Panels nested inside a fold or modal stay clear (no double glass). */
+:is(.fold-body, .modal) :is(.card, .card-raised)::after { display: none; }
+:is(.fold-body, .modal) :is(.card, .card-raised) { background: none !important; box-shadow: none !important; backdrop-filter: none !important; }
+
+/* Meta without dots: parts apart, a faint 1px hairline between (see components/Meta.tsx). */
+.meta > span + span::before { content: ""; display: inline-block; width: 1px; height: .8em; margin: 0 .6em;
+  vertical-align: -.05em; background: currentColor; opacity: .28; }
+.count { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px;
+  margin-left: 8px; border-radius: 999px; font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums;
+  color: var(--muted); background: rgb(127 127 140 / .14); vertical-align: 1px; }
+.hair { display: inline-block; width: 1px; height: .8em; background: currentColor; opacity: .28; }
+.count-on { background: rgb(16 17 24 / .12); color: inherit; }
+
+/* ==== New goal: a round plus that opens out to its label on hover or focus (open on touch). */
+.newgoal { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-radius: 999px;
+  color: var(--ink); font-size: 14px; font-weight: 500; white-space: nowrap; cursor: pointer;
+  transition: background-color .2s, border-color .2s, color .2s, padding .3s var(--ease-out), gap .3s var(--ease-out); }
+.newgoal:focus-visible { outline: 2px solid var(--g-indigo); outline-offset: 2px; }
+.newgoal-plus { flex: none; transition: transform .3s var(--ease-out); }
+.newgoal:hover .newgoal-plus { transform: rotate(90deg); }
+.newgoal:active { transform: scale(.97); }
+/* B · round plus that opens out to show its label. */
+.newgoal { width: auto; gap: 0; padding: 0 11px; background: rgb(242 244 248 / .06); border: 1px solid var(--line); }
+.newgoal-label { max-width: 0; overflow: hidden; opacity: 0; transition: max-width .35s var(--ease-out), opacity .2s; }
+.newgoal:is(:hover, :focus-visible) { gap: 8px; padding: 0 14px 0 12px; background: rgb(242 244 248 / .1); }
+.newgoal:is(:hover, :focus-visible) .newgoal-label { max-width: 90px; opacity: 1; }
+@media (pointer: coarse) { .newgoal { height: 44px; gap: 8px; padding: 0 14px 0 12px; } .newgoal-label { max-width: 90px; opacity: 1; } }
