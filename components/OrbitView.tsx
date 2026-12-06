@@ -63,11 +63,20 @@ export function OrbitView(props: OrbitViewProps) {
 
 type Leaving = { id: string; ring: Ring; slot: number };
 
+// The height the orbit is laid out at; a shorter box shows it scaled down (never below
+// about 0.65, as the box itself has a minimum height).
+const DESIGN_H = 560;
+
 function OrbitRings(props: OrbitViewProps) {
   const { target, people, near, edges, knows, onChip, onCentre } = props;
   const dId = target.person.id;
   const [box, size] = useSize<HTMLDivElement>();
-  const g = useMemo(() => size && size.w > 200 && size.h > 200 ? orbitGeometry(size.w, size.h) : null, [size]);
+  // Laid out at a design height of at least DESIGN_H and scaled down to fit a shorter box, so
+  // a short window shrinks the whole orbit evenly (rings, chips, text) instead of squeezing
+  // the rings into each other or cutting them off.
+  const scale = size ? Math.min(1, size.h / DESIGN_H) : 1;
+  const stage = size ? { w: Math.round(size.w / scale), h: Math.round(size.h / scale) } : null;
+  const g = useMemo(() => stage && stage.w > 200 && stage.h > 200 ? orbitGeometry(stage.w, stage.h) : null, [stage?.w, stage?.h]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Placement is remembered per target, so switching tabs and back keeps every chip in place.
   const memory = useRef<Record<string, Placement>>({});
@@ -103,6 +112,7 @@ function OrbitRings(props: OrbitViewProps) {
     <div ref={box} className="orbit relative h-full w-full select-none overflow-hidden" data-orbit={dId}>
       {g && (
         <>
+          <div className="absolute left-0 top-0 origin-top-left" style={{ width: g.width, height: g.height, transform: scale < 1 ? `scale(${scale})` : undefined }}>
           <Lines g={g} placement={placement} known={known} dKnown={known(dId)} />
           <YouNode g={g} active={Object.keys(knows).length > 0} />
           <CentreNode g={g} target={target} known={knows[dId]} onCentre={onCentre} />
@@ -137,6 +147,8 @@ function OrbitRings(props: OrbitViewProps) {
               </div>
             );
           })}
+
+          </div>
 
           {overflow.length > 0 && (
             <button type="button" onClick={() => setDrawer(d => !d)} aria-expanded={drawer}

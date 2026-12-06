@@ -134,7 +134,7 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
               </span>
             )}
           </div>
-          <section aria-label="Orbit" className="card relative flex min-w-0 flex-col overflow-hidden max-[899px]:p-4 min-[900px]:h-[max(480px,min(640px,calc(100dvh-300px)))]">
+          <section aria-label="Orbit" className="orbit-card card relative flex min-w-0 flex-col overflow-hidden max-[899px]:p-4">
             {target ? (
               <>
                 <OrbitView target={target} people={s.people} near={s.near[target.person.id] ?? []} edges={s.edges}
