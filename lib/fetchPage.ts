@@ -4,7 +4,7 @@
 // window, and the cache (failures for 1 hour only).
 import { cacheKey, get, put } from "./cache";
 import { getEnv } from "./env";
-import { anySignal, httpFetch, timeoutSignal } from "./http";
+import { anySignal, httpFetch, publicUrlBlockReason, timeoutSignal, urlBlockReason } from "./http";
 import { pools } from "./limits";
 import type { RunHandle } from "./registry";
 import { canonicalUrl, domainOf, hostMatches, hostOf, isBlocked, isSnippetOnly, toIsoDate } from "./search";
@@ -184,6 +184,9 @@ async function readDirect(url: string, sig: AbortSignal, gotHeaders: () => void)
     // Redirects are followed by hand so a hop to linkedin.com is dropped, never requested.
     if (hop > 0 && isSnippetOnly(current)) return null;
     assertFetchable(current);
+    // SSRF guard: every hop, the first included, must be a public http(s) host (lib/http.ts).
+    if (await publicUrlBlockReason(current)) return null;
+    if (sig.aborted) return null;
     const res = await httpFetch(current, {
       headers: { "User-Agent": UA, Accept: "text/html,text/plain;q=0.9,*/*;q=0.5", "Accept-Language": "en-US,en;q=0.9" },
       redirect: "manual", signal: sig,
@@ -367,6 +370,7 @@ function findDatePublished(x: unknown): string | undefined {
 
 async function fetchJina(url: string, signal?: AbortSignal): Promise<Parsed | null> {
   assertFetchable(url);   // Jina would request it on our behalf
+  if (urlBlockReason(url)) return null;   // and never hand it an internal URL either
   const key = getEnv().JINA_API_KEY;
   const res = await httpFetch(`https://r.jina.ai/${url}`, {
     headers: { Accept: "text/plain", ...(key ? { Authorization: `Bearer ${key}` } : {}) },
