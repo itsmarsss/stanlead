@@ -9,6 +9,7 @@ import { msgKey, writeMessages } from "@/lib/messages";
 import { getRun } from "@/lib/registry";
 import "@/lib/runner";   // registers the SQLite run loader
 import { MessagesBody } from "@/lib/schemas";
+import { timeoutSignal, anySignal } from "@/lib/http";
 
 const BUDGET_MS = 25_000;
 
@@ -24,7 +25,7 @@ export async function POST(req: Request) {
   if (!h) return notFound("Run");
   const path = h.snap.paths?.find(p => p.id === pathId);
   if (!path) return notFound("Path");
-  const signal = AbortSignal.any([req.signal, AbortSignal.timeout(BUDGET_MS)]);
+  const signal = anySignal(req.signal, timeoutSignal(BUDGET_MS));
   try {
     await hooksFor(h, path.nodes.at(-1)!, signal);
     const out = await writeMessages(undefined, h.snap, path, { style, tone, signal });

@@ -6,14 +6,14 @@ import { fetchPage } from "../fetchPage";
 import { linkedInEvidenceText, parseLinkedInTitle } from "../linkedin";
 import { llm } from "../llm";
 import { attachPhoto } from "../photos";
-import { normName } from "../people";
+import { normHandle, normName, normOrg } from "../people";
 import { orbitPrompt, toRelation, type OrbitOut } from "../prompts/orbit";
 import type { Queue } from "../queue";
 import type { RunHandle } from "../registry";
 import { edgeConfidence } from "../score";
 import { canonicalUrl } from "../search";
 import type { Edge, Page, Person, Ring } from "../types";
-import { acceptEdge, findName, orgEvidenceOk, pageNamesOrg, verifyQuote, type NameRef } from "../verify";
+import { acceptEdge, findName, norm, orgEvidenceOk, pageNamesOrg, verifyQuote, type NameRef } from "../verify";
 import { addMention, edgeId, hasFullName, isA, reject, soft } from "./shared";
 import type { StepCtx } from "./types";
 
@@ -67,9 +67,13 @@ export async function processResult(ctx: StepCtx, st: OrbitState, focal: Focal, 
   st.extracted.add(key);
   const page = await readOnce(ctx, st, url, r, [focal.name, ...focal.aliases]);
   if (!page || ctx.signal.aborted) return true;
-  // A target with a known org: a page that never names it may be about a namesake (D30). It
-  // still used up a page of the cap, but nothing is extracted and it can't seed leads.
-  if (focal.id !== "a" && focal.org && !pageNamesOrg(page, focal.org)) return true;
+  // A target's page must be about *this* target, not a namesake (D30): it names their org
+  // (aboutFocal: the org as a phrase, squashed as in a domain, or a handle; pageNamesOrg: every
+  // org word). It still used up a page of the cap, but nothing is extracted and it can't seed leads.
+  if (focal.id !== "a" && !aboutFocal(focal, page) && !(focal.org && pageNamesOrg(page, focal.org))) {
+    ctx.run.emit({ type: "debug", kind: "page", detail: { tag: "skip:other-person", cache: false, url: page.url } });
+    return true;
+  }
   const titles = st.titles.get(o.capKey) ?? [];
   titles.push({ title: page.title || r.title || "", url: page.url });
   st.titles.set(o.capKey, titles);
@@ -100,6 +104,21 @@ export function linkedInColleague(title: string, url: string, snippet: string, o
   if (!pageNamesOrg({ text: current }, org)) return null;
   if (!orgEvidenceOk(title, { name: li.name, aliases: [] }, org, linkedInEvidenceText(title, snippet))) return null;
   return { name: li.name, ...(li.headline ? { headline: li.headline } : {}), quote: title.trim() };
+}
+
+// The quote check proves a sentence is on the page, not that the page is about *our* person:
+// in the first live run "Bill Baker" (founder of Consonant) picked up a brewer's and an
+// architect's collaborators. So a page counts for a focal person only if it also names their
+// org (as a phrase, or squashed as in a domain) or one of their handles. Someone with neither
+// can't be told apart from namesakes, so their pages pass.
+export function aboutFocal(focal: Pick<Focal, "org" | "handles">, page: Pick<Page, "url" | "title" | "text">): boolean {
+  const org = focal.org ? normOrg(focal.org) : "";
+  const handles = focal.handles.map(normHandle).filter(h => h.length >= 3);
+  if (!org && !handles.length) return true;
+  const text = norm(`${page.url} ${page.title} ${page.text}`);
+  const phrase = (x: string) => new RegExp(`(^|[^a-z0-9])${x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z0-9]|$)`).test(text);
+  if (org && (phrase(org) || (org.includes(" ") && text.includes(org.replace(/ /g, ""))))) return true;
+  return handles.some(phrase);
 }
 
 function readOnce(ctx: StepCtx, st: OrbitState, url: string, r: Result, focal: string[]): Promise<Page | null> {

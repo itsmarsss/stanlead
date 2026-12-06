@@ -5,3 +5,7 @@ node_modules
 data/
 eval/reports/
 spike/.cache/
+
+# Spike: real teammate goals stay local
+spike/goals.json
+.DS_Store

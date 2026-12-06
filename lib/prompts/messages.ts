@@ -9,6 +9,7 @@ export type MessagesInput = {
   b?: { name: string; headline?: string };
   d: { name: string; headline?: string };
   sharedContext: string | null;                        // how A knows B (or D, on a known path), from A
+  closeness?: 1 | 2 | 3;                               // from A's tap (and voice note): 3 = know well
   edges: { relation: string; quote: string; url: string }[];   // B–D evidence, or A–D on a known path
   org?: { name: string; quote: string; url: string };  // company path: B's org evidence
   hooks: Hook[];
@@ -50,7 +51,11 @@ export function build(i: MessagesInput): string {
   const samples = i.style === "mine" && i.styleSamples.length
     ? `A'S WRITING SAMPLES (copy tone and length, not content): ${i.styleSamples.map(s => `"${s}"`).join(" ")}`
     : "";
-  const shared = i.sharedContext ? `"${i.sharedContext}"` : "(no note; A tapped them as someone they know)";
+  // Without this, a tap with no note read as "a stranger" and the ask opened like fan mail (seen live).
+  const how = i.closeness === 3 ? "A knows them well" : i.closeness === 1 ? "A knows them slightly" : "A knows them a bit";
+  const shared = i.sharedContext
+    ? `"${i.sharedContext}" (${how})`
+    : `(no note; ${how}. Write as to someone A knows; do not invent shared history.)`;
   const head = [
     `You write warm-introduction messages for ${i.aName}.`,
     `GOAL: ${i.intent}`,
@@ -92,7 +97,8 @@ export function build(i: MessagesInput): string {
     ...(samples ? [samples] : []),
     "",
     `Write JSON {"toB","forwardable","toD","subjectLine","talkingPoints"}:`,
-    "- toB (<= 90 words): to B, from A. Open with the shared context. Say exactly",
+    "- toB (<= 90 words): to B, from A, who already knows B: never write it as a",
+    "  stranger or a fan. Open with the shared context if there is one. Say exactly",
     "  what A wants (an intro to D) and why D. Offer something back to B that fits",
     "  A's profile. Give B an easy way to say no. Mention the card link below.",
     "- forwardable (<= 70 words): written by A in the third person, so B can paste it",
