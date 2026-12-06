@@ -45,11 +45,13 @@
 
 /* s1 tracks */
 .eng-tracks text { font-family: var(--sans); }
-.eng-tracks .tl { font-size: 32px; font-weight: 800; fill: var(--navy); letter-spacing: -.01em; }
-.eng-tracks .tm { font-size: 26px; font-weight: 500; fill: var(--muted); }
-.eng-tracks .pt { font-family: var(--mono); font-size: 26px; font-weight: 600; fill: var(--purple-dark); }
-.eng-tracks .xt { font-family: var(--mono); font-size: 26px; font-weight: 600; fill: var(--no); }
-.eng-tracks .et { font-size: 26px; font-weight: 700; fill: var(--navy); }
+.eng-trackcard { overflow: hidden; }
+.eng-tracks { display: block; }
+.eng-tracks .tl { font-size: 40px; font-weight: 800; fill: var(--navy); letter-spacing: -.01em; }
+.eng-tracks .tm { font-size: 28px; font-weight: 500; fill: var(--muted); }
+.eng-tracks .pt { font-family: var(--mono); font-size: 32px; font-weight: 600; fill: var(--purple-dark); }
+.eng-tracks .xt { font-family: var(--mono); font-size: 30px; font-weight: 600; fill: var(--no); }
+.eng-tracks .et { font-size: 32px; font-weight: 800; fill: var(--navy); }
 
 /* s2 tests counter */
 .eng-tests { display: flex; align-items: center; gap: 40px; margin-top: 56px; padding-left: 8px; }

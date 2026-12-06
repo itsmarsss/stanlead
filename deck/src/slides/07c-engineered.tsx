@@ -36,17 +36,18 @@ const Tick = ({ size = 30, color = "var(--mint)" }: { size?: number; color?: str
   </svg>
 );
 
-// s1 geometry, in the SVG's own pixels (860 x 640, drawn 1:1).
-const Y = { live: 150, cached: 350, mock: 550 };
-const END = { x: 800, y: 350, r: 34 };
-const BRANCH_X = 400, FAIL_X = 436;
-const PILLS = [95, 215, 335, 520];
+// s1 geometry, in the SVG's own pixels (860 x 760, drawn 1:1 inside a card).
+const X0 = 50;
+const Y = { live: 165, cached: 470, mock: 690 };
+const END = { x: 760, y: 470, r: 52 };
+const EL = END.x - END.r;                      // where tracks meet the end node
+const BRANCH_X = 460, FAIL_X = 500;
+const PILLS = [116, 256, 396, 590];
 const P = {
-  live: `M40 ${Y.live} H590 C690 ${Y.live} 690 ${END.y} ${END.x - END.r} ${END.y}`,
-  cached: `M40 ${Y.cached} H${END.x - END.r}`,
-  mock: `M40 ${Y.mock} H590 C690 ${Y.mock} 690 ${END.y} ${END.x - END.r} ${END.y}`,
-  dead: `M${FAIL_X + 22} ${Y.live} H590 C690 ${Y.live} 690 ${END.y} ${END.x - END.r} ${END.y}`,
-  reroute: `M40 ${Y.live} H${BRANCH_X} C${BRANCH_X + 80} ${Y.live} ${BRANCH_X + 80} ${Y.cached} ${BRANCH_X + 160} ${Y.cached} H${END.x - END.r}`,
+  live: `M${X0} ${Y.live} H650 C730 ${Y.live} 660 ${END.y} ${EL} ${END.y}`,
+  cached: `M${X0} ${Y.cached} H${EL}`,
+  mock: `M${X0} ${Y.mock} H560 C660 ${Y.mock} 640 ${END.y} ${EL} ${END.y}`,
+  reroute: `M${X0} ${Y.live} H${BRANCH_X} C${BRANCH_X + 80} ${Y.live} ${BRANCH_X + 80} ${Y.cached} ${BRANCH_X + 160} ${Y.cached} H${EL - 6}`,
 };
 
 function Slide({ step }: SlideProps) {
@@ -119,13 +120,16 @@ function Slide({ step }: SlideProps) {
       .fromTo(q(".eng-packet"), { motionPath: { path: reroute, align: reroute, alignOrigin: [0.5, 0.5], start: 0, end: 0 } },
         { motionPath: { path: reroute, align: reroute, alignOrigin: [0.5, 0.5], start: 0, end: 1 }, duration: DUR, ease: "none" }, t0)
       .fromTo(reroute, { drawSVG: "0%" }, { drawSVG: "100%", duration: DUR, ease: "none" }, t0);
-    PILLS.slice(0, 3).forEach((x, i) => tl.to(q(".eng-pill rect")[i], { fill: "#EBEDFF", stroke: "#6355FF", duration: 0.2 }, t0 + ((x - 40) / L) * DUR));
-    const tFail = t0 + ((BRANCH_X - 40) / L) * DUR;
+    PILLS.slice(0, 3).forEach((x, i) => tl.to(q(".eng-pill rect")[i], { fill: "#EBEDFF", stroke: "#6355FF", duration: 0.2 }, t0 + ((x - X0) / L) * DUR));
+    const tFail = t0 + ((BRANCH_X - X0) / L) * DUR;
     tl.from(q(".eng-fail"), { scale: 0, transformOrigin: "50% 50%", duration: 0.45, ease: "back.out(3)" }, tFail)
-      .fromTo(q(".eng-dead"), { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.3 }, tFail)
+      .to(q(".eng-pill")[3], { opacity: 0.3, duration: 0.3 }, tFail)
       .to(q(".eng-lbl-cached"), { fill: "#6355FF", duration: 0.3 }, tFail + 0.2)
       .to(q(".eng-end-c"), { fill: "#6355FF", stroke: "#6355FF", duration: 0.3 }, t0 + DUR - 0.05)
       .fromTo(q(".eng-end .eng-tick"), { drawSVG: "0%" }, { drawSVG: "100%", duration: 0.35 }, t0 + DUR)
+      .from(q(".eng-arrow"), { autoAlpha: 0, x: -16, duration: 0.3, ease: "back.out(2)" }, t0 + DUR - 0.1)
+      .from(q(".eng-end-l"), { autoAlpha: 0, y: 12, duration: 0.4 }, t0 + DUR)
+      .fromTo(q(".eng-end-c"), { scale: 1 }, { scale: 1.12, transformOrigin: "50% 50%", duration: 0.18, yoyo: true, repeat: 1, ease: "power2.out" }, t0 + DUR)
       .to(q(".eng-packet"), { autoAlpha: 0, duration: 0.2 }, t0 + DUR)
       .addLabel("s1");
 
@@ -183,7 +187,7 @@ const Chars = ({ text }: { text: string }) => <>{[...text].map((ch, i) => <span 
 
 function Doctor() {
   return (
-    <div className="eng-panel eng-p0" style={{ top: 78 }}>
+    <div className="eng-panel eng-p0" style={{ top: 102 }}>
       <div className="eng-float">
         <div className="eng-term">
           <div className="eng-dots"><b /><b /><b /><span>preflight</span></div>
@@ -204,49 +208,52 @@ function Doctor() {
 
 function Tracks() {
   const label = (y: number, a: string, b: string, cls = "") => (
-    <text x={40} y={y - 46}><tspan className={`tl ${cls}`}>{a}</tspan><tspan className="tm" dx={14}>{b}</tspan></text>
+    <text x={X0} y={y - 52}><tspan className={`tl ${cls}`}>{a}</tspan><tspan className="tm" dx={16}>{b}</tspan></text>
   );
   return (
-    <div className="eng-panel eng-p1" style={{ top: 124 }}>
-      <svg className="eng-tracks" width={860} height={640} viewBox="0 0 860 640" overflow="visible">
-        {label(Y.live, "Live run", "each step on a timer")}
-        {label(Y.cached, "Cached demo", "a real run, pinned", "eng-lbl-cached")}
-        {label(Y.mock, "Mock replay", "no keys, says “mock”")}
-        <g fill="none" strokeLinecap="round">
-          <path className="eng-base" d={P.live} stroke="#B5BCFF" strokeWidth={6} />
-          <path className="eng-base" d={P.cached} stroke="#B5BCFF" strokeWidth={6} />
-          <path className="eng-base" d={P.mock} stroke="#B5BCFF" strokeWidth={6} strokeDasharray="2 14" />
-          <path className="eng-dead" d={P.dead} stroke="#FF5050" strokeWidth={6} strokeDasharray="10 14" opacity={0.45} />
-          <path className="eng-reroute" d={P.reroute} stroke="#6355FF" strokeWidth={8} />
-        </g>
-        {PILLS.map((x, i) => (
-          <g key={x} className="eng-pill" transform={`translate(${x} ${Y.live})`}>
-            <rect x={-48} y={-23} width={96} height={46} rx={23} fill="#FFFFFF" stroke="#B5BCFF" strokeWidth={3} />
-            <text className="pt" textAnchor="middle" y={9}>{budgetsSecs[i]} s</text>
+    <div className="eng-panel eng-p1" style={{ top: 84 }}>
+      <div className="card eng-trackcard">
+        <svg className="eng-tracks" width={860} height={760} viewBox="0 0 860 760">
+          {label(Y.live, "Live run", "each step on a timer")}
+          {label(Y.cached, "Cached demo", "pinned real run", "eng-lbl-cached")}
+          {label(Y.mock, "Mock replay", "no keys, says “mock”")}
+          <g fill="none" strokeLinecap="round">
+            <path className="eng-base" d={P.live} stroke="#B5BCFF" strokeWidth={8} />
+            <path className="eng-base" d={P.cached} stroke="#B5BCFF" strokeWidth={8} />
+            <path className="eng-base" d={P.mock} stroke="#B5BCFF" strokeWidth={8} strokeDasharray="2 16" />
+            <path className="eng-reroute" d={P.reroute} stroke="#6355FF" strokeWidth={12} />
           </g>
-        ))}
-        <g className="eng-fail" transform={`translate(${FAIL_X} ${Y.live})`}>
-          <circle r={22} fill="#FF5050" />
-          <path d="M-8 -8 L8 8 M8 -8 L-8 8" stroke="#fff" strokeWidth={4} strokeLinecap="round" />
-          <text className="xt" textAnchor="end" x={-14} y={60}>error</text>
-        </g>
-        <g className="eng-end" transform={`translate(${END.x} ${END.y})`}>
-          <circle className="eng-end-c" r={END.r} fill="#FFFFFF" stroke="#B5BCFF" strokeWidth={4} />
-          <g transform="translate(-18 -18) scale(1.2)"><Tick color="#FFFFFF" /></g>
-          <text className="et" textAnchor="middle" y={END.r + 40}>on screen</text>
-        </g>
-        <g className="eng-packet">
-          <circle className="eng-halo" r={16} fill="#6355FF" opacity={0.35} />
-          <circle r={14} fill="#6355FF" stroke="#FFFFFF" strokeWidth={4} />
-        </g>
-      </svg>
+          <path className="eng-arrow" d={`M${EL - 30} ${END.y - 22} L${EL - 4} ${END.y} L${EL - 30} ${END.y + 22}`}
+            fill="none" stroke="#6355FF" strokeWidth={10} strokeLinecap="round" strokeLinejoin="round" />
+          {PILLS.map((x, i) => (
+            <g key={x} className="eng-pill" transform={`translate(${x} ${Y.live})`}>
+              <rect x={-58} y={-30} width={116} height={60} rx={30} fill="#FFFFFF" stroke="#B5BCFF" strokeWidth={4} />
+              <text className="pt" textAnchor="middle" y={11}>{budgetsSecs[i]} s</text>
+            </g>
+          ))}
+          <g className="eng-fail" transform={`translate(${FAIL_X} ${Y.live})`}>
+            <circle r={32} fill="#FF5050" />
+            <path d="M-11 -11 L11 11 M11 -11 L-11 11" stroke="#fff" strokeWidth={6} strokeLinecap="round" />
+            <text className="xt" x={26} y={74}>error</text>
+          </g>
+          <g className="eng-end" transform={`translate(${END.x} ${END.y})`}>
+            <circle className="eng-end-c" r={END.r} fill="#FFFFFF" stroke="#B5BCFF" strokeWidth={5} />
+            <g transform="translate(-30 -30) scale(2)"><Tick color="#FFFFFF" /></g>
+            <text className="et eng-end-l" textAnchor="middle" y={END.r + 46}><tspan x={0}>still on</tspan><tspan x={0} dy={38}>screen</tspan></text>
+          </g>
+          <g className="eng-packet">
+            <circle className="eng-halo" r={20} fill="#6355FF" opacity={0.35} />
+            <circle r={18} fill="#6355FF" stroke="#FFFFFF" strokeWidth={5} />
+          </g>
+        </svg>
+      </div>
     </div>
   );
 }
 
 function Eval() {
   return (
-    <div className="eng-panel eng-p2" style={{ top: 70 }}>
+    <div className="eng-panel eng-p2" style={{ top: 94 }}>
       <div className="eng-term">
         <div className="eng-dots"><b /><b /><b /><span>offline eval</span></div>
         <div className="eng-prompt"><span className="d">$</span><span><Chars text="pnpm eval" /></span></div>
