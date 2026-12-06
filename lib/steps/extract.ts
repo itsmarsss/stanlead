@@ -61,6 +61,9 @@ export type PageOpts = {
   // A-side pages only: is this page about A (D35 follow-up)? A page that isn't is still extracted,
   // so the links it would have given land in snap.rejected, but none is stored.
   about?: (page: Page, url: string) => boolean | Promise<boolean>;
+  // The go-deeper pass (D50): the focal person is a ring-1 person of target `dId`. A person linked
+  // to them goes into dId's list as ring 2 (via the focal person), never into a list of their own.
+  ring2?: { dId: string };
 };
 
 /**
@@ -187,7 +190,7 @@ export async function extractPage(ctx: StepCtx, focal: Focal, page: Page, o: Pag
   const routed = listed.map(p => ({ ...p, ring: "org" as const, relation: "other" }));
   const org = orgRing ? capOrg([...people.filter(p => p.ring === "org"), ...routed], ctx.snap.spec?.roles) : [];
   const author = ownVoice(page) ? pageAuthorMatch(page, { ...refOf(focal), handles: focal.handles, urls: focal.urls ?? [] }) : null;
-  for (const p of linked) onLinked(ctx, focal, page, p, o.foundVia, about, author);
+  for (const p of linked) onLinked(ctx, focal, page, p, o.foundVia, about, author, o.ring2);
   for (const p of org) onOrg(ctx, focal, page, o.foundVia, p);
   if (about) onPlaces(ctx, focal, page, out.places ?? []);
 }
@@ -300,7 +303,7 @@ function dropNotAName(ctx: StepCtx, page: Page, name: string, handle?: string): 
   return true;
 }
 
-function onLinked(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, foundVia: string[], about = true, author: AuthorMatch | null = null) {
+function onLinked(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, foundVia: string[], about = true, author: AuthorMatch | null = null, ring2?: PageOpts["ring2"]) {
   const name = p.name.trim();
   const handle = p.handle?.trim() || undefined;
   if (isFocal(focal, name) || dropNotAName(ctx, page, name, handle) || (!hasFullName(name) && !handle)) return;
@@ -336,7 +339,7 @@ function onLinked(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, foundVia
     url: page.url, quote: p.quote,
   });
   if (pid === focal.id) return;
-  if (pid === "a") { if (focal.id !== "a") onLinked(ctx, focal, page, { ...p, name: ctx.snap.people.a.name }, foundVia, about, author); return; }
+  if (pid === "a") { if (focal.id !== "a") onLinked(ctx, focal, page, { ...p, name: ctx.snap.people.a.name }, foundVia, about, author, ring2); return; }
   // The eval re-derives the author from the stored person, so the stored person must reproduce it.
   const byP = tentative ? byOther(page, p.quote, ctx.snap.people[pid], fRef, name) : null;
   if (failed && !byP) { reject(ctx, { url: page.url, from: focal.id, to: name, quote: p.quote, reason: failed }, page.text, fRef, pRef); return; }
@@ -350,7 +353,34 @@ function onLinked(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, foundVia
     return;
   }
   const [from, to] = edge.from === focal.id ? [refOf(focal), refOfPerson(ctx, pid, pRef)] : [refOfPerson(ctx, pid, pRef), refOf(focal)];
-  addNear(ctx, focal.id, pid, "linked", { edge, check: () => acceptEdge(edge.evidenceQuote, from, to, page.text, edge.authorMatch).ok });
+  const check = () => acceptEdge(edge.evidenceQuote, from, to, page.text, edge.authorMatch).ok;
+  if (ring2) addRing2(ctx, ring2.dId, focal.id, pid, edge, check);
+  else addNear(ctx, focal.id, pid, "linked", { edge, check });
+}
+
+/**
+ * D50: someone linked to `via`, a ring-1 person of target `dId`. A new person joins dId's list as
+ * ring 2 (person.near with via and depth 2); someone already around dId, a target or A gets only
+ * the edge (edge.added with via, so the UI can draw the link to `via`). The edge itself is stored
+ * already, through acceptEdge like every other (rule 1).
+ */
+function addRing2(ctx: StepCtx, dId: string, via: string, pid: string, edge: Edge, check: () => boolean) {
+  if (process.env.NODE_ENV !== "production" && !check()) {
+    ctx.run.emit({ type: "error", step: "orbit", message: `Dev check: an unverified ring-2 link to ${pid} was blocked`, recoverable: true });
+    return;
+  }
+  const list = (ctx.snap.near[dId] ??= []);
+  const targets = new Set(ctx.snap.targets.map(t => t.person.id));
+  const have = list.find(n => n.personId === pid);
+  if (have || pid === "a" || targets.has(pid)) {
+    if (have && !targets.has(pid)) ctx.run.emit({ type: "edge.added", dId, personId: pid, edge, via, depth: 2 });
+    return;
+  }
+  list.push({ personId: pid, ring: "linked", via, depth: 2 });
+  const st = states.get(ctx.run);
+  if (st && !st.inOrbit.has(pid)) { st.inOrbit.add(pid); ctx.bumpStats({ people: 1 }); }
+  ctx.run.emit({ type: "person.near", dId, ring: "linked", person: structuredClone(ctx.snap.people[pid]), edge, via, depth: 2 });
+  suggestFor(ctx, pid);
 }
 
 /**
