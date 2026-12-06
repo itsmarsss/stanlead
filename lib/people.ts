@@ -42,6 +42,19 @@ const headlineNames = (headline?: string, org?: string) => {
   return !!o && !!headline && ` ${normOrg(headline)} `.includes(` ${o} `);
 };
 
+// The employer a headline names after "at" or "@" ("Host at In Good Company"), if any.
+const AT_ORG = /(?:\bat\s+|@\s*)([A-Z0-9][\w&'.-]*(?:\s+(?:&\s+)?[A-Z0-9][\w&'.-]*){0,4})/g;
+const headlineOrg = (headline?: string) => (headline ? [...headline.matchAll(AT_ORG)].at(-1)?.[1] : undefined);
+
+// Of two spellings of one org, the fuller one ("Tiller Digital" over "Tiller"), so the org a
+// person ends up with doesn't depend on which mention came first.
+function betterOrg(a: string, b: string): string {
+  const wa = words(normOrg(a)).length, wb = words(normOrg(b)).length;
+  if (wa !== wb) return wa > wb ? a : b;
+  if (a.length !== b.length) return a.length > b.length ? a : b;
+  return a <= b ? a : b;
+}
+
 export function normHandle(s: string): string {
   return fold(s.trim()).replace(/^@/, "");
 }
@@ -117,10 +130,16 @@ export class PeopleIndex {
     return { id: found, isNew: false };
   }
 
-  // "Maya L." merges into "Maya Lee" when the first name matches, the initial matches the last
-  // name, the org matches, and exactly one person fits. Run once, in step 6.
+  // Rules 2b/2c over everyone, then "Maya L." merges into "Maya Lee" when the first name matches,
+  // the initial matches the last name, the org matches, and exactly one person fits. Run once, in step 6.
   finalPass(): Merge[] {
     const out: Merge[] = [];
+    // Rules 2b and 2c once more over everyone: two ids that no later mention tied still merge.
+    for (const id of Object.keys(this.snap.people).sort()) {
+      if (!this.snap.people[id]) continue;
+      const m = this.dedupe(id);
+      if (m) out.push(m);
+    }
     for (const p of Object.values(this.snap.people)) {
       if (!this.snap.people[p.id]) continue;                // merged away earlier in this pass
       const w = words(p.name).filter(x => !TITLES.has(x) && !SUFFIXES.has(x));
@@ -147,11 +166,22 @@ export class PeopleIndex {
       const hit = this.byNameOrg.get(`${nn}|${no}`);
       if (hit) return hit;
     }
-    const same = [...(this.byName.get(nn) ?? [])];
+    const same = [...(this.byName.get(nn) ?? [])].filter(id => this.snap.people[id]);
     const probe: Person = { id: "", name: m.name, aliases: [], handles: [], urls: m.url ? [m.url] : [], ...(m.org ? { org: m.org } : {}), ...(m.role ? { headline: m.role } : {}) };
-    const fits = same.filter(id => this.snap.people[id] && samePerson(this.snap.people[id], probe));
-    if (fits.length) return fits.find(id => this.seeds.has(id)) ?? fits[0];
-    if (same.length === 1) {
+    const pick = (ids: string[]) => ids.find(id => this.seeds.has(id)) ?? ids[0];
+    const fits = same.filter(id => samePerson(this.snap.people[id], probe));
+    if (fits.length) return pick(fits);
+    // Rule 2c: one side has no org. It's that person unless the org-less side's headline names
+    // another org, or the name fits people at two different orgs (then only an org-less one).
+    const loose = same.filter(id => compatible(this.snap.people[id], probe));
+    if (loose.length) {
+      const orgs = loose.map(id => this.snap.people[id].org).filter((o): o is string => !!o);
+      if (orgs.every(o => sameOrg(o, orgs[0]))) return pick(loose);
+      const orgless = loose.filter(id => !this.snap.people[id].org);
+      if (orgless.length) return pick(orgless);
+    }
+    // Rule 3 for a one-word name, which rule 2c doesn't cover.
+    if (same.length === 1 && !nn.includes(" ")) {
       const p = this.snap.people[same[0]];
       if (p && (!no || !p.org)) return p.id;
     }
@@ -173,21 +203,23 @@ export class PeopleIndex {
     if (name && name.toLowerCase() !== p.name.toLowerCase() && !p.aliases.some(a => a.toLowerCase() === name.toLowerCase())) p.aliases.push(name);
     if (handle) addAll(p.handles, ["@" + handle]);
     if (m.url) addAll(p.urls, [m.url]);
+    if (p.org && m.org && !this.seeds.has(id) && sameOrg(p.org, m.org)) p.org = betterOrg(p.org, m.org);
     p.org ??= m.org;
     p.headline ??= m.role;
     this.register(p);
   }
 
-  // Merges every other person with this one's full name who passes samePerson. Seeds never
-  // merge with each other. Returns undefined when nothing merged.
+  // Merges every other person with this one's full name who is the same person: samePerson,
+  // or one side has no org and the merge is unambiguous (orglessSame, rule 2c). Seeds never merge
+  // with each other. Returns undefined when nothing merged.
   private dedupe(id: string): Merge | undefined {
     let into = id;
     const from: string[] = [];
     for (;;) {
       const p = this.snap.people[into];
-      const nn = p ? normName(p.name) : "";
-      const other = [...(this.byName.get(nn) ?? [])].find(q => q !== into && this.snap.people[q] &&
-        !(this.seeds.has(q) && this.seeds.has(into)) && samePerson(p, this.snap.people[q]));
+      if (!p) break;
+      const others = [...(this.byName.get(normName(p.name)) ?? [])].filter(q => q !== into && this.snap.people[q] && !(this.seeds.has(q) && this.seeds.has(into)));
+      const other = others.find(q => samePerson(p, this.snap.people[q])) ?? others.find(q => this.orglessSame(p, this.snap.people[q]));
       if (!other) break;
       const m = this.merge(into, other);
       from.push(...m.from);
@@ -196,12 +228,26 @@ export class PeopleIndex {
     return from.length ? { into, from: from.filter(x => x !== into) } : undefined;
   }
 
+  // Rule 2c for two existing ids where one has no org ("frank-spadafora@x" and
+  // "frank-spadafora@in-good-company-podcast"): compatible, and the org-less one isn't also
+  // compatible with a namesake at a different org (then it's ambiguous and both stay).
+  private orglessSame(p: Person, q: Person): boolean {
+    if (!!p.org === !!q.org || !compatible(p, q)) return false;
+    const [orgless, withOrg] = p.org ? [q, p] : [p, q];
+    return ![...(this.byName.get(normName(orgless.name)) ?? [])].some(id => {
+      const r = this.snap.people[id];
+      return r && id !== withOrg.id && id !== orgless.id && r.org && !sameOrg(r.org, withOrg.org) && compatible(orgless, r);
+    });
+  }
+
   // Keeps the seed, else `a` when preferred, else the person with more evidence; the caller remaps the rest of the
   // snapshot with applyMerge and emits people.merged.
   private merge(a: string, b: string, preferA = false): Merge {
     const pa = this.snap.people[a], pb = this.snap.people[b];
     const keepA = this.seeds.has(a) || (!this.seeds.has(b) && (preferA || evidence(pa) >= evidence(pb)));
     const [into, from] = keepA ? [a, b] : [b, a];
+    const [oi, of] = [this.snap.people[into].org, this.snap.people[from].org];
+    if (oi && of && !this.seeds.has(into) && sameOrg(oi, of)) this.snap.people[into].org = betterOrg(oi, of);
     mergePerson(this.snap, into, from);
     this.forget(from);
     this.register(this.snap.people[into]);
@@ -225,11 +271,16 @@ export class PeopleIndex {
     for (const set of this.byName.values()) set.delete(id);
   }
 
-  // slug(name)@slug(org || "x"), with -2, -3 … on collisions.
+  // slug(name) for the first person with that name, so the id doesn't depend on which mention
+  // came first or whether it carried an org. A namesake (a second person with that name) gets
+  // slug(name)@slug(org || "x"), then -2, -3 … on collisions. Never re-minted: an org found later
+  // is recorded on the person, and only a people.merged remap changes an id.
   private newId(name: string, org?: string): string {
-    const base = `${slug(name) || "person"}@${slug(org ?? "") || "x"}`;
-    let id = base;
-    for (let i = 2; this.snap.people[id]; i++) id = `${base}-${i}`;
+    const base = slug(name) || "person";
+    if (!this.snap.people[base]) return base;
+    const at = `${base}@${slug(org ?? "") || "x"}`;
+    let id = at;
+    for (let i = 2; this.snap.people[id]; i++) id = `${at}-${i}`;
     return id;
   }
 }
@@ -247,6 +298,21 @@ export function samePerson(p: Person, q: Person): boolean {
   const qh = q.handles.map(normHandle);
   if (p.handles.some(h => qh.includes(normHandle(h)))) return true;
   return headlineNames(p.headline, q.org) || headlineNames(q.headline, p.org);
+}
+
+/**
+ * Rule 2c: the same full name (two or more words) where the orgs don't contradict: they match
+ * (sameOrg) or another samePerson tie holds, or one side has no org and its headline doesn't
+ * name a different org ("Host at Acme" vs In Good Company). Both org-less also counts.
+ */
+export function compatible(p: Person, q: Person): boolean {
+  const nn = normName(p.name);
+  if (nn.split(" ").length < 2 || nn !== normName(q.name)) return false;
+  if (p.org && q.org) return samePerson(p, q);
+  const [orgless, other] = p.org ? [q, p] : [p, q];
+  if (!other.org) return true;
+  const named = headlineOrg(orgless.headline);
+  return !named || sameOrg(named, other.org) || headlineNames(orgless.headline, other.org);
 }
 
 function addAll(list: string[], items: (string | undefined)[]) {

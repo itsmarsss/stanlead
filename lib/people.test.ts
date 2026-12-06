@@ -31,17 +31,16 @@ describe("normalisers", () => {
 });
 
 describe("PeopleIndex.add", () => {
-  it("gives deterministic ids with -2, -3 on collisions", () => {
+  it("gives deterministic ids: the name, then name@org and -2, -3 for namesakes", () => {
     const ids = () => {
       const ix = new PeopleIndex(snap());
       return [ix.add(m("Maya Lee", { org: "Glow Recipe" })).id, ix.add(m("Jordan Park")).id,
         ix.add(m("Maya Lee", { org: "Glow Recipe", handle: "@other" })).id];
     };
     expect(ids()).toEqual(ids());
-    expect(ids()).toEqual(["maya-lee@glow-recipe", "jordan-park@x", "maya-lee@glow-recipe"]);
+    expect(ids()).toEqual(["maya-lee", "jordan-park", "maya-lee"]);
     const s = snap();
-    s.people["maya-lee@glow-recipe"] = { id: "maya-lee@glow-recipe", name: "Someone Else", aliases: [], handles: [], urls: [] };
-    s.people["maya-lee@glow-recipe-2"] = { id: "maya-lee@glow-recipe-2", name: "Another", aliases: [], handles: [], urls: [] };
+    for (const id of ["maya-lee", "maya-lee@glow-recipe", "maya-lee@glow-recipe-2"]) s.people[id] = { id, name: "Someone Else", aliases: [], handles: [], urls: [] };
     expect(new PeopleIndex(s).add(m("Maya Lee", { org: "Glow Recipe" })).id).toBe("maya-lee@glow-recipe-3");
   });
 
@@ -77,7 +76,7 @@ describe("PeopleIndex.add", () => {
     const ix = new PeopleIndex(snap());
     ix.seed({ id: "maya-lee@glow-recipe", name: "Maya Lee", aliases: [], handles: [], org: "Glow Recipe" });
     ix.add(m("Maya Lee", { org: "Topicals" }));
-    expect(ix.add(m("Maya Lee", { org: "Topicals" })).id).toBe("maya-lee@topicals");
+    expect(ix.add(m("Maya Lee", { org: "Topicals" })).id).toBe("maya-lee");
   });
 
   it("reports a merge when a handle links two existing people", () => {
@@ -237,5 +236,91 @@ describe("same person under two ids (rule 2b, live run Dec 5)", () => {
     ix.seed({ id: "d1", name: "Brandon Nickerson", aliases: [], handles: [], org: "Tiller Digital" });
     expect(ix.add(m("Brandon Nickerson", { org: "Tiller" })).id).toBe("d1");
     expect(ix.add(m("Brandon Nickerson", { org: "Acme Foods" })).id).not.toBe("d1");
+  });
+});
+
+describe("stable ids and org-less merges (rule 2c, live runs Dec 5-6)", () => {
+  const perms = <T,>(a: T[]): T[][] => a.length <= 1 ? [a] : a.flatMap((x, i) => perms([...a.slice(0, i), ...a.slice(i + 1)]).map(r => [x, ...r]));
+  const person = (id: string, name: string, org?: string, url = `https://${id}.example`) => ({ id, name, aliases: [], handles: [], urls: [url], ...(org ? { org } : {}) });
+
+  // The live mentions: Frank with and without an org (c2 vs c3), Brandon at Tiller and Tiller Digital.
+  const LIVE: Omit<Mention, "mid">[] = [
+    { name: "Frank Spadafora", url: "https://linkedin.com/in/celine-gouvin", quote: "q" },
+    { name: "Frank Spadafora", org: "In Good Company Podcast", url: "https://www.linkedin.com/in/celine-gouvin", quote: "q" },
+    { name: "Frank Spadafora", role: "Host at In Good Company", url: "https://x.example/1", quote: "q" },
+    { name: "Brandon Nickerson", org: "Tiller", url: "https://a.example", quote: "q" },
+    { name: "Brandon Nickerson", org: "Tiller Digital", url: "https://b.example", quote: "q" },
+    { name: "Brandon Nickerson", url: "https://c.example", quote: "q" },
+  ];
+
+  it("gives the same people, ids and orgs whatever order the mentions arrive in", () => {
+    const outcomes = new Set<string>();
+    for (const order of perms(LIVE)) {
+      const s = snap();
+      const ix = new PeopleIndex(s);
+      order.forEach((x, i) => ix.add({ mid: `s${i}`, ...x }));
+      outcomes.add(Object.values(s.people).filter(p => p.id !== "a").map(p => `${p.id}:${p.org ?? "-"}`).sort().join(" "));
+    }
+    expect([...outcomes]).toEqual(["brandon-nickerson:Tiller Digital frank-spadafora:In Good Company Podcast"]);
+  });
+
+  it("keeps the original id when an org-less person later gets an org", () => {
+    const s = snap();
+    s.people["frank-spadafora@x"] = person("frank-spadafora@x", "Frank Spadafora");   // a snapshot from before
+    const ix = new PeopleIndex(s);
+    const r = ix.add(m("Frank Spadafora", { org: "In Good Company Podcast" }));
+    expect(r).toEqual({ id: "frank-spadafora@x", isNew: false });
+    expect(s.people["frank-spadafora@x"].org).toBe("In Good Company Podcast");
+    expect(Object.keys(s.people)).toEqual(["a", "frank-spadafora@x"]);
+  });
+
+  it("merges an @x id into the same name with an org, and emits people.merged", () => {
+    const { ctx, events } = makeTestCtx({ goal: "skincare deal" }, { step: "orbit" });
+    ctx.snap.people["frank-spadafora@x"] = person("frank-spadafora@x", "Frank Spadafora");
+    ctx.snap.people["frank-spadafora@in-good-company-podcast"] = person("frank-spadafora@in-good-company-podcast", "Frank Spadafora", "In Good Company Podcast");
+    ctx.snap.edges.push(edge("e1", "d1", "frank-spadafora@x"), edge("e2", "d1", "frank-spadafora@in-good-company-podcast"));
+    const r = addMention(ctx, { name: "Frank Spadafora", url: "https://p.example/frank", quote: "q" });
+    const merged = events.filter((e): e is Extract<typeof e, { type: "people.merged" }> => e.type === "people.merged");
+    expect(merged).toHaveLength(1);
+    expect(new Set([merged[0].into, ...merged[0].from])).toEqual(new Set(["frank-spadafora@x", "frank-spadafora@in-good-company-podcast"]));
+    expect(Object.keys(ctx.snap.people).filter(id => id.startsWith("frank"))).toEqual([r.id]);
+    expect(ctx.snap.people[r.id].org).toBe("In Good Company Podcast");
+    expect(ctx.snap.edges.every(e => e.to === r.id)).toBe(true);
+  });
+
+  it("merges Brandon at Tiller and Tiller Digital from a snapshot when he's mentioned again", () => {
+    const { ctx, events } = makeTestCtx({ goal: "agency intro" }, { step: "orbit" });
+    ctx.snap.people["brandon-nickerson@tiller"] = person("brandon-nickerson@tiller", "Brandon Nickerson", "Tiller");
+    ctx.snap.people["brandon-nickerson@tiller-digital"] = person("brandon-nickerson@tiller-digital", "Brandon Nickerson", "Tiller Digital");
+    addMention(ctx, { name: "Brandon Nickerson", org: "Tiller", url: "https://a.example/2", quote: "q" });
+    expect(events.filter(e => e.type === "people.merged")).toHaveLength(1);
+    expect(Object.keys(ctx.snap.people).filter(id => id.startsWith("brandon"))).toHaveLength(1);
+  });
+
+  it("finalPass merges two ids for one person that no later mention tied", () => {
+    const s = snap();
+    s.people["frank-spadafora@x"] = person("frank-spadafora@x", "Frank Spadafora");
+    s.people["frank-spadafora@in-good-company-podcast"] = person("frank-spadafora@in-good-company-podcast", "Frank Spadafora", "In Good Company Podcast");
+    s.people["brandon-nickerson@tiller"] = person("brandon-nickerson@tiller", "Brandon Nickerson", "Tiller");
+    s.people["brandon-nickerson@tiller-digital"] = person("brandon-nickerson@tiller-digital", "Brandon Nickerson", "Tiller Digital");
+    const merges = new PeopleIndex(s).finalPass();
+    expect(merges).toHaveLength(2);
+    expect(Object.keys(s.people).sort()).toEqual(["a", "brandon-nickerson@tiller", "frank-spadafora@in-good-company-podcast"]);
+    expect(s.people["brandon-nickerson@tiller"].org).toBe("Tiller Digital");
+  });
+
+  it("leaves an org-less name alone when it fits namesakes at two orgs, or its headline names another org", () => {
+    const s = snap();
+    s.people["frank-spadafora@x"] = person("frank-spadafora@x", "Frank Spadafora");
+    s.people["frank-spadafora@igc"] = person("frank-spadafora@igc", "Frank Spadafora", "In Good Company Podcast");
+    s.people["frank-spadafora@acme"] = person("frank-spadafora@acme", "Frank Spadafora", "Acme Foods");
+    expect(new PeopleIndex(s).finalPass()).toEqual([]);
+    const ix = new PeopleIndex(snap());
+    const igc = ix.add(m("Frank Spadafora", { org: "In Good Company Podcast" }));
+    const other = ix.add(m("Frank Spadafora", { role: "Sales lead at Acme Foods" }));
+    expect(other.isNew).toBe(true);
+    expect(other.id).toBe("frank-spadafora@x");
+    expect(ix.finalPass()).toEqual([]);
+    expect(ix.add(m("Frank Spadafora", { role: "Host at In Good Company" })).id).toBe(igc.id);
   });
 });
