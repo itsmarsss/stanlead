@@ -1,0 +1,49 @@
+// The why prompt states each link the right way round (round three: "Ale … was a guest of Glen
+// Schofield" when Ale hosted Glen), and the linter catches a why that turns one around.
+import { describe, expect, it } from "vitest";
+import { whyInverted } from "../messages.lint";
+import { orientLinks, whyPrompt, type WhyPath } from "./why";
+
+// Live run b2: stored ale-gengis-penno -> glen-schofield guest_of for "Ale with Glen Schofield,
+// creator of Dead Space." on Ale's own show page.
+const b2: WhyPath = {
+  pathId: "p_glen-schofield@x_ale-gengis-penno@the-party-is-full", kind: "direct",
+  nodes: [
+    { name: "You", role: "Solo game developer in Montreal", org: null },
+    { name: "Glen Schofield", role: "creator of Dead Space", org: null },
+    { name: "Ale \"Gengis\" Penno", role: "podcast host at The Party Is Full", org: "The Party Is Full" },
+  ],
+  edges: [{ between: ["Ale \"Gengis\" Penno", "Glen Schofield"], relation: "guest_of", verb: "was a guest of", quote: "Ale with Glen Schofield, creator of Dead Space." }],
+  orgEvidence: null, sharedContext: null, weakest: "Glen → Ale: guest appearance (thepartyisfull.com)",
+};
+
+describe("why: link direction", () => {
+  it("phrases the Glen/Ale link as Glen the guest of Ale, the host", () => {
+    const [l] = orientLinks(b2);
+    expect(l).toMatchObject({ from: "Glen Schofield", relation: "guest_of", to: "Ale \"Gengis\" Penno" });
+    expect(l.says).toBe("Glen Schofield was a guest of Ale \"Gengis\" Penno");
+    const p = whyPrompt.build([b2]);
+    expect(p).toContain('"between":["Glen Schofield","Ale \\"Gengis\\" Penno"],"relation":"guest_of","verb":"was a guest of","says":"Glen Schofield was a guest of Ale \\"Gengis\\" Penno"');
+    expect(p).not.toContain("Penno was a guest of Glen");
+    expect(p).toContain('"between" is [from, to]');
+  });
+
+  it("keeps the stored direction when the roles don't settle it, and states a hosted + guest_of pair once", () => {
+    const p: Pick<WhyPath, "nodes" | "edges"> = {
+      nodes: [{ name: "Celine Gouvin", role: "Influencer marketing at TULA", org: "TULA" }, { name: "Frank Spadafora", role: "Co-founder", org: null }],
+      edges: [
+        { between: ["Celine Gouvin", "Frank Spadafora"], relation: "guest_of", quote: "q" },
+        { between: ["Frank Spadafora", "Celine Gouvin"], relation: "hosted", quote: "q" },
+      ],
+    };
+    expect(orientLinks(p).map(l => l.says)).toEqual(["Celine Gouvin was a guest of Frank Spadafora"]);
+  });
+
+  it("whyInverted flags a sentence that turns a link around, and passes the right one", () => {
+    const links = orientLinks(b2);
+    expect(whyInverted("You know Glen Schofield, and Ale \"Gengis\" Penno, podcast host at The Party Is Full, was a guest of Glen Schofield, so Glen can introduce you.", links)).not.toBeNull();
+    expect(whyInverted("You know Glen Schofield, and Glen hosted Ale on a panel.", links)).not.toBeNull();
+    expect(whyInverted("You know Glen Schofield, who was a guest on Ale Penno's The Party Is Full; the thinnest link is that single episode.", links)).toBeNull();
+    expect(whyInverted("You know Glen Schofield, and Ale Penno hosted Glen on The Party Is Full.", links)).toBeNull();
+  });
+});
