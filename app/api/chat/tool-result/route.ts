@@ -5,7 +5,7 @@ import { parseBody } from "@/lib/apiUtil";
 import { settleClient, ToolResultBody } from "@/lib/chat";
 import { badOwner, preflight, withCors } from "@/lib/crm-http";
 import { guard } from "@/lib/http";
-import { ownerKeyForClaim } from "@/lib/memory";
+import { ownerFrom } from "@/lib/auth/session";
 
 // POST { owner, callId, ok, result?, error? }: what the extension's client tool returned (D55).
 // 404 when no chat turn of this owner is waiting for that callId.
@@ -14,7 +14,7 @@ export async function POST(req: Request) {
   if (limited) return withCors(req, limited);
   const body = await parseBody(req, ToolResultBody);
   if ("res" in body) return withCors(req, body.res);
-  const ownerKey = ownerKeyForClaim(body.data.owner);
+  const ownerKey = ownerFrom(req, body.data.owner);
   if (!ownerKey) return withCors(req, badOwner());
   const { callId, ok, result, error } = body.data;
   const settled = settleClient(ownerKey, callId, ok ? { ok: true, result: result ?? {} } : { ok: false, error: error || "The browser couldn't do that" });

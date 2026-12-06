@@ -6,7 +6,7 @@ import { CrmScoutBody } from "@/lib/crm";
 import { badOwner, preflight, withCors } from "@/lib/crm-http";
 import { scout, SCOUT_DEFAULT_LIMIT, type ScoutEvent } from "@/lib/crm-scout";
 import { guard, limitStream } from "@/lib/http";
-import { ownerKeyForClaim } from "@/lib/memory";
+import { ownerFrom } from "@/lib/auth/session";
 import { sseWork } from "@/lib/sse";
 
 // POST { owner, limit? } refreshes saved people from the open web and streams scout.page,
@@ -17,7 +17,7 @@ export async function POST(req: Request) {
   if (limited) return withCors(req, limited);
   const body = await parseBody(req, CrmScoutBody);
   if ("res" in body) return withCors(req, body.res);
-  const owner = ownerKeyForClaim(body.data.owner);
+  const owner = ownerFrom(req, body.data.owner);
   if (!owner) return withCors(req, badOwner());
   const limit = body.data.limit ?? SCOUT_DEFAULT_LIMIT;
   return withCors(req, limitStream(req, () => sseWork<ScoutEvent>(req.signal, (emit, signal) => scout(owner, { limit, signal, emit }))));

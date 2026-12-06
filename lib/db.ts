@@ -155,6 +155,42 @@ CREATE TABLE IF NOT EXISTS owner_aliases (
   created_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS owner_aliases_canonical ON owner_aliases(canonical);
+
+-- D65: phone login. One live code per phone (hashed with a per-code salt, never stored or logged
+-- in clear), and its send window for the per-phone rate limit.
+CREATE TABLE IF NOT EXISTS otp_codes (
+  phone TEXT PRIMARY KEY,
+  code_hash TEXT,
+  salt TEXT,
+  expires_at INTEGER,
+  attempts INTEGER,
+  sent_at INTEGER,
+  window_start INTEGER,
+  sends INTEGER
+);
+
+-- D65: a signed-in browser. Only the token's SHA-256 is kept; the cookie holds the token.
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,
+  owner_key TEXT,
+  phone TEXT,
+  created_at INTEGER,
+  last_seen INTEGER
+);
+CREATE INDEX IF NOT EXISTS sessions_phone ON sessions(phone);
+
+-- D65: a phone that has proved itself once. Its number is then no longer accepted as a typed
+-- owner claim from the web; only its session reads its network.
+CREATE TABLE IF NOT EXISTS verified_phones (
+  phone TEXT PRIMARY KEY,
+  verified_at INTEGER
+);
+
+-- D64: numbers that texted STOP (or Pingram reported unsubscribed). StanLead never texts them.
+CREATE TABLE IF NOT EXISTS sms_optouts (
+  handle TEXT PRIMARY KEY,
+  opted_out_at INTEGER
+);
 `;
 
 // Personal CRM columns on known_people (D51). ALTER TABLE, not the CREATE above, so a database
@@ -164,13 +200,22 @@ export const KNOWN_PEOPLE_COLUMNS: [string, string][] = [
   ["want_to_meet", "INTEGER"], ["last_contact", "INTEGER"],
   // Smart Scout (D53): a person the agent found publicly connected to one of hers, not yet confirmed.
   ["suggested", "INTEGER"],
+  // D62: their LinkedIn photo url, as her browser read it (never fetched by the server).
+  ["photo_url", "TEXT"],
 ];
+
+// Columns added to li_people after D56, the same way.
+export const LI_PEOPLE_COLUMNS: [string, string][] = [["photo_url", "TEXT"]];
 
 export function migrate(conn: Database.Database): void {
   conn.exec(MIGRATIONS);
   const have = new Set((conn.prepare("PRAGMA table_info(known_people)").all() as { name: string }[]).map(c => c.name));
   for (const [col, type] of KNOWN_PEOPLE_COLUMNS) {
     if (!have.has(col)) conn.exec(`ALTER TABLE known_people ADD COLUMN ${col} ${type}`);
+  }
+  const liHave = new Set((conn.prepare("PRAGMA table_info(li_people)").all() as { name: string }[]).map(c => c.name));
+  for (const [col, type] of LI_PEOPLE_COLUMNS) {
+    if (!liHave.has(col)) conn.exec(`ALTER TABLE li_people ADD COLUMN ${col} ${type}`);
   }
   // D54: a run's owner, read from its snapshot, indexed so "my last runs" needs no JSON scan.
   const runCols = new Set((conn.prepare("PRAGMA table_xinfo(runs)").all() as { name: string }[]).map(c => c.name));
@@ -182,9 +227,9 @@ export function migrate(conn: Database.Database): void {
 // column added while `next dev` was running was never created on the open database, and every
 // write naming it threw (D54: "suggested" broke every LinkedIn page browser Scout sent). A
 // connection opened under an older schema is migrated again on its next use.
-const SCHEMA = JSON.stringify([MIGRATIONS, KNOWN_PEOPLE_COLUMNS, "runs.owner_key"]);
+const SCHEMA = JSON.stringify([MIGRATIONS, KNOWN_PEOPLE_COLUMNS, LI_PEOPLE_COLUMNS, "runs.owner_key"]);
 
-export const TABLES = ["kv", "runs", "run_events", "cards", "vouches", "conversations", "inbound_messages", "known_people", "crm_evidence", "crm_nudges", "li_people", "li_links", "li_jobs", "owner_aliases"] as const;
+export const TABLES = ["kv", "runs", "run_events", "cards", "vouches", "conversations", "inbound_messages", "known_people", "crm_evidence", "crm_nudges", "li_people", "li_links", "li_jobs", "owner_aliases", "sms_optouts", "otp_codes", "sessions", "verified_phones"] as const;
 
 // Next dev hot reload re-evaluates modules; keeping the connection on globalThis avoids
 // opening a new one (and re-running migrations) on every edit.
@@ -348,6 +393,15 @@ export function markInbound(guid: string): boolean {
   return db().prepare("INSERT OR IGNORE INTO inbound_messages (guid, received_at) VALUES (?, ?)").run(guid, Date.now()).changes === 1;
 }
 
+// D64: SMS opt-outs (STOP). Keyed by the E.164 number.
+export function setSmsOptOut(handle: string, out: boolean, now = Date.now()): boolean {
+  if (out) return db().prepare("INSERT OR IGNORE INTO sms_optouts (handle, opted_out_at) VALUES (?, ?)").run(handle, now).changes === 1;
+  return db().prepare("DELETE FROM sms_optouts WHERE handle = ?").run(handle).changes === 1;
+}
+
+export const isSmsOptedOut = (handle: string): boolean =>
+  !!db().prepare("SELECT 1 FROM sms_optouts WHERE handle = ?").get(handle);
+
 // ---- Network memory (D40): who each owner told StanLead they know ----
 
 export type KnownRow = {
@@ -358,6 +412,8 @@ export type KnownRow = {
   headline?: string; urls?: string[]; handles?: string[]; tags?: string[]; wantToMeet?: boolean; lastContact?: number;
   // Smart Scout (D53): found by the agent (a lead or a public connection) and not yet saved by her.
   suggested?: boolean;
+  // D62: their LinkedIn photo url (her browser loads it; the server never does).
+  photoUrl?: string;
 };
 
 // A CRM row may have no closeness: someone she wants to meet but doesn't know (D51). listKnown
@@ -367,7 +423,7 @@ export type CrmRow = Omit<KnownRow, "closeness"> & { closeness?: 1 | 2 | 3 };
 type KnownDbRow = {
   owner_key: string; person_key: string; name: string; org: string | null; closeness: 1 | 2 | 3 | null; note: string | null;
   source: KnownRow["source"]; first_seen: number; last_seen: number;
-  headline: string | null; urls: string | null; handles: string | null; tags: string | null; want_to_meet: number | null; last_contact: number | null; suggested: number | null;
+  headline: string | null; urls: string | null; handles: string | null; tags: string | null; want_to_meet: number | null; last_contact: number | null; suggested: number | null; photo_url: string | null;
 };
 
 const jsonList = (s: string | null): string[] | undefined => {
@@ -380,7 +436,7 @@ const toParams = (r: CrmRow) => ({
   ...r, org: r.org ?? null, note: r.note ?? null, closeness: r.closeness ?? null, headline: r.headline ?? null,
   urls: listCol(r.urls), handles: listCol(r.handles), tags: listCol(r.tags),
   wantToMeet: r.wantToMeet === undefined ? null : r.wantToMeet ? 1 : 0, lastContact: r.lastContact ?? null,
-  suggested: r.suggested ? 1 : null,
+  suggested: r.suggested ? 1 : null, photoUrl: r.photoUrl ?? null,
 });
 
 const fromDb = (r: KnownDbRow): CrmRow => {
@@ -390,14 +446,14 @@ const fromDb = (r: KnownDbRow): CrmRow => {
     ...(r.closeness ? { closeness: r.closeness } : {}), ...(r.org ? { org: r.org } : {}), ...(r.note ? { note: r.note } : {}),
     ...(r.headline ? { headline: r.headline } : {}), ...(urls ? { urls } : {}), ...(handles ? { handles } : {}), ...(tags ? { tags } : {}),
     ...(r.want_to_meet ? { wantToMeet: true } : {}), ...(r.last_contact ? { lastContact: r.last_contact } : {}),
-    ...(r.suggested ? { suggested: true } : {}),
+    ...(r.suggested ? { suggested: true } : {}), ...(r.photo_url ? { photoUrl: r.photo_url } : {}),
   };
 };
 
 const INSERT_KNOWN = `INSERT INTO known_people (owner_key, person_key, name, org, closeness, note, source, first_seen, last_seen,
-    headline, urls, handles, tags, want_to_meet, last_contact, suggested)
+    headline, urls, handles, tags, want_to_meet, last_contact, suggested, photo_url)
   VALUES (@ownerKey, @personKey, @name, @org, @closeness, @note, @source, @firstSeen, @lastSeen,
-    @headline, @urls, @handles, @tags, @wantToMeet, @lastContact, @suggested)`;
+    @headline, @urls, @handles, @tags, @wantToMeet, @lastContact, @suggested, @photoUrl)`;
 
 // Rows from her own LinkedIn connections (D54) have their own, larger cap (trimLinkedIn), so a
 // 500-connection sync never pushes out the people she saved or tapped.
@@ -431,7 +487,8 @@ export function putCrmRows(rows: CrmRow[], cap: number): void {
     ON CONFLICT(owner_key, person_key) DO UPDATE SET name = excluded.name, org = excluded.org, closeness = excluded.closeness,
       note = excluded.note, source = excluded.source, first_seen = MIN(first_seen, excluded.first_seen), last_seen = excluded.last_seen,
       headline = excluded.headline, urls = excluded.urls, handles = excluded.handles, tags = excluded.tags,
-      want_to_meet = excluded.want_to_meet, last_contact = excluded.last_contact, suggested = excluded.suggested`);
+      want_to_meet = excluded.want_to_meet, last_contact = excluded.last_contact, suggested = excluded.suggested,
+      photo_url = COALESCE(excluded.photo_url, photo_url)`);
   const trim = conn.prepare(TRIM_KNOWN);
   conn.transaction(() => {
     for (const r of rows) put.run(toParams(r));
@@ -508,7 +565,7 @@ export function deleteCrmExtras(ownerKey: string, personKey?: string): void {
 // ---- Her LinkedIn graph (D56): who LinkedIn showed her, and how they connect ----
 
 /** A person LinkedIn showed her: degree 1 (her connection), 2 (a connection of one of hers) or 3 (3rd+). */
-export type LiPersonRow = { ownerKey: string; url: string; name: string; nameKey: string; headline?: string; org?: string; location?: string; degree: 1 | 2 | 3; seenAt: number };
+export type LiPersonRow = { ownerKey: string; url: string; name: string; nameKey: string; headline?: string; org?: string; location?: string; degree: 1 | 2 | 3; seenAt: number; photoUrl?: string };
 /** a is connected to b. "shared": LinkedIn named b (her 1st-degree) among a's mutual connections; b may be `name:{normName}` until her sync has b's url. */
 export type LiLinkRow = { ownerKey: string; a: string; b: string; via: "connection" | "shared"; seenAt: number; /** LinkedIn's display name for b, as the card showed it */ bName?: string };
 export type LiJobKind = "sync_connections" | "index";
@@ -518,10 +575,11 @@ export type LiJobRow = {
   pages: number; maxPages: number; found: number; note?: string; createdAt: number; updatedAt: number;
 };
 
-type LiPersonDb = { owner_key: string; li_url: string; name: string; name_key: string; headline: string | null; org: string | null; location: string | null; degree: 1 | 2 | 3; seen_at: number };
+type LiPersonDb = { owner_key: string; li_url: string; name: string; name_key: string; headline: string | null; org: string | null; location: string | null; degree: 1 | 2 | 3; seen_at: number; photo_url?: string | null };
 const liPersonFrom = (r: LiPersonDb): LiPersonRow => ({
   ownerKey: r.owner_key, url: r.li_url, name: r.name, nameKey: r.name_key, degree: r.degree, seenAt: r.seen_at,
   ...(r.headline ? { headline: r.headline } : {}), ...(r.org ? { org: r.org } : {}), ...(r.location ? { location: r.location } : {}),
+  ...(r.photo_url ? { photoUrl: r.photo_url } : {}),
 });
 
 /**
@@ -532,15 +590,16 @@ const liPersonFrom = (r: LiPersonDb): LiPersonRow => ({
 export function putLiPeople(rows: LiPersonRow[], cap: number): void {
   if (!rows.length) return;
   const conn = db();
-  const put = conn.prepare(`INSERT INTO li_people (owner_key, li_url, name, name_key, headline, org, location, degree, seen_at)
-    VALUES (@ownerKey, @url, @name, @nameKey, @headline, @org, @location, @degree, @seenAt)
+  const put = conn.prepare(`INSERT INTO li_people (owner_key, li_url, name, name_key, headline, org, location, degree, seen_at, photo_url)
+    VALUES (@ownerKey, @url, @name, @nameKey, @headline, @org, @location, @degree, @seenAt, @photoUrl)
     ON CONFLICT(owner_key, li_url) DO UPDATE SET name = excluded.name, name_key = excluded.name_key,
       headline = COALESCE(excluded.headline, headline), org = COALESCE(excluded.org, org), location = COALESCE(excluded.location, location),
+      photo_url = COALESCE(excluded.photo_url, photo_url),
       degree = MIN(degree, excluded.degree), seen_at = MAX(seen_at, excluded.seen_at)`);
   const trim = conn.prepare(`DELETE FROM li_people WHERE owner_key = ? AND degree > 1 AND li_url NOT IN
     (SELECT li_url FROM li_people WHERE owner_key = ? AND degree > 1 ORDER BY seen_at DESC, li_url LIMIT ?)`);
   conn.transaction(() => {
-    for (const r of rows) put.run({ ...r, headline: r.headline ?? null, org: r.org ?? null, location: r.location ?? null });
+    for (const r of rows) put.run({ ...r, headline: r.headline ?? null, org: r.org ?? null, location: r.location ?? null, photoUrl: r.photoUrl ?? null });
     for (const owner of new Set(rows.map(r => r.ownerKey))) trim.run(owner, owner, cap);
   })();
 }
@@ -684,9 +743,11 @@ export function putAlias(alias: string, canonical: string, now = Date.now()): vo
 export function moveLiGraph(from: string, to: string): void {
   const conn = db();
   conn.transaction(() => {
-    conn.prepare(`INSERT INTO li_people (owner_key, li_url, name, name_key, headline, org, location, degree, seen_at)
-      SELECT ?, li_url, name, name_key, headline, org, location, degree, seen_at FROM li_people WHERE owner_key = ? AND true
+    // A photo: the newer sighting's when it has one (D62).
+    conn.prepare(`INSERT INTO li_people (owner_key, li_url, name, name_key, headline, org, location, degree, seen_at, photo_url)
+      SELECT ?, li_url, name, name_key, headline, org, location, degree, seen_at, photo_url FROM li_people WHERE owner_key = ? AND true
       ON CONFLICT(owner_key, li_url) DO UPDATE SET headline = COALESCE(headline, excluded.headline), org = COALESCE(org, excluded.org),
+        photo_url = CASE WHEN excluded.seen_at >= seen_at THEN COALESCE(excluded.photo_url, photo_url) ELSE COALESCE(photo_url, excluded.photo_url) END,
         location = COALESCE(location, excluded.location), degree = MIN(degree, excluded.degree), seen_at = MAX(seen_at, excluded.seen_at)`).run(to, from);
     conn.prepare(`INSERT OR IGNORE INTO li_links (owner_key, a_url, b_url, b_name, via, seen_at)
       SELECT ?, a_url, b_url, b_name, via, seen_at FROM li_links WHERE owner_key = ?`).run(to, from);
@@ -701,6 +762,62 @@ export function moveLiGraph(from: string, to: string): void {
 setEventSink(insertEvent);
 
 // Tests only.
+// ---- Phone login (D65): one-time codes, sessions, verified phones ----
+
+export type OtpRow = { phone: string; codeHash: string; salt: string; expiresAt: number; attempts: number; sentAt: number; windowStart: number; sends: number };
+type OtpDb = { phone: string; code_hash: string; salt: string; expires_at: number; attempts: number; sent_at: number; window_start: number; sends: number };
+
+export function getOtp(phone: string): OtpRow | undefined {
+  const r = db().prepare("SELECT * FROM otp_codes WHERE phone = ?").get(phone) as OtpDb | undefined;
+  return r && { phone: r.phone, codeHash: r.code_hash, salt: r.salt, expiresAt: r.expires_at, attempts: r.attempts, sentAt: r.sent_at, windowStart: r.window_start, sends: r.sends };
+}
+
+export function putOtp(o: OtpRow): void {
+  db().prepare(`INSERT INTO otp_codes (phone, code_hash, salt, expires_at, attempts, sent_at, window_start, sends)
+    VALUES (@phone, @codeHash, @salt, @expiresAt, @attempts, @sentAt, @windowStart, @sends)
+    ON CONFLICT(phone) DO UPDATE SET code_hash = excluded.code_hash, salt = excluded.salt, expires_at = excluded.expires_at,
+      attempts = excluded.attempts, sent_at = excluded.sent_at, window_start = excluded.window_start, sends = excluded.sends`).run(o);
+}
+
+/** Counts a wrong guess; the new attempt count. */
+export function bumpOtpAttempts(phone: string): number {
+  const r = db().prepare("UPDATE otp_codes SET attempts = attempts + 1 WHERE phone = ? RETURNING attempts").get(phone) as { attempts: number } | undefined;
+  return r?.attempts ?? 0;
+}
+
+/** Burns the live code (used or locked) but keeps the send window, so the rate limit survives. */
+export function burnOtp(phone: string): void {
+  db().prepare("UPDATE otp_codes SET code_hash = '', expires_at = 0 WHERE phone = ?").run(phone);
+}
+
+export type SessionRow = { tokenHash: string; ownerKey: string; phone: string; createdAt: number; lastSeen: number };
+type SessionDb = { token_hash: string; owner_key: string; phone: string; created_at: number; last_seen: number };
+
+export function putSession(s: SessionRow): void {
+  db().prepare("INSERT INTO sessions (token_hash, owner_key, phone, created_at, last_seen) VALUES (@tokenHash, @ownerKey, @phone, @createdAt, @lastSeen)").run(s);
+}
+
+export function getSession(tokenHash: string): SessionRow | undefined {
+  const r = db().prepare("SELECT * FROM sessions WHERE token_hash = ?").get(tokenHash) as SessionDb | undefined;
+  return r && { tokenHash: r.token_hash, ownerKey: r.owner_key, phone: r.phone, createdAt: r.created_at, lastSeen: r.last_seen };
+}
+
+export function touchSession(tokenHash: string, now: number): void {
+  db().prepare("UPDATE sessions SET last_seen = ? WHERE token_hash = ?").run(now, tokenHash);
+}
+
+export function deleteSession(tokenHash: string): void {
+  db().prepare("DELETE FROM sessions WHERE token_hash = ?").run(tokenHash);
+}
+
+export function markPhoneVerified(phone: string, now: number): void {
+  db().prepare("INSERT INTO verified_phones (phone, verified_at) VALUES (?, ?) ON CONFLICT(phone) DO NOTHING").run(phone, now);
+}
+
+export function phoneVerified(phone: string): boolean {
+  return !!db().prepare("SELECT 1 FROM verified_phones WHERE phone = ?").get(phone);
+}
+
 export function closeDbForTests() {
   g.__bridgeDb?.close();
   g.__bridgeDb = undefined;

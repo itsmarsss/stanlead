@@ -186,12 +186,12 @@ function Lines({ g, placement, known, dKnown }: { g: Geometry; placement: Placem
   return (
     <svg className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden>
       {(["linked", "org"] as const).map(r => (
-        <ellipse key={r} cx={g.cx} cy={g.cy} rx={g.rx[r]} ry={g.ry[r]} fill="none" stroke="#E2E2E2"
+        <ellipse key={r} cx={g.cx} cy={g.cy} rx={g.rx[r]} ry={g.ry[r]} fill="none" className="orbit-ring"
           strokeWidth={1.25} strokeDasharray={r === "org" ? "2 7" : "5 7"} opacity={r === "org" ? 0.8 : 1} />
       ))}
       {placed.filter(([, p]) => p.ring === "linked").map(([id, p]) => {
         const s = g.slots.linked[p.slot];
-        return <line key={`l-${id}`} x1={centre.x} y1={centre.y} x2={s.x} y2={s.y} stroke="#EFEFEF" strokeWidth={1} />;
+        return <line key={`l-${id}`} x1={centre.x} y1={centre.y} x2={s.x} y2={s.y} className="orbit-spoke" strokeWidth={1} />;
       })}
       {paths.map(p => (
         <path key={`p-${p.id}`} d={p.d} fill="none" stroke="var(--accent)" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round"
@@ -206,7 +206,7 @@ function YouNode({ g, active }: { g: Geometry; active: boolean }) {
     <div className="absolute flex w-16 flex-col items-center gap-1" aria-hidden
       style={{ left: g.you.x - 32, top: g.you.y - 36 }}>
       <span className={`flex h-14 w-14 items-center justify-center rounded-full border text-[15px] font-semibold transition-colors duration-300 ${active
-        ? "border-accent bg-accent text-white" : "border-line bg-surface text-ink"}`}>You</span>
+        ? "border-accent bg-accent text-on-accent" : "border-line bg-surface text-ink"}`}>You</span>
     </div>
   );
 }

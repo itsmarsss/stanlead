@@ -7,7 +7,7 @@ import type { RunSnapshot, RunStatus } from "./types";
 
 export const GOALS_MAX = 60;
 
-export type GoalTarget = { name: string; org?: string; headline?: string; fit: number; sourceUrl?: string };
+export type GoalTarget = { name: string; org?: string; headline?: string; fit: number; sourceUrl?: string; photoUrl?: string };
 export type GoalPath = { pathId: string; kind: string; names: string[]; score: number; why: string; cardUrl?: string };
 export type GoalRun = {
   runId: string; goal: string; status: RunStatus; stage: "active" | "done" | "failed";
@@ -30,7 +30,7 @@ export function summarizeRun(s: RunSnapshot, cards: { id: string; pathId: string
     runId: s.id, goal: s.goal, status: s.status, stage: stageOf(s.status), createdAt: s.createdAt, replay: !!s.sourceRunId,
     targets: s.targets.map(t => ({
       name: t.person.name, fit: t.fit, ...(t.person.org ? { org: t.person.org } : {}), ...(t.person.headline ? { headline: t.person.headline } : {}),
-      ...(t.sourceUrl ? { sourceUrl: t.sourceUrl } : {}),
+      ...(t.sourceUrl ? { sourceUrl: t.sourceUrl } : {}), ...(t.person.photoUrl ? { photoUrl: t.person.photoUrl } : {}),
     })),
     tapped: Object.keys(s.knows).length, paths: s.paths?.length ?? 0,
     ...(top ? { best: {

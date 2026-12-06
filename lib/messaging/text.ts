@@ -17,7 +17,7 @@ export const NEXT_GOAL = "Text me your next goal anytime.";
 export const ASK_PROFILE_AGAIN = "Send your Stan Store or link-in-bio, or tell me who you are in one line.";
 // D49: asked once, after a new profile. Optional: "skip" moves on.
 export const ASK_KNOWS = "Anyone you already know in this area? Send names, or 'skip'.";
-export const ASK_KNOWS_AGAIN = `Send full names separated by commas (e.g. "Arina Hemati, Sam Lee"), or "skip".`;
+export const ASK_KNOWS_AGAIN = `Send full names separated by commas (e.g. "Alex Chen, Sam Lee"), or "skip".`;
 const RESET = new Set(["new", "reset", "start over"]);
 const PROFILE_WORDS = new Set(["profile", "change profile", "new profile", "update profile"]);
 // Thanks and okays after a result are not a new goal.

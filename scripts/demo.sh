@@ -6,21 +6,24 @@
 #   ./scripts/demo.sh smoke [url]     health + mock stream against a deploy (default http://localhost:3000)
 #   ./scripts/demo.sh show            print the pinned demo run id and its replay link
 #
-# The demo profile lives below. Change it here, not in your shell history.
+# The demo profile lives in scripts/demo.local.env (gitignored; GOAL, NAME, ABOUT, LINK, KNOW), or in
+# DEMO_GOAL/DEMO_NAME/DEMO_ABOUT/DEMO_LINK/DEMO_KNOW on the host. Real people's details never live in the repo.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-GOAL="Get a 20-minute chat with a product manager at Shopify about breaking into PM"
-NAME="Kenny Wu"
-ABOUT="Waterloo CS/BBA double degree student"
-LINK="https://github.com/itsmarsss"
-KNOW="Nicolas Grasset"
+[ -f scripts/demo.local.env ] && . scripts/demo.local.env
+GOAL="${DEMO_GOAL:-${GOAL:-}}"; NAME="${DEMO_NAME:-${NAME:-}}"; ABOUT="${DEMO_ABOUT:-${ABOUT:-}}"
+LINK="${DEMO_LINK:-${LINK:-}}"; KNOW="${DEMO_KNOW:-${KNOW:-}}"
 
 mode="${1:-}"
 # In the Railway image, as-app fixes volume ownership and drops to the app user.
 run() { if command -v as-app >/dev/null; then as-app "$@"; else "$@"; fi; }
 db="${CACHE_PATH:-./data/bridge.db}"
 base="${PUBLIC_BASE_URL:-http://localhost:${PORT:-3000}}"
+
+if [ "$mode" = pin ] || [ "$mode" = warm ]; then
+  [ -n "$GOAL" ] && [ -n "$LINK" ] || { echo "No demo profile: copy it into scripts/demo.local.env (GOAL, NAME, ABOUT, LINK, KNOW) or set DEMO_*." >&2; exit 1; }
+fi
 
 case "$mode" in
   pin)

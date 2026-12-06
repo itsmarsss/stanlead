@@ -35,7 +35,10 @@ Consider: decision power for this goal, fit with the user's level,
 likelihood they respond to someone like the user.
 Score the person's OWN role: can they themselves say yes to, hire for, buy or
 deliver what the goal asks? Someone only mentioned next to such a person (a guest,
-customer, fan, interviewee or employee of theirs) scores at most 0.3.${must ? `
+customer, fan, interviewee or employee of theirs) scores at most 0.3.
+A person with "named": true is the one the goal asks for by name: they ARE the goal,
+not a way to someone else. Score whether this is that person, in that role, now;
+if so, score at least 0.85, however senior or busy they are.${must ? `
 MUST-HAVES (hard constraints): ${must}.
 A person who violates a must-have (by their role, org, quote or what is widely known
 about their org) scores at most 0.3, and "violates" is that must-have, word for word,

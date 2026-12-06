@@ -69,7 +69,7 @@ describe("writeMessages", () => {
     const snap = snapshot();
     const out = await writeMessages(undefined, snap, path("direct", JM, snap), { style: "mine" });
     expect(out?.flagged).toBeUndefined();
-    expect(out?.messages.toD).toBe("Maya, your creator fund is why I'm writing. Could I send a sample review?");
+    expect(out?.messages.toD).toBe("Hey Maya, your creator fund is why I'm writing. Could I send a sample review?");
   });
 
   it("null when the model fails; nothing is invented", async () => {
@@ -110,7 +110,7 @@ describe("writeMessages", () => {
     expect(writes(net)).toHaveLength(2);
     expect(writes(net)[1].prompt).toContain("Your last draft broke these rules; fix every one: toD: banned (I hope this finds you well)");
     // The second draft fixed the opener but broke the ask: still one issue fewer, so it is kept.
-    expect(out?.messages.toD).toBe("Maya, your creator fund is why I'm writing. Could I send a sample review?");
+    expect(out?.messages.toD).toBe("Hey Maya, your creator fund is why I'm writing. Could I send a sample review?");
     expect(out?.lint?.issues.map(i => i.rule)).toEqual(["banned", "shared_ref"]);
     const dbg = events.filter(e => e.type === "debug" && e.kind === "messages");
     expect(dbg).toHaveLength(1);
@@ -352,7 +352,7 @@ describe("message truth (round three)", () => {
     expect(writes(net)).toHaveLength(2);
     expect(writes(net)[1].prompt).toMatch(/toD: invented_fact .*I watched her launch video twice/);
     expect(writes(net)[1].prompt).toContain("forwardable: pronoun");
-    expect(out?.messages.toD).toBe("Maya, your creator fund is why I'm writing. Could I send a sample review?");
+    expect(out?.messages.toD).toBe("Hey Maya, your creator fund is why I'm writing. Could I send a sample review?");
     expect(out?.messages.forwardable).toBe("Kay Brooks reviews oily skin care. Kay fits Maya's creator fund. Want an intro by email?");
     expect(out?.lint?.issues.some(i => i.rule === "pronoun" || i.rule === "invented_fact")).toBeFalsy();
   });
@@ -363,7 +363,7 @@ describe("message truth (round three)", () => {
     const snap = snapshot();
     const out = await writeMessages(undefined, snap, path("direct", JM, snap), { style: "mine" });
     expect(out?.messages.toB).toBe("Hey Jordan,\n\nSaw your brand-creator trust panel with Maya! Could you intro me? If it's not a fit, no worries.");
-    expect(out?.messages.toD).toBe("Maya, your creator fund is why I'm writing! Could I send a sample review?");
+    expect(out?.messages.toD).toBe("Hey Maya, your creator fund is why I'm writing! Could I send a sample review?");
   });
 
   it("old hooks are labelled history only; the newest recent hook is marked to lead", () => {
@@ -393,9 +393,9 @@ describe("message truth (round three)", () => {
     };
     const p = messagesPrompt.build(i);
     expect(p).toContain("Do NOT open on University of Toronto: it is a large institution");
-    expect(p).not.toContain("name the shared thing: that Ivy Lao is at University of Toronto");
+    expect(p).not.toContain("the reason A is asking B: that Ivy Lao is at University of Toronto");
     const small = messagesPrompt.build({ ...i, b: { ...i.b!, org: "Glow Recipe" }, org: { ...i.org!, name: "Glow Recipe" }, d: { ...i.d, org: "Glow Recipe" } });
-    expect(small).toContain("name the shared thing: that Ivy Lao is at Glow Recipe with Hannes Röst");
+    expect(small).toContain("the reason A is asking B: that Ivy Lao is at Glow Recipe with Hannes Röst");
   });
 
   it("the prompt forbids invented audience details and unsupported pronouns", () => {
@@ -426,7 +426,7 @@ describe("message truth (round three)", () => {
     expect(writes(net)).toHaveLength(2);
     expect(writes(net)[1].prompt).toMatch(/toD: length \(\d+ words, limit 60: cut at least \d+ words\)/);
     expect(out!.messages.toD.split(/\s+/).length).toBeLessThanOrEqual(60);
-    expect(out!.messages.toD).toMatch(/^Maya, your creator fund is why I'm writing\..*Could I send a sample review\?$/s);
+    expect(out!.messages.toD).toMatch(/^Hey Maya, your creator fund is why I'm writing\..*Could I send a sample review\?$/s);
     expect(out?.lint?.issues.some(i => i.rule === "length")).toBeFalsy();
   });
 
@@ -455,7 +455,7 @@ describe("message truth (round three)", () => {
     const out = await writeMessages(undefined, snap, path("direct", JM, snap), { style: "generic" });
     expect(writes(net)).toHaveLength(2);
     expect(writes(net)[1].prompt).toContain("toD: double_ask");
-    expect(out?.messages.toD).toBe("Maya, your creator fund is why I'm writing. Could I send a sample review?\n\nThanks,\nKay");
+    expect(out?.messages.toD).toBe("Hi Maya, your creator fund is why I'm writing. Could I send a sample review?\n\nThanks,\nKay");
     expect(out?.lint?.issues.some(i => i.rule === "double_ask" || i.rule === "sign_off")).toBeFalsy();
   });
 });
@@ -479,7 +479,7 @@ describe("round six: the prompt tells a stale D in the past and B at B's own org
   it("B's profile names another org: no 'you're at' the path's org", () => {
     const p = messagesPrompt.build({ ...i, b: { name: "Arina Hemati", headline: "Founder, Barclay Media", org: "Barclay Media" }, d: { ...i.d, stale: undefined } });
     expect(p).toContain("Arina Hemati's own profile doesn't say Arina works at Province Apothecary");
-    expect(p).not.toContain("name the shared thing: that Arina Hemati is at Province Apothecary");
+    expect(p).not.toContain("the reason A is asking B: that Arina Hemati is at Province Apothecary");
   });
   it("messagesInput passes Target.stale, B's org and A's own words", () => {
     const snap = snapshot();

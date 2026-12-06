@@ -15,6 +15,55 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Claude: one palette from #594DE5 (D63) 📸
+**Did:** collapsed four stacked palettes in `globals.css` into the one in `dev/brand/palette.md`; tokens replace every hex in app/ and components/ (except the mark, the unused `talk/Npc.tsx` illustration and dev/lab's Tailwind greys); outlines calmed to 1px/1.5px `--line` with soft shadows; dark mode now follows the system when nothing is saved.
+**Numbers:** `scripts/contrast.ts`: 46 text/UI pairs, all AA in both themes after three lightness fixes (dark accent 4.41 → 4.58:1 with white, dark accent-strong 3.24 → 5.55:1, light err on bg 4.48 → 4.78:1).
+**Broke / learned:** a saved "light" from the old `bridge.theme` key pinned light for dark-mode users; the key is now `stanlead.theme`.
+
+---
+
+## Sun Dec 6 — Claude: phone login (D65) 📸
+**Did:** `/login` texts a 6-digit code (hashed, 10 min, 5 tries, per-phone and per-IP limits) and sets an HttpOnly session; the phone's key is Text StanLead's, so texting and the web are one network. Every owner-taking route prefers the session (`ownerFrom`); signed out, claims still work for the demo, but a verified phone can't be typed in. "Link your link too" merges the old `web:` network into the phone. Partly addresses #118/#119.
+**Next:** founder: test with a real number once Pingram SMS merges.
+
+---
+
+## Sun Dec 6 — Mars + Claude: real SMS through Pingram (D64) 📸
+**Did:** `MESSAGING=pingram`: text StanLead from any phone. Signed webhook at `/api/sms/pingram` into the same conversation engine as iMessage; the number is the login (aliases resolve, so a phone linked on the web sees the same network); STOP/START/HELP handled and opt-outs stored. `sendSms()` exported for phone login codes. Tests use a fake client and locally signed webhooks.
+**Next:** founder adds the webhook in the Pingram dashboard and runs `scripts/pingram-smoke.ts` once.
+
+---
+
+## Sun Dec 6 — Claude: LinkedIn photos (D62) 📸
+**Did:** the extension now keeps each person's own LinkedIn photo (her connections, mutual cards, search results, profiles): only `media.licdn.com/dms/image` urls, never the ghost avatar, never an insight-line face. Stored as `photo_url` on her CRM and graph rows (newest wins), shown on People, chat cards (web and side panel) and run chips via Avatar. The server never fetches an image.
+**Next:** reload the extension and re-sync connections to backfill photos for people already imported.
+
+---
+
+## Sun Dec 6 — Tim + Claude: messages read like a person (round eight)
+**Did:** the writing prompt asks for warm, plain messages: a "Hey Ricky," greeting (the bare name read curt; `repairMessages` now adds Hey/Hi even when A's samples have no greeting), what A is interested in and why, then "Would you be up for introducing me?". Softer easy outs, no "Are you comfortable making the intro?", no "you're at Stan with John" dossier line, one name per message, spoken sentences.
+**Broke / learned:** live demo toB was "Ricky, you're at Stan with John Hu. … Are you comfortable making the intro? Either way is fine." Tim: robotic and a little rude.
+
+## Sun Dec 6 — Tim + Claude: the Lead carries your edited messages
+**Did:** `POST /api/cards` takes optional `edits` ({ toB, forwardable, toD }, additive). A new card freezes the edited text; an existing card takes edits until it's vouched on or accepted. The opened path is now your message plus Create Lead, which opens a modal with each stage (you send B the link, B forwards, D opens the card).
+**Broke / learned:** before this, edits in the UI never reached the card: it froze the run's original messages.
+
+## Sun Dec 6 — Tim + Claude: a named target is the goal; new demo is Kenny → Ricky Patel → John Hu
+**Did:** fixed two backend bugs found while building the Stan demo. The fit prompt now says a person the goal names *is* the goal, and code floors their fit at 0.85 (`namedFloor`, not when a must-have or an outdated source capped it). The ranking always leads with a named target's best path (`withNamed`), even when the 2-per-introducer limit spent every slot. Re-pointed `scripts/demo.sh` at "Get an intro to John Hu, the CEO of Stan", knowing Ricky Patel, and pinned the local run as `demo`.
+**Numbers:** before: John Hu fit 0.3 ("the target himself, not an intermediary") and both paths went to his staff. After (`r_ea8e10fb3018`): John Hu 0.9, path 1 is Kenny → Ricky Patel (Head of Engineering @ Stan, luma.com event page) → John Hu (CEO, stan.store blog), score 0.32.
+**Next:** run `./scripts/demo.sh pin` on the hosted db so `/?demo=demo` replays it on stage.
+
+## Sun Dec 6 — Mars + Claude: targets spread across orgs; Exa's LinkedIn results read (D61)
+**Did:** validated Tim's target-diversity proposal on our setup (Exa). Built: org decoration stripped ("Datadog 🐶" → Datadog, "- We're Hiring" never an org), bare-name LinkedIn results read with the snippet's headline (`linkedInTitle`), a per-org penalty in the pick that never applies to named people or the goal's own org, and a smaller, org-interleaved fit pool in 5 chunks. Not built: all-LinkedIn queries (fix 1) and the backstop round (fix 4).
+**Numbers:** 233 of 270 cached LinkedIn profile results (86%) had bare-name titles under the 20-character quote minimum and never became candidates. Targets step alone, cold, same spec: technology internship 7.9 → 8.2 / 7.8 s, 8 → 40 candidates, 3 orgs either way; Job referrals 5.7 → 5.7 s, 2 → 3 orgs; Shopify PM 10.8 → 12.5 / 13.4 s, still 3 at Shopify (page-hang variance; fit phase 2.6 → 2.0-3.0 s).
+**Broke / learned:** Exa's objective already makes content queries return LinkedIn profiles (120 of 136 results on the broad goals), so Tim's Tavily diagnosis doesn't carry over. The orbit's LinkedIn colleague check has the same bare-title blind spot (follow-up).
+
+## Sun Dec 6 — Mars + Claude: proper browser use for the LinkedIn tab (D59)
+**Did:** the extension drives its one LinkedIn tab over `chrome.debugger` (CDP): frames forced with screenshots so a background tab renders, real mouse-wheel scrolling in the list's own scroll container until it stops growing, real clicks on Show more / Next (D54's rules unchanged), fallback to page scripts with a log line if Chrome refuses. The sync stops at LinkedIn's own count ("Read N of ~M connections") and, if the list stops short, pages her 1st-degree people search for the rest. A local LinkedIn fixture and a real-Chrome harness (`extension/test/li-fixture.mjs`, `e2e-li-sync.mjs`) prove it.
+**Numbers:** real Chrome, scout tab in the background, 237 fixture connections: main read **30**, this build **237 in 25 s** (3 real Show-more clicks); list stuck at 60 → 237 via 24 search pages; debugger refused → 114. Indexer over a 5-page search: main 4 people / 1 page, this build 50 / 5 pages (4 real Next clicks). 0 forbidden presses.
+**Broke / learned:** a background tab never runs IntersectionObservers: `window.scrollBy` moves nothing that loads. `Page.captureScreenshot` makes Chrome render the hidden tab (~30 ms a frame), and a mouse event in a hidden tab is only acked once a frame comes, so every input is paired with one. A click at a point outside the viewport does nothing: locate, scroll into view, render, locate again, then click.
+📸 before/after: "Read 30 connections" vs "Read 237 of ~237 connections" with Chrome's debugging bar visible.
+
 ## Sun Dec 6 — Mars + Claude: orbit coverage fixes 1 and 2 (D60)
 **Did:** every orbit name that leaves without a `person.near` or a rejection now says why (`debug` tag `drop:<reason>`). Names that failed only the org check, or the per-page cap, are listed as **seen** (`person.seen`, D60): unverified, last in "Tap anyone you know", never drawn, scored, counted or in a path; a tap runs the know-name check.
 **Numbers:** one live re-run of "internships in software" (`r_62f3960f865c`): 29 orbit calls, up to 1,391 output tokens each, 3 names returned in total, all 3 shown, 0 dropped, 0 seen. All 228 cached orbit outputs locally: 98 names, 177 pages with none, max 9 per page, the cap of 12 never reached. 15 local runs' rejections: at most 4 seen names in all.

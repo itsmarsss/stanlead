@@ -13,8 +13,9 @@
 // It stops at any wall (sign-in, security check) and sends nothing from that page.
 import { allowedLinkedInUrl, detectLinkedInWall, normName, type PageCmd, type PageReply } from "./li-read";
 import { networkSearchUrl, OWN_PROFILE_URL, type Degree, type NetworkCard, type NetworkRead } from "./li-net";
+import { TEST_MODE } from "./test-mode";
 
-export const STEP_MS = 4_000;
+export const STEP_MS = TEST_MODE?.stepMs ?? 4_000;
 export const DEFAULT_PAGES = 5;
 export const MAX_PAGES = 10;
 /** Jobs one session (panel or StanLead tab open) runs; pages her LinkedIn is read on per day. */
@@ -25,7 +26,7 @@ export const SYNC_CAP = 500;
 export const MAX_SEED_JOBS = 4;
 
 export interface IndexJob { id: string; kind: "sync_connections" | "index"; keyword?: string; degree?: Degree; target?: string; maxPages?: number }
-export interface IngestPerson { url: string; name: string; headline?: string; org?: string; location?: string; degree: 1 | 2 | 3 }
+export interface IngestPerson { url: string; name: string; headline?: string; org?: string; location?: string; degree: 1 | 2 | 3; photo?: string }
 export interface IngestLink { a: string; b?: string; bName?: string; via: "shared" }
 export type JobPatch = { state: "pending" | "running" | "done" | "failed"; pages?: number; found?: number; note?: string };
 export interface IndexStatus { state: "idle" | "running" | "held" | "stopped"; label: string; jobId?: string; pages?: number; maxPages?: number; found?: number; queued: number }
@@ -34,15 +35,15 @@ export interface IndexDeps {
   open(url: string): Promise<void>;
   /** The page script's graph read of the LinkedIn tab. */
   read(): Promise<NetworkRead | { ok: false; why: string }>;
-  /** One of D54's allow-listed page commands (here: Next). */
+  /** One of D54's allow-listed page commands (here: scroll to the bottom, Next). */
   page(cmd: PageCmd): Promise<PageReply>;
   close(): Promise<void>;
   ingest(b: { people: IngestPerson[]; links: IngestLink[]; jobId: string }): Promise<unknown>;
   report(id: string, p: JobPatch): Promise<unknown>;
   /** Queues a new job on StanLead (her company and school after a sync). */
   queue(j: { kind: "index"; keyword: string; degree: Degree; source: "onboarding" }): Promise<unknown>;
-  /** D54's connections sync in the same tab; resolves with what it read. */
-  sync(cap: number, progress: (read: number) => void, signal: AbortSignal): Promise<{ read: number; saved: number; status: string; stopped: boolean }>;
+  /** D54's connections sync in the same tab; progress gets how many it read, and of how many LinkedIn shows (D59). */
+  sync(cap: number, progress: (read: number, shown?: number) => void, signal: AbortSignal): Promise<{ read: number; saved: number; status: string; stopped: boolean }>;
   /** Pages still allowed today; spend() takes one. */
   pagesLeft(): Promise<number>;
   spend(): Promise<void>;
@@ -89,6 +90,9 @@ export class LinkedInIndexer {
     if (!on) { this.release?.(); this.release = null; }
     if (on && this.running) this.set({ ...this.status, state: "held", label: `Paused while StanLead uses LinkedIn for the chat` });
   }
+
+  /** A line from the tab (D59: no browser control, so it reads with page scripts), shown as the status until the next step. */
+  note(text: string) { if (this.running) this.set({ ...this.status, label: text }); }
 
   /** Stops after the current page action; jobs not started go back to StanLead's queue. */
   stop() {
@@ -172,6 +176,7 @@ export class LinkedInIndexer {
       await this.open(networkSearchUrl(job.keyword!, d));
       for (let n = 1; n <= limit; n++) {
         if ((await this.deps.pagesLeft()) <= 0) { note = "today's page cap is reached"; return; }
+        await this.deps.page({ op: "scroll", to: "bottom" });   // D59: the last cards and Next render late
         const r = await this.read();
         await this.deps.spend();
         if (r.kind !== "search") throw new Error("LinkedIn didn't show search results. Is this browser signed in to LinkedIn?");
@@ -181,7 +186,7 @@ export class LinkedInIndexer {
         await this.deps.ingest({
           jobId: job.id,
           people: fresh.map(c => ({ url: c.url, name: c.name, degree: c.degree ?? d,
-            ...(c.headline ? { headline: c.headline } : {}), ...(c.org ? { org: c.org } : {}), ...(c.location ? { location: c.location } : {}) })),
+            ...(c.headline ? { headline: c.headline } : {}), ...(c.org ? { org: c.org } : {}), ...(c.location ? { location: c.location } : {}), ...(c.photo ? { photo: c.photo } : {}) })),
           // Shared links only from a 2nd-degree card: its insight line names her own connections.
           links: fresh.filter(c => (c.degree ?? d) === 2).flatMap(c => c.mutuals.map(m => ({ a: c.url, ...(m.url ? { b: m.url } : {}), bName: m.name, via: "shared" as const }))),
         });
@@ -209,8 +214,8 @@ export class LinkedInIndexer {
 
   private async sync(job: IndexJob): Promise<{ pages: number; found: number; note?: string }> {
     this.set({ state: "running", label: "Reading your LinkedIn connections", jobId: job.id, found: 0 });
-    const r = await this.deps.sync(SYNC_CAP, read => {
-      this.set({ state: "running", label: `Reading your LinkedIn connections: ${read} so far`, jobId: job.id, found: read });
+    const r = await this.deps.sync(SYNC_CAP, (read, shown) => {
+      this.set({ state: "running", label: `Reading your LinkedIn connections: ${read}${shown ? ` of ~${shown}` : " so far"}`, jobId: job.id, found: read });
       void this.deps.report(job.id, { state: "running", found: read }).catch(() => {});
     }, this.ctl.signal);
     if (this.ctl.signal.aborted) throw new Stopped("stopped");

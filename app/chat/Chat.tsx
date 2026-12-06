@@ -4,11 +4,12 @@
 // with their buttons, New chat; history in localStorage per owner. Server tools run fully from
 // here. Browser tools (browse, the LinkedIn reads) need the extension: the page answers them with
 // an error the model turns into "That needs the StanLead extension…" and shows an install hint.
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { TopBar } from "@/components/Brand";
 import { MiniBackdrop } from "@/components/MiniBackdrop";
+import { fetchMe, signOut } from "@/lib/client/auth";
 import {
   applyEvent, chatKey, cleanOwner, extensionPresent, finish, forStorage, greeting, historyForServer, MESSAGE_MAX,
   newId, noExtensionResult, OWNER_KEY, personAct, readChat, sseFeed, SUGGESTIONS, DONE_LABEL, withInstallHint,
@@ -39,6 +40,8 @@ export function Chat() {
   const router = useRouter();
   const [ready, setReady] = useState(false);
   const [owner, setOwner] = useState<string | null>(null);
+  // D65: signed in with her phone, the owner is her phone (the server reads the cookie anyway).
+  const [signedIn, setSignedIn] = useState<string | null>(null);
   const [items, setItemsState] = useState<Item[]>([]);
   const [hello, setHello] = useState<Hello | null>(null);
   const [busy, setBusy] = useState(false);
@@ -60,11 +63,17 @@ export function Chat() {
   const patch = (id: string, f: (it: CardItem) => Item) => setItems(xs => xs.map(x => (x.id === id && x.kind === "card" ? f(x) : x)), false);
   const hold = (id: string, on: boolean) => setPending(s => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n; });
 
-  // Load: the owner, then her conversation.
+  // Load: the owner (her session's phone, else the link she typed), then her conversation.
   useEffect(() => {
-    const o = store.get(OWNER_KEY);
-    if (o) { setOwner(o); const c = readChat(store.get(chatKey(o))); chatId.current = c.chatId; setItems(c.items, false); }
-    setReady(true);
+    let live = true;
+    void fetchMe().then(me => {
+      if (!live) return;
+      const o = me.signedIn ? me.phone : store.get(OWNER_KEY);
+      if (me.signedIn) setSignedIn(me.masked);
+      if (o) { setOwner(o); const c = readChat(store.get(chatKey(o))); chatId.current = c.chatId; setItems(c.items, false); }
+      setReady(true);
+    });
+    return () => { live = false; };
   }, [setItems]);
 
   // Save (debounced) whenever the conversation changes.
@@ -171,7 +180,7 @@ export function Chat() {
     try {
       const r = await postJson<{ bridgeUrl: string }>("/api/cards", { runId: c.runId, pathId: c.pathId });
       patch(item.id, x => ({ ...x, cardUrl: r.bridgeUrl, error: undefined }));
-    } catch (err) { patch(item.id, x => ({ ...x, error: `Couldn't make the Path Card: ${(err as Error).message}` })); }
+    } catch (err) { patch(item.id, x => ({ ...x, error: `Couldn't create the Lead: ${(err as Error).message}` })); }
     finally { hold(item.id, false); }
   }
 
@@ -200,12 +209,23 @@ export function Chat() {
     setOwner(null); setHello(null); setItems([], false);
   }
 
+  async function out() {
+    ctl.current?.abort();
+    await signOut();
+    setSignedIn(null); setHello(null);
+    const o = store.get(OWNER_KEY);
+    const c = readChat(o ? store.get(chatKey(o)) : null);
+    chatId.current = c.chatId; setItems(o ? c.items : [], false); setOwner(o);
+  }
+
   // ---- Screens ----
 
   const bar = (
     <TopBar onHome={() => router.push("/")}>
-      <Link href="/people" className="btn btn-ghost btn-sm">People</Link>
-      {owner && <button type="button" onClick={newChat} className="btn btn-outline btn-sm">New chat</button>}
+      {owner && <button type="button" onClick={newChat} aria-label="New chat" title="New chat" className="btn btn-outline btn-sm">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+        <span className="hidden sm:inline">New chat</span>
+      </button>}
     </TopBar>
   );
 
@@ -257,10 +277,18 @@ export function Chat() {
               : <svg viewBox="0 0 24 24" aria-hidden><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>}
           </button>
         </form>
-        <p className="sc-foot">
-          Chatting as <span className="sc-owner" title={owner}>{owner.replace(/^https?:\/\/(www\.)?/, "")}</span>
-          <button type="button" className="sc-link" onClick={changeOwner}>Change</button>
-        </p>
+        {signedIn ? (
+          <p className="sc-foot">
+            Signed in as <span className="sc-owner">{signedIn}</span>
+            <button type="button" className="sc-link" onClick={() => void out()}>Sign out</button>
+          </p>
+        ) : (
+          <p className="sc-foot">
+            Chatting as <span className="sc-owner" title={owner}>{owner.replace(/^https?:\/\/(www\.)?/, "")}</span>
+            <button type="button" className="sc-link" onClick={changeOwner}>Change</button>
+            <Link className="sc-link" href="/login?next=/chat">Sign in</Link>
+          </p>
+        )}
       </div>
     </div>
   );
@@ -293,6 +321,7 @@ function Setup({ onDone }: { onDone: (owner: string) => void }) {
         <button type="submit" className="btn btn-primary" disabled={checking || !v.trim()}>{checking ? "Checking…" : "Start"}</button>
       </div>
       {err && <p id="sc-owner-err" className="sc-error" role="alert">{err}</p>}
+      <p className="sc-setup-sub">Or <Link className="sc-link" href="/login?next=/chat">sign in with your phone</Link>: the number you text StanLead from is the same network.</p>
     </form>
   );
 }

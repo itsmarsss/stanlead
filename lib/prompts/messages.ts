@@ -66,34 +66,38 @@ const ASKS = [
 ];
 // Round four: "If the timing's off, just say so." x4 and "Totally your call." x3 in 9 sets. The
 // model writes one path at a time, so each path is handed ONE line from the pool (patternsFor).
+// Round eight (Tim, live demo): "Either way is fine." and "Happy to hear a no." read as curt; the
+// easy out is said the way a friend would, softly.
 export const EASY_OUTS = [
-  "If now's a bad time, no worries.",
-  "Happy to hear a no.",
-  "Fine to pass if it's not the right moment.",
-  "Either way is fine.",
-  "If it feels like a stretch, say so and I'll drop it.",
-  "No pressure if the timing's wrong.",
-  "If the timing's off, just say so.",
-  "Totally your call.",
-];
+  "No worries at all if now's not a good time.",
+  "Totally fine if it's not something you're up for.",
+  "No pressure at all.",
+  "If it's awkward to ask, no worries.",
+  "And no stress if it doesn't work out.",
+  "Totally understand if the timing isn't right.",
+]
 
 // Round three: every ask to B said "I've written a short blurb you can forward" plus a pass line,
 // and 6 of 7 forwards ended "Can I send you her email?". The model writes one path at a time, so
 // variety comes from a pattern per message picked by a hash of the path id (patternsFor).
 // Round four: 9 of 9 asks still said "I've written / drafted a note you can forward", so the note
 // is its own line, worded one of five ways or left out (the app shows B the note anyway).
+// Round eight: "Ricky, you're at Stan with John Hu. … Are you comfortable making the intro?" read
+// as robotic and a little rude: it told B their own job like a dossier and asked like a form.
+// Every shape now sounds like a friendly message to someone A knows: hello, what A is into and
+// why, then a plain ask ("Would you be up for introducing me to John?").
 export const TOB_PATTERNS = [
-  "open with the shared thing as a short observation, then the ask as a direct yes/no question, then why D in one clause; last, the easy out.",
-  "open with what A is working on in one sentence, then the shared thing as the reason A is asking B in particular, then the ask as a statement (\"I'd love an intro to …\"); end with the easy out.",
-  "two or three short sentences only: the shared thing, the ask with why D in the same sentence, and the easy out.",
-  "put the ask in the first sentence after the greeting, joined to the shared thing (\"Since you did the panel with Maya, would you …?\"), then one sentence on why D; close on the easy out.",
-  "open with A's note on how they know B in a few words, then the shared thing, then ask whether B is comfortable making the intro (the easy out is built into that question, so no separate easy-out line).",
-];
+  "a friendly hello line, then what A is interested in and why in a sentence or two, then the ask in plain words (\"Would you be up for introducing me?\"), with the shared thing as the reason (\"since you're …\"); last, the easy out.",
+  "open with what A has been working on or excited about in one sentence, then why D is the person A would love to talk to, then the ask (\"Could you introduce me to …?\"); end with the easy out.",
+  "short and warm, three or four sentences: hello, what caught A's interest about D's work, the ask with the shared thing as the reason, and the easy out.",
+  "open with a light personal line that fits how A knows B (never invented history), then \"I've been really interested in …\", then the ask as a simple question; close on the easy out.",
+  "open with the ask's context as genuine interest (\"I've been following what … is doing with …\"), then \"since you're …, I wondered if you'd be up for introducing me to …\"; end with the easy out.",
+]
 export const TOB_NOTES = [
   "say, in about these words, \"The note for {D} is below if it helps.\"",
   "end with a P.S.: \"Below are a few lines you can send {D} as they are.\"",
   "say, in about these words, \"I put two lines about me below so this takes you a minute.\"",
-  "say, in about these words, \"Forward the bit below, or put it your own way.\"",
+  "say, in about these words, \"I wrote a couple of lines below you can pass along if that's easier.\"",
   "say, in about these words, \"The short version for {D} is underneath.\"",
   "don't mention the forwardable note at all; B sees it anyway.",
 ];
@@ -120,7 +124,7 @@ export const TOD_PATTERNS = [
   "make the ask ONE direct yes/no question (\"Would you be open to …?\").",
   "name one concrete thing A can share that fits this ask (a sample, a short clip, a project link; not always \"a one-page summary\") in a statement, then the ask itself as the question.",
   "ask whether D takes this kind of request at all, naming the ask, as one question (\"Do you take on … ?\").",
-  "ask what D would need to see to consider it, naming the ask in the same question.",
+  "say in one plain sentence why A would genuinely like to hear from D, then the ask as one warm question (\"Would you be up for a quick chat sometime?\").",
   "propose the ask itself with a rough time, as a question (\"Would you have 20 minutes next week for …?\").",
 ];
 
@@ -172,7 +176,7 @@ function staleLines(i: MessagesInput): string[] {
 function card(c: StyleCard): string {
   return [
     `A'S VOICE (from A's own writing): ${c.sentenceLength} sentences, ${c.formality}`,
-    c.greeting ? `opens with "${c.greeting}"` : "never opens with Hi or Hey: start with the name alone (\"Glen, …\")",
+    c.greeting ? `opens with "${c.greeting}"` : "opens with \"Hey {name},\" to someone A knows and \"Hi {name},\" to D (the bare name reads curt)",
     c.signOff ? `signs off "${c.signOff}"` : "no sign-off: end on the ask",
     `emoji: ${c.emoji}`,
     `punctuation: ${c.punctuation}`,
@@ -205,8 +209,8 @@ function tail(i: MessagesInput): string[] {
 
 const OPENER = [
   "- toD (<= 60 words): the opener, from A to D. After the greeting, the first sentence names D's own recent thing",
-  "  from HOOKS ABOUT D, specifically, in the right tense (\"Hi Stefan, you wrote that every serious",
-  "  agency will be agentic within 12 months.\"). Then who A is in one clause, the ask in one",
+  "  from HOOKS ABOUT D, specifically, in the right tense (\"Hi Maya, you wrote that every serious",
+  "  skincare brand will run creator deals in-house within 12 months.\"). Then who A is in one clause, the ask in one",
   "  sentence. Lead with the hook marked LEAD (it fits the goal best); if it is OLD, tell it as history",
   "  (\"back in 2020 you…\"). Any other OLD hook may only be history.",
   "  Never open on a job ad or a hiring post (marked JOB AD), or on a hook marked REACTION (D only liked or commented on",
@@ -252,18 +256,25 @@ const RULES = [
   "\"you wrote that…\". Never claim history between A and B or D (\"recent conversations\", \"our existing",
   "connection\", \"when we spoke\") beyond what HOW A KNOWS says. Not as an opinion either (\"your episode stuck with me\").",
   "Never say A wrote, posted, commented on, shared, reached out to, messaged, met, spoke with or attended anything",
-  "(\"Kenny wrote about your role\", \"I commented on your post\", \"he met Gavin at…\") unless ABOUT A or HOW A KNOWS",
+  "(\"Kay wrote about your role\", \"I commented on your post\", \"she met Jordan at…\") unless ABOUT A or HOW A KNOWS",
   "says so: a hook is what D did, so say \"you wrote about…\", never that A did.",
   "toB and toD are in A's own voice (\"I\"): never A's own name in the third person there. A sign-off, if any,",
-  "carries A's first name (\"Thanks,\\nKay\"). The forwardable is in B's voice: never B's own name in it (\"like me\", not \"like Glen\").",
+  "carries A's first name (\"Thanks,\\nKay\"). The forwardable is in B's voice: never B's own name in it (\"like me\", not \"like Sam\").",
   "Links between people: say only what LINKS says, with its verb (hosted, was a guest of, sponsored…). Never upgrade a",
   "link to \"collaborated\", \"collaboration\", \"partnership\", \"worked together\" or \"working relationship\" unless its",
   "verb is that; a tag or a mention in someone's post is not a collaboration, a shared employer is not working together,",
   "and between A and B there is only what HOW A KNOWS B says.",
   `Time: "recently", "just", "lately", "last week" and "this month" only for a hook marked RECENT (${RECENT_DAYS} days or less).`,
-  "Courtesy, whatever A's style: toB and toD open with a greeting that names the person (\"Hi Glen,\", \"Hey Glen,\" or",
-  "\"Glen,\" as A's style has it; the name is always there), and at most one exclamation mark per message.",
+  "Courtesy, whatever A's style: toB and toD open with a greeting that names the person (\"Hi Sam,\" or \"Hey Sam,\";",
+  "never the bare name, which reads curt), and at most one exclamation mark per message. toB may follow it with one",
+  "  short warm line (\"Hope things are good at …!\", \"Hope you're doing well.\").",
+  "Sentences sound spoken, never like a report: \"I saw Stan picked up Typefully\", not \"you announced that Stan acquired its first company\".",
+  "Don't start two sentences in a row with the same word (\"Since …, since …\").",
+  "Say a person's name once, then \"him\", \"her\", \"them\" or nothing; never the same name three times in a message.",
   "How well A knows B sets the tone only: never state it (\"I know you well\", \"since we're close\", \"I know you a bit\").",
+  "toB reads like a friendly message from someone B knows: everyday words, contractions, a real reason A is interested,",
+  "  and a plain ask (\"Would you be up for introducing me to John?\", \"Could you introduce us?\"). Never robotic or",
+  "  form-like: no \"Are you comfortable making the intro?\", \"make the intro\", \"Either way is fine.\" or a list of facts.",
   "Nobody speaks as D's company: never \"like ours\", \"our brand\" or \"we\" for D's organisation; name it (\"a brand like Glow Recipe\").",
 ];
 
@@ -363,7 +374,7 @@ export function build(i: MessagesInput): string {
     ? `"${i.sharedContext}" (${how})`
     : `(no note; ${how}. Write as to someone A knows; do not invent shared history.)`;
   const head = [
-    `You write warm-introduction messages for ${i.aName}, like a founder who has sent a thousand of them: short, specific, easy to say yes to.`,
+    `You write warm-introduction messages for ${i.aName}, the way a real person writes to people they know: warm, plain, genuine, short, specific and easy to say yes to.`,
     `TODAY: ${today}`,
     `GOAL: ${i.intent}${i.domain ? ` (${i.domain})` : ""}`,
     `ABOUT A: ${i.aboutA || "unknown"}`,
@@ -420,10 +431,12 @@ export function build(i: MessagesInput): string {
     : company && !bAt
       ? [`  ${b.name}'s own profile doesn't say ${firstOf(b.name)} works at ${i.org!.name}: never "you're at ${i.org!.name}" or "you're both at`,
         `  ${i.org!.name}". Within the first two sentences, say only what the evidence shows ("${i.org!.quote.slice(0, 120)}"), in plain words.`]
-      : [`  Within the first two sentences, name the shared thing: ${company
+      : [`  Within the first 40 words, work in the shared thing as the reason A is asking B: ${company
         ? past ? `that ${b.name} is at ${i.org!.name}, where ${i.d.name} used to work` : `that ${b.name} is at ${i.org!.name} with ${i.d.name}`
         : `what the HOW B KNOWS D evidence is about, by name (e.g. "your Creator Week panel with Maya")`}`,
-        "  (A's note can come first, in a few words)."];
+        "  (A's note can come first, in a few words). Say it the way a friend would (\"since you're at …\"), never",
+        "  as a statement of B's own job or colleagues back to them (\"Ricky, you're at Stan with John Hu.\", \"since you're at",
+        "  Stan with John\"): \"since you're at Stan\" is enough."];
   return [
     ...head,
     `PATH: ${i.aName} -> ${hl(b)} -> ${hl(i.d)}`,

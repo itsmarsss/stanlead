@@ -64,7 +64,23 @@ export function rankPaths(snap: RunSnapshot): Path[] {
     fit: fit.get(p.nodes.at(-1)!) ?? 0, people: snap.people, knows: snap.knows, notes: snap.parsedNotes,
     dSourceUrl: source.get(p.nodes.at(-1)!),
   })).filter(p => p.score > 0);
-  return withEveryTap(pickTopFor(rated, stale), rated);
+  const named = snap.targets.filter(t => t.named && !t.stale).map(t => t.person.id);
+  return withEveryTap(withNamed(pickTopFor(rated, stale), rated, named), rated);
+}
+
+/**
+ * A target the goal names is the goal: its best path always leads, even when the per-introducer
+ * limit (2 each) spent every slot on others (live, Dec 6: Kenny → Ricky reached two of John Hu's
+ * staff, and the path to John Hu himself was cut).
+ */
+export function withNamed(top: Path[], rated: Path[], named: string[]): Path[] {
+  const lead: Path[] = [];
+  for (const d of named) {
+    if (top.some(p => p.nodes.at(-1) === d)) continue;
+    const best = rated.filter(p => p.nodes.at(-1) === d).sort((a, b) => b.score - a.score)[0];
+    if (best) lead.push(best);
+  }
+  return lead.length ? [...lead, ...top].slice(0, Math.max(TOP, lead.length)) : top;
 }
 
 // The first person you go through: B, or the target itself on a direct path.

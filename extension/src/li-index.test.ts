@@ -19,7 +19,7 @@ function harness(pageFor: (url: string, n: number) => NetworkRead, o: { pagesLef
   const ix = new LinkedInIndexer({
     open: async u => { opened.push(u); url = u; n = 0; },
     read: async () => pageFor(url, n),
-    page: async c => { cmds.push(c); n++; return { ok: true, clicked: "next" }; },
+    page: async c => { cmds.push(c); if (c.op === "click") { n++; return { ok: true, clicked: "next" }; } return { ok: true, scrolled: true }; },
     close: async () => { closed++; done(); },
     ingest: async b => { ingests.push(b); return {}; },
     report: async (id, p) => { reports.push([id, p]); return {}; },
@@ -47,7 +47,9 @@ describe("LinkedInIndexer: index around a keyword", () => {
     h.ix.add([job]);
     await h.finished;
     expect(h.opened).toEqual([S2]);
-    expect(h.cmds).toEqual([{ op: "click", control: "next" }]);
+    expect(h.cmds.filter(c => c.op === "click")).toEqual([{ op: "click", control: "next" }]);
+    // D59: each page is scrolled to its bottom (its last cards and Next render late) before it is read
+    expect(h.cmds.filter(c => c.op === "scroll")).toEqual([{ op: "scroll", to: "bottom" }, { op: "scroll", to: "bottom" }]);
     expect(h.ingests).toHaveLength(2);
     const first = h.ingests[0];
     expect(first.people.map(p => [p.name, p.degree])).toEqual([["Paul Nuschke", 2], ["Leonice Cheung", 2], ["Keith Dell", 2]]);
@@ -71,7 +73,7 @@ describe("LinkedInIndexer: index around a keyword", () => {
     h.ix.add([{ id: "lij_2", kind: "index", keyword: "Shopify", degree: 2, maxPages: 3 }]);
     await h.finished;
     expect(h.ingests).toHaveLength(3);
-    expect(h.cmds).toHaveLength(2);
+    expect(h.cmds.filter(c => c.op === "click")).toHaveLength(2);
     expect(h.reports.at(-1)).toEqual(["lij_2", { state: "done", pages: 3, found: 3 }]);
   });
 

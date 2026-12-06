@@ -25,7 +25,7 @@ export function mark(cls = "mark"): SVGSVGElement {
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
   svg.setAttribute("viewBox", "0 0 128 128"); svg.setAttribute("class", cls); svg.setAttribute("aria-hidden", "true");
-  const r = document.createElementNS(ns, "rect"); r.setAttribute("width", "128"); r.setAttribute("height", "128"); r.setAttribute("rx", "30");
+  const r = document.createElementNS(ns, "rect"); r.setAttribute("width", "128"); r.setAttribute("height", "128"); r.setAttribute("rx", "28");
   const p = document.createElementNS(ns, "path"); p.setAttribute("d", MARK);
   svg.append(r, p);
   return svg;
@@ -80,6 +80,14 @@ function personCard(item: Extract<Item, { kind: "card" }>, c: PersonCard, h: Han
   box.setAttribute("aria-label", c.name);
   const top = el("div", "pc-top");
   const av = el("span", "avatar", initials(c.name)); av.setAttribute("aria-hidden", "true");
+  if (c.photoUrl && /^https:\/\//.test(c.photoUrl)) {
+    // D62: the face over the initials; a photo that fails (an expired LinkedIn url) leaves the initials.
+    const img = document.createElement("img");
+    img.alt = ""; img.referrerPolicy = "no-referrer"; img.loading = "lazy"; img.decoding = "async";
+    img.addEventListener("error", () => img.remove());
+    img.src = c.photoUrl;
+    av.append(img);
+  }
   const who = el("div", "pc-who");
   const name = el("h3", "pc-name", c.name);
   const role = [c.role, c.org].filter(Boolean).join(" · ");

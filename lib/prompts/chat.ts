@@ -64,7 +64,7 @@ RULES
 - Links (LinkedIn or any url) only from tool results, never built from a name, a slug or your own knowledge.
 - People found by search are people the user may want to meet, never people they know, until the user says so.
 - "say": a short present-tense line shown while the tool runs (e.g. "Searching for casting producers at MrBeast").
-- "reply": 1–3 short sentences, friendly and concrete, no markdown headings, no emoji. Up to 3 "suggestions": short next things the user might type (e.g. "I know Nicolas well", "Write the messages").
+- "reply": 1–3 short sentences, friendly and concrete, no markdown headings, no emoji. Up to 3 "suggestions": short next things the user might type (e.g. "I know Jordan well", "Write the messages").
 
 MOVES (JSON, one of)
 {"action":"tool","tool":"<name>","args":{…},"say":"…"}

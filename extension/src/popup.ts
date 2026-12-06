@@ -17,8 +17,23 @@ const note = $<HTMLTextAreaElement>("note"), tags = $<HTMLInputElement>("tags");
 const save = $<HTMLButtonElement>("save"), blocker = $("blocker"), preview = $("preview");
 /** The status line: plain, or an empty / error state the user must see. */
 function say(text: string, kind: "" | "empty" | "error" = ""): void {
+  status.hidden = false;
   status.textContent = text;
   status.className = kind ? `state state-${kind}` : "muted";
+}
+
+/** Nothing to save on this page: say why, and offer the chat and People instead of a dead end. */
+function nothing(title: string, text: string, error = false): void {
+  status.hidden = true;
+  $("nothing-title").textContent = title;
+  $("nothing-text").textContent = text;
+  $("nothing").classList.toggle("err", error);
+  $("nothing").hidden = false; $("hint").hidden = false;
+}
+
+function initials(n: string): string {
+  const parts = n.trim().split(/\s+/).filter(Boolean);
+  return parts.length ? (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase() : "?";
 }
 
 const choiceButtons = Array.from(document.querySelectorAll<HTMLButtonElement>("#closeness [data-choice]"));
@@ -27,12 +42,14 @@ function currentForm(): SaveForm {
   const mutuals = Array.from(document.querySelectorAll<HTMLInputElement>("#mutuals input:checked")).map(i => i.value);
   return {
     name: name.value, headline: headline.value, org: org.value, url: read?.url ?? "",
-    handles: read?.handles ?? [], mutuals, choice, note: note.value, tags: tags.value,
+    handles: read?.handles ?? [], mutuals, choice, note: note.value, tags: tags.value, ...(read?.photo ? { photo: read.photo } : {}),
   };
 }
 
 function refresh(): void {
   const f = currentForm();
+  $("avatar").textContent = initials(f.name);
+  $("who-name").textContent = f.name.trim() || "New person";
   preview.textContent = JSON.stringify(buildSaveBody(settings.owner, f), null, 2);
   const why = saveBlocker(settings.owner, f);
   blocker.textContent = why ?? "";
@@ -80,9 +97,15 @@ function fill(r: PageRead): void {
     $("mutuals-wrap").hidden = false;
   }
   form.hidden = false;
-  status.textContent = r.site === "web" ? "Read from this page. Edit anything before saving." : `Read from this ${labelOf(r.site)} profile. Edit anything before saving.`;
+  status.hidden = true;
+  const host = hostOf(r.url);
+  $("who-src").textContent = r.site === "web" ? `Read from ${host || "this page"}` : `Read from their ${labelOf(r.site)} profile`;
   setChoice(null);
   name.focus();
+}
+
+function hostOf(url: string): string {
+  try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; }
 }
 
 function labelOf(site: PageRead["site"]): string {
@@ -93,7 +116,7 @@ async function readActiveTab(): Promise<void> {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   windowId = tab?.windowId;
   if (!tab?.id || !tab.url || !/^https?:/.test(tab.url)) {
-    say("StanLead can only read ordinary web pages. Open a profile or personal site and try again.", "empty");
+    nothing("Nothing to save here", "StanLead saves people from ordinary web pages. Open someone's profile or personal site, then click StanLead.");
     return;
   }
   try {
@@ -107,7 +130,7 @@ async function readActiveTab(): Promise<void> {
     if (read.kind === "mutuals-list") await fillMutuals(read);
     else fill(read);
   } catch {
-    say("Couldn't read this page. Chrome blocks extensions on some pages (the Web Store, other extensions).", "error");
+    nothing("Can't read this page", "Chrome blocks extensions on some pages, like the Web Store and other extensions. Try someone's profile or site.", true);
   }
 }
 
@@ -163,13 +186,13 @@ function refreshMutuals(): void {
 
 async function fillMutuals(r: PageRead): Promise<void> {
   const cards = r.mutualCards ?? [];
-  if (!cards.length) { say("No people visible on this list yet. Scroll it into view and try again.", "empty"); return; }
+  if (!cards.length) { nothing("No people on this list yet", "Scroll the list into view, then click StanLead again."); return; }
   status.textContent = "Reading your saved people…";
   try {
     if (!settings.owner) throw new Error("Set up StanLead first: press Chat above.");
     saved = (await listPeople(settings.base, settings.owner)).sort((a, b) => Number(b.lastSeen) - Number(a.lastSeen)).slice(0, 30);
   } catch (err) {
-    say(`Couldn't load your saved people: ${(err as Error).message}`, "error");
+    nothing("Couldn't load your saved people", (err as Error).message, true);
     return;
   }
   const match = matchSaved(saved, r.mutualsOf);
@@ -187,7 +210,7 @@ async function fillMutuals(r: PageRead): Promise<void> {
     return label;
   }));
   $("mcards-legend").textContent = `People on this page (${cards.length})`;
-  status.textContent = "Read from LinkedIn's mutual connections list. Only the people shown on this page.";
+  say("Read from LinkedIn's mutual connections list. Only the people shown on this page.");
   mform.hidden = false;
   refreshMutuals();
   ofSelect.focus();
@@ -214,13 +237,16 @@ mform.addEventListener("submit", async e => {
 });
 
 $("open-options").addEventListener("click", () => void chrome.runtime.openOptionsPage());
-$("open-scout").addEventListener("click", () => {
+function openChat(): void {
   if (windowId === undefined) { say("Couldn't open the chat: Chrome didn't say which window this is. Close this popup and try again.", "error"); return; }
   chrome.sidePanel.open({ windowId }).then(() => window.close(), err => say(`Couldn't open the chat: ${(err as Error).message}`, "error"));
-});
+}
+$("open-scout").addEventListener("click", openChat);
+$("nothing-chat").addEventListener("click", openChat);
 
 (async () => {
   settings = await loadSettings();
   $("preview-base").textContent = `${settings.base}/api/crm/save`;
+  $<HTMLAnchorElement>("nothing-people").href = `${settings.base}/dev/lab#people`;
   await readActiveTab();
 })();

@@ -1,31 +1,54 @@
 // LinkedIn Scout's page side and its guardrails (D54), pure so they're tested on fixtures in Node.
 // Scout reads the user's own LinkedIn in her own browser: her connections list, a target's
 // profile, and the people-search results LinkedIn shows for "N mutual connections". The only
-// things it may do on a page are read it, scroll it by one viewport, and press the page's own
-// "Show more results" or "Next" button. It never types, never presses anything else (Connect,
+// things it may do on a page are read it, scroll its list, and press the page's own
+// "Show more results" or "Next" button (D59: as real input over CDP, at the point this file found
+// and checked; li-drive.ts). It never types, never presses anything else (Connect,
 // Message, Follow, …) and never opens messaging, notifications, settings or jobs.
-import { clean, isMutualsList, parseMutuals, readMutualCards, visibleText, type MutualCard } from "./extract";
+import { clean, isMutualsList, ownPhoto, parseMutuals, readMutualCards, visibleText, type MutualCard } from "./extract";
 import { detectWall, type Wall } from "./scout-plan";
+import { TEST_MODE } from "./test-mode";
 
-export const LI_ORIGIN = "https://www.linkedin.com";
+/** https://www.linkedin.com (the real-Chrome test build points it at a local fixture, D59). */
+export const LI_ORIGIN = TEST_MODE?.liOrigin ?? "https://www.linkedin.com";
 export const CONNECTIONS_URL = `${LI_ORIGIN}/mynetwork/invite-connect/connections/`;
 
-/** One person LinkedIn showed: their name, headline, location and /in/ profile url. */
-export interface LiPerson { name: string; headline?: string; location?: string; url: string }
+/** One person LinkedIn showed: their name, headline, location, /in/ profile url and own photo (D62). */
+export interface LiPerson { name: string; headline?: string; location?: string; url: string; photo?: string }
 
 // ---- Where Scout may go ----
 
 const FORBIDDEN = /^\/(?:messaging|notifications|settings|psettings|mypreferences|jobs?|feed|sales|talent|premium|learning|post|posts|share|groups|events|company|school|games|help|legal|login|signup|uas|checkpoint|authwall)(?:\/|$)/i;
 
+/** Her own 1st-degree people search (D59): the sync's second way through her connections, page by page. */
+const FIRST_DEGREE = { network: '["F"]', origin: "MEMBER_PROFILE_CANNED_SEARCH" };
+/** LinkedIn shows at most 100 pages of a search. */
+export const MAX_SEARCH_PAGE = 100;
+export const firstDegreeSearchUrl = (page: number) =>
+  `${LI_ORIGIN}/search/results/people/?${new URLSearchParams({ ...FIRST_DEGREE, page: String(Math.max(1, Math.floor(page))) }).toString()}`;
+
+/** Exactly network=["F"], origin MEMBER_PROFILE_CANNED_SEARCH (or none) and a page 1–100: nothing broader. */
+function isFirstDegreeSearch(p: URLSearchParams): boolean {
+  for (const k of p.keys()) if (k !== "network" && k !== "origin" && k !== "page") return false;
+  if (p.getAll("network").length !== 1 || p.get("network") !== FIRST_DEGREE.network) return false;
+  if (p.has("origin") && (p.getAll("origin").length !== 1 || p.get("origin") !== FIRST_DEGREE.origin)) return false;
+  if (p.has("page")) {
+    const n = p.getAll("page");
+    if (n.length !== 1 || !/^[1-9]\d{0,2}$/.test(n[0]) || Number(n[0]) > MAX_SEARCH_PAGE) return false;
+  }
+  return true;
+}
+
 /**
  * Whether Scout may open this url: https://www.linkedin.com and exactly one of her connections
- * list, a profile's top page (/in/{slug}/), or a people search (by keywords, or the "connections
- * of" filter behind "N mutual connections"). Everything else is refused, with why.
+ * list, a profile's top page (/in/{slug}/), or a people search (by keywords, the "connections
+ * of" filter behind "N mutual connections", or her own 1st degree with no keywords, D59).
+ * Everything else is refused, with why.
  */
 export function allowedLinkedInUrl(raw: string): { ok: true; kind: "connections" | "profile" | "search" } | { ok: false; why: string } {
   let u: URL;
   try { u = new URL(raw); } catch { return { ok: false, why: "not a url" }; }
-  if (u.protocol !== "https:" || u.hostname !== "www.linkedin.com") return { ok: false, why: `${u.hostname} is not www.linkedin.com` };
+  if (u.origin !== LI_ORIGIN) return { ok: false, why: `${u.protocol === "https:" ? u.host : u.origin} is not ${new URL(LI_ORIGIN).host}` };
   if (u.username || u.password) return { ok: false, why: "credentials in url" };
   const path = u.pathname;
   if (FORBIDDEN.test(path)) return { ok: false, why: `Scout never opens ${path.split("/")[1]}` };
@@ -33,7 +56,7 @@ export function allowedLinkedInUrl(raw: string): { ok: true; kind: "connections"
   if (/^\/in\/[^/]+\/?$/.test(path)) return { ok: true, kind: "profile" };
   if (/^\/search\/results\/people\/?$/.test(path)) {
     const p = u.searchParams;
-    if (p.has("keywords") || p.has("facetConnectionOf") || p.has("connectionOf")) return { ok: true, kind: "search" };
+    if (p.has("keywords") || p.has("facetConnectionOf") || p.has("connectionOf") || isFirstDegreeSearch(p)) return { ok: true, kind: "search" };
     return { ok: false, why: "a people search with no keywords or connections filter" };
   }
   return { ok: false, why: `Scout doesn't open ${path}` };
@@ -106,16 +129,32 @@ export function readConnectionCards(doc: Document, href: string): LiPerson[] {
     const headline = clean(sub?.textContent, MAX_HEADLINE)
       || lines.find(l => l !== name && !l.startsWith(name) && !NOT_A_HEADLINE.test(l)) || "";
     seen.add(url);
-    out.push({ name, url, ...(headline ? { headline: clean(headline, MAX_HEADLINE) } : {}) });
+    const photo = ownPhoto(card, name, url, href);
+    out.push({ name, url, ...(headline ? { headline: clean(headline, MAX_HEADLINE) } : {}), ...(photo ? { photo } : {}) });
   }
   return out;
+}
+
+/**
+ * How many people the page says there are: "1,234 connections" at the top of her connections list,
+ * "About 1,200 results" on a search. Undefined when it doesn't say.
+ */
+export function shownTotal(doc: Document, kind: "connections" | "search"): number | undefined {
+  const root = doc.querySelector("main") ?? doc.body;
+  if (!root) return undefined;
+  const re = kind === "connections" ? /^([\d,.]+)\s+connections?$/i : /^(?:about\s+)?([\d,.]+)\s+results?$/i;
+  for (const el of Array.from(root.querySelectorAll("h1, h2, h3, header"))) {
+    const m = clean(el.textContent).match(re);
+    if (m) return Number(m[1].replace(/[,.]/g, ""));
+  }
+  return undefined;
 }
 
 /** People-search results (a keyword search, or "connections of" behind "N mutual connections"). */
 export function readResultCards(doc: Document, href: string): LiPerson[] {
   return readMutualCards(doc, href).flatMap((c: MutualCard) => {
     const url = c.url && profileUrl(c.url, href);
-    return url ? [{ name: c.name, url, ...(c.headline ? { headline: c.headline } : {}), ...(c.location ? { location: c.location } : {}) }] : [];
+    return url ? [{ name: c.name, url, ...(c.headline ? { headline: c.headline } : {}), ...(c.location ? { location: c.location } : {}), ...(c.photo ? { photo: c.photo } : {}) }] : [];
   });
 }
 
@@ -129,6 +168,8 @@ export interface ProfileRead {
    * only, never the list. The list is the people search behind the link, read card by card.
    */
   mutualHint?: string[];
+  /** The profile's own photo (D62). */
+  photo?: string;
 }
 
 /** A profile's top card: the name, and the "N mutual connections" link when LinkedIn shows one. */
@@ -146,7 +187,8 @@ export function readProfile(doc: Document, href: string): ProfileRead {
     hint = r.names;
     break;
   }
-  return { name, ...(mutualCount !== undefined ? { mutualCount } : {}), ...(mutualsUrl ? { mutualsUrl } : {}), ...(hint.length ? { mutualHint: hint } : {}) };
+  const photo = main && name ? ownPhoto(main, name, href, href) : undefined;
+  return { name, ...(mutualCount !== undefined ? { mutualCount } : {}), ...(mutualsUrl ? { mutualsUrl } : {}), ...(hint.length ? { mutualHint: hint } : {}), ...(photo ? { photo } : {}) };
 }
 
 // ---- The only two controls Scout may press ----
@@ -178,48 +220,146 @@ export function findControl(doc: Document, which: Control): { el: HTMLElement } 
   return { why: `no "${which === "next" ? "Next" : "Show more results"}" button on this page` };
 }
 
+// ---- Where the list scrolls (D59) ----
+
+/** What the page script needs of the window; a test passes a stub. */
+export interface LiWin {
+  scrollBy(x: number, y: number): void;
+  innerHeight: number;
+  innerWidth?: number;
+  getComputedStyle?(el: Element): { overflowY: string };
+}
+
+/** Where the list is and how far down it is: the CDP driver wheels at (x, y) and watches count/last grow. */
+export interface Measure {
+  /** A point inside the list's scroll container, in the viewport. */
+  x: number; y: number;
+  /** One scroll's distance: most of the container's visible height. */
+  step: number;
+  top: number;
+  atBottom: boolean;
+  /** Profile links on the page, and the last one's href: the list grew when either changed. */
+  count: number;
+  last: string;
+}
+
+const scrolls = (el: Element, win: LiWin) => {
+  const oy = (win.getComputedStyle?.(el) ?? (el as HTMLElement).style ?? { overflowY: "" }).overflowY;
+  return (oy === "auto" || oy === "scroll" || oy === "overlay") && el.scrollHeight > el.clientHeight + 4;
+};
+
+const pageScroller = (doc: Document) => doc.scrollingElement ?? doc.documentElement;
+const profileLinks = (doc: Document) => Array.from((doc.querySelector("main") ?? doc.body)?.querySelectorAll<HTMLAnchorElement>('a[href*="/in/"]') ?? []);
+
+/**
+ * The element that scrolls the list: the nearest scrollable ancestor of the page's last profile
+ * link (LinkedIn has put lists in a nested container, so the window may not move at all), else the page.
+ */
+export function scrollContainer(doc: Document, win: LiWin): Element {
+  const page = pageScroller(doc);
+  const from = profileLinks(doc).at(-1) ?? doc.querySelector("main");
+  for (let el = from?.parentElement ?? null; el && el !== page && el !== doc.body; el = el.parentElement) {
+    if (scrolls(el, win)) return el;
+  }
+  return page;
+}
+
+export function measure(doc: Document, win: LiWin): Measure {
+  const el = scrollContainer(doc, win);
+  const page = el === pageScroller(doc);
+  const vh = win.innerHeight, vw = win.innerWidth ?? 1_000;
+  const r = page ? { top: 0, bottom: vh, left: 0, right: vw } : el.getBoundingClientRect();
+  const top = Math.max(0, r.top), bottom = Math.max(top, Math.min(vh, r.bottom));
+  const left = Math.max(0, r.left), right = Math.max(left, Math.min(vw, r.right));
+  const links = profileLinks(doc);
+  const height = page ? vh : el.clientHeight;
+  return {
+    x: Math.round((left + right) / 2), y: Math.round((top + bottom) / 2),
+    step: Math.max(200, Math.round((bottom - top || height) * 0.85)),
+    top: Math.round(el.scrollTop), atBottom: el.scrollTop + height >= el.scrollHeight - 4,
+    count: links.length, last: links.at(-1)?.getAttribute("href") ?? "",
+  };
+}
+
 // ---- The page script's one entry point ----
 
-export type PageCmd = { op: "read" } | { op: "scroll" } | { op: "click"; control: Control };
+export type PageCmd =
+  | { op: "read" }
+  | { op: "scroll"; to?: "bottom" }
+  | { op: "click"; control: Control }
+  | { op: "measure" }
+  | { op: "locate"; control: Control };
 export interface PageRead {
   url: string; title: string; text: string; kind: "connections" | "profile" | "search" | "other";
   connections: LiPerson[]; results: LiPerson[]; profile?: ProfileRead;
   controls: { showMore: boolean; next: boolean };
+  /** How many people the page says there are ("1,234 connections", "About 1,200 results"). */
+  total?: number;
 }
-export type PageReply = ({ ok: true } & (PageRead | { scrolled: true } | { clicked: Control })) | { ok: false; why: string };
+export type PageReply = ({ ok: true } & (PageRead | { scrolled: true; grew?: boolean; atBottom?: boolean } | { clicked: Control } | { measure: Measure } | { at: { x: number; y: number }; control: Control })) | { ok: false; why: string };
 
-const OPS = new Set(["read", "scroll", "click"]);
+const OPS = new Set(["read", "scroll", "click", "measure", "locate"]);
 const CONTROLS = new Set<Control>(["show-more", "next"]);
 
 /**
- * What the page script does for one command. Only three ops exist, and only on a page Scout may be
- * on: read what the page shows; scroll down one viewport; press "Show more results" (on her
- * connections list) or "Next" (on a people search). Anything else is refused and nothing happens.
+ * The control a click or locate may press here, or why not: only "Show more results" on her
+ * connections list and "Next" on a people search, found by findControl's rules.
  */
-export function pageCommand(doc: Document, href: string, win: { scrollBy(x: number, y: number): void; innerHeight: number }, cmd: PageCmd): PageReply {
+function pressable(doc: Document, kind: string, control: Control): { el: HTMLElement } | { why: string } {
+  if (!CONTROLS.has(control)) return { why: "Scout only presses Show more results or Next" };
+  if (control === "show-more" && kind !== "connections") return { why: "Show more results is only pressed on your connections list" };
+  if (control === "next" && kind !== "search") return { why: "Next is only pressed on search results" };
+  return findControl(doc, control);
+}
+
+/**
+ * What the page script does for one command. Only these ops exist, and only on a page Scout may be
+ * on: read what the page shows; measure where the list scrolls (read only); scroll the list down
+ * one screen (or to its bottom); locate the page's own "Show more results" (on her connections
+ * list) or "Next" (on a people search), scrolled into view, for a real click at that point (D59),
+ * only when nothing covers it; or press it from the page. Anything else is refused and nothing happens.
+ */
+export function pageCommand(doc: Document, href: string, win: LiWin, cmd: PageCmd): PageReply {
   if (!cmd || !OPS.has(cmd.op)) return { ok: false, why: `Scout doesn't ${String((cmd as { op?: unknown })?.op ?? "do that")} on pages` };
   const here = allowedLinkedInUrl(href);
   if (cmd.op === "read") {
     const kind = here.ok ? here.kind : "other";
     const text = visibleText(doc.querySelector("main") ?? doc.body ?? doc.documentElement).split(/\n+/).map(l => l.replace(/\s+/g, " ").trim()).filter(Boolean).join("\n").slice(0, 4_000);
+    const total = kind === "connections" || kind === "search" ? shownTotal(doc, kind) : undefined;
     return {
       ok: true, url: href, title: clean(doc.title, 300), text, kind,
       connections: kind === "connections" ? readConnectionCards(doc, href) : [],
       results: kind === "search" ? readResultCards(doc, href) : [],
       ...(kind === "profile" ? { profile: readProfile(doc, href) } : {}),
       controls: { showMore: kind === "connections" && "el" in findControl(doc, "show-more"), next: kind === "search" && "el" in findControl(doc, "next") },
+      ...(total !== undefined ? { total } : {}),
     };
   }
   if (!here.ok) return { ok: false, why: `Scout only acts on its own LinkedIn pages (${here.why})` };
+  if (cmd.op === "measure") return { ok: true, measure: measure(doc, win) };
   if (cmd.op === "scroll") {
-    win.scrollBy(0, Math.max(200, Math.round(win.innerHeight * 0.9)));
+    // The page-script fallback (no debugger): the window, and the list's own container when it has
+    // one. In a background tab this moves the list, but LinkedIn's lazy loading may never run.
+    const el = scrollContainer(doc, win);
+    const inner = el !== pageScroller(doc);
+    const step = Math.max(200, Math.round(win.innerHeight * 0.9));
+    if (cmd.to === "bottom") { if (inner) el.scrollTop = el.scrollHeight; win.scrollBy(0, doc.documentElement.scrollHeight); }
+    else { if (inner) el.scrollTop += step; win.scrollBy(0, step); }
     return { ok: true, scrolled: true };
   }
-  if (!CONTROLS.has(cmd.control)) return { ok: false, why: "Scout only presses Show more results or Next" };
-  if (cmd.control === "show-more" && here.kind !== "connections") return { ok: false, why: "Show more results is only pressed on your connections list" };
-  if (cmd.control === "next" && here.kind !== "search") return { ok: false, why: "Next is only pressed on search results" };
-  const found = findControl(doc, cmd.control);
+  const found = pressable(doc, here.kind, cmd.control);
   if (!("el" in found)) return { ok: false, why: found.why };
+  if (cmd.op === "locate") {
+    found.el.scrollIntoView?.({ block: "center", inline: "nearest" });
+    const r = found.el.getBoundingClientRect();
+    const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2);
+    if (r.width < 1 || r.height < 1 || y < 0 || y > win.innerHeight) return { ok: false, why: "the button isn't on screen" };
+    // A real click lands on whatever is at that point: only when that is the button itself.
+    const hit = doc.elementFromPoint?.(x, y);
+    if (!hit || !(hit === found.el || found.el.contains(hit))) return { ok: false, why: "something covers the button" };
+    return { ok: true, at: { x, y }, control: cmd.control };
+  }
   found.el.click();
   return { ok: true, clicked: cmd.control };
 }
+
