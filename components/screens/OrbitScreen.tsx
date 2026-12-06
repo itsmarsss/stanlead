@@ -16,7 +16,6 @@ import { KnowPopover } from "../KnowPopover";
 import { Fold } from "../Fold";
 import { MiniBackdrop } from "../MiniBackdrop";
 import { Boosters } from "../Boosters";
-import { NewGoal } from "../NewGoal";
 import { TopBar } from "../Brand";
 import { gsap, reducedMotion, useGSAP, EASE } from "../motion";
 import { Meta } from "../Meta";
@@ -110,9 +109,7 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
     <div className="run min-h-dvh pb-32">
       <MiniBackdrop />
       <h1 className="sr-only">Tap the people you know</h1>
-      <TopBar goal={s.goal} onHome={h.onNewGoal} onGoal={h.onChangeGoal}>
-        <NewGoal onClick={h.onNewGoal} />
-      </TopBar>
+      <TopBar goal={s.goal} onHome={h.onNewGoal} onGoal={h.onChangeGoal} />
       <Progress s={s} />
 
       <main className="run-col run-col-wide flex flex-col gap-6 pt-6 lg:pt-8">

@@ -12,7 +12,6 @@ import type { RegenStatus } from "../MessagePanel";
 import { CardPanel } from "../CardPanel";
 import { FallbackPlan } from "../FallbackPlan";
 import { useRef, useState } from "react";
-import { NewGoal } from "../NewGoal";
 import { TopBar } from "../Brand";
 import { OutreachSteps } from "../OutreachSteps";
 import { MiniBackdrop } from "../MiniBackdrop";
@@ -57,7 +56,6 @@ export function ResultsScreen({ s, h, regen, cardError }: {
       <h1 className="sr-only">Your intro paths</h1>
       <TopBar goal={s.goal} onHome={h.onNewGoal} onGoal={h.onChangeGoal}>
         <button type="button" onClick={h.onBack} className="btn btn-outline btn-sm">Tap more people</button>
-        <NewGoal onClick={h.onNewGoal} className="max-sm:hidden" />
       </TopBar>
 
       {!paths.length ? (
