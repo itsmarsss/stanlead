@@ -1024,3 +1024,19 @@ button.reply:hover { transform: none; box-shadow: none; background: #C6F51F; }
 :is(html, [data-theme]) .run .path-open [role=tab]:hover { color: var(--ink); }
 .run .path-open [role=tablist] + * { padding-inline: 0; }
 .run .path-open .outreach { margin-top: 18px; padding-bottom: 2px; }
+
+/* The dock's first tap: the button eases from full width into the right corner while who you know
+   fades in on the left; at zero taps it eases back. Same parts throughout, so nothing jumps. */
+.run-dock .dock-row { display: flex; align-items: center; }
+.run-dock .dock-known { flex: 1 1 auto; min-width: 0; max-width: 0; margin: 0; overflow: hidden; white-space: nowrap; font-size: 15px;
+  opacity: 0; transform: translateX(-8px);
+  transition: max-width .5s var(--ease-out), margin .5s var(--ease-out), opacity .25s ease, transform .5s var(--ease-out); }
+.run-dock.has-taps .dock-known { max-width: 100%; margin-right: 16px; opacity: 1; transform: none; transition-delay: 0s, 0s, .15s, 0s; }
+.run-dock .dock-find { flex: 0 0 auto; width: 100%; transition: width .5s var(--ease-out); }
+.run-dock.has-taps .dock-find { width: 216px; }
+@media (max-width: 520px) { .run-dock.has-taps .dock-find { width: 184px; } }
+@media (prefers-reduced-motion: reduce) { .run-dock .dock-known, .run-dock .dock-find { transition: none; } }
+.run-dock { padding-left: 10px; transition: padding-left .5s var(--ease-out); }
+.run-dock.has-taps { padding-left: 18px; }
+.run .run-dock .btn.dock-find { transition: width .5s var(--ease-out), color .18s var(--ease-out), background-color .18s var(--ease-out), transform .18s var(--ease-out), opacity .18s var(--ease-out); }
+@media (prefers-reduced-motion: reduce) { .run .run-dock .btn.dock-find { transition: none; } }

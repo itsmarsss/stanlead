@@ -58,9 +58,8 @@ export function knowsByTarget(s: UIState): Record<string, number> {
 
 export function findLabel(s: UIState): string {
   const taps = Object.keys(s.knows).length;
-  if (s.ranking) return taps ? "Finding your path…" : "Planning a way in…";
-  if (!taps) return "Show me a way in";
-  return taps === 1 ? "Show me my path" : "Show me my paths";
+  // One label throughout, so the button never reads as a different action; the count says who.
+  return s.ranking ? "Finding your path…" : "Show me my path";
 }
 
 export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
@@ -165,15 +164,15 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
 
       {/* The next action is always in reach, pinned to the bottom. With nobody tapped it plans a
           way in (the fallback); each tap turns it into your path through them. */}
-      <div className="run-dock">
-        <div className="mx-auto flex max-w-2xl items-center gap-4">
-          {taps > 0 && (
-            <p className="min-w-0 flex-1 truncate text-[15px]">
-              <span className="font-semibold">{taps} {taps === 1 ? "person" : "people"} you know</span>
-              <span className="block truncate text-[14px] text-muted">{knownIds.map(id => firstName(s.people[id]?.name)).join(", ")}</span>
-            </p>
-          )}
-          {findButton(taps ? "shrink-0" : "w-full")}
+      {/* One dock, always the same parts: on the first tap the button slides into the corner and
+          who you know fades in beside it (CSS transitions on .has-taps), and back again at zero. */}
+      <div className={`run-dock ${taps ? "has-taps" : ""}`}>
+        <div className="dock-row">
+          <p className="dock-known" aria-hidden={!taps}>
+            <span className="block truncate font-semibold">{taps} {taps === 1 ? "person" : "people"} you know</span>
+            <span className="block truncate text-[14px] text-muted">{knownIds.map(id => firstName(s.people[id]?.name)).join(", ")}</span>
+          </p>
+          {findButton("dock-find")}
         </div>
       </div>
       {popover}
