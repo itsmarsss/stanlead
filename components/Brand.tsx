@@ -19,7 +19,7 @@ export function Logo({ sub, onClick }: { sub?: string; onClick?: () => void }) {
   const inner = (
     <>
       <Mark className="h-8 w-8 shrink-0" />
-      <span className="font-display text-[22px] font-extrabold tracking-tight text-ink">Bridge</span>
+      <span className="font-display text-[22px] font-extrabold tracking-tight text-ink">StanLead</span>
       {sub && <span className="hidden text-[14px] text-muted sm:inline">{sub}</span>}
     </>
   );

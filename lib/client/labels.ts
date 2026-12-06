@@ -30,7 +30,7 @@ export function edgesBetween(edges: Record<string, Edge>, a: string, b: string):
 export function chipLabel(p: Person, dId: string, edges: Record<string, Edge>): string {
   const e = edgesBetween(edges, p.id, dId)[0];
   if (e?.evidenceVia === "screenshot") return "mutual · your screenshot";
-  if (e?.evidenceVia === "memory") return "you told Bridge";
+  if (e?.evidenceVia === "memory") return "you told StanLead";
   if (e) return `${RELATION_LABEL[e.relation]} · ${e.evidenceVia === "snippet" ? "LinkedIn" : e.evidenceVia === "import" ? "your LinkedIn" : domainOf(e.evidenceUrl) ?? "source"}`;
   if (p.headline) return p.headline;
   if (p.handles[0]) return p.handles[0];

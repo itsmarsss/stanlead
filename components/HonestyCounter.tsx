@@ -60,6 +60,7 @@ export function HonestyCounter({ stats, people, loadRejected }: {
               <li key={i} className="min-w-0">
                 <span className="font-semibold">{r.from === "targets" ? name(r.to) : `${name(r.from)} – ${name(r.to)}`}</span>
                 <span className="ml-2 text-warn">{REASON[r.reason]}</span>
+                {r.detail && <span className="block text-ink/80">{r.detail}</span>}
                 <span className="block truncate text-muted" title={r.quote}>“{r.quote}”</span>
                 <a href={r.url} target="_blank" rel="noopener noreferrer" className="text-[13px] text-muted underline">{domainOf(r.url) ?? r.url}</a>
               </li>

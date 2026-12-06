@@ -1,8 +1,8 @@
 "use client";
 // Example goals for the input screen: a typing suggestion in the empty goal field (an
 // iMessage-style typing bubble, then the example typed out, held, deleted, next) and a row of
-// example cards that rotate through the same pool. Written for the creators who'd use Bridge
-// (coaches, fitness and wellness, photographers, YouTubers): plain goals, from their side.
+// example cards that rotate through the same pool. StanLead finds people for any goal, so the
+// examples span work, care, money, media, research and creators, from the person's side.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { gsap, useGSAP, reducedMotion, useTilt, EASE } from "./motion";
 import type { SuggestPhase } from "@/lib/client/suggest";
