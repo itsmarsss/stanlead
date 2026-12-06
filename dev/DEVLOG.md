@@ -15,6 +15,13 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: demo doctor, warm-up and run resilience
+**Did:** `npm run doctor` (scripts/doctor.ts): a PASS/WARN/FAIL preflight for Node, env names, the database and migrations, disk, the pinned runs, `ALLOW_MOCK`/`MESSAGING`/`PUBLIC_BASE_URL`, and one tiny live call each to search, the fast and strong models, a page fetch and Jina; exits 1 on a critical FAIL. `npm run warm` (scripts/warm.ts) runs phase 1 once through the normal runner so the stage run is live but mostly cache hits; it shares argument parsing and the event printer with `npm run cli` (scripts/cli-shared.ts). Resilience audit of the runner and steps: the runner now leaves behind a step that ignores its signal 5 s after its timeout (partial, "Took too long" progress, late rejection swallowed); anything that escapes a phase ends it with one fatal `error` instead of a silent hang; snapshot and event writes and subscribers can't throw into a step; step 2's strong call stops at 8.5 s so the fast retry can answer inside 12 s (it used to get 0 s); step 7 waits for every path before finishing, so no `messages.ready` lands after `run.completed`. SSE sends `: open` at once and pings every 10 s (was 15 s); the client watchdog re-attaches after 35 s of silence. Search failover was already covered (search.test.ts).
+**Numbers:** doctor on the dev laptop: 1.5 s, search 467 ms, fast 676 ms, strong 766 ms, page 612 ms, Jina 1479 ms. 517 tests (+9); offline eval PASS.
+**Broke / learned:** filed #79 (a fatal model error in phase 2 hides paths already ranked), #80 (a step left behind can still write to the snapshot) and #81 (the search fallback stays on for the whole process, so one 429 burst moves the stage run off the warmed provider's cache).
+
+---
+
 ## Sun Dec 6 — Mars + Claude: Text Bridge on a fake phone (#58)
 **Did:** text Bridge a goal and it texts back. `lib/messaging/` has a `Transport` (`MESSAGING=sim`, BlueBubbles is #59), the in-memory sim behind `/dev/phone` (`POST /api/sms/sim`, `GET /api/sms/sim/stream?from=`), and a per-sender state machine (new → profile → researching → numbers → done, stored in a new `conversations` table) that drives the runner like `scripts/run-cli.ts`: startOrReplay, `1 know well …, 4` → applyKnow taps, phase2, then the path, 3 talking points, the ask to B and a Path Card link, each text ≤ 600 characters. It only ever replies to the sender.
 **Numbers:** offline on the pinned synthetic `demo` run: goal → profile → 4 numbered people in ~5 s → reply with the recorded taps → path, points, ask and card in ~1.5 s. 475 tests (+22).
