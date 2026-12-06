@@ -121,17 +121,18 @@ If Find my path is pressed mid-replay, stop re-emitting phase 1 and copy the sou
 
 ## Hosting
 
-**One always-on instance with a persistent volume** (D18). Railway is the default; Fly.io works the same way.
+**One always-on instance with a persistent volume** (D18). Railway is the default; Fly.io works the same way. The runbook (every env var and what breaks without it, the Railway shell, rollback, the 4:30 plan) is [DEPLOY.md](DEPLOY.md).
 
 | Setting | Value |
 |---|---|
 | Source | GitHub repo, branch `main`, deploy on push |
-| Build / start | `npm ci && npm run build` / `npm start` (`next start -p $PORT`) |
-| Node | 20 (`"engines": { "node": ">=20" }` in package.json) |
-| Volume | one volume mounted at `/data` |
-| Env | everything in `dev/env.example`, plus `DATA_DIR=/data`, `CACHE_PATH=/data/bridge.db`, `PUBLIC_BASE_URL=https://<app>.up.railway.app` |
-| Health check | `GET /api/health` → `{ ok: true, db: true, version }` |
+| Build / start | `Dockerfile` (multi-stage: `npm ci && npm run build`, then a slim run stage) / its `CMD`: `as-app next start -p $PORT` (fixes `/data` ownership, drops to the `node` user). `railway.json` has no `startCommand` so the `CMD` runs |
+| Node | 22 in the image (better-sqlite3 13 needs 22; package.json `engines` says `>=20`) |
+| Volume | one volume mounted at `/data`; `DATA_DIR` must be that path (the image defaults to `DATA_DIR=/data`, `CACHE_PATH=/data/bridge.db`) |
+| Env | everything in `dev/env.example`, plus `PUBLIC_BASE_URL=https://<app>.up.railway.app` (table in [DEPLOY.md](DEPLOY.md#environment-variables)) |
+| Health check | `GET /api/health` → `{ ok, db, version, uptime }`, 503 when the database won't open; `railway.json` `healthcheckPath`, timeout 120 s; restart policy `ALWAYS` |
 | Instances | **exactly 1** (the registry and SQLite are per process) |
+| After deploy | `npm run smoke -- https://<app>.up.railway.app` (health, `/`, 5 s of the mock stream; exit 1 on failure) |
 
 - **HTTPS matters:** phones only allow microphone access on secure origins, so the vouch recorder works on the hosted URL. In local dev, `localhost` is fine. For testing on a phone against a laptop, use `cloudflared tunnel --url http://localhost:3000`.
 - `PUBLIC_BASE_URL` builds the bridge and target links in `POST /api/cards`. It must be the hosted URL, even when a card is created from a local run.
@@ -222,7 +223,7 @@ About **280k tokens** per live run (~60 fast calls × 4k + ~6 strong × 6k). Rep
 
 ## Configuration
 
-`.env.local` at the repo root (never committed). `lib/env.ts` validates with zod **lazily** (on first use), so the mock routes and the UI work without any keys.
+`.env.local` at the repo root (never committed). `lib/env.ts` validates with zod **lazily** (on first use), so the mock routes and the UI work without any keys. The full list with defaults is `dev/env.example`; the hosted values and what breaks without each are in [DEPLOY.md](DEPLOY.md#environment-variables).
 
 ```bash
 OPENROUTER_API_KEY=...          # from /credits in the team Discord channel
@@ -338,6 +339,7 @@ Work is tracked in GitHub issues, grouped into four milestones. The tracker issu
 Three commands, in this order (details and timings in [demo-day-checklist.md](../demo/demo-day-checklist.md)):
 
 - `npm run doctor` (2 h before, again 15 min before): about 30 s. A PASS/WARN/FAIL table for Node, env names, the database and its migrations, disk, the pinned runs (`--label` to check others), `ALLOW_MOCK`, `MESSAGING`, `PUBLIC_BASE_URL` (and a WARN when `PORT` is set and a localhost `PUBLIC_BASE_URL` names another port), and one tiny live call each to search, the fast and strong models (model ids and latency), a page fetch and Jina. Exits 1 on any critical FAIL. Prints names, never values.
+- `/dev/lab` (ALLOW_MOCK=1 only): a plain backend lab. Start a run (goal, links, name, about, known names, Live), watch the raw events, targets and orbits, tap people, Find my path, flip Your voice / Generic, create a Path Card, read the snapshot; `?mock=1&go=1` plays the recorded fixture, `?run=<id>&go=1` loads a run. Same API calls as the real client.
 - `npm run warm -- --goal "…" --about "…" [--name …] [--link …]` (right before going on): phase 1 once, live, through the normal runner, so its searches, pages and model answers are cached. Prints the run id and how many cache entries it wrote. Phase 1 alone never completes a run, so the stage run is still live (nothing replays); it's just mostly cache hits. Use exactly the profile and goal you'll type. Search entries are cached per provider; warm with the primary up (`npm run doctor` shows Search PASS, not WARN), and those entries still answer if the breaker moves the stage run to the fallback.
 - `npm run eval -- --no-report` (offline): 0 blocking failures.
 
