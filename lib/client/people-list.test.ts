@@ -49,6 +49,12 @@ describe("pathGraph", () => {
     expect(g.known).toEqual([{ id: "ricky", dIds: ["john", "alyssa"], sure: [] }]);
     expect(g.reached).toEqual(["john", "alyssa"]);
   });
+  it("a tapped colleague of a target is a dashed link before ranking, from the full person records", () => {
+    const ts = [target("john")];   // the target's own copy has no org
+    const people = { john: { ...person("john"), org: "Stan" }, ricky: { ...person("ricky"), org: "Stan" } };
+    const g = pathGraph(ts, {}, {}, { ricky: know("ricky") }, [], people);
+    expect(g.known).toEqual([{ id: "ricky", dIds: ["john"], sure: [] }]);
+  });
   it("a target you know yourself is a direct line", () => {
     const g = pathGraph(targets, near, {}, { dev: know("dev") });
     expect(g).toEqual({ known: [], direct: ["dev"], reached: ["dev"] });

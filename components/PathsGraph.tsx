@@ -19,7 +19,7 @@ type Props = {
 };
 
 export function PathsGraph({ targets, people, near, edges, knows, paths, onPerson }: Props) {
-  const g = pathGraph(targets, near, edges, knows, paths);
+  const g = pathGraph(targets, near, edges, knows, paths, people);
   const maybe = g.known.some(k => k.dIds.length > k.sure.length);
   const rows = Math.max(g.known.length, targets.length, 1);
   const height = Math.max(220, rows * ROW + 48);
@@ -73,19 +73,20 @@ export function PathsGraph({ targets, people, near, edges, knows, paths, onPerso
       })}
       {targets.map((t, i) => {
         const id = t.person.id;
+        const tp = { ...t.person, ...people[id] };   // the full record: the target's copy can lack the org
         const on = g.reached.includes(id);
         return (
           <button key={id} type="button" data-person={id} onClick={() => onPerson(id)}
             className={`pg-node pg-target ${on ? "on" : ""}`} style={{ left: `${X.target}%`, top: yAt(i, targets.length) }}
-            aria-label={`${t.person.name}${t.person.org ? ` at ${t.person.org}` : ""}, ${pct(t.fit)} match, ${on ? "you have a way in" : "no way in yet"}${t.stale ? `, may no longer fit: ${t.stale.reason}` : ""}`}>
-            <Avatar name={t.person.name} photoUrl={t.person.photoUrl} className="h-8 w-8 text-[12px]" />
+            aria-label={`${tp.name}${tp.org ? ` at ${tp.org}` : ""}, ${pct(t.fit)} match, ${on ? "you have a way in" : "no way in yet"}${t.stale ? `, may no longer fit: ${t.stale.reason}` : ""}`}>
+            <Avatar name={tp.name} photoUrl={tp.photoUrl} className="h-8 w-8 text-[12px]" />
             <span className="min-w-0">
-              <span className="block truncate font-semibold">{t.person.name}</span>
+              <span className="block truncate font-semibold">{tp.name}</span>
               <span className="block truncate text-[12px] text-muted">
-                {[t.person.org, t.stale ? "may no longer fit" : `${pct(t.fit)} match`].filter(Boolean).join(", ")}
+                {[tp.org, t.stale ? "may no longer fit" : `${pct(t.fit)} match`].filter(Boolean).join(", ")}
               </span>
             </span>
-            <PersonTip name={t.person.name} role={roleLine(t.person)} right
+            <PersonTip name={tp.name} role={roleLine(tp)} right
               lines={[`${pct(t.fit)} match${t.fitReason ? `: ${t.fitReason}` : ""}`, ...(t.stale ? [`May no longer fit: ${t.stale.reason}`] : [])]} />
           </button>
         );
