@@ -2,6 +2,7 @@
 // person who can say yes, and the friend in between.
 "use client";
 import { useEffect, useState, type ReactNode } from "react";
+import { ThemeToggle } from "./ThemeToggle";
 
 export function Mark({ className = "h-8 w-8" }: { className?: string }) {
   return (
@@ -45,7 +46,7 @@ export function TopBar({ goal, onHome, onGoal, children }: { goal?: string; onHo
       <div className="page flex flex-wrap items-center gap-x-4 gap-y-3 py-3 md:grid md:grid-cols-[1fr_minmax(0,560px)_1fr] md:flex-nowrap md:py-4">
         <Logo onClick={onHome} />
         {goal !== undefined && <GoalPill goal={goal} onGoal={onGoal} />}
-        <div className="ml-auto flex shrink-0 items-center justify-end gap-2 md:col-start-3">{children}</div>
+        <div className="ml-auto flex shrink-0 items-center justify-end gap-2 md:col-start-3">{children}<ThemeToggle /></div>
       </div>
     </header>
   );

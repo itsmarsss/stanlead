@@ -3,9 +3,10 @@
 // guide asks for the goal, the name, a line about you and your links, one at a time.
 import type { Profile } from "@/lib/types";
 import { GoalInput } from "../GoalInput";
+import { ThemeToggle } from "../ThemeToggle";
 
 export function InputScreen({ onSubmit, initial, mock }: {
-  onSubmit: (profile: Profile, goal: string) => void;
+  onSubmit: (profile: Profile, goal: string, knows?: string[]) => void;
   initial?: { profile?: Profile; goal?: string };
   mock: boolean;
 }) {
@@ -13,7 +14,10 @@ export function InputScreen({ onSubmit, initial, mock }: {
     <main className="min-h-dvh">
       <h1 className="sr-only">Bridge: find your warm intro</h1>
       <GoalInput onSubmit={onSubmit} initial={initial} />
-      {mock && <span className="mini-mock">Mock data</span>}
+      <div className="mini-corner">
+        {mock && <span className="mini-mock">Mock data</span>}
+        <ThemeToggle />
+      </div>
     </main>
   );
 }

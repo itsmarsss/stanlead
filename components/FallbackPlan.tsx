@@ -20,8 +20,12 @@ export function FallbackPlan({ fallback, targets, people, ranking, onTryTarget, 
           <p className="text-[15px] font-medium text-warn">No warm path yet.</p>
           {fallback ? (
             <>
-              <h2 className="mt-2 text-[28px] font-semibold leading-tight">Here&apos;s how to earn one with {d}.</h2>
-              <p className="mt-2 text-[16px] text-muted">Three steps to get on {firstName(d)}&apos;s radar.</p>
+              <h2 className="mt-2 text-[28px] font-semibold leading-tight">
+                {fallback.steps.length ? <>Here&apos;s how to earn one with {d}.</> : <>Nothing sourced to plan from with {d} yet.</>}
+              </h2>
+              {fallback.note
+                ? <p className="fallback-note mt-3 text-[16px]">{fallback.note}</p>
+                : fallback.steps.length > 0 && <p className="mt-2 text-[16px] text-muted">{fallback.steps.length === 3 ? "Three steps" : "Steps"} to get on {firstName(d)}&apos;s radar.</p>}
             </>
           ) : ranking ? (
             <div className="mt-3 flex flex-col gap-3" role="status">
@@ -35,7 +39,7 @@ export function FallbackPlan({ fallback, targets, people, ranking, onTryTarget, 
         {others.length > 0 && fallback && <a href="#other-targets" className="btn btn-outline shrink-0 self-start sm:self-auto">Try another target</a>}
       </header>
 
-      {fallback ? (
+      {fallback?.steps.length ? (
         <ol className="grid gap-6 md:grid-cols-3">
           {fallback.steps.map((st, i) => (
             <li key={i} className="card rise flex flex-col p-6" style={{ animationDelay: `${i * 70}ms` }}>

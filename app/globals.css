@@ -417,7 +417,7 @@ button.reply:hover { transform: none; box-shadow: none; background: #C6F51F; }
 .mini-go:active { transform: scale(.94); }
 .mini-go:disabled { opacity: .4; }
 .mini-err { min-height: 20px; margin: 10px 2px 0; font-size: 13px; color: var(--g-err); }
-.mini-mock { position: fixed; top: 16px; right: 18px; font: 500 11px/1 ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--g-dim); }
+.mini-mock { font: 500 11px/1 ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--g-dim); }
 @media (prefers-reduced-motion: reduce) { .mini-col, .mini-field.err-go { animation: none; } }
 /* When Enter will start the search (last step, or a remembered profile), the button says so. */
 .mini-go.final { width: auto; gap: 6px; padding: 0 12px 0 14px; display: flex; align-items: center; font-size: 14px; font-weight: 500; background: var(--g-mint); }
@@ -876,3 +876,35 @@ button.reply:hover { transform: none; box-shadow: none; background: #C6F51F; }
 [data-theme="light"] .mini-steps button.done::after { background: #7C5CF0; }
 [data-theme="light"] .mini-steps button.done:hover::after { background: #6A48E8; }
 [data-theme="light"] .mini-steps button.seen:hover::after { background: rgb(26 26 46 / .55); }
+
+/* ---- Theme toggle: a round hairline button, sun in dark, moon in light ---- */
+.mini-corner { position: fixed; top: 14px; right: 16px; z-index: 20; display: flex; align-items: center; gap: 12px; }
+.theme-toggle { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; flex: none;
+  border-radius: 999px; border: 1px solid rgb(255 255 255 / .16); background: rgb(255 255 255 / .04); color: rgb(255 255 255 / .82);
+  transition: background .15s, color .15s, border-color .15s, transform .15s; cursor: pointer; }
+.theme-toggle:hover { background: rgb(255 255 255 / .1); color: #fff; }
+.theme-toggle:active { transform: scale(.94); }
+.theme-toggle:focus-visible { outline: 2px solid var(--g-indigo, #7C5CF0); outline-offset: 2px; }
+.theme-toggle svg { transition: transform .3s ease; }
+.theme-toggle:hover svg { transform: rotate(-18deg); }
+[data-theme="light"] .theme-toggle { border-color: #E6E6EB; background: #fff; color: #1A1A2E; box-shadow: 0 1px 2px rgb(26 26 46 / .06); }
+[data-theme="light"] .theme-toggle:hover { background: #F4F2FE; border-color: #D9D2FB; color: #7C5CF0; }
+@media (prefers-reduced-motion: reduce) { .theme-toggle, .theme-toggle svg { transition: none; } }
+
+/* ---- Target flags: "May no longer fit" (stale, reason on hover) and "low match" (weak) ---- */
+.stale-pill { position: relative; flex: none; padding: .15em .55em; border-radius: 999px; font: 500 11.5px/1.25 var(--font-body), system-ui, sans-serif;
+  color: #FBBF24; background: rgb(251 191 36 / .12); border: 1px solid rgb(251 191 36 / .3); white-space: nowrap; cursor: help; }
+.stale-pill .degree-tip { left: 0; right: auto; }
+@media (min-width: 1024px) { .stale-pill:hover .degree-tip, [role=tab]:focus-visible .stale-pill .degree-tip { opacity: 1; transform: none; } }
+.weak-label { font-size: 12.5px; color: var(--muted, rgb(255 255 255 / .55)); font-style: italic; }
+[data-theme="light"] .stale-pill { color: #B45309; background: #FFF7E6; border-color: #F5D9A8; }
+/* The fallback's one honest sentence when there is nothing sourced to plan from. */
+.fallback-note { padding: .75em 1em; border-radius: 12px; border: 1px solid var(--line); background: rgb(255 255 255 / .04); color: var(--ink, inherit); max-width: 40rem; }
+[data-theme="light"] .fallback-note { background: #fff; border-color: #E6E6EB; color: #1A1A2E; }
+
+/* Light question field keeps the stippled grain of the dark one: a see-through white with its
+   own fine noise, rather than a flat white slab. */
+[data-theme="light"] .mini-field { background:
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .1 0 0 0 0 .18 0 0 0 .16 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+  rgb(255 255 255 / .62);
+  backdrop-filter: blur(6px); }
