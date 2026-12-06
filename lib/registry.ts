@@ -27,8 +27,12 @@ export class RunHandle {
   emit(e: DistributiveOmit<RunEvent, "seq" | "t">) {
     const ev = { ...e, seq: this.events.length, t: Date.now() - this.startedAt } as RunEvent;
     this.events.push(ev);
-    eventSink(this.snap.id, this.phase, ev);
-    for (const s of this.subs) s(ev);
+    // A failed event write or a throwing subscriber is logged, never thrown into the step that
+    // emitted: one bad listener (or a full disk) mustn't end the run for everyone else.
+    try { eventSink(this.snap.id, this.phase, ev); } catch (err) { logEmitError("persist", err); }
+    for (const s of this.subs) {
+      try { s(ev); } catch (err) { logEmitError("subscriber", err); }
+    }
     return ev;
   }
 
@@ -37,6 +41,10 @@ export class RunHandle {
     this.subs.add(fn);
     return () => { this.subs.delete(fn); };
   }
+}
+
+function logEmitError(where: string, err: unknown) {
+  console.error(`[registry] ${where} failed:`, err instanceof Error ? err.message : String(err));
 }
 
 const g = globalThis as { __bridgeRuns?: Map<string, RunHandle> };

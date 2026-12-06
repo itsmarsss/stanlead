@@ -137,6 +137,13 @@ type RejectedEdge = {
   reason: "quote_not_found" | "name_missing" | "names_far_from_quote" | "self_edge" | "quote_too_short";
 };
 
+// Shared places (D39, additive). The quote passed verifyQuote on url and names the place;
+// the person is named within 600 characters of it. Matching is code only (lib/places.ts).
+type PlaceType = "event" | "org" | "school" | "show" | "campaign";
+type Place = { name: string; type: PlaceType; quote: string; url: string };
+type SharedPlace = { personId: string; place: { name: string; type: PlaceType }; aQuote: string; theirQuote: string; urls: string[] };   // urls: [A's page, their page]
+type Places = { found: Record<string, Place[]>; shared: SharedPlace[] };   // RunSnapshot.places?
+
 // Path Cards
 type Rung = "found" | "confirmed" | "vouched" | "accepted";
 type VouchLevel = "intro" | "mention" | "advice" | "not_now";
@@ -170,6 +177,7 @@ type RunEvent = { seq: number; t: number } & (
   | { type: "person.near"; dId: string; ring: Ring; person: Person; edge?: Edge; orgEvidence?: { url: string; quote: string; via?: "import" } }
   | { type: "person.suggested"; personId: string; dId: string; edgeId: string }   // "we think you know them"
   | { type: "people.merged"; into: string; from: string[] }
+  | { type: "place.shared"; personId: string; place: { name: string; type: PlaceType }; aQuote: string; theirQuote: string; urls: string[] }   // D39
   | { type: "stats"; stats: RunStats }                                             // honesty counter, ≤ 2/s
   | { type: "research.done"; stats: RunStats }                                     // ends phase 1
   | { type: "path.ranked"; paths: Path[]; people: Record<string, Person> }
@@ -192,6 +200,7 @@ type DebugInfo = { tag: string; cache: boolean; ms?: number; model?: string; inT
 | `person.near` | step 4 | A chip appears in that target's orbit (`linked` = inner ring, `org` = outer ring). The same person again with `linked` moves inward |
 | `person.suggested` | step 4 (A side) | The chip glows: "We think you know them" (with the A-side receipt) |
 | `people.merged` | step 4 / step 6 | Collapses duplicate chips; moves taps to the kept id |
+| `place.shared` | step 4 (D39) | A and this person share a checked place: a cue chip "You and Maya: Creator Week 2025" (not built yet; the reducer ignores it). Both quotes are on their pages. `snap.places.shared` holds the same entries |
 | `stats` | step 4 | Honesty counter: pages read · links verified · rejected |
 | `research.done` | runner | Feed says "Done researching"; the Find my path button pulses if nothing's tapped yet |
 | `path.ranked` | step 6 | Switches to Results (or waits for `fallback.ready` if empty) |
@@ -227,7 +236,8 @@ export function sseFrom(h: RunHandle, after: number, signal: AbortSignal, endOn:
         send(`id: ${ev.seq}\ndata: ${JSON.stringify(ev)}\n\n`);
         if (ev.type === endOn || (ev.type === "error" && !ev.recoverable)) close();
       });
-      const ping = setInterval(() => send(`: ping\n\n`), 15_000);   // keeps proxies from cutting the connection
+      send(`: open\n\n`);                                           // flushes headers through buffering proxies
+      const ping = setInterval(() => send(`: ping\n\n`), PING_MS);   // 10 s: keeps proxies from cutting a quiet stream
       function close() { clearInterval(ping); unsub(); try { ctrl.close(); } catch {} }
       signal.addEventListener("abort", close);   // browser left; the run keeps going
     },
@@ -248,7 +258,7 @@ export function sseFrom(h: RunHandle, after: number, signal: AbortSignal, endOn:
 
 ## Client: reading SSE from a POST (`lib/client/sse.ts`)
 
-The client uses `fetch` and a `ReadableStream` reader, not `EventSource` (which only supports GET).
+The client uses `fetch` and a `ReadableStream` reader, not `EventSource` (which only supports GET). Each read races a watchdog: nothing at all (no event, no ping) for `IDLE_MS` (35 s, three missed pings) throws `StreamIdleError`, and the page re-attaches from the last seq like any other dropped stream. The sketch below leaves the watchdog out.
 
 ```ts
 export async function streamEvents(

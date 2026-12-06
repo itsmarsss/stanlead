@@ -102,16 +102,16 @@ export async function phase1(h: RunHandle, steps: Step[] = PHASE1): Promise<void
     for (const step of steps) {
       if (h.research.signal.aborted) break;           // the user pressed Find my path early
       await runStep(h, step, h.research.signal);
-      store.saveSnapshot(h.snap);
+      save(h);
     }
-  } catch {
-    store.saveSnapshot(h.snap);                        // fatal: runStep already emitted the error
+  } catch (err) {
+    failRun(h, err);
     return;
   }
   h.snap.stats.ms = Date.now() - h.startedAt;
   h.snap.status = "ready";
   h.emit({ type: "research.done", stats: { ...h.snap.stats } });
-  store.saveSnapshot(h.snap);
+  save(h);
 }
 
 export async function phase2(h: RunHandle, opts: { focusD?: string } = {}, steps: Step[] = PHASE2): Promise<void> {
@@ -126,16 +126,37 @@ export async function phase2(h: RunHandle, opts: { focusD?: string } = {}, steps
     const source = phase2Source(h);
     if (source) return await replayPhase2(h, source);
     h.emit({ type: "run.started", runId: h.snap.id, replay: false, phase: 2 });
+    delete h.snap.partial;
     const never = new AbortController().signal;       // phase 2 isn't cancellable from the UI
-    for (const step of steps) { await runStep(h, step, never); store.saveSnapshot(h.snap); }
+    for (const step of steps) {
+      await runStep(h, step, never);
+      save(h);
+      if (h.snap.partial) break;                      // the model is gone: later steps would fail the same way
+    }
     h.snap.status = "completed";
     h.emit({ type: "run.completed" });
-  } catch {
-    // fatal: runStep already emitted the error and marked the run failed
+  } catch (err) {
+    failRun(h, err);
   } finally {
     ranking.delete(h);
-    store.saveSnapshot(h.snap);
+    save(h);
   }
+}
+
+// A failed write (disk full, locked file) must not stop a run: the events still stream and
+// the next save catches up.
+function save(h: RunHandle) {
+  try { store.saveSnapshot(h.snap); } catch (err) { console.error(`[runner] saving ${h.snap.id} failed:`, errorMessage(err)); }
+}
+
+// Anything that escapes a phase ends it with a terminal event, so a client never waits on a
+// stream that has nothing left to send. runStep has already reported a fatal step error.
+function failRun(h: RunHandle, err: unknown) {
+  if (h.snap.status !== "failed") {
+    h.snap.status = "failed";
+    h.emit({ type: "error", message: errorMessage(err), recoverable: false });
+  }
+  save(h);
 }
 
 // Phase 2 may start in researching (it stops research), ready or completed, once at a time.
@@ -152,6 +173,19 @@ export function endEventFor(h: RunHandle): "research.done" | "run.completed" {
   return ranking.has(h) || h.phase === 2 ? "run.completed" : "research.done";
 }
 
+// After its deadline, a step gets this long to unwind before the runner moves on without it.
+// The orbit drains in-flight work for 3 s, so this sits above that.
+export const STEP_GRACE_MS = 5_000;
+
+// Resolves STEP_GRACE_MS after `signal` aborts; never while the step is inside its budget.
+function overdue(signal: AbortSignal): Promise<"overdue"> {
+  return new Promise(resolve => {
+    const later = () => { const id = setTimeout(() => resolve("overdue"), STEP_GRACE_MS); id.unref?.(); };
+    if (signal.aborted) later();
+    else signal.addEventListener("abort", later, { once: true });
+  });
+}
+
 async function runStep(h: RunHandle, step: Step, phaseSignal: AbortSignal) {
   const t0 = Date.now();
   const signal = anySignal(phaseSignal, timeoutSignal(step.timeoutMs));
@@ -159,9 +193,17 @@ async function runStep(h: RunHandle, step: Step, phaseSignal: AbortSignal) {
   const { ctx, flush } = makeCtx(h, step, signal);
   let partial = false;
   try {
-    await step.run(ctx);
+    // A step that ignores its signal can't hold the run: past the grace it's left behind
+    // (its late rejection is swallowed) and the run continues with what's in the snapshot.
+    const work = step.run(ctx);
+    if (await Promise.race([work, overdue(signal)]) === "overdue") {
+      work.catch(() => {});
+      partial = true;
+      ctx.progress("Took too long, moving on with what we found");
+    }
   } catch (err) {
     if (signal.aborted) partial = true;                       // timeout or research stopped: keep what we have
+    else if (isFatal(err) && keepsResults(h)) { keepResults(h, step, err); partial = true; }
     else if (isFatal(err)) {
       flush();
       h.snap.status = "failed";
@@ -177,6 +219,27 @@ async function runStep(h: RunHandle, step: Step, phaseSignal: AbortSignal) {
 }
 
 const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+// A fatal model error in phase 2 after ranking (#79) doesn't fail the run: the paths (or the
+// fallback plan) are already on screen. The client turns a non-recoverable error into the error
+// screen (app/state.ts), so this one is recoverable; the snapshot's `partial` says why.
+function keepsResults(h: RunHandle): boolean {
+  if (h.phase !== 2 || !(h.snap.paths?.length || h.snap.fallback)) return false;
+  // Only results ranked in this phase 2: a re-rank that fails early mustn't keep stale paths.
+  for (let i = h.events.length - 1; i >= 0; i--) {
+    const e = h.events[i];
+    if (e.type === "path.ranked" || e.type === "fallback.ready") return true;
+    if (e.type === "run.started") return false;
+  }
+  return false;
+}
+
+function keepResults(h: RunHandle, step: Step, err: unknown) {
+  const message = `Messages unavailable: model access failed (${errorMessage(err)}). Your paths are kept.`;
+  h.snap.partial = { step: step.id, message };
+  h.emit({ type: "step.progress", step: step.id, message });
+  h.emit({ type: "error", step: step.id, message, recoverable: true });
+}
 
 // ---- Step context ----
 
