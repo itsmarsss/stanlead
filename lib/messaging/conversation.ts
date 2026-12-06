@@ -1,5 +1,6 @@
 // Text Bridge (#58): one conversation per sender, new → profile → researching → numbers → done,
-// stored in the conversations table. It drives the runner the way scripts/run-cli.ts does
+// stored in the conversations table. The profile is kept across goals: once Bridge has it, a new
+// goal (texted after a result, or after "new") starts straight away; "profile" changes it. It drives the runner the way scripts/run-cli.ts does
 // (startOrReplay, applyKnow, phase2) and only ever texts the sender back: never B or D.
 import { createCard, isCardError } from "../cards";
 import { loadConversation, saveConversation, type Conversation } from "../db";
@@ -8,8 +9,12 @@ import { memoryOn, ownerKeyFor } from "../memory";
 import { getRun, type RunHandle } from "../registry";
 import { applyKnow, phase2, startOrReplay, type KnowResult } from "../runner";
 import type { KnowBody, RunRequest } from "../schemas";
+import type { Profile } from "../types";
 import { getTransport, type Transport } from "./transport";
-import { ASK_GOAL, ASK_PROFILE, isReset, listText, orbitList, parseProfile, parseReply, resolveId, resultTexts, splitText } from "./text";
+import {
+  ASK_GOAL, ASK_PROFILE, ASK_PROFILE_AGAIN, NEXT_GOAL, isAck, isProfileWord, isReset, listText, newGoalLine, orbitList, parseProfile,
+  parseReply, resolveId, resultTexts, splitText,
+} from "./text";
 
 export type BridgeDeps = {
   send(to: string, text: string): Promise<void>;
@@ -34,6 +39,8 @@ const watches: Map<string, Watch> = (g.__bridgeWatches ??= new Map());
 const queues: Map<string, Promise<void>> = (g.__bridgeQueues ??= new Map());
 
 const fresh = (handle: string): Conversation => ({ handle, state: "new", updatedAt: Date.now() });
+// A fresh conversation that keeps the profile Bridge already has.
+const freshKeeping = (c: Conversation): Conversation => ({ ...fresh(c.handle), ...(c.profile ? { profile: c.profile } : {}) });
 const save = (c: Conversation) => saveConversation({ ...c, updatedAt: Date.now() });
 
 async function say(d: BridgeDeps, to: string, text: string) {
@@ -59,32 +66,55 @@ export const handleText = (d: BridgeDeps, from: string, text: string) => enqueue
 async function step(d: BridgeDeps, from: string, text: string) {
   if (!text) return;
   const c = loadConversation(from) ?? fresh(from);
+  // "new" starts over but keeps the profile; "profile" is the only way to change it.
   if (isReset(text)) {
     stopWatch(from);
-    save(fresh(from));
+    save(freshKeeping(c));
     return say(d, from, `Fresh start. ${ASK_GOAL}`);
   }
+  if (isProfileWord(text)) return onChangeProfile(d, c);
   switch (c.state) {
     case "new": return onGoal(d, c, text);
     case "profile": return onProfile(d, c, text);
     case "researching": return onWaiting(d, c);
     case "numbers": return onNumbers(d, c, text);
-    case "done": return say(d, from, `Text "new" to start another goal.`);
+    // After a result, any text that isn't a reset word is the next goal (thanks and okays aside).
+    case "done": return isAck(text) ? say(d, from, `Anytime. ${NEXT_GOAL}`) : onGoal(d, c, text);
   }
 }
 
 async function onGoal(d: BridgeDeps, c: Conversation, text: string) {
   if (text.length < 5) return say(d, c.handle, ASK_GOAL);
-  save({ ...fresh(c.handle), state: "profile", goal: text.slice(0, 500) });
-  return say(d, c.handle, ASK_PROFILE);
+  const goal = text.slice(0, 500);
+  if (!c.profile) {
+    save({ ...fresh(c.handle), state: "profile", goal });
+    return say(d, c.handle, ASK_PROFILE);
+  }
+  stopWatch(c.handle);
+  return startRun(d, { ...freshKeeping(c), goal }, c.profile, newGoalLine(goal));
 }
 
 async function onProfile(d: BridgeDeps, c: Conversation, text: string) {
-  const profile = parseProfile(text);
+  return startRun(d, c, parseProfile(text), LOOKING);
+}
+
+// "profile": forget the saved one. While a goal is in progress (the run just started from the
+// saved profile), that run is dropped and the goal waits for the new profile.
+async function onChangeProfile(d: BridgeDeps, c: Conversation) {
+  stopWatch(c.handle);
+  if (!c.goal || c.state === "done") {
+    save(fresh(c.handle));
+    return say(d, c.handle, `OK, I'll ask for your profile with your next goal. ${ASK_GOAL}`);
+  }
+  save({ ...fresh(c.handle), state: "profile", goal: c.goal });
+  return say(d, c.handle, ASK_PROFILE_AGAIN);
+}
+
+async function startRun(d: BridgeDeps, c: Conversation, profile: Profile, first: string) {
   const h = await d.start({ profile, goal: c.goal!, mode: "auto" }, ownerKeyFor({ handle: c.handle }));
   if (!h) return say(d, c.handle, `I couldn't start that one. Text "new" to try again.`);
   save({ ...c, state: "researching", profile, runId: h.snap.id });
-  await say(d, c.handle, LOOKING);
+  await say(d, c.handle, first === LOOKING ? LOOKING : `${first}\n${LOOKING}`);
   watchResearch(d, c.handle, h);
 }
 

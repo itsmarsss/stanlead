@@ -1,6 +1,7 @@
 // A's handles, booking link, Stan Store offers and writing samples from URLs and page text
 // (dev/docs/05-pipeline.md § Step 1). Pure: code, not the LLM, decides which handles are A's, so
 // A can be recognised later, and which lines on A's pages are A's writing.
+import { normName } from "./people";
 import type { Offer, OfferKind, Page, StyleSource } from "./types";
 
 export const LINK_IN_BIO_DOMAINS = ["stan.store", "linktr.ee", "beacons.ai", "bio.link", "lnk.bio", "solo.to", "hoo.be"];
@@ -304,6 +305,84 @@ export function productUrlFor(title: string, links: string[], store: string): st
   const handle = handleFromUrl(store);
   const k = slugKey(title);
   return handle && k.length >= MIN_KEY ? productUrls(links, handle).find(u => slugKey(u.split("/").pop()!).startsWith(k)) : undefined;
+}
+
+// ---- Whose store is it (live round 4) ----
+// A stand-in store link that belonged to someone else gave Kay Brooks that creator's offers,
+// handle, samples and platforms, while the model's own aboutA said the page wasn't hers. Code
+// decides before any of the store is used: the store's name (its title, "Name (@h) | Stan") is
+// A's name, or A's own words or other links name the store's handle.
+
+export type StoreOwner = { own: boolean; why: "name" | "handle" | "unknown" | "mismatch" };
+
+const nameWords = (s: string) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+  .replace(/['’]/g, "").replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean);
+
+const containsRun = (hay: string[], needle: string[]) =>
+  needle.length > 0 && hay.some((_, i) => needle.every((w, j) => hay[i + j] === w));
+
+/**
+ * Is this Stan Store A's? Yes when its name is A's (the same normalised name of two or more
+ * words, or A's whole name inside it), when A's about line names the handle, when one of A's
+ * other links (not a link-in-bio page) has it, or when the handle is A's name spelled out
+ * (firstlast, lastfirst). With no name for A ("You" from a texted link) or none on the store,
+ * there is nothing to contradict and the store is used. Otherwise it is someone else's.
+ */
+export function storeOwner(o: { storeName?: string; store: string; name: string; about?: string; otherUrls: string[] }): StoreOwner {
+  const a = normName(o.name);
+  if (!a || a === "you") return { own: true, why: "unknown" };
+  const aw = a.split(" ");
+  const h = handleFromUrl(o.store)?.slice(1);
+  if (h) {
+    const inAbout = new RegExp(`(^|[^a-z0-9_.])@?${h.replace(/[.]/g, "\\.")}($|[^a-z0-9_])`, "i").test(o.about ?? "");
+    const others = handlesFromUrls(o.otherUrls.filter(u => !isLinkInBio(u)));
+    const spelled = aw.length >= 2 && [aw.join(""), [...aw].reverse().join("")].includes(h.replace(/[._-]/g, ""));
+    if (inAbout || others.includes(`@${h}`) || spelled) return { own: true, why: "handle" };
+  }
+  if (!o.storeName?.trim()) return { own: true, why: "unknown" };
+  const same = aw.length >= 2 && normName(o.storeName) === a;
+  if (same || containsRun(nameWords(o.storeName), nameWords(o.name))) return { own: true, why: "name" };
+  return { own: false, why: "mismatch" };
+}
+
+/** True for any stan.store URL of this handle (the store, its products), to drop a store that isn't A's. */
+export function isStoreOf(url: string, handle: string): boolean {
+  const u = parse(url);
+  return !!u && isStan(u) && handleFromUrl(url) === handle;
+}
+
+// ---- A's audience when the model gives none (live round 4) ----
+// D44 promised normalized.audience, but the model left it out with two offers on the page. The
+// fallback says only what the offer titles say: the kinds A sells and the topic words in titles.
+
+const AUDIENCE_KIND: Record<OfferKind, string> = {
+  "digital product": "digital products", coaching: "coaching", course: "courses", community: "community access",
+  membership: "memberships", event: "events", freebie: "free resources",
+};
+const TITLE_STOP = new Set([
+  "a", "an", "the", "my", "your", "our", "to", "for", "with", "and", "of", "in", "on", "by", "from", "how", "you", "me", "it", "is",
+  "get", "now", "new", "free", "freebie", "access", "bundle", "guide", "ebook", "template", "templates", "course", "courses", "call",
+  "calls", "coaching", "coach", "session", "sessions", "program", "programme", "masterclass", "workshop", "webinar", "live", "class",
+  "community", "membership", "vip", "club", "mins", "min", "minutes", "minute", "hour", "hours", "day", "days", "week", "weeks", "month",
+  "months", "self", "led", "selfled", "one", "digital", "download", "product", "products", "book", "link", "here", "join",
+]);
+const MAX_TOPIC_WORDS = 4;
+
+/** "people who buy courses and coaching on oily skin routine" (paid offers; "want" for freebies only), from the offers' kinds and title words; "" with no offers. */
+export function deriveAudience(offers: Offer[]): string {
+  if (!offers.length) return "";
+  const paid = offers.filter(o => o.kind !== "freebie");
+  const kinds = [...new Set((paid.length ? paid : offers).map(o => AUDIENCE_KIND[o.kind]))].slice(0, 2);
+  const topic: string[] = [];
+  for (const o of offers) {
+    for (const w of nameWords(o.title.replace(/\([^)]*\)/g, " "))) {
+      if (TITLE_STOP.has(w) || /^\d/.test(w) || w.length < 3 || topic.includes(w)) continue;
+      if (topic.length < MAX_TOPIC_WORDS) topic.push(w);
+    }
+  }
+  const what = kinds.join(" and ");
+  const verb = paid.length ? "buy" : "want";
+  return topic.length ? `people who ${verb} ${what} on ${topic.join(" ")}` : `people who ${verb} ${what} from them`;
 }
 
 // ---- A's writing samples (D38 follow-up) ----

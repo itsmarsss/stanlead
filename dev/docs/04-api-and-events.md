@@ -36,6 +36,23 @@ Every event carries `seq` (global across phases) and `t` (milliseconds since the
 
 Pages: `/` (the app: input → orbit → results), `/c/[id]` (Path Card: bridge view with a valid `?k=`, target view without), `/dev/phone` (Text Bridge fake phone, ALLOW_MOCK=1 only).
 
+### Text Bridge states (`lib/messaging/conversation.ts`)
+
+One conversation per sender handle, in the `conversations` table: `new → profile → researching → numbers → done`. The profile is kept across goals.
+
+| State | A text that is… | Bridge does |
+|---|---|---|
+| any | `new`, `reset`, `start over` | Stops the run being watched, goes to `new` **keeping the saved profile**, replies "Fresh start. {ASK_GOAL}" |
+| any | `profile`, `change profile`, `new profile`, `update profile` | Forgets the saved profile. While a goal is in progress (`researching`, `numbers`, `profile`) that run is dropped and the goal waits in `profile` ("Send your Stan Store or link-in-bio, or tell me who you are in one line."); otherwise back to `new` |
+| `new` | a goal (5+ characters) | With no saved profile: `profile`, asks for it. With one: starts the run at once ("New goal: {goal}. Using your saved profile. Reply \"profile\" to change it." then "Looking for who can say yes…") |
+| `profile` | anything | Parses the profile line, starts the run, saves the profile |
+| `researching` | anything | "Still looking…" |
+| `numbers` | numbers or `none` | Taps, then phase 2 |
+| `done` | thanks or OK ("thanks", "ok", "got it", …) | "Anytime. Text me your next goal anytime." |
+| `done` | anything else | **The next goal**, exactly as in `new` (live round 4: a goal sent right after the card used to be dropped) |
+
+The result ends "Text me your next goal anytime." The numbered list labels a one-way link from the listed person's side of the stored edge, with the why prompt's verbs (`RELATION_VERB`): "Rose Hamilton: hosted Oyéta" when Rose is the edge's `from`, "was hosted by Oyéta" when she is its `to` (likewise `guest_of`, `sponsored`, `invested_in`, `mentored`); two-way relations keep their short label ("worked together").
+
 ### `POST /api/run/:id/know` bodies
 
 ```ts
