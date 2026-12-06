@@ -8,6 +8,7 @@ import { getEnv } from "./env";
 import type { DistributiveOmit, RunEvent } from "./events";
 import { sleep } from "./http";
 import type { RunHandle } from "./registry";
+import { isMemoryEdgeId } from "./memory";
 import type { Know, Person, RunSnapshot } from "./types";
 
 export const MAX_GAP_MS = 1_500;
@@ -22,13 +23,33 @@ const strip = (e: RunEvent): Emittable => {
 /** The completed live run to replay for this key, a pinned one first (07 § Replay). */
 export const findSource = (runKey: string): string | undefined => store.findLatestCompleted(runKey)?.id;
 
+// Network memory suggestions (D40) belong to whoever ran the run: the source's are dropped and
+// this run's own (recalled for its owner while the events replayed) are kept.
+function mergeSuggested(src: RunSnapshot["suggested"], dst: RunSnapshot["suggested"]): RunSnapshot["suggested"] {
+  const out: RunSnapshot["suggested"] = {};
+  for (const [pid, list] of Object.entries(src)) {
+    const keep = list.filter(s => !isMemoryEdgeId(s.edgeId));
+    if (keep.length) out[pid] = keep;
+  }
+  for (const [pid, list] of Object.entries(dst)) {
+    for (const s of list) {
+      if (!isMemoryEdgeId(s.edgeId)) continue;
+      const to = (out[pid] ??= []);
+      if (!to.some(x => x.dId === s.dId)) to.push(s);
+    }
+  }
+  return out;
+}
+
+const isMemoryEvent = (e: RunEvent) => e.type === "person.suggested" && isMemoryEdgeId(e.edgeId);
+
 // Everything phase 1 leaves in the snapshot. Taps, notes, paths and messages are the user's own.
 function copyResearch(dst: RunSnapshot, src: RunSnapshot) {
   const c = structuredClone(src);
   Object.assign(dst, {
     normalized: c.normalized, spec: c.spec, targets: c.targets,
     people: { ...dst.people, ...c.people },
-    edges: c.edges, near: c.near, aLinked: c.aLinked, suggested: c.suggested,
+    edges: c.edges, near: c.near, aLinked: c.aLinked, suggested: mergeSuggested(c.suggested, dst.suggested),
     hooks: c.hooks, places: c.places, stats: c.stats, rejected: c.rejected, retriedTargets: c.retriedTargets,
     stepTimings: { profile: c.stepTimings.profile, spec: c.stepTimings.spec, targets: c.stepTimings.targets, orbit: c.stepTimings.orbit },
   });
@@ -65,7 +86,7 @@ export async function replayPhase1(h: RunHandle, sourceId: string): Promise<void
   const signal = h.research.signal;
   let prevT = all.find(e => e.type === "run.started")?.t ?? 0;
   for (const e of all) {
-    if (e.type === "debug" || e.type === "run.started" || e.type === "research.done") continue;
+    if (e.type === "debug" || e.type === "run.started" || e.type === "research.done" || isMemoryEvent(e)) continue;
     if (signal.aborted) break;
     await sleep(gap(e.t - prevT), signal);
     if (signal.aborted) break;

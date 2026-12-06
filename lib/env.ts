@@ -33,6 +33,7 @@ export const EnvSchema = z.object({
   BLUEBUBBLES_URL: str(),        // MESSAGING=bluebubbles (#59): the server's public URL, no trailing path
   BLUEBUBBLES_PASSWORD: str(),
   SMS_WEBHOOK_SECRET: str(),     // the ?secret= on the BlueBubbles webhook to /api/sms/inbound
+  MEMORY: z.preprocess(blankToUndef, z.enum(["0", "1"]).default("1")).transform(v => v === "1"),   // D40: remember who each user taps
   ALLOW_MOCK: z.preprocess(blankToUndef, z.enum(["0", "1"]).default("0")).transform(v => v === "1"),
 
   REPLAY_SPEED: z.preprocess(blankToUndef, z.coerce.number().positive().default(0.35)),
