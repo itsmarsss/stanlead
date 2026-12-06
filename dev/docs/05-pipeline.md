@@ -255,6 +255,7 @@ type Page = {
   url: string; title: string; text: string; date: string | "unknown";
   domain: string; via: "direct" | "jina" | "snippet";
   links: string[];          // absolute hrefs from the raw DOM (first 200); used by the link-in-bio pivot
+  ownText?: string;         // whole body text with every short line; only with { keepShort: true } (step 1, A's own pages)
 };
 export async function fetchPage(url: string, fallbackSnippet?: string, signal?: AbortSignal): Promise<Page | null>
 ```
@@ -269,6 +270,7 @@ export async function fetchPage(url: string, fallbackSnippet?: string, signal?: 
 8. **Per-page deadline: 10 s.** If neither has a good body by then, both are aborted and the read goes to step 9. The read also resolves `null` at once when `signal` aborts, even if a request ignores its signal, so a slow host never holds a page slot or the step.
 9. **Last resort:** if `fallbackSnippet` has at least 200 characters, use it with `via: "snippet"`.
 10. **Clean:** collapse whitespace; remove boilerplate (lines under 25 characters that repeat 3 or more times); cap at **12,000 characters**. For longer pages, keep the first 8,000 plus a 4,000-character window around the first mention of a focal name (pass `focal?: string[]` in options).
+   - **`keepShort` (A's own pages, step 1 only):** the page also gets `ownText`, the whole body text (not Readability's article) cleaned without dropping short lines; for a Jina body it is the same markdown. Readability keeps a Stan Store's product grid and drops the bio above it, and a creator's short lines are writing, not a menu. `text` is identical with or without the flag, so every other step and the eval see the same page. Same cache entry: a cached page without `ownText` is read again for `keepShort` and cached with both.
 11. **Cache** the page. Cache failures (including a deadline with no snippet) as `{ failed: true }` for **1 hour only**, and a snippet stand-in for 1 hour too, so the real page is retried. A read cut short by `signal` (step timeout, Find my path) is not cached at all.
 
 ---
@@ -406,9 +408,17 @@ Use only what the pages and the user's words say. Leave unknown fields empty.
 The four world fields (D39) are optional in the schema, so an older reply still parses. They feed lead affinity (Step 4 → Lead affinity).
 
 6. Run `verifyQuote` on each style sample against its page; drop the ones that fail. Only A's real writing is used as a style example.
+6b. **Writing samples from code (D38 follow-up).** Your voice only works with samples, and the model alone often found none: a store's bio is dropped by Readability and Instagram or YouTube pages are JS shells. Step 1 reads A's links and the store with `keepShort` and takes, in code (`lib/handles.ts`, pure), from `ownText`:
+   - **Stan Store** (`storeSamples`): the bio (the line under the display name) and every other block's description, in any person: it is the creator's own copy. Titles, prices, the display name, lines written twice (each button is) and Stan's template text are skipped.
+   - **A's other pages** (`firstPersonPassages`): passages of 1–3 whole sentences from one line, in the first person ("I", "my", "we", "our" and contractions; "US" in capitals isn't "us").
+   - **A's newsletter** (`newsletterIndex`, `postLinks`): when A's own URLs include `<h>.substack.com`, a `*.beehiiv.com` publication or a Medium profile, the first 2 posts of that publication, from post links A gave or else from its post list (`<h>.substack.com/archive`, one extra read; a Substack home shows a subscribe page with no post links). Posts are read the default way (Readability keeps the post, not the comments) with a 2.5 s cap each, alongside the profile call, and stop with the step; first-person passages from what arrived are used. Another publication's posts (a Substack recommendation) never count.
+   - Every candidate must be 40–400 characters with 5+ words and no boilerplate (cookies, privacy, terms, "all rights reserved", ©, sign in/up, "powered by", Stan's footer), no link or email, no menu (`a | b | c`), and no other voice (double quotes, "says"/"said": a testimonial is someone else talking).
+   - **Selection** (`pickStyleSamples`): first-person samples first (the model's verified picks ahead of code's), then the store copy; duplicates dropped (one inside another counts); at most 4 per page and **8 in all**. Each sample keeps its page in `normalized.styleSampleSources` (`{ url, kind: "bio" | "offer" | "post" | "page" }`, same order), so the UI can say "learned from your Stan bio".
+   - **Only A's own pages:** A's links, the pages A's link-in-bio pages point to, and posts of A's own newsletter. A Substack linked from any other page is never read. Bluesky profiles give no text through `fetchPage` (a JS app; null live), so they add nothing; a YouTube channel adds its first-person lines only when it is one of A's links and its text has them. LinkedIn is never fetched (rule 6) and step 1 makes no search call, so LinkedIn adds nothing.
+   - Code's samples are written with the handles before the model call, so a failed or slow model still leaves samples.
 When there is a Stan Store, the prompt also lists `OFFERS ALREADY READ FROM THEIR STAN STORE:` (one `- title (kind, price)` per line) after the pages, and the JSON ends with `"audience": "one line, <= 20 words: who their offers are for"` and `"offers": [up to 5 products or services on their store that are NOT listed above, paid ones first: {"title","kind","price"}]`. `kind` is a plain string in the schema (code maps an unknown one by keywords), so an odd kind can't fail the whole reply.
 
-7. Write `snap.normalized = { aboutA, goal, aliases, handles, orgs, isCreator, styleSamples, bookingUrl, schools?, locations?, platforms?, topics?, offers?, audience? }`. Seed the people index with A (name, aliases, handles).
+7. Write `snap.normalized = { aboutA, goal, aliases, handles, orgs, isCreator, styleSamples, styleSampleSources?, bookingUrl, schools?, locations?, platforms?, topics?, offers?, audience? }`. Seed the people index with A (name, aliases, handles).
    - **Store fields (D44, optional, additive):** `offers: { title, kind, price?, url? }[]` (url is the product page when its slug matches) and `audience` (first line of the model's answer, at most 200 characters). Written only when there is a Stan Store and they're non-empty.
    - **World fields (D39, optional, additive):** `schools`, `locations` and `topics` (at most 5) from the model; `platforms` is the model's list merged with the platforms read in code from the hosts of A's own links (`platformsFromUrls`: youtube.com / youtu.be → YouTube, tiktok.com, instagram.com, twitch.tv, substack.com, x.com / twitter.com → X, github.com, medium.com). Each field is written only when non-empty.
 
@@ -990,7 +1000,7 @@ Each hook is shown with its date and tense: a date written in the hook's text ("
 
 ### Voice style card (`prompts/styleCard.ts`, fast, temperature 0)
 
-Once per run, when A has writing samples (step 1 keeps only passages verified on A's own pages), one fast call turns them into a style card: `{ sentenceLength, formality, greeting, signOff, emoji, punctuation, phrases }`. Phrases are kept only if they appear in the samples (at most 3). The card is stored in `snap.normalized.styleCard` (additive), the three paths written in parallel share one call, and step 7 runs it alongside the hooks. Raw samples alone gave Your voice and Generic near-identical text in a live check; the card names the habits the writer has to copy (no greeting, commas only, "tell you the truth").
+Once per run, when A has writing samples (step 1 keeps only passages verified on A's own pages: the model's picks plus, since the D38 follow-up, the Stan Store bio and descriptions, first-person lines and A's newsletter posts read in code), one fast call turns them into a style card: `{ sentenceLength, formality, greeting, signOff, emoji, punctuation, phrases }`. Phrases are kept only if they appear in the samples (at most 3). The card is stored in `snap.normalized.styleCard` (additive), the three paths written in parallel share one call, and step 7 runs it alongside the hooks. Raw samples alone gave Your voice and Generic near-identical text in a live check; the card names the habits the writer has to copy (no greeting, commas only, "tell you the truth").
 
 ### After generation
 
