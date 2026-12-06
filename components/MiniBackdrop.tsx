@@ -4,23 +4,10 @@
 import { useEffect, useState } from "react";
 import { GrainGradient } from "@paper-design/shaders-react";
 
-const GLASS = ".run .card, .run .card-raised, .run article[data-path], .fold, .run-dock, .modal, .run [role=tab]";
 
 export function MiniBackdrop() {
   const [still, setStill] = useState(false);
-  useEffect(() => { setStill(window.matchMedia("(prefers-reduced-motion: reduce)").matches); }, []);
-  // The glass panels light where the pointer is, through --mx / --my on the panel under it.
-  useEffect(() => {
-    const move = (e: PointerEvent) => {
-      const el = (e.target as Element | null)?.closest?.<HTMLElement>(GLASS);
-      if (!el) return;
-      const r = el.getBoundingClientRect();
-      el.style.setProperty("--mx", `${e.clientX - r.left}px`);
-      el.style.setProperty("--my", `${e.clientY - r.top}px`);
-    };
-    window.addEventListener("pointermove", move, { passive: true });
-    return () => window.removeEventListener("pointermove", move);
-  }, []);
+  useEffect(() => { setStill(window.matchMedia("(prefers-reduced-motion: reduce)").matches); }, []);
   return (
     <div aria-hidden className="mini-bg">
       {/* One steady turn: the gradient and its light rotate together, a full circle a minute. */}

@@ -672,6 +672,53 @@ button.reply:hover { transform: none; box-shadow: none; background: #C6F51F; }
 .run article[data-path] h3 button { font-size: 20px; font-weight: 500; }
 .run article[data-path]:has([aria-pressed="true"]) > :not(:first-child) { animation: fold-in .35s var(--ease-out); }
 .fold-chev { margin-left: auto; }
+
+/* ==== Panels, Stan-like ==== Solid deep-navy faces, one quiet hairline and a soft wide shadow:
+   no blur, no grain, no glow. The pick gets a solid indigo ring. */
+:is(.run .card, .run .card-raised, .run article[data-path], .fold, .modal, .run [role=tab]) { position: relative; }
+.run-dock { position: fixed; }
+:is(.run .card, .run .card-raised, .run article[data-path], .fold, .run-dock, .modal, .run [role=tab]) {
+  background: #13162E !important; border: 1px solid rgb(242 244 248 / .08) !important;
+  backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  box-shadow: 0 28px 56px -28px rgb(0 0 0 / .7) !important; }
+.run [role=tab] { border-radius: 16px; }
+.run [role=tab]:not([aria-selected="true"]):hover, .run article[data-path]:not(:has([aria-pressed="true"])):hover { border-color: rgb(242 244 248 / .18) !important; }
+.run article[data-path]:has([aria-pressed="true"]), .run [role=tab][aria-selected="true"] {
+  border-color: #6B5CFF !important; box-shadow: 0 0 0 1px #6B5CFF, 0 28px 56px -28px rgb(107 92 255 / .5) !important; }
+/* Panels nested inside a fold or modal stay flat (the outer panel is the frame). */
+:is(.fold-body, .modal) :is(.card, .card-raised) { background: none !important; border: 0 !important; box-shadow: none !important; }
+/* Darker ground on the run screens, so the panels carry the colour. */
+.run .mini-veil { background: rgb(9 10 22 / .74); }
+.run header.sticky { background: #0C0E1E; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.modal-scrim { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgb(5 6 14 / .72); }
+/* Primary action: a mint pill with navy text. */
+.run .btn-primary { background: var(--g-mint); color: #0B1033; border-radius: 999px; font-weight: 600; }
+.run .btn-primary:hover:not(:disabled) { background: #6BFFCB; }
+.run-dock .btn-primary { border-radius: 999px; }
+
+/* Meta without dots: parts apart, a faint 1px hairline between (see components/Meta.tsx). */
+.meta > span + span::before { content: ""; display: inline-block; width: 1px; height: .8em; margin: 0 .6em;
+  vertical-align: -.05em; background: currentColor; opacity: .28; }
+.count { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px;
+  margin-left: 8px; border-radius: 999px; font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums;
+  color: var(--muted); background: rgb(127 127 140 / .14); vertical-align: 1px; }
+.hair { display: inline-block; width: 1px; height: .8em; background: currentColor; opacity: .28; }
+.count-on { background: rgb(16 17 24 / .12); color: inherit; }
+
+/* ==== New goal: a round plus that opens out to its label on hover or focus (open on touch). */
+.newgoal { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-radius: 999px;
+  color: var(--ink); font-size: 14px; font-weight: 500; white-space: nowrap; cursor: pointer;
+  transition: background-color .2s, border-color .2s, color .2s, padding .3s var(--ease-out), gap .3s var(--ease-out); }
+.newgoal:focus-visible { outline: 2px solid var(--g-indigo); outline-offset: 2px; }
+.newgoal-plus { flex: none; transition: transform .3s var(--ease-out); }
+.newgoal:hover .newgoal-plus { transform: rotate(90deg); }
+.newgoal:active { transform: scale(.97); }
+/* B · round plus that opens out to show its label. */
+.newgoal { width: auto; gap: 0; padding: 0 11px; background: rgb(242 244 248 / .06); border: 1px solid var(--line); }
+.newgoal-label { max-width: 0; overflow: hidden; opacity: 0; transition: max-width .35s var(--ease-out), opacity .2s; }
+.newgoal:is(:hover, :focus-visible) { gap: 8px; padding: 0 14px 0 12px; background: rgb(242 244 248 / .1); }
+.newgoal:is(:hover, :focus-visible) .newgoal-label { max-width: 90px; opacity: 1; }
+@media (pointer: coarse) { .newgoal { height: 44px; gap: 8px; padding: 0 14px 0 12px; } .newgoal-label { max-width: 90px; opacity: 1; } }
 /* Character limit: a faint count in the field's bottom-right corner from 50 characters short,
    red at the limit, shaking on each keystroke the limit refuses. The field makes room for it. */
 .mini-field { position: relative; }
