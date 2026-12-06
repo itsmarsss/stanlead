@@ -55,7 +55,7 @@
 
 /* s2 tests counter */
 .eng-tests { display: flex; align-items: center; gap: 40px; margin-top: 56px; padding-left: 8px; }
-.eng-big { font-family: var(--mono); font-weight: 600; font-size: 200px; line-height: .9; letter-spacing: -.06em;
+.eng-big { font-family: var(--mono); font-weight: 600; font-size: 168px; line-height: .9; letter-spacing: -.06em;
   background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent;
   filter: drop-shadow(0 10px 40px rgb(99 85 255 / .3)); white-space: nowrap; }
 .eng-plus { display: inline-block; font-family: var(--mono); font-weight: 600; font-size: 150px; line-height: .9; color: var(--purple); margin-left: 6px; }
@@ -65,9 +65,23 @@
 
 /* s3 tiles */
 .eng-tile { position: absolute; left: 0; width: 860px; height: 236px; display: flex; align-items: center; gap: 36px; padding: 0 48px; }
-.eng-tile .num { flex: none; font-family: var(--mono); font-weight: 600; font-size: 112px; letter-spacing: -.06em; line-height: 1; width: 380px; white-space: nowrap;
+.eng-tile .num { flex: none; font-family: var(--mono); font-weight: 600; font-size: 112px; letter-spacing: -.06em; line-height: 1; width: 320px; white-space: nowrap;
   background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .eng-tile .num .u { font-size: 64px; letter-spacing: -.02em; margin-left: 6px; }
 .eng-tile .lab { font-size: 38px; font-weight: 800; letter-spacing: -.01em; color: var(--navy); }
 .eng-tile .src { font-size: 26px; color: var(--muted); margin-top: 10px; line-height: 1.3; }
 .eng-tile .arr { color: var(--purple); }
+
+/* s2/s3 real eval output: verbatim lines, wrapped */
+.eng-out .eng-prompt { font-size: 28px; }
+.eng-line { font-family: var(--mono); font-size: 25px; line-height: 1.42; color: #fff; padding: 5px 0; overflow-wrap: anywhere; }
+.eng-line .url { display: inline-block; overflow-wrap: anywhere; }
+.eng-line.cm { color: rgb(181 188 255 / .6); }
+.eng-line.warn { color: var(--yellow); }
+.eng-line.bad, .eng-tbl .bad { color: var(--no); }
+.eng-tbl { display: grid; grid-template-columns: 1fr 130px 110px; }
+.eng-tbl span:not(:first-child) { text-align: right; }
+.eng-tbl.hd { color: rgb(181 188 255 / .6); padding-top: 12px; }
+.eng-out .eng-pass { font-size: 25px; line-height: 1.42; }
+.eng-pass.bad { color: var(--no); font-weight: 600; }
+.eng-pass .ex { font-weight: 400; color: rgb(181 188 255 / .7); margin-top: 6px; }
