@@ -16,6 +16,7 @@ export function sourceOf(p: Props): { href: string; label: string; quote: string
     if (e.evidenceVia === "snippet") return { href: e.evidenceUrl, label: "LinkedIn · search result", quote: e.evidenceQuote };
     if (e.evidenceVia === "import") return { href: e.evidenceUrl, label: "your LinkedIn connections", quote: e.evidenceQuote };
     if (e.evidenceVia === "screenshot") return { href: "", label: "mutual connection · your screenshot", quote: e.evidenceQuote };
+    if (e.evidenceVia === "memory") return { href: "", label: "you told Bridge", quote: e.evidenceQuote };
     return { href: receiptUrl(e.evidenceUrl, e.evidenceQuote), label: `${domainOf(e.evidenceUrl) ?? "source"} · ${RELATION_LABEL[e.relation]}`, quote: e.evidenceQuote };
   }
   const o = p.orgEvidence!;
@@ -28,7 +29,7 @@ export function SourceChip(props: Props) {
   const { href, label, quote } = sourceOf(props);
   const sm = props.size === "sm";
   // The user's own data (D29) is labelled as theirs and never styled as a checked public source.
-  const own = props.edge ? props.edge.evidenceVia === "import" || props.edge.evidenceVia === "screenshot" : props.orgEvidence.via === "import";
+  const own = props.edge ? props.edge.evidenceVia === "import" || props.edge.evidenceVia === "screenshot" || props.edge.evidenceVia === "memory" : props.orgEvidence.via === "import";
   return (
     <span className="group relative inline-flex max-w-full">
       <a href={href || undefined} target="_blank" rel="noopener noreferrer" data-receipt tabIndex={href ? undefined : 0}

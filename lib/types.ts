@@ -22,7 +22,7 @@ export type Edge = {
   id: string; from: string; to: string;          // Person ids
   relation: Relation;
   evidenceUrl: string; evidenceQuote: string;    // the quote passed verifyQuote on that page
-  evidenceVia: "page" | "snippet" | "import" | "screenshot";   // snippet = search result only (e.g. LinkedIn); import / screenshot = A's own data (D29)
+  evidenceVia: "page" | "snippet" | "import" | "screenshot" | "memory";   // snippet = search result only (e.g. LinkedIn); import / screenshot = A's own data (D29); memory = A's earlier tap (D40)
   pageDate: string | "unknown";
   confidence: number;                            // RELATION_WEIGHT × recency
   foundVia: string[];                            // query ids that surfaced the page (debug)
@@ -151,4 +151,5 @@ export type RunSnapshot = {
   rejected: RejectedEdge[];
   retriedTargets?: boolean;
   connections?: Connection[];                          // A's LinkedIn connections (#31), never emails
+  ownerKey?: string;                                   // whose network memory this run reads and writes (D40)
 };
