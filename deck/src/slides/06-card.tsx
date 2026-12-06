@@ -21,7 +21,7 @@ function box(el: HTMLElement, anc: HTMLElement) {
 }
 
 const CAPS: { l: string; t: string }[] = [
-  { l: `${A.first}'s Path Card`, t: `${A.first} → ${B.first} → ${D.first}, with a public source on every hop.` },
+  { l: `${A.first}'s Path Card`, t: `${A.first} → ${B.first} → ${D.first}: her tap, then a public source to Maya.` },
   { l: `On ${B.first}'s phone`, t: `${B.first} chooses: intro, mention, advice only, or not now. Nothing goes out without them.` },
   { l: `${B.first}'s voice note · 0:08`, t: `${B.first} vouches for ${A.first}, in their own voice.` },
   { l: `On ${D.first}'s phone, at ${D.org}`, t: `${D.first} sees the path, ${B.first}'s voice and ${A.first}'s note.` },
@@ -114,7 +114,7 @@ function Slide({ step }: SlideProps) {
 
   return (
     <div ref={root} className="slide">
-      <h2 className="pc-h">A friend <span className="hl">vouches.</span><br />The brand opens her Stan page.</h2>
+      <h2 className="pc-h">A friend <span className="hl">vouches.</span><br />The brand comes to her.</h2>
 
       <div className="pc-steps">
         <div className="pc-track"><div className="pc-fill" /></div>
@@ -156,7 +156,7 @@ const def: SlideDef = {
   section: "Path Card",
   steps: 5,
   notes: [
-    "What travels is the Path Card: one link Kay sends to a friend. Kay to Jordan to Maya at Glow Recipe, with a public source on every hop. It starts at Found.",
+    "What travels is the Path Card: one link Kay sends to a friend. Kay to Jordan is her own tap; Jordan to Maya at Glow Recipe has a public source. It starts at Found.",
     "Jordan opens it and chooses: intro, mention, advice only, or not now. Nothing goes out without them. Jordan taps Intro. Confirmed.",
     "The intro goes with Jordan's voice, eight seconds. Vouched. That's what a brand can't get from a cold pitch.",
     "And it travels: this is Maya's phone. She sees the path, Jordan's voice and Kay's note.",
