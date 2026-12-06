@@ -5,7 +5,7 @@ import { makeTestCtx } from "../testing/ctx";
 import { fakeNet, htmlPage, peopleUrl, resetNet, stubKeys, type FakeWorld } from "../testing/fakeNet";
 import type { RunSnapshot, TargetSpec } from "../types";
 import { cleanSpec } from "./2-spec";
-import { applyViolation, budgets, choose, fitChunks, mustHaves, queriesFor, retryBudget, retryQueries, searchSources, targetOrg, targets, weakPicks } from "./3-targets";
+import { applyViolation, budgets, choose, fitChunks, knownOrgs, mentionOrg, mustHaves, queriesFor, retryBudget, retryQueries, searchSources, targetOrg, targets, weakPicks } from "./3-targets";
 
 const BUDGETS = { ...budgets };
 beforeEach(() => stubKeys());
@@ -116,20 +116,48 @@ describe("step 3 · targets", () => {
     const w: FakeWorld = { ...world, llm: p => (p.startsWith("From this page") && peopleUrl(p) === URL.team
       ? { people: [
         { name: "Priya Shah", role: "Brand Marketing Lead", org: "Glow Recipe", quote: "Priya Shah, Brand Marketing Lead, joined Glow Recipe in 2023" },
-        { name: "Nina Volkova", role: "VP Global Partnerships", org: null, quote: "Nina Volkova leads global partnerships at Glow Recipe." },
+        { name: "Nina Volkova", role: "VP Global Partnerships", org: null, quote: "Nina Volkova leads global partnerships for the brand." },
       ] }
       : llmReply(p)) };
-    const pages = { ...world.pages, [URL.team]: htmlPage("Glow Recipe team", ["Priya Shah, Brand Marketing Lead, joined Glow Recipe in 2023 after six years in beauty retail.", "Nina Volkova leads global partnerships at Glow Recipe."]) };
+    const pages = { ...world.pages, [URL.team]: htmlPage("Glow Recipe team", ["Priya Shah, Brand Marketing Lead, joined Glow Recipe in 2023 after six years in beauty retail.", "Nina Volkova leads global partnerships for the brand."]) };
     const { ctx, net } = await run({ ...w, pages });
     const nina = Object.values(ctx.snap.people).find(p => p.name === "Nina Volkova")!;
     expect(nina).toBeDefined();
     expect(ctx.snap.rejected.filter(r => r.to === nina.id)).toEqual([
-      { url: URL.team, from: "targets", to: nina.id, quote: "Nina Volkova leads global partnerships at Glow Recipe.", reason: "target_no_org" },
+      { url: URL.team, from: "targets", to: nina.id, quote: "Nina Volkova leads global partnerships for the brand.", reason: "target_no_org" },
     ]);
     const fit = net.llm.filter(c => c.prompt.includes("Score each person 0-1"));
     expect(fit.length).toBeGreaterThan(0);
     expect(fit.some(c => c.prompt.includes("Nina Volkova"))).toBe(false);
     expect(fit.some(c => c.prompt.includes("Priya Shah"))).toBe(true);
+  });
+
+  it("takes a missing org from a known org the quote names, so the person isn't rejected", async () => {
+    const w: FakeWorld = { ...world, llm: p => (p.startsWith("From this page") && peopleUrl(p) === URL.team
+      ? { people: [{ name: "Nina Volkova", role: "VP Global Partnerships", org: null, quote: "Nina Volkova leads global partnerships at Glow Recipe." }] }
+      : llmReply(p)) };
+    const pages = { ...world.pages, [URL.team]: htmlPage("Our team", ["Nina Volkova leads global partnerships at Glow Recipe."]) };
+    const { ctx, events } = await run({ ...w, pages });
+    const nina = Object.values(ctx.snap.people).find(p => p.name === "Nina Volkova")!;
+    expect(nina.org).toBe("Glow Recipe");
+    expect(ctx.snap.rejected.some(r => r.to === nina.id)).toBe(false);
+    expect(events.some(e => e.type === "debug" && e.detail.tag === "targets:org-from-text" && e.detail.note?.startsWith("Nina Volkova @ Glow Recipe"))).toBe(true);
+  });
+
+  // Live round 4 (goals c and d): each of these was rejected as target_no_org.
+  it("reads a known org from a role, quote or snippet headline when the mention has none", () => {
+    const c = knownOrgs({ exampleOrgs: ["Cocokind", "Naturium", "Province Apothecary", "Versed"], namedTargets: [{ name: "Ali Abdaal", org: "Deep Dive (podcast)", why: "" }] });
+    expect(c).toEqual(["Cocokind", "Naturium", "Province Apothecary", "Versed", "Deep Dive"]);
+    const d = ["University of Toronto Donnelly Centre", "Princess Margaret Cancer Centre", "Lunenfeld-Tanenbaum Research Institute"];
+    expect(mentionOrg({ orgText: "Senior Scientist at Princess Margaret Cancer Centre, University Health Network\nToronto, Ontario, Canada (CA)" }, d))
+      .toEqual({ org: "Princess Margaret Cancer Centre", via: "known org in text" });
+    expect(mentionOrg({ orgText: "Assistant Professor, Department of Molecular Genetics (Investigator, Lunenfeld-Tanenbaum Research Institute)\nAssistant Professor, Department of Molecular Genetics, University of Toronto" }, d))
+      .toEqual({ org: "Lunenfeld-Tanenbaum Research Institute", via: "known org in text" });
+    expect(mentionOrg({ orgText: "Marketing Manager, Naturium at E.L.F. Beauty" }, c).org).toBe("Naturium");
+    // The org it came with wins; no known org (or a lowercase common word) gives none.
+    expect(mentionOrg({ org: "Glossier", orgText: "ex Naturium" }, c)).toEqual({ org: "Glossier" });
+    expect(mentionOrg({ orgText: "Influencer Marketing Consultant, well versed in beauty" }, c)).toEqual({});
+    expect(mentionOrg({ orgText: "Assistant Professor, University of Toronto" }, d)).toEqual({});
   });
 
   it("gives the retry round's fit call as long as round 1's took, plus a margin", () => {

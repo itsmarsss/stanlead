@@ -54,7 +54,11 @@ export type TargetSpec = {
 };
 
 export type Target = { person: Person; fit: number; fitReason: string; sourceUrl: string; sourceQuote: string; named: boolean;
-  weak?: true };   // below the 0.5 pick line, shown because nobody reached it (D41 follow-up); additive
+  weak?: true;     // below the 0.5 pick line, shown because nobody reached it (D41 follow-up); additive
+  stale?: TargetStale };  // their own latest post contradicts the fit (D47); kept, shown as "may no longer fit"; additive
+
+export type StaleKind = "left_org" | "stopped_segment" | "role_changed" | "other";
+export type TargetStale = { reason: string; kind: StaleKind; hookUrl: string };
 
 export type Ring = "linked" | "org";
 export type Near = { personId: string; ring: Ring };
@@ -193,6 +197,8 @@ export type RunSnapshot = {
                  schools?: string[]; locations?: string[]; platforms?: string[]; topics?: string[];
                  // What A sells and for whom, from A's Stan Store (D43). Optional: older runs omit them.
                  offers?: Offer[]; audience?: string;
+                 // "derived": the model gave no audience, so code wrote it from the offer titles. Optional.
+                 audienceSource?: "model" | "derived";
                  // Where each style sample was read, same order as styleSamples (D38 follow-up). Optional.
                  styleSampleSources?: StyleSource[] };
   spec?: TargetSpec;
