@@ -50,11 +50,11 @@ export function PathItem({ path, people, knows, rank, selected, onSelect }: {
         <span className={`shrink-0 text-[15px] font-semibold ${selected ? "text-accent" : ""}`}>{pct(path.fit)} match</span>
       </div>
 
-      {/* Opened: the why in one plain sentence, then the receipts as one row of chips. The
-          weakest link is in the why, and on hover over the chips. */}
+      {/* Opened: the why in one plain sentence (it names the weakest link), then the receipts as
+          one row of chips, each with its own quote on hover. */}
       <div className="mt-3 flex flex-col gap-3">
         {path.why && <p className="text-[15px] leading-relaxed text-muted">{path.why}</p>}
-        <div className="flex flex-wrap gap-2" title={`Weakest link: ${path.weakest.label}`}>
+        <div className="flex flex-wrap gap-2">
           {hops(path, people, knows).flatMap(h => [
             ...h.edges.map(e => <SourceChip key={e.id} edge={e} size="sm" />),
             ...(h.org ? [<SourceChip key={`org-${h.to}`} orgEvidence={h.org} org={people[h.to]?.org} size="sm" />] : []),

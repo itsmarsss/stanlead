@@ -29,7 +29,7 @@ describe("PathItem", () => {
     const p = paths[0];
     const knows = { "jordan-park@x": { personId: "jordan-park@x", closeness: 3 as const, at: 1 } };
     const html = renderToStaticMarkup(h(PathItem, { path: p, people, knows, rank: 1, selected: true, onSelect: noop }));
-    for (const t of ["You", "Jordan Park", "Maya Lee", "94% match", "Weakest link: ", "creatorweek.example · collab", p.why]) expect(html).toContain(t);
+    for (const t of ["You", "Jordan Park", "Maya Lee", "94% match", "creatorweek.example · collab", p.why]) expect(html).toContain(t);
     const hp = hops(p, people, knows);
     expect(hp).toHaveLength(2);
     expect(hp[1].edges.map(e => e.id).sort()).toEqual(["e1", "e2"]);
