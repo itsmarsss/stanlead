@@ -17,7 +17,9 @@ export const schema = z.object({
   goal: z.object({ intent: z.string(), domain: z.string(), constraints: z.array(z.string()) }),
   aliases: z.array(z.string()),
   orgs: z.array(z.string()),
-  isCreator: z.boolean(),
+  // No longer asked: whether A is a creator is decided in code (isCreatorOf, D45 follow-up).
+  // Optional so an older reply still parses.
+  isCreator: z.boolean().nullish(),
   styleSamples: z.array(z.string()),
   // A's world, for lead affinity (D39). Optional so an older reply still parses.
   schools: z.array(z.string()).nullish(),
@@ -48,7 +50,6 @@ Return JSON:
   "goal": { "intent": "one sentence", "domain": "e.g. creator brand deals", "constraints": ["e.g. based in Canada"] },
   "aliases": ["other names they go by on these pages: channel names, short names"],
   "orgs": ["organisations they belong or belonged to"],
-  "isCreator": true|false,
   "styleSamples": ["up to 5 passages THEY wrote, copied verbatim, each <= 400 chars"],
   "schools": ["schools or universities they attend or attended"],
   "locations": ["cities or regions they are based in, e.g. Toronto"],
