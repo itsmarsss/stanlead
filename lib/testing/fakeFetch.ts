@@ -14,8 +14,8 @@ export type FakeWorld = {
   pages?: Record<string, string | ((signal?: AbortSignal | null) => Promise<Response>)>;
 };
 
-/** Optional delay per request, so a recorded run streams at a believable pace. */
-export type Latency = (url: string) => number;
+/** Optional delay per request, so a recorded run streams at a believable pace (the body tells a fast model from a strong one). */
+export type Latency = (url: string, body?: string) => number;
 
 export type NetLog = { llm: { model: string; prompt: string; images?: string[] }[]; queries: string[]; pages: string[]; all: string[] };
 
@@ -30,7 +30,7 @@ export function fakeNet(w: FakeWorld, latency?: Latency): NetLog {
   setFetchForTests(async (input, init) => {
     const url = String(input);
     log.all.push(url);
-    if (latency) await sleep(latency(url), init?.signal ?? undefined);
+    if (latency) await sleep(latency(url, typeof init?.body === "string" ? init.body : undefined), init?.signal ?? undefined);
     if (url.startsWith("https://openrouter.ai/")) {
       type Part = { type: string; text?: string; image_url?: { url: string } };
       const body = JSON.parse(String(init?.body)) as { model: string; messages: { content: string | Part[] }[] };
