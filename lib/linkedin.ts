@@ -24,7 +24,7 @@ export function parseLinkedInTitle(title: string, url?: string): Parsed | null {
   if (parts.length === 1) return url !== undefined ? { name } : null;
   if (parts.length === 2) {
     const m = parts[1].match(/^(.*?)\s+at\s+(.*)$/i);
-    if (m) return result(name, m[1], cleanOrg(m[2]));
+    if (m) { const org = cleanOrg(m[2]); return result(name, !org && tooLong(m[2]) ? parts[1] : m[1], org); }   // a too-long org stays in the headline
     const org = looksLikeRole(parts[1]) ? undefined : cleanOrg(parts[1]);
     return org ? { name, org } : result(name, parts[1], undefined);
   }
@@ -49,9 +49,20 @@ function cleanName(raw: string): string {
 const ROLE = /\b(manager|lead|head|director|vp|president|chief|officer|founder|co-?founder|ceo|cmo|coo|cto|coordinator|associate|specialist|consultant|strategist|analyst|editor|producer|engineer|designer|marketing|partnerships?|influencer|creator|content|social|communications|intern|assistant|senior|junior|executive|advisor|freelancer?|self-employed|student)\b/i;
 const TRUNCATED = /(\.\.\.|…)$/;
 
+// An org longer than this is a list or a note ("University of Toronto (Donnelly Centre…;
+// Department of Molecular Genetics)"), and would make a 120-character person id. It's not
+// returned as the org; the text stays in the headline.
+const MAX_ORG = 60;
+const tooLong = (raw: string) => (bareOrg(raw)?.length ?? 0) > MAX_ORG;
+
 const looksLikeRole = (s: string) => ROLE.test(s) || /[|·•]/.test(s) || TRUNCATED.test(s.trim());
 
 function cleanOrg(raw: string): string | undefined {
+  const s = bareOrg(raw);
+  return s && s.length <= MAX_ORG ? s : undefined;
+}
+
+function bareOrg(raw: string): string | undefined {
   const s = raw.split(/\s*[|·•]\s*/)[0]
     .replace(/[,;]?\s*\bprev(?:ious(?:ly)?)?\b\.?.*$/i, "")
     .trim().replace(/[,;:]+$/, "").trim();
