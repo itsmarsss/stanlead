@@ -10,5 +10,5 @@ export const pools = (g.__bridgePools ??= {
   search: pLimit(5),
   page: pLimit(6),
   llmFast: pLimit(8),
-  llmStrong: pLimit(3),
+  llmStrong: pLimit(6),   // 3 concurrent runs: +6 s vs +9 s at 3 (07 § Concurrency); same calls
 });
