@@ -70,28 +70,28 @@ describe("dialogue: back and edit", () => {
     expect(s.dir).toBe(-1);
     expect(s.values).toMatchObject({ about: "Beauty creator", goal: "Meet a seed investor who backs consumer apps", links: "https://kay.example" });
     const fwd = run(INPUT_STEPS, [{ type: "next" }], s);
-    expect(fwd.index).toBe(4);
+    expect(fwd.index).toBe(3);
     expect(fwd.values.links).toBe("https://kay.example");
   });
 
-  it("after going back to fix an answer, Next returns to where you were", () => {
+  it("after going back to fix an answer, Next goes one step on, with the later answers kept", () => {
     const s = run(INPUT_STEPS, [...answerAll, { type: "back" }, { type: "back" }, { type: "back" }, { type: "back" }]);
     expect(s.index).toBe(0);
     const fixed = run(INPUT_STEPS, [{ type: "set", value: "Kai" }, { type: "next" }], s);
-    expect(fixed.index).toBe(4);
+    expect(fixed.index).toBe(1);
     expect(fixed.committed.first).toBe("Kai");
+    expect(fixed.values.last).toBe("Brooks");
   });
   it("back on the first step does nothing", () => {
     const s = startDialogue(INPUT_STEPS);
     expect(run(INPUT_STEPS, [{ type: "back" }], s)).toBe(s);
   });
 
-  it("clicking an earlier answer jumps there, and Next after the edit returns to where you were", () => {
+  it("clicking an earlier answer jumps there, and Next after the edit goes one step on", () => {
     const s = run(INPUT_STEPS, [...answerAll, { type: "jump", index: 0 }]);
     expect(s.index).toBe(0);
-    expect(s.returnTo).toBe(4);
     const edited = run(INPUT_STEPS, [{ type: "set", value: "Kai" }, { type: "next" }], s);
-    expect(edited.index).toBe(4);
+    expect(edited.index).toBe(1);
     expect(edited.committed).toMatchObject({ first: "Kai", last: "Brooks", about: "Beauty creator", goal: "Meet a seed investor who backs consumer apps" });
   });
 
@@ -121,12 +121,12 @@ describe("dialogue: back and edit", () => {
     ]);
     const same = run(steps, [{ type: "jump", index: 0 }, { type: "next" }], done);
     expect(same.committed).toMatchObject({ level: "intro", detail: "10 s", note: "hi" });
-    expect(same.index).toBe(2);
+    expect(same.index).toBe(1);                           // one step on, answer kept
     const changed = run(steps, [{ type: "jump", index: 0 }, { type: "set", value: "advice" }, { type: "next" }], done);
     expect(changed.committed.detail).toBeUndefined();
     expect(changed.values.detail).toBe("");
     expect(changed.committed.note).toBe("hi");            // not dependent: kept
-    expect(changed.index).toBe(1);                        // can't skip the cleared step
+    expect(changed.index).toBe(1);
     expect(changed.furthest).toBe(1);
   });
 });
