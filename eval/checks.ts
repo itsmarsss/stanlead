@@ -12,14 +12,14 @@ import { hooksWithPlaces } from "../lib/hooks";
 import { placeIsTheirs, placeOnPage, samePlace } from "../lib/places";
 import type { RunEvent } from "../lib/events";
 import { messagesInput, msgKey, unknownProperNouns } from "../lib/messages";
-import { lintMessages, offerContext, unknownOffers, whyInverted, whyPronoun } from "../lib/messages.lint";
-import { orientLinks } from "../lib/prompts/why";
+import { BIG_ORG, lintMessages, offerContext, unknownOffers, whyInverted, whyPronoun } from "../lib/messages.lint";
+import { LARGE_WORDS, orientLinks } from "../lib/prompts/why";
 import { whyInput } from "../lib/steps/6-rank";
 import { messagesPrompt } from "../lib/prompts/messages";
 import { canonicalUrl } from "../lib/search";
 import { targetSources } from "../lib/steps/8-fallback";
 import { dateLabel, hookAge } from "../lib/hooks";
-import { ATTEND_RE, BANNED_PHRASES, MAX_STEP_WORDS } from "../lib/prompts/fallback";
+import { ATTEND_RE, BANNED_PHRASES, MAX_STEP_WORDS, planIssues } from "../lib/prompts/fallback";
 import { orbitKey, peopleUrl } from "../lib/testing/fakeFetch";
 import type { AuthorMatch, Edge, Page, Person, Place, RunSnapshot } from "../lib/types";
 import { acceptEdge, orgEvidenceOk, pageAuthorMatch, verifyQuote, type NameRef } from "../lib/verify";
@@ -393,6 +393,51 @@ export function checkMessageCourtesy(snap: RunSnapshot): CheckResult {
   return r;
 }
 
+const ROUND_FIVE = new Set(["double_ask", "overstated_link", "stale_recent", "hook_kind", "sign_off", "b_third_person", "parens"]);
+
+/** Round five: one ask, links told with their own verb, no "recently" on an old hook, no job-ad opener, a named sign-off, B in the first person, closed brackets. Reported. */
+export function checkMessageRoundFive(snap: RunSnapshot): CheckResult {
+  const r = result("Messages ask once and tell links as they are", false);
+  const runDay = new Date(snap.createdAt).toISOString().slice(0, 10);
+  for (const path of snap.paths ?? []) {
+    for (const style of ["mine", "generic"] as const) {
+      const m = snap.messages[msgKey(path.id, style)];
+      if (!m) continue;
+      r.checked++;
+      const bad = lintMessages(m, messagesInput(snap, path, style, undefined, runDay)).issues.filter(x => ROUND_FIVE.has(x.rule));
+      if (bad.length) r.failures.push(`${path.id} (${style}): ${bad.map(x => `${x.field} ${x.rule}`).join("; ")}`);
+    }
+  }
+  return r;
+}
+
+/** Round five: a why calls an org large only when the path is weakOrg and the org's name says so ("cocokind is a large organisation"). Reported. */
+export function checkWhyOrgSize(snap: RunSnapshot): CheckResult {
+  const r = result("Why calls an org large only when it is", false);
+  for (const path of snap.paths ?? []) {
+    if (!path.why) continue;
+    r.checked++;
+    const p = whyInput(path, snap);
+    const org = p.nodes.at(-1)?.org ?? p.nodes[1]?.org ?? "";
+    const hit = path.why.match(LARGE_WORDS);
+    if (hit && !(p.weakOrg && BIG_ORG.test(org))) r.failures.push(`${path.id}: "${hit[0]}" for ${org || "an org"}`);
+  }
+  return r;
+}
+
+/** Round five: every earn-a-link step acts toward the target (never a third party), one reaches them, old dates carry the year. Reported. */
+export function checkFallbackReach(snap: RunSnapshot): CheckResult {
+  const r = result("Earn-a-link steps reach the target", false);
+  const f = snap.fallback;
+  if (!f?.dId || !f.steps.length) return r;
+  const d = snap.people[f.dId];
+  if (!d) return r;
+  r.checked += f.steps.length;
+  const runDay = new Date(snap.createdAt).toISOString().slice(0, 10);
+  r.failures.push(...planIssues(f.steps, d, snap.hooks[f.dId] ?? [], runDay));
+  return r;
+}
+
 /** Round four: a why never gives anyone a gendered pronoun the quotes and shared context don't use. Reported. */
 export function checkWhyPronouns(snap: RunSnapshot): CheckResult {
   const r = result("Why adds no pronouns", false);
@@ -453,6 +498,9 @@ export function outputChecks(snap: RunSnapshot, pageText: PageText): CheckResult
     checkMessageCourtesy(snap),
     checkWhyPronouns(snap),
     checkFallbackTarget(snap),
+    checkMessageRoundFive(snap),
+    checkWhyOrgSize(snap),
+    checkFallbackReach(snap),
   ];
 }
 

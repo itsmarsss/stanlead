@@ -1,8 +1,10 @@
 // Path explanations (dev/docs/05-pipeline.md § Step 6 → Explanations, D38), strong model, one call
 // for the top 5 paths. Names both people on every link, uses the link's relation as the verb and
-// ends on the weakest link, which the UI also shows as "Weakest link". Each link is given as one
+// ends on the weakest link (the UI also shows it as "Weakest link"), in one of three phrasings or
+// not at all (round five, weakEnding). Each link is given as one
 // sentence in the right direction (orientLinks); lib/messages.lint.ts whyInverted checks the text.
 import { z } from "zod";
+import { BIG_ORG } from "../messages.lint";
 
 export type WhyNode = { name: string; role: string | null; org: string | null };
 export type WhyPath = {
@@ -12,7 +14,45 @@ export type WhyPath = {
   orgEvidence: string | null;
   sharedContext: string | null;
   weakest?: string;                 // the path's weakest-link label, e.g. "Jordan → Maya: collaborated (creatorweek.com)"
+  weakOrg?: true;                   // D46: a company path through a very large org (step 6 sets it)
 };
+
+// Round five: "the thinnest link is …" closed 10 of 10 whys. Each path gets one of these, picked
+// by a hash of its id, or none: a one-hop path has no link to call weak, and a plain company
+// path's why already says the two only share an employer.
+export const WEAK_ENDINGS = [
+  `"; the weak spot is …" (e.g. "; the weak spot is that Jordan and Maya share a single panel")`,
+  `"; it rests most on …" (e.g. "; it rests most on one panel Jordan and Maya shared")`,
+  `"; the least certain part is …" (e.g. "; the least certain part is how well Jordan knows Maya")`,
+];
+
+/** FNV-1a: the same path always gets the same ending. */
+function hash(s: string): number {
+  let h = 0x811c9dc5;
+  for (const c of s) h = Math.imul(h ^ c.codePointAt(0)!, 0x01000193) >>> 0;
+  return h;
+}
+
+/** How a path's why ends: one of WEAK_ENDINGS, or null for no weakest-link clause. */
+export function weakEnding(p: Pick<WhyPath, "pathId" | "kind" | "nodes" | "weakest" | "weakOrg">): string | null {
+  if (p.kind === "known" || p.nodes.length <= 2 || !p.weakest) return null;
+  if (p.kind === "company" && !p.weakOrg) return null;
+  return WEAK_ENDINGS[hash(p.pathId) % WEAK_ENDINGS.length];
+}
+
+// Round five: "cocokind is a large organisation" for a small brand. "Large" only when the org's
+// name says so (a university, a hospital…); a company path that is weak for another reason
+// (many people seen there) reads "maybe on different teams".
+const LARGE = /,?\s*a (?:very )?large organi[sz]ation\b/i;
+export const LARGE_WORDS = /\b(large|big|huge|massive|giant|sprawling) (organi[sz]ation|org|company|employer|institution)\b/i;
+
+/** The weakest-link label as the model may tell it: no "large organisation" unless the org's name says so. */
+export function weakestFor(p: Pick<WhyPath, "nodes" | "weakest" | "weakOrg">, bigOrgName: (org: string) => boolean): string | undefined {
+  if (!p.weakest || !LARGE.test(p.weakest)) return p.weakest;
+  const org = p.nodes.at(-1)?.org ?? p.nodes[1]?.org ?? "";
+  if (p.weakOrg && bigOrgName(org)) return p.weakest;
+  return p.weakest.replace(LARGE, p.weakOrg ? ", maybe on different teams" : "");
+}
 
 // Plain-English verbs for the edge relations, read as "{between[0]} {verb} {between[1]}".
 export const RELATION_VERB: Record<string, string> = {
@@ -77,14 +117,26 @@ For a company path, say both work at the org; never call it a personal link.
 Never write he, she, his, her, him or hers for anyone unless an evidence quote or the shared
 context uses that word for that person: repeat the name instead ("both Jennifer and Aleksandrina
 work at…", never "both she and Aleksandrina").
-End with the weakest link in one clause, from "weakest", in plain words ("; the thinnest link is
-Jordan and Maya's single panel").
+End with the weakest link in one clause, from "weakest", in plain words, worded as that path's
+"ending" shows. When a path's "ending" is "none", it has no "weakest": stop after the links, with
+no clause about a weak spot or a weakest link. Never write "the thinnest link".
+Call an organisation large, big or huge only when that path has "weakOrg": true and "largeOrg":
+true; otherwise never describe its size ("weakOrg" alone means they may be on different teams).
 Plain words only: never write "org evidence", "edge", "route", "direct", "path", "ring", "orbit".
 Return JSON {"why":[{"pathId","text"}]}
-PATHS: ${JSON.stringify(paths.map(p => ({
-    ...p,
-    edges: orientLinks(p).map(l => ({ between: [l.from, l.to], relation: l.relation, verb: l.verb, says: l.says, quote: l.quote })),
-  })))}`;
+PATHS: ${JSON.stringify(paths.map(p => {
+    const { weakest, ...rest } = p;
+    const w = weakestFor(p, org => BIG_ORG.test(org));
+    const ending = weakEnding(p);
+    const org = p.nodes.at(-1)?.org ?? p.nodes[1]?.org ?? "";
+    return {
+      ...rest,
+      edges: orientLinks(p).map(l => ({ between: [l.from, l.to], relation: l.relation, verb: l.verb, says: l.says, quote: l.quote })),
+      // No ending, no label: the model copied "the weak spot is" onto paths without one (live).
+      ...(w && ending ? { weakest: w, ending } : { ending: "none" }),
+      ...(p.weakOrg && BIG_ORG.test(org) ? { largeOrg: true } : {}),
+    };
+  }))}`;
 }
 
 export const whyPrompt = { build, schema };

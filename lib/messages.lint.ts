@@ -13,7 +13,8 @@ export type LintRule = "length" | "banned" | "flattery" | "shared_ref" | "a_name
   | "endorsement" | "placeholder" | "double_hedge" | "jargon" | "past_as_future"
   | "offer_unknown" | "offer_count" | "offer_price" | "offer_to_b"
   | "pronoun" | "invented_fact" | "big_org_lead"
-  | "greeting" | "exclaim" | "ask_question" | "hook_year" | "few_points";
+  | "greeting" | "exclaim" | "ask_question" | "hook_year" | "few_points"
+  | "double_ask" | "overstated_link" | "stale_recent" | "hook_kind" | "sign_off" | "b_third_person" | "parens";
 export type LintIssue = { field: LintField; rule: LintRule; detail: string };
 export type LintResult = { ok: boolean; issues: LintIssue[] };
 
@@ -322,7 +323,28 @@ export function lintMessages(m: Messages, i: MessagesInput): LintResult {
   }
   if (!askIsQuestion(m.toD)) add("toD", "ask_question", "the ask isn't a question: end with one direct question");
   for (const [f, text] of [...bodies, ...points]) {
-    for (const y of yearlessMentions(text ?? "", i, today)) add(f, "hook_year", `"${y.sentence}": say ${y.month} ${y.year}, it was over a year ago`);
+    for (const y of yearlessMentions(text ?? "", i, today)) add(f, "hook_year", `"${y.sentence}": say ${y.month} ${y.year}, it was over ${YEAR_MONTHS} months ago`);
+  }
+
+  // Round five: one ask, links told as the evidence tells them, no "recently" on an old hook,
+  // no job ad as the opener, a named sign-off, B in the first person in B's forward, closed brackets.
+  const dbl = doubleAsk(m.toD);
+  if (dbl) add("toD", "double_ask", `"${dbl}": one ask only; drop the second request ("and would you…", "in return")`);
+  for (const [f, text] of [...bodies, ...points]) {
+    if (!text) continue;
+    for (const x of overstatedLinks(text, f, i)) {
+      add(f, "overstated_link", `"${x}": describe each link only with its own verb (${linkVerbs(i)}); never collaboration, partnership or a working relationship the evidence doesn't state`);
+    }
+    for (const x of staleRecent(text, i, today)) add(f, "stale_recent", `"${x}": that was over ${RECENT_DAYS} days ago; drop "recently"/"just" and give the month and year`);
+    for (const x of unbalanced(text)) add(f, "parens", `"${x}": unclosed parenthesis`);
+  }
+  const lead = sentences(sentenceCore(m.toD))[0] ?? "";
+  if (HIRING.test(lead) && !JOB_GOAL.test(i.intent)) add("toD", "hook_kind", "opens on a job ad or hiring post; lead with something D made, said or did");
+  for (const f of ["toB", "toD"] as const) {
+    if (m[f] && bareSignOff(m[f]!) >= 0) add(f, "sign_off", `the sign-off has no name; sign it ${firstName(i.aName)}`);
+  }
+  if (m.forwardable && i.kind !== "known") {
+    for (const x of bThirdPerson(m.forwardable, i)) add("forwardable", "b_third_person", `"${x}": the forward is in ${firstName(i.b!.name)}'s own voice; say "me", not "${firstName(i.b!.name)}"`);
   }
 
   // Ask to B opens with the shared thing: what the B–D evidence is about (the org on a company path).
@@ -349,7 +371,9 @@ export function lintMessages(m: Messages, i: MessagesInput): LintResult {
   }
 
   // The opener leads with D's own recent thing.
-  const fresh = i.hooks.filter(h => hookWhen(h, today).when !== "old");
+  // A job ad is never the opener (round five), so it doesn't count as D's recent thing either.
+  const real = i.hooks.filter(h => !isHiringHook(h, i.intent));
+  const fresh = (real.length ? real : i.hooks).filter(h => hookWhen(h, today).when !== "old");
   const hookWords = anchors((fresh.length ? fresh : i.hooks).map(h => h.hook).join(" "), people);
   if (hookWords.size && !hits(opening(m.toD, 25), hookWords)) add("toD", "hook_first", "doesn't lead with D's recent thing");
 
@@ -397,7 +421,7 @@ const CONSUME_ANY = new RegExp(`\\b${CONSUME}`);
 const OPINION = /\s*,?\s*\b(?:really |has |have )?(?:stuck with me|stayed with me|resonated with me|caught my eye|blew me away|made me think|got me thinking|inspired me)\b/i;
 // History between A and B (or D) that nothing in the inputs states (round four: "Jennifer and Sam's
 // existing connection and recent conversations").
-const HISTORY = /\b(recent|ongoing|our last|our past|past|previous|earlier) (conversations?|chats?|talks?|calls?|catch-?ups?|exchanges?)\b|\bexisting (connection|relationship)\b|\bas we (discussed|talked about|spoke about|chatted about)\b|\bwhen we (last )?(spoke|talked|chatted|met|caught up)\b|\blast time we\b|\b(we've|we have) been (talking|chatting|speaking)\b|\bwe (spoke|talked|chatted) (about|last|recently)\b|\byou mentioned\b|\blike you said\b/;
+const HISTORY = /\b(recent|ongoing|our last|our past|past|previous|earlier) (conversations?|chats?|talks?|calls?|catch-?ups?|exchanges?)\b|\bexisting (working )?(connection|relationship)\b|\bas we (discussed|talked about|spoke about|chatted about)\b|\bwhen we (last )?(spoke|talked|chatted|met|caught up)\b|\blast time we\b|\b(we've|we have) been (talking|chatting|speaking)\b|\bwe (spoke|talked|chatted) (about|last|recently)\b|\byou mentioned\b|\blike you said\b/;
 const HISTORY_OK = /\b(talk|spoke|speak|chat|convers|discuss|met|meet|call|catch|mention)/;
 
 const firstName = (name: string) => name.replace(/["“”][^"“”]*["“”]/g, " ").split(/\s+/)
@@ -479,9 +503,10 @@ export function greetsByName(text: string, name: string): boolean {
 }
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const YEAR_MONTHS = 12;
+// Round five: "December 19" for a Dec 2025 post, a year back less two weeks: 6 months, not 12.
+export const YEAR_MONTHS = 6;
 
-/** Dated hooks more than 12 months back: a mention of their month must carry the year. */
+/** Dated hooks more than YEAR_MONTHS back: a mention of their month must carry the year. */
 function yearHooks(i: MessagesInput, today: string): { hook: Hook; year: string; month: string; words: Set<string> }[] {
   const t = new Date(`${today}T00:00:00Z`);
   t.setUTCMonth(t.getUTCMonth() - YEAR_MONTHS);
@@ -605,6 +630,9 @@ function addYears(text: string, i: MessagesInput, today: string): string {
  * person on toB and toD, at most one "!" per message, no "?.", the year on an old hook's month.
  * The BLOCKING rules: a sentence with an invented claim or an invented audience detail is dropped,
  * a pronoun the inputs never use becomes the name, a talking point that breaks either is dropped.
+ * Round five: the opener keeps its first ask, "recently" goes from an old hook, an upgraded link
+ * loses its clause (a point making one is dropped), B's forward says "me" for B, an unclosed
+ * bracket loses its fragment, and a bare sign-off gets A's first name.
  */
 export function repairMessages(m: Messages, i: MessagesInput, greeting = "Hi"): Messages {
   const today = i.today ?? new Date().toISOString().slice(0, 10);
@@ -618,6 +646,10 @@ export function repairMessages(m: Messages, i: MessagesInput, greeting = "Hi"): 
     const sets = badPronouns(t, f === "forwardable" ? src.a : src.all).map(x => x.set);
     t = fixPronouns(t, sets, people, f === "forwardable" ? firstName(i.aName) : undefined);
     t = addYears(capExclaim(t), i, today);
+    if (f === "toD") t = oneAsk(t);
+    t = balanceParens(dropOverstated(unrecent(t, i, today), f, i));
+    if (f === "forwardable") t = bFirstPerson(t, i);
+    if (f !== "forwardable") t = signOffName(t, i.aName);
     const to = f === "toB" ? i.b?.name : f === "toD" ? i.d.name : undefined;
     if (to && t && !greetsByName(t, to)) {
       const rest = t.replace(/^\s*(hi|hey|hello|dear)\b[ \t]*[,!.]?[ \t]*\n*/i, "");
@@ -625,8 +657,9 @@ export function repairMessages(m: Messages, i: MessagesInput, greeting = "Hi"): 
     }
     return t;
   };
-  const point = (f: LintField, p: string): string | null => {
-    if (invented(p, f)) return null;
+  const point = (f: LintField, raw: string): string | null => {
+    const p = balanceParens(unrecent(raw, i, today));
+    if (invented(p, f) || overstatedLinks(p, f, i).length) return null;
     const sets = badPronouns(p, src.all).map(x => x.set);
     const t = fixPronouns(p, sets, people);
     return t && !badPronouns(t, src.all).length ? addYears(t, i, today) : null;
@@ -640,6 +673,213 @@ export function repairMessages(m: Messages, i: MessagesInput, greeting = "Hi"): 
     withD: m.talkingPoints.withD.flatMap(p => { const t = point("withD", p.point); return t ? [{ ...p, point: t }] : []; }),
   };
   return out;
+}
+
+// ---- Round five: one ask, no upgraded links, dated recency, real openers, signed, balanced.
+
+// "Could I send a pitch, and would you share your creator brief in return?" (2 of 9 live): the
+// second clause is a second ask. A question joined by "and would you", or "in return", or two
+// questions near the end, or two interrogative clauses in the ask sentence.
+// "…, and would that be useful to look at?" (round five, live after the fix) is the same tail.
+const SECOND_ASK = /,?\s+(?:and|or|but)\s+(?:would|could|can|will|may|might)\s+(?:you|i|we|that|it|this)\b|,?\s*\bin return\b/i;
+const INTERROGATIVE = /\b(?:would|could|can|will|may|might|do|does|should|shall)\s+(?:you|i|we)\b/gi;
+
+/** The opener's ask sentence when it asks two things, or null. */
+export function doubleAsk(text: string): string | null {
+  const s = sentences(sentenceCore(text));
+  const last3 = s.slice(-3);
+  if ((last3.join(" ").match(/\?/g) ?? []).length >= 2) return last3.filter(x => x.includes("?")).join(" ").trim();
+  const ask = [...s].reverse().find(x => x.includes("?"));
+  if (!ask) return null;
+  return SECOND_ASK.test(ask) || (ask.match(INTERROGATIVE) ?? []).length >= 2 ? ask.trim() : null;
+}
+
+/** Keeps the first ask: cuts the ask sentence at its second clause, drops an earlier question near the end. */
+export function oneAsk(text: string): string {
+  if (!doubleAsk(text)) return text;
+  const lines = text.split("\n").map(l => splitSentences(l));
+  const flat = lines.flatMap((ss, li) => ss.map((x, si) => ({ li, si, x })));
+  const qs = flat.filter(q => q.x.includes("?"));
+  const ask = qs.at(-1);
+  if (!ask) return text;
+  const cut = ask.x.match(SECOND_ASK);
+  if (cut) {
+    lines[ask.li][ask.si] = `${ask.x.slice(0, cut.index).replace(/[\s,;:—–-]+$/, "")}?`;
+  } else {
+    // Two questions near the end: the last one is the ask, the earlier one goes.
+    const near = flat.filter(q => /[.!?]$/.test(q.x.trim()) || words(q.x) > 3).slice(-3);
+    for (const q of qs.slice(0, -1)) if (near.some(n => n.li === q.li && n.si === q.si)) lines[q.li][q.si] = "";
+  }
+  return lines.map(ss => ss.filter(x => x.trim()).join(" ")).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+// "Alec and Sam's existing working relationship" from a tap; "including the OLIPOP collaboration"
+// when D was only tagged in someone else's post (round five). These words describe a link only
+// when an edge, or a hook that is D's own, or A's voice note says so.
+const UPGRADE = /\b(collaborat\w*|collabs?|partner(?:ship|ships|ed)|worked (?:together|with)|work(?:ing)? together|working relationship|teamed up|co-?created)\b/i;
+// The ask itself ("a paid collaboration", "would you be open to a partnership?") is not a claim.
+const WANT = /\?|\b(would|could|can|might|may|possible|potential|future|hope|hoping|love to|like to|want|wants|wanting|looking (?:for|to)|seeking|interested in|open to|pitch|paid|first|next)\b/i;
+export const COLLAB_RELATIONS = new Set(["collaborated", "worked_with", "cofounded", "coauthored", "same_team"]);
+// A hook where D was only tagged or mentioned is about someone else's work.
+export const MENTION_HOOK = /^\s*(?:was |got |been )?(?:tagged|mentioned|named|cited|quoted|referenced|shouted out) (?:in|by|on)\b/i;
+const WORK_NOTE = /\b(work\w*|colleagues?|co-?workers?|team\w*|projects?|collab\w*|partner\w*|built|lab|co-?founded|startup|company|job|intern\w*|class|course|band|clients?)\b/i;
+
+/** The stored relation of each edge, as the words the messages may use ("hosted", "was a guest of"). */
+export function linkVerbs(i: MessagesInput): string {
+  const v = [...new Set(i.edges.map(e => e.says ?? e.relation.replace(/_/g, " ")))];
+  return v.length ? v.join("; ") : i.org ? `both work at ${i.org.name}` : "no public link";
+}
+
+/** Sentences of a field that call a link a collaboration (or working relationship…) the inputs don't support. */
+export function overstatedLinks(text: string, f: LintField, i: MessagesInput): string[] {
+  const has = (x: string, ...names: (string | undefined)[]) => {
+    const want = nameToks(...names.map(n => n?.replace(/["“”]/g, " ")));
+    return tok(norm(x)).some(t => want.has(t.replace(/'s$/, "")));
+  };
+  const collabEdge = i.edges.some(e => COLLAB_RELATIONS.has(e.relation));
+  const ownHook = i.hooks.some(h => !MENTION_HOOK.test(h.hook) && UPGRADE.test(h.hook));
+  const noteSays = WORK_NOTE.test(i.sharedContext ?? "");
+  const you = f === "toD" || f === "forwardable";          // "you" is D there; in toB it is B
+  return sentences(text).filter(x => {
+    // The clause that makes the claim, not the sentence: "…, including the OLIPOP collaboration, I thought
+    // Kay might fit" claims a collaboration whatever the rest of the sentence wants.
+    if (!x.split(/,\s|;\s|\s[—–]\s/).some(c => UPGRADE.test(c) && !WANT.test(c))) return false;
+    const d = has(x, i.d.name) || (you && /\byou(r|rs)?\b/i.test(x));
+    const b = !!i.b && (has(x, i.b.name) || (f === "toB" && /\byou(r|rs)?\b/i.test(x)));
+    const a = has(x, i.aName) || /\b(we|our|us|we've|we're|i|me|my)\b/i.test(x);
+    if (b && d) return !collabEdge;                         // B–D: only the stored relation
+    if (d) return !(collabEdge || ownHook || (i.kind === "known" && noteSays));
+    if (a && b) return !noteSays;                           // A–B: only A's own note
+    return false;
+  }).map(x => x.trim());
+}
+
+/** Drops the comma clause that makes the claim ("…, including the OLIPOP collaboration,"); else leaves it to the lint. */
+function dropOverstated(text: string, f: LintField, i: MessagesInput): string {
+  const bad = new Set(overstatedLinks(text, f, i));
+  if (!bad.size) return text;
+  return text.split("\n").map(l => splitSentences(l).map(x => {
+    if (!bad.has(x.trim())) return x;
+    const parts = x.split(/(?=,\s)/);
+    const kept = parts.filter((p, k) => k === 0 || !UPGRADE.test(p));
+    if (kept.length === parts.length || UPGRADE.test(kept.join(""))) return x;
+    const out = kept.join("").replace(/[\s,]+$/, "");
+    return /[.!?]$/.test(out) ? out : `${out}${x.trim().match(/[.!?]$/)?.[0] ?? "."}`;
+  }).join(" ")).join("\n");
+}
+
+// "your campaign was recently picked apart" for a post 10 months back (round five).
+export const RECENT_DAYS = 90;
+const RECENT_ALT = String.raw`recently|lately|last week|this week|this month|the other day|just (?=posted|launched|released|published|shared|announced|wrote|dropped|hosted|opened|started|joined|hired|finished|put out|went live)`;
+const RECENT = new RegExp(`\\b(?:${RECENT_ALT})`, "i");
+const daysBetween = (from: string, to: string) => (Date.parse(`${to.slice(0, 10)}T00:00:00Z`) - Date.parse(`${from.slice(0, 10)}T00:00:00Z`)) / 864e5;
+
+/** Sentences that call a hook more than 90 days old recent ("recently", "just posted", "last week"). */
+export function staleRecent(text: string, i: MessagesInput, today: string): string[] {
+  const people = nameToks(i.aName, i.b?.name, i.d.name);
+  const dated = i.hooks.map(h => ({ h, date: hookWhen(h, today).date })).filter(x => x.date && /^\d{4}-\d\d/.test(x.date));
+  const aged = (x: { date: string | null }) => daysBetween(x.date!.length === 7 ? `${x.date}-01` : x.date!, today);
+  const old = dated.filter(x => aged(x) > RECENT_DAYS).map(x => anchors(x.h.hook, people));
+  const fresh = dated.filter(x => aged(x) <= RECENT_DAYS && aged(x) >= 0).map(x => anchors(x.h.hook, people));
+  const about = (x: string, a: Set<string>) => a.size > 0 && tok(norm(x)).filter(t => a.has(t)).length >= Math.min(2, a.size);
+  return sentences(text).filter(x => RECENT.test(x) && old.some(a => about(x, a)) && !fresh.some(a => about(x, a))).map(x => x.trim());
+}
+
+function unrecent(text: string, i: MessagesInput, today: string): string {
+  let out = text;
+  for (const x of staleRecent(text, i, today)) {
+    const fixed = x.replace(new RegExp(`\\s*\\b(?:${RECENT_ALT})\\s*`, "i"), " ").replace(/\s+([,.!?])/g, "$1").replace(/\s{2,}/g, " ").trim();
+    out = out.replace(x, fixed);
+  }
+  return out;
+}
+
+// A job ad is not an opener for a pitch (round five: Maggie's design hiring post, twice), unless the goal is a job.
+export const HIRING = /\b(hiring|job (?:post(?:ing)?|opening|ad|listing)s?|open (?:roles?|positions?)|(?:we'?re|we are|is|are) looking for an?|now accepting applications|apply (?:now|here|today)|applications? (?:open|close))\b/i;
+export const JOB_GOAL = /\b(job|jobs|role|hire|hired|hiring|position|intern(ship)?|apply|employ\w*|career|referral)\b/i;
+export const isHiringHook = (h: Pick<Hook, "hook">, intent: string) => HIRING.test(h.hook) && !JOB_GOAL.test(intent);
+
+// Sign-offs with no name ("…no worries. Thanks," round five: b2 twice).
+const SIGN_WORDS = "thanks|thank you|many thanks|thanks so much|thanks again|best|best wishes|all the best|cheers|warmly|warm regards|kind regards|regards|talk soon|take care|gratefully|appreciate it";
+const SIGN_OFF = new RegExp(`^(?:${SIGN_WORDS})[,.!]*$`, "i");
+const INLINE_SIGN_OFF = new RegExp(`(?<=[.!?])[ \\t]+((?:${SIGN_WORDS})[,.!]*)[ \\t]*$`, "i");
+
+/** A sign-off at the end of the last sentence's line ("…no worries. Thanks,") on its own line. */
+function ownLineSignOff(text: string): string {
+  const lines = text.split("\n");
+  let k = lines.length - 1;
+  while (k >= 0 && (!lines[k].trim() || /^\s*p\.?\s?s\b/i.test(lines[k]))) k--;
+  if (k < 0 || !INLINE_SIGN_OFF.test(lines[k])) return text;
+  lines[k] = lines[k].replace(INLINE_SIGN_OFF, "\n\n$1");
+  return lines.join("\n");
+}
+
+/** Index of a sign-off line with no name after it, or -1 (a trailing P.S. is skipped). */
+function bareSignOff(raw: string): number {
+  const lines = ownLineSignOff(raw).split("\n");
+  let k = lines.length - 1;
+  while (k >= 0 && (!lines[k].trim() || /^\s*p\.?\s?s\b/i.test(lines[k]))) k--;
+  return k >= 0 && SIGN_OFF.test(lines[k].trim()) ? k : -1;
+}
+
+function signOffName(raw: string, aName: string): string {
+  if (bareSignOff(raw) < 0) return raw;
+  const text = ownLineSignOff(raw);
+  const k = bareSignOff(text);
+  const lines = text.split("\n");
+  lines.splice(k + 1, 0, firstName(aName));
+  return lines.join("\n");
+}
+
+// The forward is in B's voice: "your podcast has featured game creators like Glen" when Glen sends it.
+const bAlts = (b: string) => [...new Set([b.replace(/["“”][^"“”]*["“”]/g, " ").replace(/\s+/g, " ").trim(), firstName(b)])]
+  .filter(x => x.length > 1).sort((x, y) => y.length - x.length).map(escapeRe).join("|");
+const forwardCore = (text: string) => {
+  const lines = text.split("\n");
+  const last = lines.at(-1)?.trim() ?? "";
+  // A closing "— Glen" or "Best, Glen" is B signing, not B in the third person.
+  return lines.length > 1 && words(last) <= 3 && !/[.!?]$/.test(last) ? lines.slice(0, -1).join("\n") : text;
+};
+
+/** Sentences of the forward (B's voice) that name B. */
+export function bThirdPerson(text: string, i: MessagesInput): string[] {
+  if (!i.b) return [];
+  const re = new RegExp(`\\b(?:${bAlts(i.b.name)})\\b`, "u");
+  return sentences(forwardCore(text)).filter(x => re.test(x)).map(x => x.trim());
+}
+
+/** B named in B's own forward becomes "me" / "my" / "I"; a sentence that can't be turned is dropped. */
+export function bFirstPerson(text: string, i: MessagesInput): string {
+  if (!i.b || !bThirdPerson(text, i).length) return text;
+  const n = `(?:${bAlts(i.b.name)})`;
+  const tail = forwardCore(text) === text ? "" : text.slice(forwardCore(text).length);
+  let t = forwardCore(text)
+    .replace(new RegExp(`\\b(like|with|to|for|from|by|about|than|including|thanks to)\\s+${n}(?!['’]s)\\b`, "giu"), "$1 me")
+    .replace(new RegExp(`\\b${n}['’]s\\b`, "gu"), "my")
+    .replace(new RegExp(`\\b${n}\\s+and\\s+I\\b`, "gu"), "I");
+  const still = new Set(bThirdPerson(t, i));
+  if (still.size) t = dropSentences(t, s => still.has(s.trim()));
+  return `${t}${tail}`;
+}
+
+/** Sentences with an unclosed "(" or a stray ")". */
+export function unbalanced(text: string): string[] {
+  return sentences(text).filter(x => (x.match(/\(/g) ?? []).length !== (x.match(/\)/g) ?? []).length).map(x => x.trim());
+}
+
+/** Drops the fragment after an unclosed "(" (to the sentence end) and any stray ")". */
+export function balanceParens(text: string): string {
+  return text.split("\n").map(l => splitSentences(l).map(x => {
+    let depth = 0, open = -1, out = "";
+    for (const c of x) {
+      if (c === "(") { if (depth === 0) open = out.length; depth++; out += c; }
+      else if (c === ")") { if (depth > 0) { depth--; out += c; } }
+      else out += c;
+    }
+    if (depth === 0) return out;
+    const end = x.trim().match(/[.!?]$/)?.[0] ?? "";
+    return `${out.slice(0, open).replace(/[\s,;:—–-]+$/, "")}${end}`;
+  }).join(" ")).join("\n");
 }
 
 /** Why text: no internal vocabulary. Used by step 6, which falls back to its template on a hit. */
