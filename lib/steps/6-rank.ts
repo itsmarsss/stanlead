@@ -11,7 +11,7 @@ import { departureIn, refitPrompt, type RefitTarget } from "../prompts/refit";
 import type { RunHandle } from "../registry";
 import { orientLinks, RELATION_VERB, whyPrompt, type WhyOut, type WhyPath } from "../prompts/why";
 import { jargonIn, whyInverted, whyPronoun } from "../messages.lint";
-import { linkEdges, pickTop, ratePath, RELATION_PHRASE, weakOrgPath } from "../score";
+import { hopEdges, linkEdges, pickTop, ratePath, RELATION_PHRASE, weakOrgPath } from "../score";
 import { canonicalUrl, domainOf } from "../search";
 import type { Path, Person, RunSnapshot, Target, TargetStale } from "../types";
 import { soft } from "./shared";
@@ -230,9 +230,22 @@ export function templateWhy(p: Path, snap: RunSnapshot): string {
   const how = shared ? `(${shared})` : know?.closeness === 3 ? "well" : "a bit";
   if (p.kind === "known") return `You already know ${D?.name ?? "them"} ${how}.`;
   const ab = `You know ${first(B)} ${how}`;
+  if (p.kind === "chain") return `${ab}; ${hopTemplate(p, 1, snap)}; ${hopTemplate(p, 2, snap)}.`;
   if (p.kind === "company" && weakOrg(p, snap)) return `${ab}, and ${first(B)} and ${first(D)} are both at ${D?.org ?? B?.org ?? "the same org"}, though maybe not on the same team.`;
   if (p.kind === "company") return `${ab}, and ${first(B)} works at ${D?.org ?? B?.org ?? "the same org"} with ${first(D)}.`;
   const best = [...linkEdges(p)].sort((x, y) => y.confidence - x.confidence)[0];
   if (!best) return `${ab}, and ${first(B)} is publicly linked to ${first(D)}.`;
   return `${ab}, and ${first(B)} and ${first(D)}: ${RELATION_PHRASE[best.relation]} (${domainOf(best.evidenceUrl)}).`;
+}
+
+// One hop of a chain (D50) for the template why: "Nicolas and Priya: co-authored (arxiv.org)", or
+// "Priya works at Shopify with Leonice" for the shared-org hop. Direction-safe like the rest.
+function hopTemplate(p: Path, i: number, snap: RunSnapshot): string {
+  const X = snap.people[p.nodes[i]], Y = snap.people[p.nodes[i + 1]];
+  if (p.orgLink === i) {
+    const org = Y?.org ?? X?.org ?? "the same org";
+    return weakOrg(p, snap) ? `${first(X)} and ${first(Y)} are both at ${org}` : `${first(X)} works at ${org} with ${first(Y)}`;
+  }
+  const best = [...hopEdges(p, i)].sort((x, y) => y.confidence - x.confidence)[0];
+  return best ? `${first(X)} and ${first(Y)}: ${RELATION_PHRASE[best.relation]} (${domainOf(best.evidenceUrl)})` : `${first(X)} is publicly linked to ${first(Y)}`;
 }

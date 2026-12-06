@@ -52,7 +52,7 @@ export function copyResearch(dst: RunSnapshot, src: RunSnapshot) {
     people: { ...dst.people, ...c.people },
     edges: c.edges, near: c.near, aLinked: c.aLinked, suggested: mergeSuggested(c.suggested, dst.suggested),
     hooks: c.hooks, places: c.places, stats: c.stats, rejected: c.rejected, retriedTargets: c.retriedTargets,
-    searchSources: c.searchSources,
+    searchSources: c.searchSources, deeper: c.deeper,
     stepTimings: { profile: c.stepTimings.profile, spec: c.stepTimings.spec, targets: c.stepTimings.targets, orbit: c.stepTimings.orbit },
   });
 }
@@ -120,6 +120,8 @@ export function phase2Source(h: RunHandle): RunSnapshot | undefined {
   if (!id) return undefined;
   const src = store.loadSnapshot(id);
   if (!src || !src.paths || !tapsMatch(h.snap.knows, src.knows)) return undefined;
+  // A go-deeper pass on this run (D50) added research the source's phase 2 never saw.
+  if (h.snap.deeper && h.snap.deeper.at !== src.deeper?.at) return undefined;
   return lastPhase2(id).some(e => e.type === "run.completed") ? src : undefined;
 }
 
