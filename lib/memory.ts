@@ -49,8 +49,11 @@ export function ownerKeyFor(x: Profile | { handle: string }): string | undefined
   return "handle" in x ? handleKey(x.handle) : profileKey(x);
 }
 
-// normName plus the org when known, so namesakes at different orgs stay apart.
-export function personKeyFor(p: { name: string; org?: string }): string {
+// normName plus the org when known, so namesakes at different orgs stay apart. With the owner's
+// rows, a row for the same person keeps its key (see rowFor): the org is the volatile part.
+export function personKeyFor(p: { name: string; org?: string }, existing: Known[] = []): string {
+  const row = rowFor(p, existing)[0];
+  if (row) return row.personKey;
   const o = p.org ? normOrg(p.org) : "";
   return o ? `${normName(p.name)}@${o}` : normName(p.name);
 }
@@ -60,6 +63,35 @@ function sameOrg(a: string, b: string): boolean {
   const x = normOrg(a), y = normOrg(b);
   if (!x || !y) return false;
   return x === y || (" " + x + " ").includes(" " + y + " ") || (" " + y + " ").includes(" " + x + " ");
+}
+
+const orgsAgree = (a?: string, b?: string) => !a || !b || sameOrg(a, b);
+
+/**
+ * The owner's rows that are this person, earliest first_seen first: the same normName and orgs
+ * that agree (one missing, or sameOrg). Live, Dec 6: Frank was tapped as "frank spadafora" in
+ * one run and "frank spadafora@in good company podcast" in the next, because the org came from
+ * an uncached model call; that gave 4 rows for 2 people. When an org-less name fits rows at two
+ * different orgs, only its org-less rows count (namesakes stay apart).
+ */
+export function rowFor(p: { name: string; org?: string }, existing: Known[]): Known[] {
+  const nn = normName(p.name);
+  const hits = existing.filter(k => normName(k.name) === nn && orgsAgree(k.org, p.org));
+  const orgs = hits.map(k => k.org).filter((o): o is string => !!o);
+  const ok = orgs.every(o => sameOrg(o, orgs[0])) ? hits : hits.filter(k => !k.org);
+  return ok.sort((a, b) => a.firstSeen - b.firstSeen || a.personKey.localeCompare(b.personKey));
+}
+
+/** Several rows for one person become the first one's key: earliest first_seen, latest last_seen, max closeness. */
+export function collapseRows(rows: Known[]): Known {
+  const newest = [...rows].sort((a, b) => b.lastSeen - a.lastSeen)[0];
+  const org = newest.org ?? rows.find(r => r.org)?.org;
+  const note = newest.note ?? rows.find(r => r.note)?.note;
+  return {
+    ...newest, personKey: rows[0].personKey, ...(org ? { org } : {}), ...(note ? { note } : {}),
+    firstSeen: Math.min(...rows.map(r => r.firstSeen)), lastSeen: Math.max(...rows.map(r => r.lastSeen)),
+    closeness: Math.max(...rows.map(r => r.closeness)) as Known["closeness"],
+  };
 }
 
 /**
@@ -86,15 +118,35 @@ export const memoryQuote = (k: Known) =>
 
 // ---- Storage ----
 
-/** Upserts taps for one owner (closeness, note, last_seen), then trims to MAX_KNOWN by last_seen. */
+/**
+ * Upserts taps for one owner (closeness, note, last_seen), then trims to MAX_KNOWN by last_seen.
+ * A tap for someone already remembered under another org spelling (or none) reuses that row's
+ * key; duplicate rows for them collapse into one (collapseRows), and a refreshing tap records
+ * an org the row lacked.
+ */
 export function remember(ownerKey: string, taps: Remembered[], source: KnownSource, opts: { refresh?: boolean; now?: number } = {}): void {
   if (!memoryOn() || !ownerKey) return;
   const now = opts.now ?? Date.now();
-  const rows = taps.filter(t => normName(t.name)).map(t => ({
-    ownerKey, personKey: personKeyFor(t), name: t.name.trim(), org: t.org, closeness: t.closeness,
-    note: t.note?.trim() || undefined, source, firstSeen: now, lastSeen: now,
-  }));
-  upsertKnown(rows, { refresh: opts.refresh ?? true, cap: MAX_KNOWN });
+  const refresh = opts.refresh ?? true;
+  let existing = listKnown(ownerKey);
+  const rows: Known[] = [];
+  for (const t of taps.filter(t => normName(t.name))) {
+    const same = rowFor(t, existing);
+    if (same.length > 1 || (refresh && same[0] && !same[0].org && t.org)) {
+      const kept = collapseRows(same);
+      const row = refresh && !kept.org && t.org ? { ...kept, org: t.org } : kept;
+      for (const r of same) deleteKnown(ownerKey, r.personKey);
+      upsertKnown([row], { refresh: true, cap: MAX_KNOWN });
+      existing = [...existing.filter(r => !same.includes(r)), row];
+    }
+    const row: Known = {
+      ownerKey, personKey: same[0]?.personKey ?? personKeyFor(t), name: t.name.trim(), org: t.org, closeness: t.closeness,
+      note: t.note?.trim() || undefined, source, firstSeen: now, lastSeen: now,
+    };
+    rows.push(row);
+    if (!same.length) existing = [...existing, row];
+  }
+  upsertKnown(rows, { refresh, cap: MAX_KNOWN });
 }
 
 /** Everyone this owner told Bridge they know, newest first. Empty when memory is off. */
@@ -103,9 +155,16 @@ export function recall(ownerKey: string | undefined): Known[] {
   return listKnown(ownerKey);
 }
 
-/** Forgets everyone for an owner, or one person. Works even with MEMORY=0. */
+/**
+ * Forgets everyone for an owner, or one person: every row that is them (rowFor), so an org found
+ * in one run and not another can't leave a row behind. Works even with MEMORY=0.
+ */
 export function forget(ownerKey: string, person?: { name: string; org?: string }): number {
-  return deleteKnown(ownerKey, person ? personKeyFor(person) : undefined);
+  if (!person) return deleteKnown(ownerKey);
+  const keys = new Set([personKeyFor(person), ...rowFor(person, listKnown(ownerKey)).map(r => r.personKey)]);
+  let n = 0;
+  for (const k of keys) n += deleteKnown(ownerKey, k);
+  return n;
 }
 
 // ---- Runs ----
@@ -123,7 +182,7 @@ export function rememberTap(h: RunHandle, personId: string, tapped: boolean): vo
   const p = h.snap.people[personId];
   const k = h.snap.knows[personId];
   if (!p || personId === "a") return;
-  if (!tapped || !k) { forget(owner, p); if (p.org) forget(owner, { name: p.name }); return; }
+  if (!tapped || !k) { forget(owner, p); return; }
   remember(owner, [{ name: p.name, org: p.org, closeness: k.closeness, note: k.voiceNote }], sourceFor(owner),
     { refresh: !h.snap.sourceRunId });
 }
