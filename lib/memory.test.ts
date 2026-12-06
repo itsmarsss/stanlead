@@ -57,6 +57,12 @@ describe("keys", () => {
     expect(ownerKeyFor({ name: "Kay", links: [] })).toBeUndefined();
   });
 
+  it("a run with only a link is keyed by the link; one with neither has no memory (D48)", () => {
+    expect(ownerKeyFor({ name: "You", links: ["https://stan.store/KayBeauty"] })).toBe("web:stan.store/kaybeauty");
+    expect(createRun({ links: ["https://stan.store/kaybeauty"] }, "a goal", []).snap.ownerKey).toBe("web:stan.store/kaybeauty");
+    expect(createRun({ name: "You", links: [] }, "a goal", []).snap.ownerKey).toBeUndefined();
+  });
+
   it("keys a person by name plus org, so namesakes at other orgs stay apart", () => {
     expect(personKeyFor({ name: "Jordan Park" })).toBe("jordan park");
     expect(personKeyFor({ name: "Jordan Park", org: "Glow Recipe Inc" })).toBe("jordan park@glow recipe");

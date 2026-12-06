@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { PeopleIndex, applyMerge, indexFor, normHandle, normName, normOrg, sameOrg, slug, splitName } from "./people";
 import { addMention } from "./steps/shared";
+import { exactCounts } from "./graph";
 import { makeTestCtx } from "./testing/ctx";
 import { RunHandle } from "./registry";
 import { emptySnapshot } from "./testing/ctx";
@@ -352,5 +353,96 @@ describe("honorifics and credentials (live round 4)", () => {
     expect(s.people[j.id].honorific).toBeUndefined();
     ix.add(m("Dr. Selin Jessa"));
     expect(s.people[j.id]).toMatchObject({ honorific: "Dr.", aliases: [] });
+  });
+});
+
+describe("one id per person, targets included (live round 5)", () => {
+  const target = (ctx: ReturnType<typeof makeTestCtx>["ctx"], id: string, name: string, org: string, urls: string[] = []) => {
+    const person = { id, name, aliases: [], handles: [], urls, headline: "Podcast Host", org };
+    ctx.snap.people[id] = person;
+    ctx.snap.targets.push({ person, fit: 0.7, fitReason: "r", sourceUrl: urls[0] ?? "https://themindspa.ca", sourceQuote: "q", named: false });
+    indexFor(ctx.run).seed({ id, name, aliases: [], handles: [], org });
+  };
+  const link = (ctx: ReturnType<typeof makeTestCtx>["ctx"], d: string, pid: string) => {
+    (ctx.snap.near[d] ??= []).push({ personId: pid, ring: "linked" });
+    ctx.snap.edges.push(edge(`e_${d}_${pid}`, d, pid));
+  };
+
+  it("a co-host target named in the other target's orbit is that target, not tina-wilston@org", () => {
+    const { ctx } = makeTestCtx({ goal: "nervous system podcast" }, { step: "orbit" });
+    target(ctx, "michelle-massunken", "Michelle Massunken", "The MindSpa Podcast");
+    target(ctx, "tina-wilston", "Tina Wilston", "The MindSpa Podcast");
+    const tina = addMention(ctx, { name: "Tina Wilston", org: "MindSpa Mental Health Centre", url: "https://themindspa.ca/about", quote: "q" });
+    const michelle = addMention(ctx, { name: "Michelle Massunken", org: "MindSpa Mental Health Centre", url: "https://themindspa.ca/about", quote: "q" });
+    expect(tina).toEqual({ id: "tina-wilston", isNew: false });
+    expect(michelle).toEqual({ id: "michelle-massunken", isNew: false });
+    expect(ctx.snap.people["michelle-massunken"].org).toBe("The MindSpa Podcast");     // a seed's org stays
+    link(ctx, "michelle-massunken", tina.id);
+    link(ctx, "tina-wilston", michelle.id);
+    expect(Object.keys(ctx.snap.people).sort()).toEqual(["a", "michelle-massunken", "tina-wilston"]);
+    expect(exactCounts(ctx.snap).people).toBe(0);
+    // A namesake at an unrelated org is still someone else.
+    expect(addMention(ctx, { name: "Tina Wilston", org: "Acme Foods", url: "https://acme.example", quote: "q" }).id).not.toBe("tina-wilston");
+  });
+
+  it("merges a copy of a target already in the snapshot (people.merged), and counts one person", () => {
+    const { ctx, events } = makeTestCtx({ goal: "nervous system podcast" }, { step: "orbit" });
+    target(ctx, "michelle-massunken", "Michelle Massunken", "The MindSpa Podcast");
+    target(ctx, "tina-wilston", "Tina Wilston", "The MindSpa Podcast");
+    const copy = "tina-wilston@mindspa-mental-health-centre";
+    ctx.snap.people[copy] = { id: copy, name: "Tina Wilston", aliases: [], handles: [], urls: ["https://themindspa.ca/about"], org: "MindSpa Mental Health Centre" };
+    link(ctx, "michelle-massunken", copy);
+    link(ctx, "michelle-massunken", "farid-yaghini");
+    expect(exactCounts(ctx.snap).people).toBe(2);
+    const merges = indexFor(ctx.run).finalPass();
+    for (const mg of merges) { applyMerge(ctx.snap, mg.into, mg.from); ctx.run.emit({ type: "people.merged", ...mg }); }
+    expect(merges).toEqual([{ into: "tina-wilston", from: [copy] }]);
+    expect(events.filter(e => e.type === "people.merged")).toHaveLength(1);
+    expect(ctx.snap.near["michelle-massunken"]).toContainEqual({ personId: "tina-wilston", ring: "linked" });
+    expect(exactCounts(ctx.snap).people).toBe(1);
+  });
+
+  it("'my co-host Tina Wilston and I' on Michelle's own post is Michelle, not a new Michelle Antwi", () => {
+    const { ctx } = makeTestCtx({ goal: "nervous system podcast" }, { step: "orbit" });
+    target(ctx, "michelle-massunken", "Michelle Massunken", "The MindSpa Podcast");
+    target(ctx, "tina-wilston", "Tina Wilston", "The MindSpa Podcast");
+    const url = "https://linkedin.com/in/michelle-massunken-msw-rsw";
+    const quote = "On the latest episode of The MindSpa Podcast, my co-host Tina Wilston and I talked about burnout.";
+    expect(addMention(ctx, { name: "Michelle Antwi", url, quote })).toEqual({ id: "michelle-massunken", isNew: false });
+    expect(ctx.snap.people["michelle-antwi"]).toBeUndefined();
+    // Not first person, or the surname is in the quote, or not her page: a real other person.
+    expect(addMention(ctx, { name: "Michelle Obama", url, quote: "I loved Michelle Obama's memoir." }).isNew).toBe(true);
+    expect(addMention(ctx, { name: "Michelle Lee", url, quote: "Tina Wilston and Michelle talked." }).isNew).toBe(true);
+    expect(addMention(ctx, { name: "Michelle Kwan", url: "https://linkedin.com/in/someone-else", quote })).toMatchObject({ isNew: true });
+  });
+
+  it("Romeo Martin Rosales at Solvera Studio and at Higher Ground Studio is one person", () => {
+    const { ctx } = makeTestCtx({ goal: "agency" }, { step: "orbit" });
+    target(ctx, "armando-ascione", "Armando Ascione", "Solvera Studio");
+    const a = addMention(ctx, { name: "Romeo Martin Rosales", role: "Webflow intern", org: "Solvera Studio", url: "https://linkedin.com/in/mariamanila", quote: "q" });
+    const b = addMention(ctx, { name: "Romeo Martin Rosales", role: "Webflow Designer Intern", org: "Higher Ground Studio",
+      url: "https://www.linkedin.com/posts/armandoascione_excited-to-officially-welcome-romeo-martin-activity-7330531179886022657-ch1Y", quote: "q" });
+    expect(a.id).toBe("romeo-martin-rosales");
+    expect(b).toEqual({ id: a.id, isNew: false });
+    link(ctx, "armando-ascione", a.id);
+    link(ctx, "armando-ascione", b.id);
+    expect(exactCounts(ctx.snap).people).toBe(1);
+    // Two words in common is not enough: John Smith at two orgs stays two people.
+    expect(addMention(ctx, { name: "John Smith", org: "Acme", url: "https://1.example", quote: "q" }).id)
+      .not.toBe(addMention(ctx, { name: "John Smith", org: "Globex", url: "https://2.example", quote: "q" }).id);
+    expect(addMention(ctx, { name: "Romeo Rosales", org: "Globex", url: "https://3.example", quote: "q" }).id).not.toBe(a.id);
+  });
+
+  it("Jüri Reimand at OICR and at the Ontario Institute for Cancer Research is one candidate", () => {
+    expect(sameOrg("OICR and University of Toronto", "Ontario Institute for Cancer Research")).toBe(true);
+    expect(sameOrg("OICR", "Ontario Institute for Cancer Research")).toBe(true);
+    expect(sameOrg("University of Toronto", "Ontario Institute for Cancer Research")).toBe(false);
+    expect(normName("Jüri Reimand")).toBe(normName("Juri Reimand"));
+    const { ctx } = makeTestCtx({ goal: "mentor" }, { step: "targets" });
+    const a = addMention(ctx, { name: "Jüri Reimand", role: "Principal Investigator", org: "OICR and University of Toronto", url: "https://reimandlab.org", quote: "q" });
+    const b = addMention(ctx, { name: "Dr. Juri Reimand", role: "Principal Investigator II, Computational Biology", org: "Ontario Institute for Cancer Research", url: "https://oicr.on.ca/researchers/dr-juri-reimand", quote: "q" });
+    expect(a.id).toBe("juri-reimand");
+    expect(b).toEqual({ id: "juri-reimand", isNew: false });
+    expect(Object.keys(ctx.snap.people).filter(id => id.startsWith("juri"))).toEqual(["juri-reimand"]);
   });
 });
