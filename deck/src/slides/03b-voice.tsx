@@ -75,7 +75,7 @@ function Slide({ step }: SlideProps) {
       .to(".v-mid", { y: 0, duration: 0.9, ease: "power2.inOut" }, "s2+=0.6")
       .to(".v-ok", { autoAlpha: 1, duration: 0.4, ease: "out" }, "s2+=0.8")
       .set(".v-stats", { autoAlpha: 1 }, "s2+=1.0");
-    rise(tl, ".v-stat", "s2+=1.0", { stagger: 0.06 });
+    rise(tl, ".v-stat", "s2+=1.0");
     focus(tl, ".v-draft-in", "s2+=1.1", { opacity: 0.45, blur: 0 });
     tl.addLabel("s3");
   });
@@ -143,7 +143,7 @@ function Slide({ step }: SlideProps) {
           <div className="v-draft" style={abs({ ...surface, left: L, top: DRAFT.top, width: DRAFT.width, overflow: "hidden" })}>
             <div className="v-draft-in" style={{ padding: "32px 48px 40px", transformOrigin: "50% 0" }}>
               <div style={{ display: "flex", justifyContent: "space-between", ...label }}>
-                <span>Opener to Maya · example draft</span>
+                <span>Opener to Maya</span>
                 <span style={{ position: "relative" }}>
                   <span className="v-no" style={{ color: "#D93636", fontWeight: 600 }}>1 problem</span>
                   <span className="v-ok" style={{ position: "absolute", right: 0, top: 0, whiteSpace: "nowrap", color: "var(--ok)", fontWeight: 600 }}>Passes the checks</span>
@@ -173,9 +173,7 @@ function Slide({ step }: SlideProps) {
           </div>
         </div>
         <div className="v-stats" style={abs({ left: L, top: 750, width: 1632 })}>
-          <Stat left={0} big={<>{MEASURED.openersBefore} <Arrow /> <span className="hl">{MEASURED.openersAfter}</span></>} sub="words per opener" />
-          <Stat left={760} big={<>0 <Arrow /> <span className="hl">4</span></>} sub="of 4 drafts pass the checks" />
-          <div className="v-stat" style={abs({ ...label, left: 1180, top: 14, width: 452 })}>4 drafts, 2 test creators, before → after the checks.</div>
+          <Stat left={0} big={<>{MEASURED.openersBefore} <Arrow /> <span className="hl">{MEASURED.openersAfter}</span></>} sub="Shorter openers: words in her first note to the brand" />
         </div>
       </div>
     </div>
@@ -206,7 +204,7 @@ const def: SlideDef = {
     "[s0] Part three of the brief: what she actually says. Here's her ask to her friend Jordan the way a template writes it: same note for everyone, and it signs off \"Thanks, Kay.\" Kay never signs off.",
     "[s1] So the AI learns her voice from her own Stan page and posts, and writes the ask the way she'd write it. This is the real output from our example run. She sends it herself; StanLead never sends anything.",
     "[s2] The AI writes; code checks what it says about her. In this example draft the AI added that her audience is mostly college students in Toronto. That's on none of her pages, so code flags it.",
-    "[s3] The AI rewrites it once and code checks again. If an invented claim about her audience or history survives, code cuts that sentence before she sees it, and offers and prices are checked against her store. Across 4 drafts on 2 test creators, openers went from 91 to 114 words down to 49 to 58, and all 4 now pass the checks, up from none.",
+    "[s3] The AI rewrites it once and code checks again. If an invented claim about her audience or history survives, code cuts that sentence before she sees it, and offers and prices are checked against her store. And the openers got shorter: 91 to 114 words before the checks, 49 to 58 after. That's from our test creators. (if asked) All 4 test drafts failed the checks before; all 4 pass now.",
     "[→ next] Same rule for the people we put on her map: the model proposes, and code decides.",
   ].join("\n\n"),
   Slide,
