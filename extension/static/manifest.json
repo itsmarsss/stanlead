@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "StanLead",
+  "version": "0.1.0",
+  "description": "Save the person on this page to your StanLead network. Reads the page only when you click.",
+  "permissions": ["activeTab", "storage", "sidePanel", "scripting"],
+  "host_permissions": ["http://localhost:3000/*"],
+  "optional_host_permissions": ["https://*/*"],
+  "action": {
+    "default_title": "Save to StanLead (Alt+Shift+S)",
+    "default_popup": "popup.html",
+    "default_icon": { "16": "icon-16.png", "32": "icon-32.png", "48": "icon-48.png", "128": "icon-128.png" }
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": { "default": "Alt+Shift+S" },
+      "description": "Save the person on this page to StanLead"
+    }
+  },
+  "side_panel": { "default_path": "sidepanel.html" },
+  "options_page": "options.html",
+  "icons": { "16": "icon-16.png", "32": "icon-32.png", "48": "icon-48.png", "128": "icon-128.png" }
+}
