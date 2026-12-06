@@ -40,27 +40,21 @@ function Receipt({ e }: { e: Edge }) {
   );
 }
 
-// Test profiles for the form. Real people only with their consent; add more here.
-const PROFILES: Record<string, { label: string; goal: string; links: string; name: string; about: string; knows: string }> = {
-  kenny: {
-    label: "Kenny Wu",
-    goal: "Get a 20-minute chat with a product manager at Shopify about breaking into PM",
-    links: "https://github.com/itsmarsss",
-    name: "Kenny Wu",
-    about: "Waterloo CS/BBA double degree student",
-    knows: "",
-  },
-  kennyStretch: {
-    label: "Kenny Wu (stretch: MrBeast video)",
-    goal: "Get featured in a MrBeast video",
-    links: "https://github.com/itsmarsss",
-    name: "Kenny Wu",
-    about: "Waterloo CS/BBA double degree student",
-    knows: "",
-  },
+// Test profiles for the form, passed in by the page from dev/lab-profiles.local.json (gitignored):
+// real people's details never live in the repo. The generic one is the fallback.
+export type LabProfile = { label: string; goal: string; links: string; name: string; about: string; knows: string };
+export const GENERIC_PROFILE: LabProfile = {
+  label: "Example student",
+  goal: "Get a 20-minute chat with a product manager at Shopify about breaking into PM",
+  links: "https://github.com/yourname",
+  name: "Alex Chen",
+  about: "CS student",
+  knows: "",
 };
 
-export function Lab() {
+export function Lab({ profiles: fromFile }: { profiles?: Record<string, LabProfile> }) {
+  const PROFILES: Record<string, LabProfile> = fromFile && Object.keys(fromFile).length ? fromFile : { generic: GENERIC_PROFILE };
+  const first = Object.values(PROFILES)[0];
   const [form, setForm] = useState<RunForm>({ goal: "", links: "", name: "", about: "", knows: "", live: true });
   const [mock, setMock] = useState(false);
   const [loadId, setLoadId] = useState("");
@@ -268,7 +262,7 @@ export function Lab() {
           <option value="" disabled>Choose a profile…</option>
           {Object.entries(PROFILES).map(([id, p]) => <option key={id} value={id}>{p.label}</option>)}
         </select>
-        <button className={btn} onClick={() => { const p = PROFILES.kenny; setForm({ ...form, goal: p.goal, links: p.links, name: p.name, about: p.about, knows: p.knows }); }}>Default</button>
+        <button className={btn} onClick={() => { const p = first; setForm({ ...form, goal: p.goal, links: p.links, name: p.name, about: p.about, knows: p.knows }); }}>Default</button>
         <button className={btn} onClick={() => setForm({ ...form, goal: "", links: "", name: "", about: "", knows: "" })}>Clear</button>
       </section>
 
@@ -431,7 +425,7 @@ export function Lab() {
       )}
 
       {tab === "people" && (
-        <People defaultOwner={parseLinks(form.links)[0] ?? PROFILES.kenny.links} run={{ knows, people: s.people, targets: s.targets }} />
+        <People defaultOwner={parseLinks(form.links)[0] ?? first.links} run={{ knows, people: s.people, targets: s.targets }} />
       )}
 
       {tab === "doctor" && (

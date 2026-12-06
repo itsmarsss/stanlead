@@ -10,3 +10,7 @@ spike/.cache/
 # Spike: real teammate goals stay local
 spike/goals.json
 .DS_Store
+
+# Real demo/test profiles stay local
+scripts/demo.local.env
+dev/lab-profiles.local.json
