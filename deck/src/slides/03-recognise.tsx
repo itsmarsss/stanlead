@@ -1,9 +1,9 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useRef } from "react";
 import type { SlideDef, SlideProps } from "../deck/types";
 import { gsap, useStepTimeline } from "../deck/timeline";
-import { clipWipe, lineRise, rise, ticker } from "../deck/motion";
+import { clipWipe, lineRise, rise } from "../deck/motion";
 import { Scene } from "./recognise/Scene";
-import { JORDAN, MAYA, OFFERS, PEOPLE, STREAM, TALK, TARGETS, creator, labelEls } from "./recognise/data";
+import { JORDAN, MAYA, OFFERS, PEOPLE, TALK, TARGETS, creator, labelEls } from "./recognise/data";
 import "./recognise/recognise.css";
 
 // Slide 3, the centrepiece: the brief's three parts as a calm numbered list on the left, the
@@ -11,14 +11,8 @@ import "./recognise/recognise.css";
 // (3 targets, Maya chosen) · s2 who can introduce you (the orbit fills) · s3 she recognises
 // Jordan · s4 the path lights and Jordan's name travels into the talking-point card's route.
 const FIRST = (n: string) => n.split(" ")[0];
-// One text node, so the count and its sentence render and wrap as one line of copy.
-function around(n: number) { return `${n} people around ${FIRST(MAYA.name)}, each with a source. You tap who you know.`; }
-
-const ITEMS: [string, ReactNode][] = [
-  ["Pick who you want to reach", "StanLead finds 3 people who can say yes"],
-  ["See who can introduce you", <span className="cnt">{around(0)}</span>],
-  ["Get things to talk about", "Quoted from the page that links them"],
-];
+// The brief's three parts. Titles only: the presenter carries the explanation (see notes).
+const ITEMS = ["Pick who you want to reach", "See who can introduce you", "Get things to talk about"];
 
 function Slide({ step }: SlideProps) {
   const root = useRef<HTMLDivElement>(null);
@@ -30,10 +24,8 @@ function Slide({ step }: SlideProps) {
       return { x: (r.left - R.left) / k, y: (r.top - R.top) / k };
     };
     const activate = (i: number, t: gsap.Position) => {
-      tl.to(`.rc-item${i}`, { opacity: 1, duration: 0.6, ease: "out" }, t)
-        .to(`.rc-item${i} .sub`, { opacity: 1, duration: 0.6, ease: "out" }, t);
-      if (i > 1) tl.to(`.rc-item${i - 1}`, { opacity: 0.5, duration: 0.6, ease: "out" }, t)
-        .to(`.rc-item${i - 1} .sub`, { opacity: 0, duration: 0.4, ease: "power2.in" }, t);
+      tl.to(`.rc-item${i}`, { opacity: 1, duration: 0.6, ease: "out" }, t);
+      if (i > 1) tl.to(`.rc-item${i - 1}`, { opacity: 0.5, duration: 0.6, ease: "out" }, t);
     };
 
     // s0: the claim, the goal, what StanLead read from her store. The list waits, dim.
@@ -54,7 +46,7 @@ function Slide({ step }: SlideProps) {
     // s2: the orbit fills; the count ticks with the arrivals.
     tl.addLabel("a2");
     activate(2, "a2");
-    ticker(tl, ".rc-item2 .cnt", PEOPLE.length, `a2+=${STREAM.delay}`, { duration: STREAM.gap * PEOPLE.length + 0.4, format: v => around(Math.round(v)) });
+    tl.to({}, { duration: 0.7 + 0.14 * PEOPLE.length }, "a2");   // hold while the orbit fills (scene)
     tl.addLabel("s2");
 
     // s3: recognition happens on Jordan's name (CSS, from step); hold here.
@@ -77,29 +69,18 @@ function Slide({ step }: SlideProps) {
       .addLabel("s4");
   });
 
-  // The count's resting value, whatever way we arrived (the ticker only writes while it plays).
-  const last = useRef(step);
-  useEffect(() => {
-    const el = root.current?.querySelector(".rc-item2 .cnt");
-    const playing = step === 2 && last.current === 1;
-    last.current = step;
-    if (el && !playing) el.textContent = around(step >= 2 ? PEOPLE.length : 0);
-  }, [step]);
-
   const reg = (k: string) => (el: HTMLDivElement | null) => { labelEls[k] = el; };
   const jCls = `rc-j${step === 3 ? " ask" : ""}${step >= 3 ? " known" : ""}`;
   return (
     <div ref={root} className="slide dark rc">
       <h2 className="rc-h">You don't remember your network.<br />You <span className="hl">recognise</span> it.</h2>
-      <div className="rc-goal"><span className="lbl">Goal</span>{creator.goal}<span className="sep">·</span><span className="lbl">Knows</span>{JORDAN.name}<span className="sep">·</span>
-        <span className="url">stan.store/kaybeauty</span></div>
-      <div className="rc-read">{`From her Stan Store: ${creator.name} · ${creator.about} · ${OFFERS.join(", ")}`}</div>
+      <div className="rc-goal"><span className="lbl">Goal</span>{creator.goal}<span className="sep">·</span><span className="lbl">Knows</span>{JORDAN.name}<span className="sep">·</span><span className="url">stan.store/kaybeauty</span></div>
+      <div className="rc-read"><span className="lbl">Sells</span>{OFFERS.join("  ·  ")}</div>
 
       <ol className="rc-list">
-        {ITEMS.map(([t, sub], i) => (
+        {ITEMS.map((t, i) => (
           <li key={t} className={`rc-item rc-item${i + 1}`}>
-            <span className="n">{`0${i + 1}`}</span>
-            <div><div className="t">{t}</div><div className="sub">{sub}</div></div>
+            <span className="n">{`0${i + 1}`}</span><span className="t">{t}</span>
           </li>
         ))}
       </ol>
@@ -139,14 +120,13 @@ function Slide({ step }: SlideProps) {
 
       <div className="rc-card">
         <div className="col">
-          <div className="cap">Things to talk about with {FIRST(MAYA.name)}</div>
+          <div className="cap">Talk to {FIRST(MAYA.name)} about</div>
           <div className="pt">{TALK.point}</div>
           <div className="route">You → <span className="rj">{JORDAN.name}</span> → {MAYA.name}</div>
         </div>
         <div className="col">
-          <div className="cap">The proof</div>
           <div className="q">{`“${TALK.quote}”`}</div>
-          <div className="src">Found on <span className="url">{TALK.url.split("/")[0]}</span></div>
+          <div className="src">{TALK.url.split("/")[0]}</div>
         </div>
       </div>
       <div className="rc-ghost">{JORDAN.name}</div>
@@ -159,11 +139,12 @@ function Slide({ step }: SlideProps) {
 const def: SlideDef = {
   id: "recognise", title: "Recognise, don't recall", section: "How it works", steps: 5, dark: true, Slide, Scene,
   notes: [
-    "Ask anyone who in their network knows someone at a brand: they go blank. Show them a face and they know at once. Kay types one goal and her Stan link, and StanLead reads her store: who she is and what she sells.",
-    "Part one, pick who to reach: StanLead's AI researches and ranks three people who can actually say yes, each with a reason. Maya Lee at Glow Recipe is the best fit; Kay picks her.",
-    "Part two, who can introduce you: StanLead maps the people around Maya from public pages and search results. Inner ring is linked to Maya on a page, outer ring works at Glow Recipe.",
-    "Kay named Jordan when she set her goal, so StanLead checked Jordan first and found him next to Maya. She recognises him and taps: yes, I know Jordan.",
-    "Part three, things to talk about: the path lights, You, Jordan, Maya, and Jordan's name lands in the route of a talking point quoted from the page that proves Jordan and Maya know each other.",
+    "[s0] Here's the insight. Ask a creator who she knows at a brand and she goes blank. Show her a face and she knows at once. So Kay gives StanLead one goal, a friend's name, and her Stan link, and it reads her store to learn what she sells.",
+    "[s1] Part one: who to reach. StanLead's AI researches and ranks three people who can actually say yes, each with a reason. Maya Lee runs creator deals at Glow Recipe, right in Kay's niche, so she's the best fit.",
+    "[s2] Part two: who can introduce her. StanLead maps eight people around Maya from public pages and search results. The inner ring is linked to Maya on a page; the outer ring works at Glow Recipe. Every one comes with a source.",
+    "[s3] Kay named Jordan when she set her goal, so StanLead checked him first, and there he is, right next to Maya. She doesn't have to remember anyone. She recognises Jordan and taps.",
+    "[s4] Part three: what to talk about. The path lights up: Kay, to Jordan, to Maya. And the opener comes straight from the page that shows Jordan and Maya on a panel together. That quote is on screen because you should see it, not take our word for it.",
+    "[→ next] A path is only half of it. Next: the ask itself, written in Kay's own voice.",
   ].join("\n\n"),
 };
 export default def;
