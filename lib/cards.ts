@@ -4,15 +4,18 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { RELATION_LABEL, domainOf } from "./client/labels";
 import { db, loadSnapshot } from "./db";
 import { getEnv } from "./env";
+import { storefrontUrl } from "./handles";
+import { topOffers } from "./messages";
 import { loadCard } from "./mock/fixtures";
 import { registry } from "./registry";
-import type { Person, PublicCard, Rung, RunSnapshot, VouchLevel } from "./types";
+import type { CardCreator, Path, Person, PlaceType, PublicCard, Rung, RunSnapshot, VouchLevel } from "./types";
 
 // What a card freezes at creation, so a later re-rank never changes a card someone already got.
 // `toB` lives here but only reaches a request that carries the bridge token.
-export type CardPayload = Pick<PublicCard, "a" | "goal" | "people" | "path" | "forwardable" | "toD" | "talkingPointsWithD" | "toB">;
+export type CardPayload = Pick<PublicCard, "a" | "goal" | "people" | "path" | "forwardable" | "toD" | "talkingPointsWithD" | "toB" | "creator">;
 
 export type CardLinks = { id: string; bridgeUrl: string; targetUrl: string };
 
@@ -57,6 +60,47 @@ export function rungAfterVouch(current: Rung, level: VouchLevel): Rung {
 export const rungAfterAccept = (_current: Rung): Rung => "accepted";
 export const rungIndex = (r: Rung) => ORDER.indexOf(r);
 
+// ---- The media kit (D45) ----
+
+const MAX_PROOF = 6;
+const PREP: Record<PlaceType, string> = { event: "at", org: "at", school: "at", show: "on", campaign: "in" };
+
+// Who A is and what they sell, for the card. Proof is only what the run verified: an edge on the
+// path that is in snap.edges with the same source (memory and other url-less edges drop out),
+// then the places A shares with D. Nothing here is written by a model.
+export function creatorOf(snap: RunSnapshot, p: Path): CardCreator {
+  const n = snap.normalized;
+  const nameOf = (id: string) => (id === "a" ? snap.profile.name : snap.people[id]?.name ?? id);
+  const dId = p.nodes.at(-1)!;
+  const verified = new Map(snap.edges.map(e => [e.id, e]));
+  const proof: CardCreator["proof"] = [];
+  const add = (label: string, url: string) => {
+    if (!/^https?:\/\//i.test(url) || proof.some(x => x.url === url && x.label === label)) return;
+    proof.push({ label, url });
+  };
+  for (const e of p.edges) {
+    const v = verified.get(e.id);
+    if (!v || v.evidenceUrl !== e.evidenceUrl) continue;
+    const where = domainOf(v.evidenceUrl);
+    add(`${nameOf(v.from)} and ${nameOf(v.to)}: ${RELATION_LABEL[v.relation]}${where ? ` (${where})` : ""}`, v.evidenceUrl);
+  }
+  for (const sp of snap.places?.shared ?? []) {
+    if (sp.personId === dId && sp.urls[0]) add(`${nameOf("a")} and ${nameOf(dId)}: both ${PREP[sp.place.type]} ${sp.place.name}`, sp.urls[0]);
+  }
+  const handle = n?.handles[0] ?? snap.people.a?.handles[0];
+  const storeUrl = storefrontUrl([...snap.profile.links, ...(n?.bookingUrl ? [n.bookingUrl] : []), ...(n?.offers ?? []).flatMap(o => (o.url ? [o.url] : []))]);
+  return {
+    name: snap.profile.name,
+    ...(handle ? { handle } : {}),
+    ...(n?.bookingUrl ? { bookingUrl: n.bookingUrl } : {}),
+    ...(storeUrl ? { storeUrl } : {}),
+    ...(n?.offers?.length ? { offers: topOffers(n.offers) } : {}),
+    ...(n?.audience?.trim() ? { audience: n.audience.trim() } : {}),
+    ...(n?.platforms?.length ? { platforms: n.platforms } : {}),
+    proof: proof.slice(0, MAX_PROOF),
+  };
+}
+
 // ---- Freezing a card ----
 
 const snapOf = (runId: string): RunSnapshot | undefined => registry.get(runId)?.snap ?? loadSnapshot(runId);
@@ -81,6 +125,7 @@ export function freezePayload(snap: RunSnapshot, pathId: string): CardPayload | 
     toD: m.toD,
     talkingPointsWithD: m.talkingPoints.withD,
     ...(m.toB ? { toB: m.toB } : {}),
+    creator: creatorOf(snap, p),
   };
 }
 
@@ -135,6 +180,7 @@ function toPublic(row: CardRow, bridge: boolean): PublicCard {
     bridge,
     ...(v ? { vouch: { level: v.level, hasAudio: !!v.audio_path, at: v.created_at } } : {}),
     ...(row.accepted_at ? { acceptedAt: row.accepted_at } : {}),
+    ...(p.creator ? { creator: p.creator } : {}),
   };
 }
 

@@ -11,6 +11,7 @@ import { placeIsTheirs, placeKey, placeOnPage, samePlace, sharedPlaces, toPlaceT
 import { orbitPrompt, toRelation, type OrbitOut } from "../prompts/orbit";
 import type { Queue } from "../queue";
 import type { RunHandle } from "../registry";
+import { canonicalEdge, edgeKey } from "../graph";
 import { edgeConfidence } from "../score";
 import { canonicalUrl } from "../search";
 import type { AuthorMatch, Edge, Page, Person, Place, Ring } from "../types";
@@ -374,12 +375,16 @@ function refOfPerson(ctx: StepCtx, pid: string, mention: NameRef): NameRef {
   return p ? { name: mention.name, aliases: [...mention.aliases, p.name, ...p.aliases, ...p.handles] } : mention;
 }
 
+// One record per link (05 § People index → Edge dedupe): the same quote under www. and not, or
+// as guest_of one way and hosted the other, is a repeat. A repeat with higher confidence
+// replaces the stored fields in place (the id other records point at stays); either way it
+// returns undefined, so no second person.near or edge.added goes out.
 function storeEdge(ctx: StepCtx, from: string, to: string, relation: string, page: Page, quote: string, foundVia: string[], authorMatch?: AuthorMatch): Edge | undefined {
   const id = edgeId(from, to, page.url, quote);
   if (ctx.snap.edges.some(e => e.id === id)) return undefined;
   const rel = toRelation(relation);
   const edge: Edge = {
-    id, from, to, relation: rel,
+    id, ...canonicalEdge({ from, to, relation: rel }),
     evidenceUrl: page.url, evidenceQuote: quote.trim(),
     evidenceVia: page.via === "snippet" ? "snippet" : "page",
     pageDate: page.date,
@@ -387,6 +392,12 @@ function storeEdge(ctx: StepCtx, from: string, to: string, relation: string, pag
     foundVia: [...foundVia],
     ...(authorMatch ? { authorMatch } : {}),
   };
+  const key = edgeKey(edge);
+  const have = ctx.snap.edges.find(e => edgeKey(e) === key);
+  if (have) {
+    if (edge.confidence > have.confidence) Object.assign(have, { ...edge, id: have.id, foundVia: [...new Set([...have.foundVia, ...foundVia])] });
+    return undefined;
+  }
   ctx.snap.edges.push(edge);
   ctx.bumpStats({ edgesVerified: 1 });
   return edge;

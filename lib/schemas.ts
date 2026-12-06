@@ -159,6 +159,15 @@ export const RunStatsSchema = z.object({
   people: z.number().int().min(0), ms: z.number().min(0),
 }).strict();
 
+export const OfferKindSchema = z.enum(["digital product", "coaching", "course", "community", "membership", "event", "freebie"]);
+
+export const CardCreatorSchema = z.object({
+  name: z.string(), handle: z.string().optional(), bookingUrl: z.string().optional(), storeUrl: z.string().optional(),
+  offers: z.array(z.object({ title: z.string(), kind: OfferKindSchema, price: z.string().optional() }).strict()).max(3).optional(),
+  audience: z.string().optional(), platforms: z.array(z.string()).optional(),
+  proof: z.array(z.object({ label: z.string(), url: z.string() }).strict()),
+}).strict();
+
 export const PublicCardSchema = z.object({
   id: z.string().min(1), rung: z.enum(["found", "confirmed", "vouched", "accepted"]), createdAt: z.number(),
   a: z.object({ name: z.string(), about: z.string(), bookingUrl: z.string().optional() }).strict(),
@@ -170,6 +179,7 @@ export const PublicCardSchema = z.object({
   bridge: z.boolean(),
   vouch: z.object({ level: VouchLevelSchema, hasAudio: z.boolean(), at: z.number() }).strict().optional(),
   acceptedAt: z.number().optional(),
+  creator: CardCreatorSchema.optional(),
 }).strict();
 
 // ---- Events ----
@@ -223,6 +233,7 @@ export type _ContractChecks = [
   Assert<Equals<z.infer<typeof FallbackSchema>, T.Fallback>>,
   Assert<Equals<z.infer<typeof RunStatsSchema>, T.RunStats>>,
   Assert<Equals<z.infer<typeof PublicCardSchema>, T.PublicCard>>,
+  Assert<Equals<z.infer<typeof CardCreatorSchema>, T.CardCreator>>,
   Assert<Equals<z.infer<typeof DebugInfoSchema>, DebugInfo>>,
   Assert<Mutual<z.infer<typeof RunEventSchema>, RunEvent>>,
   Assert<Equals<z.infer<typeof ProfileSchema>, T.Profile>>,

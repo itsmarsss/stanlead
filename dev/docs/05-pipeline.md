@@ -255,6 +255,7 @@ type Page = {
   url: string; title: string; text: string; date: string | "unknown";
   domain: string; via: "direct" | "jina" | "snippet";
   links: string[];          // absolute hrefs from the raw DOM (first 200); used by the link-in-bio pivot
+  ownText?: string;         // whole body text with every short line; only with { keepShort: true } (step 1, A's own pages)
 };
 export async function fetchPage(url: string, fallbackSnippet?: string, signal?: AbortSignal): Promise<Page | null>
 ```
@@ -269,6 +270,7 @@ export async function fetchPage(url: string, fallbackSnippet?: string, signal?: 
 8. **Per-page deadline: 10 s.** If neither has a good body by then, both are aborted and the read goes to step 9. The read also resolves `null` at once when `signal` aborts, even if a request ignores its signal, so a slow host never holds a page slot or the step.
 9. **Last resort:** if `fallbackSnippet` has at least 200 characters, use it with `via: "snippet"`.
 10. **Clean:** collapse whitespace; remove boilerplate (lines under 25 characters that repeat 3 or more times); cap at **12,000 characters**. For longer pages, keep the first 8,000 plus a 4,000-character window around the first mention of a focal name (pass `focal?: string[]` in options).
+   - **`keepShort` (A's own pages, step 1 only):** the page also gets `ownText`, the whole body text (not Readability's article) cleaned without dropping short lines; for a Jina body it is the same markdown. Readability keeps a Stan Store's product grid and drops the bio above it, and a creator's short lines are writing, not a menu. `text` is identical with or without the flag, so every other step and the eval see the same page. Same cache entry: a cached page without `ownText` is read again for `keepShort` and cached with both.
 11. **Cache** the page. Cache failures (including a deadline with no snippet) as `{ failed: true }` for **1 hour only**, and a snippet stand-in for 1 hour too, so the real page is retried. A read cut short by `signal` (step timeout, Find my path) is not cached at all.
 
 ---
@@ -374,7 +376,7 @@ Every rejection is pushed to `snap.rejected` and counted in `stats.edgesRejected
 2. **Link-in-bio pivot:** if a link is on a link-in-bio domain (`stan.store`, `linktr.ee`, `beacons.ai`, `bio.link`, `lnk.bio`, `solo.to`, `hoo.be`), also read its `links` and treat the social profiles it points to as A's.
 3. **Handles from URLs** (code, not the LLM): `instagram.com/<h>`, `tiktok.com/@<h>`, `youtube.com/@<h>`, `x.com/<h>`, `twitter.com/<h>`, `threads.net/@<h>`, `twitch.tv/<h>`, `github.com/<h>`, `<h>.substack.com`, `stan.store/<h>`, `linktr.ee/<h>`. Skip reserved paths (`p`, `reel`, `reels`, `explore`, `watch`, `channel`, `c`, `user`, `home`, `share`, `intent`, `hashtag`). Store as `@h`.
 4. **Booking URL:** A's first `stan.store/<h>` link, else the first `calendly.com` or `cal.com` link, else none. This is the "Book a call" button on the Path Card.
-4b. **Stan Store offers (D44):** when one of A's links, or a link on A's link-in-bio page, is a `stan.store/<h>` storefront, read that page too (if it isn't one of A's links, it is fetched after the link-in-bio page with a 3 s budget, so the profile call still answers inside 8 s). `parseStorefront` (`lib/handles.ts`, pure) reads it in code. fetchPage keeps text and links, not HTML, so the parse works on those: every product card links to `stan.store/<h>/p/<slug>`, and the slug is the title as first written (lower case, letters and digits, `-` for spaces, sometimes a random suffix like `-fx59873h`). Code finds each slug's letters in the page text and takes the exact text span (the whole line, when fetchPage kept the card on its own line) as the title. A card whose slug was renamed is found by layout instead: a line of prices with its title one line up, or two lines up when the line between (the description) is longer. The price is the first of the run of prices that ends the card (`$17$27`: sale, then regular; a "$20,000 PER MONTH" in the description is not it). The kind (`digital product | coaching | course | community | membership | event | freebie`) comes from keywords in the title, then the description. The display name comes from the page title (`Name (@h) | Stan`) and becomes an alias when it differs from A's name. Template cards ("Get My [Template/eBook/Course] Now!") are skipped. At most 8 offers, in page order, but the first of each kind always makes it.
+4b. **Stan Store offers (D44):** when one of A's links, or a link on A's link-in-bio page, is a `stan.store/<h>` storefront, read that page too (if it isn't one of A's links, it is fetched after the link-in-bio page with a 3 s budget, so the profile call still answers inside 8 s). `parseStorefront` (`lib/handles.ts`, pure) reads it in code. fetchPage keeps text and links, not HTML, so the parse works on those: every product card links to `stan.store/<h>/p/<slug>`, and the slug is the title as first written (lower case, letters and digits, `-` for spaces, sometimes a random suffix like `-fx59873h`). Code finds each slug's letters in the page text and takes the exact text span (the whole line, when fetchPage kept the card on its own line) as the title. A card whose slug was renamed is found by layout instead: a line of prices with its title one line up, or two lines up when the line between (the description) is longer. The price is the first of the run of prices that ends the card (`$17$27`: sale, then regular; a "$20,000 PER MONTH" in the description is not it). The kind (`digital product | coaching | course | community | membership | event | freebie`) comes from keywords in the title, then the description. The display name comes from the page title (`Name (@h) | Stan`) and becomes an alias when it differs from A's name. Template cards ("Get My [Template/eBook/Course] Now!") are skipped. At most 8 offers, in page order, but the first of each kind always makes it. The offers and audience also reach the Path Card's media kit (`creator`, D45).
    - **Nothing invented:** before anything is stored, `offersOnPages` keeps an offer only if its title is in one of A's page texts (case and spacing aside), and its price only if that page shows it. Offers code read are written to `normalized.offers` right away, before the model call.
    - The profile prompt (below) gets the store's offers and asks for **missed offers** (up to 5, copied verbatim) and **`audience`**, one line on who the offers are for. These lines are added only when there is a Stan Store; otherwise the prompt is byte-for-byte what it was. The model's offers go through the same substring check and are merged after code's (duplicates by title dropped).
 5. One fast-model call (`prompts/profile.ts`):
@@ -407,9 +409,17 @@ Use only what the pages and the user's words say. Leave unknown fields empty.
 The four world fields (D39) are optional in the schema, so an older reply still parses. They feed lead affinity (Step 4 → Lead affinity).
 
 6. Run `verifyQuote` on each style sample against its page; drop the ones that fail. Only A's real writing is used as a style example.
+6b. **Writing samples from code (D38 follow-up).** Your voice only works with samples, and the model alone often found none: a store's bio is dropped by Readability and Instagram or YouTube pages are JS shells. Step 1 reads A's links and the store with `keepShort` and takes, in code (`lib/handles.ts`, pure), from `ownText`:
+   - **Stan Store** (`storeSamples`): the bio (the line under the display name) and every other block's description, in any person: it is the creator's own copy. Titles, prices, the display name, lines written twice (each button is) and Stan's template text are skipped.
+   - **A's other pages** (`firstPersonPassages`): passages of 1–3 whole sentences from one line, in the first person ("I", "my", "we", "our" and contractions; "US" in capitals isn't "us").
+   - **A's newsletter** (`newsletterIndex`, `postLinks`): when A's own URLs include `<h>.substack.com`, a `*.beehiiv.com` publication or a Medium profile, the first 2 posts of that publication, from post links A gave or else from its post list (`<h>.substack.com/archive`, one extra read; a Substack home shows a subscribe page with no post links). Posts are read the default way (Readability keeps the post, not the comments) with a 2.5 s cap each, alongside the profile call, and stop with the step; first-person passages from what arrived are used. Another publication's posts (a Substack recommendation) never count.
+   - Every candidate must be 40–400 characters with 5+ words and no boilerplate (cookies, privacy, terms, "all rights reserved", ©, sign in/up, "powered by", Stan's footer), no link or email, no menu (`a | b | c`), and no other voice (double quotes, "says"/"said": a testimonial is someone else talking).
+   - **Selection** (`pickStyleSamples`): first-person samples first (the model's verified picks ahead of code's), then the store copy; duplicates dropped (one inside another counts); at most 4 per page and **8 in all**. Each sample keeps its page in `normalized.styleSampleSources` (`{ url, kind: "bio" | "offer" | "post" | "page" }`, same order), so the UI can say "learned from your Stan bio".
+   - **Only A's own pages:** A's links, the pages A's link-in-bio pages point to, and posts of A's own newsletter. A Substack linked from any other page is never read. Bluesky profiles give no text through `fetchPage` (a JS app; null live), so they add nothing; a YouTube channel adds its first-person lines only when it is one of A's links and its text has them. LinkedIn is never fetched (rule 6) and step 1 makes no search call, so LinkedIn adds nothing.
+   - Code's samples are written with the handles before the model call, so a failed or slow model still leaves samples.
 When there is a Stan Store, the prompt also lists `OFFERS ALREADY READ FROM THEIR STAN STORE:` (one `- title (kind, price)` per line) after the pages, and the JSON ends with `"audience": "one line, <= 20 words: who their offers are for"` and `"offers": [up to 5 products or services on their store that are NOT listed above, paid ones first: {"title","kind","price"}]`. `kind` is a plain string in the schema (code maps an unknown one by keywords), so an odd kind can't fail the whole reply.
 
-7. Write `snap.normalized = { aboutA, goal, aliases, handles, orgs, isCreator, styleSamples, bookingUrl, schools?, locations?, platforms?, topics?, offers?, audience? }`. Seed the people index with A (name, aliases, handles).
+7. Write `snap.normalized = { aboutA, goal, aliases, handles, orgs, isCreator, styleSamples, styleSampleSources?, bookingUrl, schools?, locations?, platforms?, topics?, offers?, audience? }`. Seed the people index with A (name, aliases, handles).
    - **Store fields (D44, optional, additive):** `offers: { title, kind, price?, url? }[]` (url is the product page when its slug matches) and `audience` (first line of the model's answer, at most 200 characters). Written only when there is a Stan Store and they're non-empty.
    - **World fields (D39, optional, additive):** `schools`, `locations` and `topics` (at most 5) from the model; `platforms` is the model's list merged with the platforms read in code from the hosts of A's own links (`platformsFromUrls`: youtube.com / youtu.be → YouTube, tiktok.com, instagram.com, twitch.tv, substack.com, x.com / twitter.com → X, github.com, medium.com). Each field is written only when non-empty.
 
@@ -698,7 +708,8 @@ Low-cost research on A's own public footprint. **It only suggests.** A path exis
 Bridge remembers who each user taps, so a later run (any goal) starts from what they already told it. This is A's own data (D29): labelled as theirs, never public evidence, never a path by itself (rule 2), never invented (rule 3). `lib/memory.ts`; the hooks in `lib/runner.ts` are `withMemory` (in `createRun` / `createReplay`) and one `rememberTap` line in `applyKnow`.
 
 - **Owner:** `snap.ownerKey` (additive). Text Bridge: the sender handle, `sms:+15551234567` (or `sms:` + a lowercased iMessage email). Web: the first link as `web:` + lowercased host (no `www.`) + path (no query, no trailing slash), else `name:` + `normName` when it has 2+ tokens; otherwise no memory. The web key is a claim, not a login: anyone who enters the same first link or full name reads that owner's remembered names (never the notes).
-- **Write:** every tap through `applyKnow` (the web, the Text Bridge numbers, the know-name booster) upserts `known_people` with the name, org, closeness, the voice note and `source` (`tap`, or `text` for an `sms:` owner). An untap or "I don't know them" forgets that person. A replay run (`sourceRunId`) never refreshes a row already remembered; it can only add someone new. At most 500 people per owner, the least recently seen dropped first.
+- **Write:** every tap through `applyKnow` (the web, the Text Bridge numbers, the know-name booster) upserts `known_people` with the name, org, closeness, the voice note and `source` (`tap`, or `text` for an `sms:` owner). An untap or "I don't know them" forgets that person: every row that is them (`rowFor`), whatever org each row has.
+- **One row per person (D43 follow-up):** the org is the volatile part of a person key (live, Dec 6: Frank was `frank spadafora` after one run and `frank spadafora@in good company podcast` after the next, 4 rows for 2 people). So `personKeyFor(p, rows)` reuses the key of the owner's existing row for the same person (`rowFor`: the same `normName`, orgs that agree, earliest `first_seen` first; an org-less name that fits rows at two different orgs only reuses an org-less row). When several rows are one person they collapse into the first one's key (`collapseRows`: earliest `first_seen`, latest `last_seen`, max closeness, the newest org and note), and a refreshing tap records an org the row lacked. A replay run (`sourceRunId`) never refreshes a row already remembered; it can only add someone new. At most 500 people per owner, the least recently seen dropped first.
 - **Read:** `watchMemory` recalls the owner's people once and, for every `target.found` / `person.near` during phase 1, matches them (`matchKnown`: the exact `normName` of a name or alias, 2+ tokens, and the org must match when both sides have one, so a namesake at another org never matches). A match emits `person.suggested` (on a microtask, after the event that introduced the person) with an A–person edge `evidenceVia: "memory"`, `evidenceUrl: ""`, quote "You told Bridge you know Jordan Park (Sun Dec 6), know well". The edge id starts `mem_`; it is **not** added to `snap.edges`, so it can't become a path receipt, reach a Path Card or a prompt, and it never counts in `edgesVerified`. The chip glows; the user still taps (a fresh tap overrides the remembered closeness).
 - **Replays:** a replay drops the source run's memory suggestions (events and `snap.suggested`) and recalls its own owner's, so one sender's memory never shows in another's replay.
 - **Off and delete:** `MEMORY=0` turns reads and writes off (the eval sets it: its taps are scripted). `forget(ownerKey)` deletes an owner's rows (or one person's); it works with memory off.
@@ -706,7 +717,7 @@ Bridge remembers who each user taps, so a later run (any goal) starts from what 
 ### Stats and research.done
 
 - `ctx.bumpStats` keeps `{ pagesRead, edgesVerified, edgesRejected, people, ms }` and emits `stats` at most every 500 ms. These drive the honesty counter, so they must be exact (D43). `pagesRead` and `ms` are counters; the other three are **recomputed from the snapshot** on every bump and before `research.done` (`exactCounts` in `lib/graph.ts`), so a duplicate edge or a merge can never inflate them:
-  - **`edgesVerified`** = distinct (unordered pair of person ids, relation, evidence url) over `snap.edges` whose `evidenceVia` is `page` or `snippet`, after merges. Two quotes for one link on one page are one link; the same pair on another page, or with another relation, is another. Imported and screenshot edges are A's own data, not quote-checked, so they don't count. A-side edges do.
+  - **`edgesVerified`** = distinct (unordered pair of person ids, canonical relation, `edgeUrlKey` of the evidence url) over `snap.edges` whose `evidenceVia` is `page` or `snippet`, after merges (`edgeKey` without the quote). Two quotes for one link on one page are one link, and so are `guest_of(A→B)` and `hosted(B→A)`, or one page with and without `www.`; the same pair on another page, or with another relation, is another. Imported and screenshot edges are A's own data, not quote-checked, so they don't count. A-side edges do.
   - **`edgesRejected`** = distinct (focal id, `normName` of the candidate, url) in `snap.rejected`: one candidate rejected twice on one page is one rejection.
   - **`people`** = distinct person ids in any `snap.near[dId]` (either ring), excluding A and every target.
 - **End:** when the queue is empty and nothing is in flight (often well inside the budget), or at the drain 3 s before the 40 s timeout: stop scheduling, let in-flight work finish, abort it at 40 s (Step 4 → When the step ends). The runner then emits `research.done`.
@@ -725,12 +736,13 @@ export class PeopleIndex {
   seed(s: Seed): void;                     // A in step 1, each D in step 3
   add(m: Mention): { id: string; isNew: boolean; merged?: { into: string; from: string[] } };
   get(id: string): Person | undefined;
-  finalPass(): { into: string; from: string[] }[];   // initials merges, run in step 6
+  finalPass(): { into: string; from: string[] }[];   // rule 2b/2c over everyone, then initials merges; run in step 6
 }
 export function indexFor(h: RunHandle): PeopleIndex;   // one index per run (WeakMap), rebuilt from the snapshot after a restart
 export function applyMerge(snap: RunSnapshot, into: string, from: string[]): void;   // remaps edges, near, aLinked, suggested, knows, notes, hooks, places, targets, focusD
 export function samePerson(p: Person, q: Person): boolean;   // rule 2b (D43)
 export function sameOrg(a?: string, b?: string): boolean;   // "Tiller" = "Tiller Digital" = "TillerDigital"
+export function compatible(p: Person, q: Person): boolean;   // rule 2c: same full name, orgs don't contradict
 ```
 
 **A's person id is always `"a"`** (stored in `snap.people.a` with A's name, aliases and handles), and each D is in `snap.targets`, so `indexFor` can rebuild every seed from the snapshot.
@@ -743,13 +755,18 @@ export function sameOrg(a?: string, b?: string): boolean;   // "Tiller" = "Tille
 1. **Handle** equals a known person's handle → that person.
 2. **`normName` and `normOrg`** both known and equal → that person.
 2b. **Same person, other spelling of the org (D43):** `samePerson` — the same `normName` with at least two words, plus one tie: the orgs match by `sameOrg` (equal after `normOrg`, equal ignoring spaces, or one's words start the other's: "Tiller" ⊂ "Tiller Digital", but not "Digital" vs "Tiller Digital" or "Meta" vs "Metabase"), a shared url or handle, or one's headline naming the other's org as a phrase ("Partner, Tiller Digital"). A seed wins when several fit. **A namesake at an unrelated org with none of these ties never matches.**
-3. **`normName` equal**, the org unknown on at least one side, and exactly one existing person with that name → that person.
+2c. **One side has no org (D43 follow-up):** `compatible` — the same full name, and the org-less side's headline doesn't name another org ("Sales lead at Acme Foods" never joins In Good Company's Frank). That person, unless the name fits people at two different orgs: then only an org-less one, else a new person (namesakes stay apart).
+3. **`normName` equal** for a **one-word** name, the org unknown on at least one side, and exactly one existing person with that name → that person.
 4. **Seeds** (A and each D): any alias or handle match → the seed, unless the seed has a known org and the mention has a known org that isn't `sameOrg`.
-5. Otherwise a **new person**: `id = slug(name) + "@" + slug(org || "x")`, with `-2`, `-3` on collisions.
+5. Otherwise a **new person**: `id = slug(name)` for the first person with that name; a namesake (a second person with the same name) gets `slug(name) + "@" + slug(org || "x")`, then `-2`, `-3` on collisions.
 
-When a mention adds a handle that links two existing people, merge them. After every mention that resolves to an existing person, what it added (an org, a headline, a url) is checked against every other person with the same full name: each that passes `samePerson` is merged in too (two seeds never merge). The one with more evidence (or the seed) is kept, `add` returns `merged: { into, from }` with every id that went away, and the caller (`addMention`) runs `applyMerge` (edges, near, aLinked, suggested, knows, notes, hooks, places, targets, focusD) and emits `people.merged`. Live run, Dec 5: "Brandon Nickerson" at Tiller and at Tiller Digital stayed two people because both orgs were known and different; rule 2b fixes that.
+**Ids are stable (D43 follow-up).** An id never depends on which mention came first or whether it carried an org: live (Dec 6), the same Frank was `frank-spadafora@x` in one run and `frank-spadafora@in-good-company-podcast` in the next because the org came from an uncached model call. A person keeps the id they were created with; an org found later is recorded on them (of two spellings of one org, the fuller one: "Tiller Digital" over "Tiller", except on a seed), and only a `people.merged` remap ever changes an id. Shuffled arrival of the same mentions gives the same people, ids and orgs (unit test over every order of the live mentions). Only a true namesake's suffix depends on which of the two arrived second.
 
-**`finalPass()`** (step 6): "Maya L." merges into "Maya Lee" when the first name matches, the initial matches the last name, the org matches, and there's exactly one such person.
+When a mention adds a handle that links two existing people, merge them. After every mention that resolves to an existing person, what it added (an org, a headline, a url) is checked against every other person with the same full name: each that passes `samePerson` is merged in too, and so is an org-less one that is `compatible` and not also compatible with a namesake at a different org (`frank-spadafora@x` into `frank-spadafora@in-good-company-podcast`; two seeds never merge). The one with more evidence (or the seed) is kept, `add` returns `merged: { into, from }` with every id that went away, and the caller (`addMention`) runs `applyMerge` (edges, near, aLinked, suggested, knows, notes, hooks, places, targets, focusD) and emits `people.merged`. Live run, Dec 5: "Brandon Nickerson" at Tiller and at Tiller Digital stayed two people because both orgs were known and different; rule 2b fixes that.
+
+**`finalPass()`** (step 6): first the same rule 2b/2c check over every person, so two ids for one person merge even when no later mention tied them (step 6 emits `people.merged`); then "Maya L." merges into "Maya Lee" when the first name matches, the initial matches the last name, the org matches, and there's exactly one such person.
+
+**Edge dedupe (D43 follow-up).** One link from one page is stored once. `storeEdge` (`lib/steps/extract.ts`) keys each edge with `edgeKey` (`lib/graph.ts`): the **unordered pair**, the **canonical relation**, the evidence url as `edgeUrlKey` (`canonicalUrl` from `lib/search.ts`, plus a lowercase host without `www.`), and the **normalised quote** (lowercase, accents and punctuation dropped). Inverse relations are one edge: the table `INVERSE` maps `guest_of` → `hosted`, and `canonicalEdge` stores `guest_of(A→B)` as `hosted(B→A)` (the only directional pair `Relation` has; the others keep their direction). A repeat with higher confidence replaces the stored fields in place (the id stays, since `aLinked` and sent events point at it); either way it returns nothing, so no second `person.near` or `edge.added` goes out. `buildGraph` uses `dedupeEdges` too, so an older snapshot's duplicate can't show twice as a receipt. Live (Dec 6, c2/c3): one LinkedIn quote was stored four times for two people (under `linkedin.com` and `www.linkedin.com`, as `guest_of` and as `hosted`), and the counter said 4.
 
 Unit tests: [07 § Unit tests](07-cache-ops-testing.md#unit-tests-vitest).
 
@@ -820,7 +837,7 @@ For every edge, name both people in its "between" and use its "verb" ...
 End with the weakest link in one clause, from "weakest", in plain words.
 Plain words only: never write "org evidence", "edge", "route", "direct", "path", "ring", "orbit".
 Return JSON {"why":[{"pathId","text"}]}
-PATHS: {pathId, kind, nodes with name/role/org, edges with between + relation + verb + quote, orgEvidence, sharedContext, weakest}[]
+PATHS: {pathId, kind, nodes with name/role/org, edges with between + relation + verb + quote, orgEvidence, sharedContext, weakest, weakOrg?}[]
 ```
 
    If the call fails or times out, or a text is over 45 words or uses internal vocabulary (`jargonIn` in `lib/messages.lint.ts`), use a template: `"{B} {relation phrase A–B} and {relation phrase B–D} {D}."`.
@@ -829,7 +846,7 @@ PATHS: {pathId, kind, nodes with name/role/org, edges with between + relation + 
 **Weakest-link label:**
 - A → B: `"You → {B}: you know them well"` / `"…a bit"`
 - B → D: `"{B} → {D}: {relation phrase} ({domain})"`
-- Company: `"{B} works at {org}"`
+- Company: `"{B} works at {org}"`; at a university or very large org (D46): `"{B} and {D} are both at {org}, a large organisation"`
 
 ---
 
@@ -878,7 +895,23 @@ Pure functions. The worked example below is the unit test.
 | A → B (tapped) | final closeness 3 → 1.0, 2 → 0.7, 1 → 0.45 |
 | A → D (known path, tapped) | same as A → B |
 | B → D (public evidence) | 1 − ∏(1 − confidenceᵢ) over every edge between the pair, capped at 0.95 |
-| B → D (company) | fixed at 0.35 |
+| B → D (company) | depends on the org (D46), see below |
+
+**Company-link weights (D46).** A shared org is good evidence at a normal company and weak evidence at a university, hospital, government or very large company, so `companyLink(B, D, people, dSourceUrl)` decides it in code (the model never ranks):
+
+| Shared org | B → D strength | `weakOrg` |
+|---|---|---|
+| Normal company (Glow Recipe, Tiller Digital) | **0.35** (`COMPANY_LINK`) | no |
+| Very large org, but B's org evidence is the very page D was found on (a lab's `/team` page) | **0.35**: same team | no |
+| Very large org (`BIG_ORG_LINK`) | **0.12** | yes |
+| Very large org, and the two headlines name different departments, faculties or labs (`OTHER_UNIT_LINK`) | **0.06** | yes |
+| A verified B–D edge exists | the edge's strength; the org link is only a floor (`max`, never added) | no |
+
+- **Very large** (`isBigOrg`): the org's words include university, college, school, institute, hospital, health, government, ministry, "city of", bank, group, holdings, metropolitan or area; or the run has seen more than 12 people (`BIG_ORG_PEOPLE`, not counting A) whose `normOrg` matches. A suffix like "Inc" says nothing about size, so a big company is caught by the count.
+- **Units** (`unitsIn`): "Department / Faculty / School / Division / Centre / Institute / Program of|for X" and "X Lab" (not "Lab Manager"), folded ("Röst Lab" = "rost lab"). Different = both headlines name at least one unit and they share none. One side naming none stays 0.12.
+- **Team page:** pages are compared by host + path (no `www.`, query or trailing slash); linkedin.com never counts, since everyone has a page there. The org ring from Morris's `/team` page makes Marinella → Morris a team link, not a university link.
+- **No double counting:** a pair with a verified edge only makes a direct path (`findPaths`), whose B → D strength is `max(publicStrength(edges), companyLink)` when they also share an org. So a direct path never rates below the company path it replaces, and sharing an org adds nothing to a strong edge.
+- **Labels and why:** a `weakOrg` company path's weakest link reads `"{B} and {D} are both at {org}, a large organisation"` (not "works at"), the template why says they are "both at {org}, though maybe not on the same team", and the why prompt's input carries `weakOrg: true` (additive) so the text never implies they work together.
 
 ### Path score
 
@@ -903,7 +936,7 @@ export function recency(date: string | "unknown", now = new Date()): number {
 }
 export const edgeConfidence = (rel: Relation, date: string | "unknown") => RELATION_WEIGHT[rel] * recency(date);
 export const publicStrength = (edges: Edge[]) => Math.min(.95, 1 - edges.reduce((acc, e) => acc * (1 - e.confidence), 1));
-export const COMPANY_LINK = .35;
+export const COMPANY_LINK = .35, BIG_ORG_LINK = .12, OTHER_UNIT_LINK = .06;   // companyLink(), D46
 export const closenessStrength = (c: 1 | 2 | 3) => ({ 3: 1, 2: .7, 1: .45 } as const)[c];
 export const finalCloseness = (k: Know, n?: ParsedNote) => Math.max(1, Math.min(3, k.closeness + (n?.closenessAdjust ?? 0))) as 1 | 2 | 3;
 
@@ -939,6 +972,8 @@ export function pickTop(paths: Path[], n = 5): Path[] {
 | A → Jordan → Maya | 0.94 | 1.0 (know well), 0.91 (panel 0.80 + older campaign 0.56) | 0.91 | **0.86** |
 | A → Sam → Dev | 0.88 | 0.7 (know a bit), 0.80 (podcast guest) | 0.70 | **0.62** |
 | A → Priya → Maya (company) | 0.94 | 1.0, 0.35 (works at Glow Recipe) | 0.35 | **0.33** |
+| A → Marinella → Röst (company, d2) | 0.8 | 1.0, 0.12 (both at University of Toronto) | 0.12 | **0.10** |
+| A → Marinella → Morris (same team page, d2) | 0.6 | 1.0, 0.35 (Morris's `/team` page) | 0.35 | **0.21** |
 
 Check: Jordan → Maya = 1 − (1 − 0.80)(1 − 0.56) = 0.912. The older campaign is `sponsored` 0.70 × recency 0.8 = 0.56.
 
@@ -994,7 +1029,7 @@ Each hook is shown with its date and tense: a date written in the hook's text ("
 
 ### Voice style card (`prompts/styleCard.ts`, fast, temperature 0)
 
-Once per run, when A has writing samples (step 1 keeps only passages verified on A's own pages), one fast call turns them into a style card: `{ sentenceLength, formality, greeting, signOff, emoji, punctuation, phrases }`. Phrases are kept only if they appear in the samples (at most 3). The card is stored in `snap.normalized.styleCard` (additive), the three paths written in parallel share one call, and step 7 runs it alongside the hooks. Raw samples alone gave Your voice and Generic near-identical text in a live check; the card names the habits the writer has to copy (no greeting, commas only, "tell you the truth").
+Once per run, when A has writing samples (step 1 keeps only passages verified on A's own pages: the model's picks plus, since the D38 follow-up, the Stan Store bio and descriptions, first-person lines and A's newsletter posts read in code), one fast call turns them into a style card: `{ sentenceLength, formality, greeting, signOff, emoji, punctuation, phrases }`. Phrases are kept only if they appear in the samples (at most 3). The card is stored in `snap.normalized.styleCard` (additive), the three paths written in parallel share one call, and step 7 runs it alongside the hooks. Raw samples alone gave Your voice and Generic near-identical text in a live check; the card names the habits the writer has to copy (no greeting, commas only, "tell you the truth").
 
 ### After generation
 

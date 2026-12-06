@@ -40,7 +40,7 @@ The code is done (`MESSAGING=bluebubbles`). This is everything a person does at 
      -d '{"type":"new-message","data":{"guid":"smoke-'$(date +%s)'","text":"new","isFromMe":false,"handle":{"address":"+1YOURNUMBER"}}}'
    ```
 
-   Expect `{"ok":true,"handled":true}` and, within a few seconds, "Fresh start. What do you want to make happen?…" on your phone. A wrong secret returns 403.
+   Expect `{"ok":true,"handled":true}` and, within a few seconds, "Fresh start. What do you want to land: a brand deal, a podcast slot, a collab?…" on your phone. A wrong secret returns 403.
 
 3. **The real round trip:** from an iPhone, text the Bridge Apple ID a goal, answer the profile question, reply with numbers, and check the Path Card link opens on the phone. Record it (60 s, for #34). Then text the same thing twice fast and check you get one reply per text, not two.
 

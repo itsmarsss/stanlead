@@ -12,6 +12,16 @@ Draft for #33, refreshed after the Sun Dec 6 build (D37–D43, live smoke 2). Su
 
 ---
 
+## What makes us different (say these, in this order, if nothing else lands)
+
+1. **Proof, not plausibility.** Every link is quote-checked against its source; the rejected count is on screen. "We threw out most of the links our own model proposed."
+2. **It works live.** Four live rounds overnight, a preflight doctor, deterministic targets on a warm cache, a fallback chain.
+3. **The judge participates.** They text Bridge from their own phone and get a path back.
+4. **Built on Stan.** Her Stan Store is the input; the Path Card is her media kit.
+5. **Recognition, not import.** We never ask for contacts; she recognises people in the orbit.
+
+Voice input and written-for-you messages are not on this list on purpose: everyone has them.
+
 ## Setup (before you start talking)
 
 - Tab 1: `https://[HOST]/?demo=demo`. The pinned run (`--pin demo`, on the hosted DB). The profile is pre-filled with [CREATOR]'s Stan link, the goal field is empty, and the typing suggestion is running.
@@ -42,7 +52,9 @@ Draft for #33, refreshed after the Sun Dec 6 build (D37–D43, live smoke 2). Su
 
 **Screen:** the phone with [the reply from [TARGET]]. If there's no reply by Sun 2 PM, show the ask that was sent and [BRIDGE]'s vouch instead (#24 Gotchas).
 
-> "Last night we used what we built to reach [TARGET], someone we had no way to contact. This is [her/his] reply. [or: This is the ask we sent, and [BRIDGE]'s vouch.]"
+> "Last night we used what we built to reach [TARGET], someone we had no way to contact. This is the reply. [or: This is the ask we sent, and [BRIDGE]'s vouch.] Every link behind it was checked against the page it came from, and you'll watch Bridge throw out the ones it couldn't prove."
+
+**Why this hook:** every team in the room has voice input and model-written messages; by the third demo the judges are numb to both. What they will not see elsewhere is proof. Lead with the reply and the rejected links, not the mic.
 
 ### 0:15 · Problem, for a creator (15 s)
 
@@ -112,7 +124,9 @@ Source: D39 (shared places: each place quote passes `verifyQuote`, names the pla
 2. Flip to **Generic**. The greeting and "Thanks, [CREATOR]" sign-off come back. Flip back to **Your voice**.
 3. Click **Opener for [TARGET]**. Point at its length.
 
-> "This is in her voice. Bridge built a style card from her own writing: she never opens with 'Hi' or signs off, so neither does this. Generic does. The opener to the brand is under 60 words and starts with something the brand did, not with flattery. She sends it herself. Bridge never sends anything."
+> "This is in her voice, learned from her own Stan bio and posts: she never opens with 'Hi' or signs off, so neither does this. The opener starts with something the brand did, not flattery. She sends it herself. Bridge never sends anything."
+
+**Keep this to one flip and one line.** Voice is table stakes this year; the point to land is that it is learned from *her* writing and that Bridge never sends on her behalf. Spend the saved seconds on the rejected list (0:45) and the judge's phone (2:30).
 
 Source: D38 and DEVLOG "messages pass a rubric" (PR #89): after the change, 4 of 4 first drafts passed the linter with openers of 49–58 words (before: 91–114). "With the card, Your voice drops the greeting and sign-off (Kay's samples have none) and Generic keeps 'Hi Jordan, … Thanks, Kay'." This needs her own writing on one of her links (step 1 takes style samples from them); with none, the debug overlay says "No writing samples from your links" and both tabs read the same. Check the pinned run before rehearsing.
 
