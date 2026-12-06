@@ -17,14 +17,24 @@ export const ProfileSchema = z.object({
   links: z.array(url).max(5).default([]),
 }).strict().refine(p => !!p.name || p.links.length > 0, { message: "Give a name or a link", path: ["name"] });
 
+const closeness = z.union([z.literal(1), z.literal(2), z.literal(3)]);
+
+// Someone the user already knows in this world (D49): searched against each target's world.
+export const KnownNameSchema = z.object({
+  name: z.string().trim().min(3).max(80),
+  closeness: closeness.optional(),
+  note: z.string().trim().max(1000).optional(),
+}).strict();
+
 export const RunRequest = z.object({
   profile: ProfileSchema,
   goal: z.string().trim().min(5).max(500),
   mode: z.enum(["auto", "live", "replay"]).optional(),
+  knows: z.array(KnownNameSchema).max(10).optional(),
 }).strict();
 
 export const KnowBody = z.union([
-  z.object({ personId: z.string().min(1), closeness: z.union([z.literal(1), z.literal(2), z.literal(3)]), voiceNote: z.string().max(1000).optional() }).strict(),
+  z.object({ personId: z.string().min(1), closeness, voiceNote: z.string().max(1000).optional() }).strict(),
   z.object({ personId: z.string().min(1), remove: z.literal(true) }).strict(),
   z.object({ personId: z.string().min(1), dismiss: z.literal(true) }).strict(),
 ]);
@@ -244,4 +254,5 @@ export type _ContractChecks = [
   Assert<Mutual<z.infer<typeof RunEventSchema>, RunEvent>>,
   Assert<Equals<z.infer<typeof ProfileSchema>, T.ProfileInput>>,
   Assert<Equals<z.infer<typeof ConnectionSchema>, T.Connection>>,
+  Assert<Equals<z.infer<typeof KnownNameSchema>, T.KnownName>>,
 ];

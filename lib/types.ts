@@ -6,6 +6,10 @@ export type Profile = { name: string; about?: string; links: string[] };
 // Profile: with no name, A is "You" until step 1 reads the name from A's pages.
 export type ProfileInput = { name?: string; about?: string; links: string[] };
 
+// A name the user says they already know in this world, given with the goal (D49). Searched
+// against each target's world; tapped (closeness, default 2, and note) when found with a checked link.
+export type KnownName = { name: string; closeness?: 1 | 2 | 3; note?: string };
+
 export type Goal = { intent: string; domain: string; constraints: string[] };
 
 export type Person = {
@@ -228,4 +232,6 @@ export type RunSnapshot = {
   ownerKey?: string;                                   // whose network memory this run reads and writes (D40)
   partial?: { step: StepId; message: string };         // phase 2 stopped early after ranking (#79): paths kept
   places?: Places;                                     // shared places (D39); older runs omit it
+  knowsGiven?: KnownName[];                            // names A said they know, from the request (D49)
+  knowsUnmatched?: string[];                           // of those, the ones step 4 found near no target (D49)
 };
