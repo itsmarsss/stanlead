@@ -2,12 +2,15 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 import { parseBody } from "@/lib/apiUtil";
+import { guard } from "@/lib/http";
 import { createCard, findCard, isCardError, publicBase } from "@/lib/cards";
 import { CardCreateBody } from "@/lib/schemas";
 
 // POST { runId, pathId } → { id, bridgeUrl, targetUrl }: freezes the path into a card, or
 // returns the one that already exists for it on this run or its source run (D25).
 export async function POST(req: Request) {
+  const limited = guard(req, "cards");
+  if (limited) return limited;
   const body = await parseBody(req, CardCreateBody);
   if ("res" in body) return body.res;
   const out = createCard(body.data.runId, body.data.pathId, publicBase(req));

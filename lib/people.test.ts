@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { PeopleIndex, applyMerge, indexFor, normHandle, normName, normOrg, sameOrg, slug, splitName } from "./people";
+import { PeopleIndex, applyMerge, indexFor, isPersonName, normHandle, normName, normOrg, profileKey, sameOrg, sameProfile, slug, splitName } from "./people";
 import { addMention } from "./steps/shared";
 import { exactCounts } from "./graph";
 import { makeTestCtx } from "./testing/ctx";
@@ -444,5 +444,110 @@ describe("one id per person, targets included (live round 5)", () => {
     expect(a.id).toBe("juri-reimand");
     expect(b).toEqual({ id: "juri-reimand", isNew: false });
     expect(Object.keys(ctx.snap.people).filter(id => id.startsWith("juri"))).toEqual(["juri-reimand"]);
+  });
+});
+
+// Live round 6 (run A): one LinkedIn profile, claire-davidson-3289b7297, was two people: "Marketing
+// Manager at Province Apothecary" (the headline used as a name) and "Claire Davidson". Names also
+// kept a nickname ("Rudrakshi Sheoran (rudy)") and credentials ("Eliana Petralito, Chn, Rhnp").
+describe("names, not titles; one profile, one person (live round 6)", () => {
+  const CLAIRE = "https://ca.linkedin.com/in/claire-davidson-3289b7297";
+  const TITLE = "Marketing Manager at Province Apothecary";
+  const P = (id: string, name: string, urls: string[], org?: string) => ({ id, name, aliases: [], handles: [], urls, ...(org ? { org } : {}) });
+
+  it("a job title or sentence is not a name", () => {
+    for (const n of [TITLE, "Head of Growth @ Tiller Digital", "Founder of Generation Nomad", "Creative Director at Province Apothecary",
+      "Professor of Medicine at University of Toronto", "the team behind our new spring launch campaign"]) {
+      expect(isPersonName(n)).toBe(false);
+      expect(normName(n)).toBe("");
+    }
+    for (const n of ["Claire Davidson", "Deena DelZotto", 'Ale "Gengis" Penno', "Martin Luther King, Jr.", "marcello gortana", "Rudrakshi Sheoran (rudy)"]) expect(isPersonName(n)).toBe(true);
+    expect(isPersonName("@riya.makes")).toBe(false);
+  });
+
+  it("splitName: nickname to alias, pronouns and credentials out, lowercase title-cased", () => {
+    expect(splitName("Rudrakshi Sheoran (rudy)")).toEqual({ name: "Rudrakshi Sheoran", alias: "Rudy" });
+    expect(splitName("Eliana Petralito, Chn, Rhnp")).toEqual({ name: "Eliana Petralito" });
+    expect(splitName("Jane Roe (she/her)")).toEqual({ name: "Jane Roe" });
+    expect(splitName("Sam Ortiz they/them")).toEqual({ name: "Sam Ortiz" });
+    expect(splitName("Michelle Massunken MSW RSW")).toEqual({ name: "Michelle Massunken" });
+    expect(splitName("Jane Roe (Jane)")).toEqual({ name: "Jane Roe" });
+    expect(splitName("marcello gortana")).toEqual({ name: "Marcello Gortana" });
+    expect(splitName('Ale "Gengis" Penno')).toEqual({ name: 'Ale "Gengis" Penno' });
+    expect(splitName("riya.makes")).toEqual({ name: "riya.makes" });
+    expect(splitName("Lee, Kim")).toEqual({ name: "Lee, Kim" });
+    expect(normName("Eliana Petralito, Chn, Rhnp")).toBe("eliana petralito");
+  });
+
+  it("profileKey: a LinkedIn /in/ slug on any host, or a one-segment social profile", () => {
+    expect(profileKey(CLAIRE)).toBe("linkedin.com/in/claire-davidson-3289b7297");
+    expect(profileKey("https://www.linkedin.com/in/claire-davidson-3289b7297/")).toBe("linkedin.com/in/claire-davidson-3289b7297");
+    expect(profileKey("https://www.linkedin.com/company/province-apothecary")).toBeUndefined();
+    expect(profileKey("https://twitter.com/KayBeauty")).toBe("x.com/kaybeauty");
+    expect(profileKey("https://www.instagram.com/p/abc123")).toBeUndefined();
+    expect(profileKey("https://theorg.com/org/province-apothecary/offices/hq")).toBeUndefined();
+  });
+
+  it("sameProfile: the slug's owner and a title, or a nickname of the owner; never a third party quoted there", () => {
+    expect(sameProfile(P("c", "Claire Davidson", [CLAIRE]), P("t", TITLE, ["https://www.linkedin.com/in/claire-davidson-3289b7297"]))).toBe(true);
+    const rudy = "https://linkedin.com/in/rudrakshisheoran";
+    expect(sameProfile(P("r", "Rudrakshi Sheoran", [rudy]), P("s", "Rudy Sheoran", [rudy]))).toBe(true);
+    const deena = "https://ca.linkedin.com/in/deena-delzotto-77898072";
+    expect(sameProfile(P("d", "Deena DelZotto", [deena]), P("k", "Rachel Kimel", [deena]))).toBe(false);
+    expect(sameProfile(P("x", "Jordan Park", ["https://linkedin.com/in/abc123"]), P("y", TITLE, ["https://linkedin.com/in/abc123"]))).toBe(false);
+  });
+
+  it("a title arriving on Claire's profile resolves to Claire; no second person", () => {
+    const ix = new PeopleIndex(snap());
+    const c = ix.add(m("Claire Davidson", { org: "Province Apothecary", role: "Marketing Manager", url: CLAIRE }));
+    expect(ix.add(m(TITLE, { org: "Province Apothecary", url: "https://www.linkedin.com/in/claire-davidson-3289b7297" }))).toEqual({ id: c.id, isNew: false });
+    expect(ix.get(c.id)).toMatchObject({ id: "claire-davidson", name: "Claire Davidson", aliases: [] });
+  });
+
+  it("both already exist: the next mention merges them, the real name wins, people.merged goes out, people counts 1", () => {
+    const { ctx, events } = makeTestCtx({ goal: "skincare deal" }, { step: "orbit" });
+    ctx.snap.people["marketing-manager-at-province-apothecary"] = P("marketing-manager-at-province-apothecary", TITLE, [CLAIRE], "Province Apothecary");
+    ctx.snap.people["claire-davidson"] = P("claire-davidson", "Claire Davidson", [CLAIRE], "Province Apothecary");
+    ctx.snap.near["d1"] = [{ personId: "marketing-manager-at-province-apothecary", ring: "org" }, { personId: "claire-davidson", ring: "org" }];
+    expect(exactCounts(ctx.snap).people).toBe(2);
+    const r = addMention(ctx, { name: "Claire Davidson", org: "Province Apothecary", url: CLAIRE, quote: "Claire Davidson - Marketing Manager at Province Apothecary" });
+    expect(r.id).toBe("claire-davidson");
+    expect(events.filter(e => e.type === "people.merged")).toEqual([expect.objectContaining({ into: "claire-davidson", from: ["marketing-manager-at-province-apothecary"] })]);
+    expect(Object.keys(ctx.snap.people).sort()).toEqual(["a", "claire-davidson"].filter(id => ctx.snap.people[id]).sort());
+    expect(ctx.snap.people["claire-davidson"]).toMatchObject({ name: "Claire Davidson", aliases: [] });
+    expect(exactCounts(ctx.snap).people).toBe(1);
+  });
+
+  it("finalPass merges them too, keeping the real name when the title's id has more evidence", () => {
+    const s = snap();
+    s.people["marketing-manager-at-province-apothecary"] = { ...P("marketing-manager-at-province-apothecary", TITLE, [CLAIRE, "https://e.example/1", "https://e.example/2"], "Province Apothecary") };
+    s.people["claire-davidson"] = P("claire-davidson", "Claire Davidson", [CLAIRE], "Province Apothecary");
+    s.near["d1"] = [{ personId: "marketing-manager-at-province-apothecary", ring: "org" }, { personId: "claire-davidson", ring: "org" }];
+    const merges = new PeopleIndex(s).finalPass();
+    expect(merges).toEqual([{ into: "claire-davidson", from: ["marketing-manager-at-province-apothecary"] }]);
+    for (const mg of merges) applyMerge(s, mg.into, mg.from);
+    expect(s.people["claire-davidson"].urls).toContain("https://e.example/1");
+    expect(exactCounts(s).people).toBe(1);
+  });
+
+  it("Rudrakshi Sheoran (rudy) is rudrakshi-sheoran with alias Rudy; Rudy Sheoran on her profile is her", () => {
+    const { ctx } = makeTestCtx({ goal: "skincare deal" }, { step: "orbit" });
+    const url = "https://linkedin.com/in/rudrakshisheoran";
+    const a = addMention(ctx, { name: "Rudrakshi Sheoran (rudy)", url, quote: "q" });
+    expect(a).toEqual({ id: "rudrakshi-sheoran", isNew: true });
+    expect(ctx.snap.people[a.id]).toMatchObject({ name: "Rudrakshi Sheoran", aliases: ["Rudy"] });
+    expect(addMention(ctx, { name: "Rudy Sheoran", url: "https://www.linkedin.com/in/rudrakshisheoran/", quote: "q" })).toEqual({ id: a.id, isNew: false });
+    expect(addMention(ctx, { name: "Eliana Petralito, Chn, Rhnp", url: "https://linkedin.com/in/eliana-petralito-chn-rhnp-26b770268", quote: "q" }).id).toBe("eliana-petralito");
+    ctx.snap.near["d1"] = Object.keys(ctx.snap.people).filter(id => id !== "a").map(personId => ({ personId, ring: "org" as const }));
+    expect(exactCounts(ctx.snap).people).toBe(2);
+  });
+
+  it("Rachel Kimel quoted on Deena DelZotto's profile stays Rachel", () => {
+    const ix = new PeopleIndex(snap());
+    const deena = "https://ca.linkedin.com/in/deena-delzotto-77898072";
+    const d = ix.add(m("Deena DelZotto", { org: "Province Apothecary", url: deena }));
+    const r = ix.add(m("Rachel Kimel", { org: "Bowery Project", url: deena }));
+    expect(r.isNew).toBe(true);
+    expect(r.id).not.toBe(d.id);
   });
 });

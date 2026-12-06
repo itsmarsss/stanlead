@@ -1,16 +1,108 @@
 # Bridge
 
-Bridge (HackAI 3.0) takes a goal, finds the person who can say yes, shows the people around them (every link backed by a quote-checked public source), lets you tap the ones you know, then writes the path, things to talk about and the messages, and makes a Path Card a friend can vouch on by voice. It is a Next.js app at the repo root; `npm i && npm run dev`, then open `/?mock=1` to run against the recorded streams with no keys (`ALLOW_MOCK=1`).
+**Bridge gets a creator their first brand deal through people they already know.**
 
-Start at [`dev/README.md`](dev/README.md).
+The engine is goal-agnostic: the same eight steps work for an agency, an investor, a podcast or a mentor. It answers the HackAI 3.0 prompt, "a tool that lets you reach people through people you already know", in three parts:
 
-## Deploy (Railway)
+| Prompt | What Bridge does |
+|---|---|
+| Pick who you want to reach | Finds three named people who can say yes, each with a source and a fit score; you pick one (or name someone in the goal) |
+| See who can introduce you | Shows the people around each target; you tap the ones you know; it ranks You → friend → target paths |
+| Get things to talk about | Talking points from verified hooks and shared places, plus the ask and the opener in your own voice |
 
-The repo carries the deploy config: `Dockerfile` (Node 22, builds better-sqlite3), `railway.json` (Dockerfile build, `npm start`, health check `/api/health`, 1 replica, no sleeping) and `.dockerignore`. A person with the team's Railway account then:
+## How it works
 
-1. Creates a project from this GitHub repo, branch `main`, deploy on push.
-2. Adds a volume mounted at `/data`.
-3. Sets the variables from `dev/env.example`, plus `DATA_DIR=/data`, `CACHE_PATH=/data/bridge.db` and `PUBLIC_BASE_URL=https://<app>.up.railway.app`.
-4. Generates a domain, keeps exactly one instance, and checks `https://<app>.up.railway.app/api/health` → `{"ok":true,"db":true,…}`.
+```
+goal + one link ──▶ targets ──▶ orbit ──▶ honesty gate ──▶ you tap ──▶ path, talking points, messages ──▶ Path Card
+ (Stan, site,       (3 who can   (people    (quote must be     (who you     (ranked by fit x weakest link)     (friend vouches
+  or a name)         say yes)     nearby)    on the page)       know)                                          by voice)
+```
 
-Full steps, checks and gotchas: [`dev/SETUP.md` § Hosting](dev/SETUP.md#hosting-railway).
+1. **You give a goal and one link** (a Stan Store, a personal site, a Linktree, or just a name). Bridge reads your name, what you sell and how you write from the page.
+2. **It finds who can say yes:** three named targets, each backed by a public source and scored against the goal.
+3. **It maps the orbit:** the people around each target, from team pages, podcasts, panels and public search results.
+4. **The honesty gate.** Every link is quote-checked in code: the quote has to be on the page, both full names close to it, and the page has to name the target's company. Links that fail are rejected, counted and listed on screen, never shown as connections.
+5. **You tap who you know** (and can say how, in a 5-second voice note, or name people up front). Only people you tap become paths.
+6. **It writes the path,** things to talk about and the messages in your voice, then makes a **Path Card**: your friend vouches by voice and the target books a call on your Stan page. You send everything yourself.
+
+**Measured:** across four cold live runs (round four, one per goal, after all fixes), Bridge read **215 pages**, verified **9 links** and rejected **29**. About 3 of every 4 links our own model proposed were thrown out.
+
+## What makes it different
+
+Voice is table stakes; proof isn't.
+
+- **Proof, not plausibility.** Every link is quote-checked against its source, and the rejected count is on screen.
+- **It works live.** Several measured live rounds, a preflight doctor, deterministic targets on a warm cache, and a fallback chain.
+- **The judge participates.** Text Bridge from your own phone and get a path back.
+- **Built on Stan.** Her Stan Store is the input; the Path Card is her media kit.
+- **Recognition, not import.** We never ask for contacts; you recognise people in the orbit.
+
+## Try it
+
+**Web.** Open the app, type a goal ("Land a paid brand deal with an indie skincare brand") and paste one link. Watch the orbit fill, click a source chip to see the quote, click **rejected** to see what was thrown out, tap someone you know, then **Find my path**.
+
+**Offline.** Open `/?mock=1` to replay recorded runs with no API keys (needs `ALLOW_MOCK=1`; the names there are synthetic).
+
+**Text Bridge.** Text a goal, then your link or name, then who you already know (or "skip"), then reply with the numbers of the people you know. The path, the talking points, the ask and a Path Card link come back as texts.
+- Fake phone: set `ALLOW_MOCK=1` (and `MESSAGING=sim`, the default) and open `/dev/phone`.
+- Real iMessage: `MESSAGING=bluebubbles` with a BlueBubbles server on a Mac; setup in [`dev/demo/imessage-setup.md`](dev/demo/imessage-setup.md).
+
+**CLI.** A whole run in the terminal; `--know` taps a person by name with a closeness of 3, 2 or 1:
+
+```sh
+npm run cli -- --goal "Land a brand deal with an indie skincare brand" \
+  --link https://stan.store/yourhandle --know "Jordan Park:3"
+```
+
+**Preflight.** `npm run doctor` is the preflight: env, database, disk, the pinned demo run and one tiny live call to each provider. It prints a table and exits 1 if anything critical failed.
+
+## Run locally
+
+Prerequisites: Node 20 or later, an OpenRouter key and a search API key (Exa and Jina are optional). Mock mode needs no keys.
+
+Copy [`dev/env.example`](dev/env.example) to `.env.local` and fill in what you need. Variables, by name:
+
+- Models: `OPENROUTER_API_KEY`, `MODEL_FAST`, `MODEL_STRONG`, `MODEL_VISION`, `LLM_REASONING_EFFORT`
+- Search and pages: `SEARCH_PROVIDER`, `SEARCH_API_KEY`, `SEARCH_FALLBACK`, `SEARCH_FALLBACK_KEY`, `EXA_API_KEY`, `JINA_API_KEY`, `BLOCK_DOMAINS`, `SNIPPET_ONLY_DOMAINS`, `JINA_DOMAINS`
+- App and storage: `PUBLIC_BASE_URL`, `DATA_DIR`, `CACHE_PATH`, `MEMORY`, `ALLOW_MOCK`, `REPLAY_SPEED`, `LOG_LEVEL`
+- Text Bridge: `MESSAGING`, `BLUEBUBBLES_URL`, `BLUEBUBBLES_PASSWORD`, `SMS_WEBHOOK_SECRET`
+- Tuning: `TARGETS`, `MAX_PAGES_PER_TARGET`, `MAX_PAGES_ASIDE`
+
+```sh
+npm i
+npm run dev                    # http://localhost:3000
+npm test                       # 921 tests across 73 files, all passing on main
+npm run typecheck
+npm run eval -- --no-report    # offline eval on a fake world: free, numbers are synthetic, fails on any hallucinated link
+```
+
+`npm run eval -- --live` runs the real pipeline over `eval/goals.json` and costs real tokens. For production, use `npm run build && npm start`. The repo also carries a Dockerfile and `railway.json` for a one-instance Railway deploy with a volume at `/data`; steps in [`dev/SETUP.md`](dev/SETUP.md#hosting-railway).
+
+## Honesty rules
+
+Five promises, enforced in code and tests:
+
+1. **No invented connections.** Every link passes the quote check before it is stored, streamed or shown. Rejects are counted and listed.
+2. **Paths only go through people you tapped.** A suggestion ("we think you know them") never makes a path by itself.
+3. **Bridge never sends anything.** It writes the messages; you send them.
+4. **Your own data is labelled as yours.** Anything you told Bridge is shown as "you told Bridge", never as public evidence, and never counted as a verified link.
+5. **No fake demo output.** No hard-coded people, links, paths or messages in app code; fixtures live only in tests and mock mode.
+
+**Privacy.** No contact import and no OAuth into your accounts. Bridge never requests a linkedin.com page: it sees public search results (title and snippet) like anyone using a search engine, and cites them as such. People-data brokers are never a source. Memory of who you know is per user and forgettable (an untap forgets a person; `MEMORY=0` turns it off). No login agents: Bridge will never log in as you to read your network. Next: with your permission, reading your collaborations through the platforms' official creator APIs.
+
+## Architecture
+
+- One Next.js (App Router, TypeScript) server process, one instance, HTTPS; no queues or workers.
+- A run is eight steps in `lib/steps/` (profile, spec, targets, orbit, notes, rank, messages, fallback), each with its own timeout.
+- Results stream to the browser over SSE as they arrive; a run keeps going if the browser disconnects.
+- Only server code in `lib/` calls the LLM (OpenRouter), web search and page reads, all through one SQLite cache.
+- `lib/verify.ts` is the honesty gate: pure functions, unit-tested, never bypassed.
+- Taps come back through `POST /know`; phase 2 ranks by fit times the weakest link, then writes the messages.
+- SQLite (`better-sqlite3`) holds the cache, runs, events, cards and memory; a cached run replays its stored events.
+- Path Cards (`/c/[id]`) open on any phone; Text Bridge drives the same runner over iMessage or the sim.
+
+The full spec is in [`dev/docs/`](dev/docs/) (start with [`03-architecture.md`](dev/docs/03-architecture.md)); every design call after v2 is in [`dev/DECISIONS.md`](dev/DECISIONS.md). The team's working notes start at [`dev/README.md`](dev/README.md).
+
+---
+
+Built at HackAI 3.0 (Dec 5–6 2026, Toronto).

@@ -2,6 +2,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 import { getEnv } from "@/lib/env";
+import { limitStream } from "@/lib/http";
 import { simTransport } from "@/lib/messaging/sim";
 import { SSE_HEADERS } from "@/lib/sse";
 
@@ -12,6 +13,10 @@ export async function GET(req: Request) {
   if (!env.ALLOW_MOCK || env.MESSAGING !== "sim") return new Response("Not found", { status: 404 });
   const from = new URL(req.url).searchParams.get("from")?.trim();
   if (!from || from.length > 64) return Response.json({ error: "from must be 1-64 characters" }, { status: 400 });
+  return limitStream(req, () => sseThread(req, from));
+}
+
+function sseThread(req: Request, from: string) {
   const sim = simTransport();
   const enc = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
