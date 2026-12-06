@@ -869,3 +869,13 @@ button.reply:hover { transform: none; box-shadow: none; background: #C6F51F; }
 [data-theme="light"] .modal-field:focus-within { border-color: rgb(124 92 240 / .6); box-shadow: 0 0 0 3px rgb(124 92 240 / .14); }
 [data-theme="light"] .seg { background: #F2F3F6; }
 [data-theme="light"] .seg button.on { color: #fff; }
+/* Step bar: every step not yet done shares one track colour (visited-ahead steps no longer look
+   finished); done steps and the current one fill with the accent. */
+.mini-steps button::before { background: rgb(242 244 248 / .3); }
+.mini-steps button.seen::after { transform: scaleX(0); }
+.mini-steps button.done::after { background: var(--g-mint); }
+.mini-steps button.seen:hover::after { transform: scaleX(1); background: rgb(242 244 248 / .5); }
+[data-theme="light"] .mini-steps button::before { background: rgb(26 26 46 / .32); }
+[data-theme="light"] .mini-steps button.done::after { background: #7C5CF0; }
+[data-theme="light"] .mini-steps button.done:hover::after { background: #6A48E8; }
+[data-theme="light"] .mini-steps button.seen:hover::after { background: rgb(26 26 46 / .55); }
