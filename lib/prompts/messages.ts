@@ -3,7 +3,7 @@
 // The rubric here is the one lib/messages.lint.ts checks; keep them in step.
 import { z } from "zod";
 import { hookWhen } from "../messages.lint";
-import type { Hook, StyleCard } from "../types";
+import type { Hook, Offer, StyleCard } from "../types";
 
 export type MessagesInput = {
   aName: string; aboutA: string; intent: string;
@@ -20,6 +20,8 @@ export type MessagesInput = {
   styleSamples: string[];                              // empty for style "generic"
   styleCard?: StyleCard;                               // style "mine" only (D38)
   style: "mine" | "generic";
+  offers?: Pick<Offer, "title" | "kind" | "price">[];  // A's Stan Store offers, at most 3 (D44)
+  audience?: string;                                   // who A's offers are for (D44)
   tone?: "casual" | "formal";
   avoid?: string[];                                    // the one regeneration: proper nouns not in the inputs
   fix?: string[];                                      // the one regeneration: rubric lines the draft broke
@@ -118,6 +120,34 @@ const RULES = [
   `"thank you for considering", "what days work for you".`,
 ];
 
+// A goal about pricing is the only time a price belongs in a message.
+export const PRICING_GOAL = /\b(pric(e|es|ing)|charg(e|es|ing)|rates?|fees?|how much)\b/i;
+
+function offerHead(i: MessagesInput): string[] {
+  if (!i.offers?.length) return [];
+  const priced = PRICING_GOAL.test(i.intent);
+  const list = i.offers.map(o => `"${o.title}" (${o.kind}${priced && o.price ? `, ${o.price}` : ""})`).join("; ");
+  return [`WHAT A SELLS (A's Stan Store, titles as written): ${list}${i.audience ? `. FOR: ${i.audience}` : ""}`];
+}
+
+// The creator's own offer is the most concrete credential they have, but it is a credential, not
+// a pitch: one offer, only where it fits D's work, and the ask to B skips it when B knows A well.
+function offerRules(i: MessagesInput): string[] {
+  if (!i.offers?.length) return [];
+  const where = i.kind === "known" ? "In toD" : "In toD and the forward";
+  const priced = PRICING_GOAL.test(i.intent);
+  return [
+    `What A sells: ${where}, A may be introduced with ONE thing A sells or teaches${i.audience ? " and who it is for" : ""}`,
+    `  (e.g. "Kay runs a routine course for people with acne-prone skin"), only when it is relevant to D's work`,
+    "  (a brand deal, a podcast, a collab); otherwise leave it out. It is a credential, never a product pitch or a link.",
+    "  Never more than one offer in a message; never an offer not listed; use the title as written or a shorter piece of it.",
+    priced ? "  A price only if it helps the pricing question in the goal, and only the listed one." : "  Never a price.",
+    ...(i.kind === "known" ? [] : [i.closeness === 3
+      ? "  toB: leave A's offers out; B knows A well and already knows what A sells."
+      : "  toB: may mention that one offer in a few words, since B may not know it."]),
+  ];
+}
+
 function hookLine(h: Hook, today: string): string {
   const w = hookWhen(h, today);
   const when = w.when === "past" ? `${w.date}, already happened: past tense`
@@ -141,6 +171,7 @@ export function build(i: MessagesInput): string {
     `TODAY: ${today}`,
     `GOAL: ${i.intent}${i.domain ? ` (${i.domain})` : ""}`,
     `ABOUT A: ${i.aboutA || "unknown"}`,
+    ...offerHead(i),
   ];
 
   if (i.kind === "known") {
@@ -158,6 +189,7 @@ export function build(i: MessagesInput): string {
       SUBJECT,
       ...POINTS_D,
       "  talkingPoints.withB: [].",
+      ...offerRules(i),
       ...RULES,
       ...tail(i),
     ].join("\n");
@@ -197,6 +229,7 @@ export function build(i: MessagesInput): string {
     ...(i.kind === "company"
       ? ["- toB asks B for an introduction to a colleague. It must NOT claim or imply that B knows D personally."]
       : []),
+    ...offerRules(i),
     ...RULES,
     ...tail(i),
   ].join("\n");
