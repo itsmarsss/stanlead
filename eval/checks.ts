@@ -230,7 +230,7 @@ export function promptKind(prompt: string): string {
     ["You find people connected to", "orbit"], ["From this page, list real people", "people"],
     ["From these pages, list up to 3 recent", "hooks"], ["You write warm-introduction messages", "messages"],
     ["You summarise who the user is", "profile"], ["About the user:", "spec"],
-    ["You are researching people connected to", "leads"], ["For each path, write one sentence", "why"],
+    ["You are researching people connected to", "leads"], ["For each path, write one", "why"],
     ["The user described their relationship", "notes"],
   ];
   if (prompt.includes("There is no warm path yet.")) return "fallback";
