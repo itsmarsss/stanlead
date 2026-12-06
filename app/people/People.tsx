@@ -575,7 +575,7 @@ function NetworkRow({ p, fresh, onPatch, onRemove }: { p: CrmPerson; fresh: bool
           <label className="label" htmlFor={`n-${p.personKey}`}>Note</label>
           <textarea id={`n-${p.personKey}`} className="field pp-field" rows={2} maxLength={1000} value={note} onChange={e => setNote(e.target.value)} placeholder="How you know them, what you talked about" />
           <label className="label" htmlFor={`t-${p.personKey}`}>Tags</label>
-          <input id={`t-${p.personKey}`} className="field pp-field" value={tags} onChange={e => setTags(e.target.value)} placeholder="waterloo, investor" />
+          <input id={`t-${p.personKey}`} className="field pp-field" value={tags} onChange={e => setTags(e.target.value)} placeholder="alumni, investor" />
           <div className="pp-actions">
             <button type="submit" className="btn btn-primary btn-sm" disabled={saving}>{saving ? "Saving…" : "Save"}</button>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(false)}>Cancel</button>

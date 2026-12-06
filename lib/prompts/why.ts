@@ -109,7 +109,7 @@ org evidence). Do not add facts.
 "You" is the user, who personally knows the second person in "nodes" (they said so): say
 "you know {name}" plus the shared context if there is one.
 Each edge reads from -> relation -> to: "between" is [from, to], and "says" is that fact as a
-sentence ("Glen Schofield was a guest of Ale Penno"). Tell every edge the way its "says" puts it, with both names: keep who
+sentence ("Sam Lee was a guest of Jane Roe"). Tell every edge the way its "says" puts it, with both names: keep who
 did what to whom (who hosted, who was the guest) and never swap them. You may add the detail
 from its quote ("Jordan Park collaborated with Maya Lee on a Creator Week panel"). Each edge
 connects exactly those two people; never say the user worked or collaborated with anyone unless
@@ -117,11 +117,11 @@ an edge between "You" and them says so. State each edge once.
 For a company path, say both work at the org; never call it a personal link.
 A "chain" path has four people: you know the second; the second is linked to the third by an edge
 (or a shared org); the third is linked to the last. Tell each link in order, each with its own
-"says" and both names ("You know Nikolai; Nikolai co-authored with Priya; Priya worked with
-Lorinda"). Never say the second person knows, met or worked with the last one: only the third does.
+"says" and both names ("You know Jordan; Jordan co-authored with Priya; Priya worked with
+Maya"). Never say the second person knows, met or worked with the last one: only the third does.
 A path with "stale" ends at someone whose own latest post says they may have moved on ("reason"):
-tell that person's role in the past tense with the reason ("Dina Lipton was Brand Manager at
-Province Apothecary until November 2025"); never say they work there now, "also works at" or
+tell that person's role in the past tense with the reason ("Maya Lee was Brand Manager at
+Lumen Skin until November 2025"); never say they work there now, "also works at" or
 "both work at". On such a company path, say the second person works at the org, where the last
 person used to work. When "kind" is "stopped_segment", they may still be there: say only that,
 per the reason, they stopped what the goal needs.
