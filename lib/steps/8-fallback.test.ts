@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { makeTestCtx } from "../testing/ctx";
 import { fakeNet, resetNet, stubKeys } from "../testing/fakeNet";
 import type { Person, Target } from "../types";
-import { NO_SOURCES_NOTE, fallback, findSteps, targetSources } from "./8-fallback";
+import { NO_SOURCES_NOTE, earnTarget, fallback, findSteps, targetSources } from "./8-fallback";
 
 beforeEach(() => stubKeys());
 afterEach(() => resetNet());
@@ -110,5 +110,39 @@ describe("step 8 with no target at all (D41 follow-up)", () => {
     await fallback.run(ctx);
     expect(prompts).toHaveLength(0);
     expect(ctx.snap.fallback).toEqual({ dId: "", steps: [], note: NO_SOURCES_NOTE });
+  });
+});
+
+describe("step 8 passes over a stale target (D47)", () => {
+  const STALE = { reason: "stopped working with SaaS companies", kind: "stopped_segment" as const, hookUrl: SRC };
+  const e: Person = { id: "e", name: "Eve Lin", headline: "Founder", org: "Pixel Co", aliases: [], handles: [], urls: [] };
+  const other: Target = { ...target, person: e, fit: 0.55, fitReason: "Builds SaaS sites" };
+
+  it("picks the best target that still fits, even over the focused one", () => {
+    const people = { d, e };
+    expect(earnTarget({ people, targets: [{ ...target, stale: STALE }, other] })).toBe("e");
+    expect(earnTarget({ people, focusD: "d", targets: [{ ...target, stale: STALE }, other] })).toBe("e");
+    expect(earnTarget({ people, focusD: "e", targets: [target, other] })).toBe("e");
+    expect(earnTarget({ people, targets: [target, other] })).toBe("d");
+  });
+
+  it("plans for the stale target only when there is no other, and says the fit may not hold", async () => {
+    const { ctx, prompts } = setup();
+    ctx.snap.targets = [{ ...target, stale: STALE }];
+    await fallback.run(ctx);
+    expect(ctx.snap.fallback?.dId).toBe("d");
+    expect(prompts[0]).toContain("may no longer fit: stopped working with SaaS companies");
+    expect(ctx.snap.fallback?.note).toBe("Rachel Aaron may no longer fit: stopped working with SaaS companies.");
+  });
+
+  it("plans for the other target when one still fits", async () => {
+    const { ctx, prompts } = setup();
+    ctx.snap.people.e = e;
+    ctx.snap.hooks.e = [{ hook: "Launched a SaaS site for Acme", url: "https://pixel.example/acme", date: "2026-11-01" }];
+    ctx.snap.targets = [{ ...target, stale: STALE }, other];
+    await fallback.run(ctx);
+    expect(ctx.snap.fallback?.dId).toBe("e");
+    expect(ctx.snap.fallback?.note).toBeUndefined();
+    expect(prompts[0]).toContain("Eve Lin");
   });
 });

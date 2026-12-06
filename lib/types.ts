@@ -44,7 +44,11 @@ export type TargetSpec = {
 };
 
 export type Target = { person: Person; fit: number; fitReason: string; sourceUrl: string; sourceQuote: string; named: boolean;
-  weak?: true };   // below the 0.5 pick line, shown because nobody reached it (D41 follow-up); additive
+  weak?: true;     // below the 0.5 pick line, shown because nobody reached it (D41 follow-up); additive
+  stale?: TargetStale };  // their own latest post contradicts the fit (D47); kept, shown as "may no longer fit"; additive
+
+export type StaleKind = "left_org" | "stopped_segment" | "role_changed" | "other";
+export type TargetStale = { reason: string; kind: StaleKind; hookUrl: string };
 
 export type Ring = "linked" | "org";
 export type Near = { personId: string; ring: Ring };
