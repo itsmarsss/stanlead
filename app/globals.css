@@ -442,18 +442,12 @@ button.reply:hover { transform: none; box-shadow: none; background: #C6F51F; }
 .mini-input, .mini-mirror, .mini-ghost { padding: 6px 0; line-height: 28px; }
 .mini-ghost { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mini-go { align-self: center; }
-/* The backdrop breathes: the gradient sways and scales a touch (a breeze), and a soft light
-   circles the page once every 24 s, brightening whichever side it passes. */
-.mini-breeze { position: absolute; inset: -6%; animation: mini-breeze 18s ease-in-out infinite alternate; }
-@keyframes mini-breeze {
-  0%   { transform: translate(0, 0) rotate(0deg) scale(1); }
-  33%  { transform: translate(-1.5%, 1%) rotate(-1.2deg) scale(1.03); }
-  66%  { transform: translate(1.2%, -1.2%) rotate(1deg) scale(1.015); }
-  100% { transform: translate(-.6%, -.4%) rotate(-.4deg) scale(1.04); }
-}
-.mini-light { position: absolute; inset: -40%; mix-blend-mode: screen; opacity: .55;
-  background: radial-gradient(28% 22% at 50% 18%, rgb(124 110 255 / .45), rgb(124 110 255 / .12) 45%, transparent 70%),
-              radial-gradient(20% 16% at 50% 82%, rgb(48 255 180 / .08), transparent 70%);
-  animation: mini-orbit 24s linear infinite; }
-@keyframes mini-orbit { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .mini-breeze, .mini-light { animation: none; } }
+/* The backdrop turns: one constant, linear rotation (no easing, no direction changes), on a
+   square big enough to cover the corners at any angle. Only a transform animates, on its own layer. */
+.mini-spin { position: absolute; left: 50%; top: 50%; width: 150vmax; height: 150vmax; margin: -75vmax 0 0 -75vmax;
+  will-change: transform; animation: mini-orbit 60s linear infinite; }
+.mini-light { position: absolute; inset: 0; mix-blend-mode: screen; opacity: .55;
+  background: radial-gradient(22% 18% at 50% 22%, rgb(124 110 255 / .45), rgb(124 110 255 / .12) 45%, transparent 70%),
+              radial-gradient(16% 13% at 50% 78%, rgb(48 255 180 / .08), transparent 70%); }
+@keyframes mini-orbit { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .mini-spin { animation: none; } }
