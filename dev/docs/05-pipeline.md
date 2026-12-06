@@ -413,7 +413,9 @@ Return JSON:
               those orgs: team pages, "head of X at Y", interviews, press releases,
               whatever pages this field uses to name people. Include 2 of the form
               site:linkedin.com/in "<role>" "<org>"],
-  "mustHave": [hard filters, e.g. "based in Canada"],
+  "mustHave": [0-3 short hard constraints the goal or the user states or clearly
+               implies: location, field, kind of person or org. e.g. "based in
+               Canada", "works on indie games", "hosts a podcast". [] if none],
   "ties": [2 short search phrases, words joined with OR, for the public pages in
            this field that show who worked with whom. e.g. for hiring an agency:
            "case study" OR client; for research: coauthor OR lab; for creators:
@@ -443,7 +445,7 @@ Rules:
 1. **Queries:** `spec.queries` plus, for each named target, `"{name}"` and `"{name}" "{org}"` (or `"{name}" interview OR podcast` when there's no org).
 2. Run them all in parallel, **top 5 results each**. De-duplicate by canonical URL.
 3. **LinkedIn results:** `parseLinkedInTitle(title)` → a mention `{ name, role: headline, org, url, quote: title }`, verified against title + snippet. No fetch, no LLM call.
-4. **Other results:** fetch up to **12 pages** (6 at a time) and run one fast-model call per page (`prompts/people.ts`). Extraction stops after 10 s, or as soon as 12 people with a name and an org (or named by the goal) are in; pages still in flight are abandoned:
+4. **Other results:** fetch up to **12 pages** (6 at a time) and run one fast-model call per page (`prompts/people.ts`). Pages are applied **in search order, not arrival order** (D41): page *i*'s people go in once pages 0..*i*−1 are in. Extraction stops after 10 s, or as soon as that in-order prefix holds 12 people with a name and an org (or named by the goal); pages still in flight, and pages that answered past the prefix, are abandoned. On the 10 s timeout every page that answered still counts, applied in search order:
 
 ```
 From this page, list real people who could match this target:
@@ -457,9 +459,9 @@ PAGE ({url}):
 
 5. Check each quote with `verifyQuote` and that the name is near it; drop failures.
 6. **Named targets:** if a named target has no verified mention yet, take the best search result whose title or snippet contains their name. The quote is the sentence that contains it.
-7. **Filters in code:** drop A, people at A's own orgs, and anyone with a one-word name. A person the goal doesn't name and who has no org is recorded in `snap.rejected` (reason `target_no_org`, from `"targets"`) and never sent to the fit call (D30).
+7. **Filters in code:** drop A, people at A's own orgs, and anyone with a one-word name. A target's org is a bare name (`targetOrg`: `cleanOrg`'s bracket rule from step 2, the first entry of a `;` list, at most 60 characters, else no org), so "University of Toronto (Donnelly Centre…; Department of Molecular Genetics)" becomes "University of Toronto" and the person id stays short. `parseLinkedInTitle` never returns an org over 60 characters; the text stays in the headline. When one person is mentioned twice, the candidate keeps the mention named by the goal, then one with a role, then the better-ranked search result, never the first to arrive. A person the goal doesn't name and who has no org is recorded in `snap.rejected` (reason `target_no_org`, from `"targets"`) and never sent to the fit call (D30).
 8. Add every mention to the people index (merges spellings).
-9. **Fit:** one strong-model call scores all distinct people at once (at most 25, preferring ones with a role), so scores are relative (`prompts/fit.ts`):
+9. **Fit:** strong-model calls score the distinct people not scored yet (at most 25, preferring named people and ones with a role, then search order). They're split into **3 stable chunks by a hash of the person id** (`fitChunks`), each sorted by id, so the same candidates always send the same prompts (a warm cache answers them all) and adding one person changes one prompt only (D41). The prompt gets the spec's must-haves (at most 3) and each source's date when known (`prompts/fit.ts`):
 
 ```
 User: {aboutA}. Goal: {goal.intent}.
@@ -469,16 +471,30 @@ likelihood they respond to someone like the user.
 Score the person's OWN role: can they themselves say yes to, hire for, buy or
 deliver what the goal asks? Someone only mentioned next to such a person (a guest,
 customer, fan, interviewee or employee of theirs) scores at most 0.3.
-Return JSON {"scores":[{"id","fit","reason"}]}; reason <= 15 words.
-PEOPLE: {id, name, role, org, quote, named}[]
+MUST-HAVES (hard constraints): {spec.mustHave}.          (only when there are some)
+A person who violates a must-have (by their role, org, quote or what is widely known
+about their org) scores at most 0.3, and "violates" is that must-have, word for word,
+named in the reason too. Otherwise "violates" is null. If you can't tell whether
+they meet one, score at most 0.6.
+"date" is when the source was published, when known; it is {year} now. A source
+several years old may describe a past role: prefer people whose role is current, and
+someone known only from old news scores at most 0.5.
+If your reason names a mismatch (they serve much bigger clients, a different field
+or level), the score reflects it: at most 0.5.
+Return JSON {"scores":[{"id","fit","reason","violates"}]}; reason <= 15 words.
+PEOPLE: {id, name, role, org, quote, named, date?}[]
 ```
 
-10. **Pick 3:** named targets first (in the order the goal names them), then the highest fit ≥ 0.5. Emit `target.found` for each, and seed the people index with each D (name, aliases, handles, org).
+The model only scores. Code enforces the gate: a non-null `violates` caps that person's fit at 0.3 (below the 0.5 pick line) and appends "(fails: …)" to the reason if it doesn't name the constraint. Someone sent to a call that answered but left out of its reply scores 0; a chunk whose call failed falls back to role matching (`specFit`) for its people.
+
+10. **Pick 3** (`choose`, a pure function of candidates, scores and spec): named targets first (in the order the goal names them), then the highest fit ≥ 0.5, ties broken by search order then id. Emit `target.found` for each, and seed the people index with each D (name, aliases, handles, org).
 11. **If no target qualifies:** generate 4 queries from `exampleOrgs` (`"{org}" team OR about`, `site:linkedin.com/in "{role}" "{org}"`) and run steps 2–10 once more (`snap.retriedTargets = true`). The retry's extraction gets what's left of the 24 s step after a reserve for its fit call: round 1's measured fit time + 1.5 s (at least 4 s), or 8 s if round 1 had nobody to score; never less than 2 s. Round 1 often ends 18–22 s in (10 s extraction + an 8–12 s fit call), so stopping extraction early at 12 candidates is what leaves the retry room; when it doesn't, the retry gets the 2 s floor (LinkedIn titles, few pages) and its fit call may be cut off, in which case only the new people fall back to role matching. People the first fit call scored keep their scores and only new people are sent.
 
 `Target = { person, fit, fitReason, sourceUrl, sourceQuote, named }`.
 
 Targets are emitted only after scoring, so a target never appears and then disappears. Mentions stream in first as `step.progress` lines ("Found Maya Lee, Creator Partnerships at Glow Recipe").
+
+**Determinism (D41).** Given the same cached search results, pages and model replies, step 3 picks the same targets with the same scores, whatever order the replies arrive in: search lists keep query order, pages are applied in search order, candidates are ordered by (named, has a role, search rank, id) before the cap and the fit call, fit chunks are a hash of the id, and the pick is `choose`. There is no `Math.random`; the only clock in a prompt is the year. What still differs is a **cold run that hits the 10 s extraction timeout**: pages that didn't answer in time aren't cached (aborted reads never are), so the next run may read them and find more people. Two warm runs are identical (`lib/steps/3-targets.test.ts` shuffles arrival order with random latencies and checks targets, scores and fit prompts match).
 
 ---
 
