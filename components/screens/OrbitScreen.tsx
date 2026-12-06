@@ -9,6 +9,7 @@ import type { UIState } from "@/app/state";
 import type { Connection, Edge, RejectedEdge, StepId } from "@/lib/types";
 import { edgesBetween, firstName } from "@/lib/client/labels";
 import { PathsGraph } from "../PathsGraph";
+import { OrbitRings } from "../OrbitRings";
 import { PeopleList } from "../PeopleList";
 import { HonestyCounter } from "../HonestyCounter";
 import { ResearchFeed } from "../ResearchFeed";
@@ -129,6 +130,7 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
                 <h2 className="run-h2">{s.ranking ? "Ranking your warmest paths…" : "Your paths"}</h2>
               </div>
               <PathsGraph targets={s.targets} people={s.people} near={s.near} edges={s.edges} knows={s.knows} paths={s.paths} onPerson={open} />
+              <OrbitRings targets={s.targets} people={s.people} near={s.near} knows={s.knows} onPerson={open} />
             </section>
             <section aria-label="People around them" className="card flex min-w-0 flex-col gap-4 p-5">
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">

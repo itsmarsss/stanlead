@@ -4,7 +4,7 @@
 <style>
   .wrap { max-width: 760px; margin: 0 auto; }
   .missions { display: grid; gap: 8px; }
-  .mission { display: flex; gap: 12px; align-items: flex-start; border: 1px solid var(--line); border-radius: var(--r); padding: 12px; cursor: pointer; background: var(--panel); transition: border-color .15s, background-color .15s; }
+  .mission { display: flex; gap: 12px; align-items: flex-start; border: var(--bw) solid var(--line); border-radius: var(--r); padding: 12px; cursor: pointer; background: var(--panel); transition: border-color .15s, background-color .15s; }
   .mission:hover { border-color: var(--outline-hover-line); }
   .mission:has(input:checked) { border-color: var(--accent); background: var(--panel); box-shadow: 0 0 0 3px var(--accent-soft); }
   .mission input { accent-color: var(--accent); margin-top: 3px; flex: none; }
@@ -12,9 +12,9 @@
   .opts { display: grid; grid-template-columns: 120px 1fr; gap: 12px; align-items: end; }
   .opts .check { display: flex; gap: 8px; align-items: center; font-size: 13px; min-height: 40px; }
   .counter { font-size: 13px; font-weight: 600; color: var(--ink); }
-  .counter b { color: var(--accent); }
+  .counter b { color: var(--accent-text); }
   .results { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-  .result { display: grid; gap: 8px; border: 1px solid var(--line); border-radius: var(--r); padding: 12px; background: var(--panel); }
+  .result { display: grid; gap: 8px; border: var(--bw) solid var(--line); border-radius: var(--r); padding: 12px; background: var(--panel); }
   .result .who { font-weight: 600; color: var(--ink); display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
   .result .who .role { font-weight: 400; color: var(--muted); font-size: 13px; }
   .result blockquote { margin: 0; padding: 0 0 0 10px; border-left: 2px solid var(--line); color: var(--muted); font-size: 12px; }
