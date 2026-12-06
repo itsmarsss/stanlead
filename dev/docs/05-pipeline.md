@@ -787,6 +787,21 @@ StanLead remembers who each user taps, so a later run (any goal) starts from wha
   - **`people`** = distinct person ids in any `snap.near[dId]` (either ring), excluding A and every target.
 - **End:** when the queue is empty and nothing is in flight (often well inside the budget), or at the drain 3 s before the 40 s timeout: stop scheduling, let in-flight work finish, abort it at 40 s (Step 4 → When the step ends). The runner then emits `research.done`.
 
+### Go deeper (D50)
+
+On demand only, never part of phase 1, so a normal run takes as long as before. `POST /api/run/:id/deeper` (the web's "Go deeper" button, Text StanLead's `deeper` reply, the CLI's `--deeper`) calls `deeper(h, { dId? })` in `lib/runner.ts` on a `ready` or `completed` run, one pass at a time. The plan is decided in code before anything runs (`planDeeper`, `lib/steps/deeper.ts`, deterministic), and the work runs on its own queue (concurrency 8) inside one budget, `DEEPER_MS` = 30 s, after which it aborts; what was stored is kept and the record says `partial`. Find my path during a pass stops it at once and ranks with what it found.
+
+| Work | Priority | Pages | What it is |
+|---|---|---|---|
+| Out from A's people | 100 − i | `PAIR_PAGES` = 2 per search | For each tapped person (including declared known names, D49) B, not a target: `"{B}" "{D org}"` once per org, read for D (`allowOrgRing`, like an orbit page: a direct B–D link or B's org); then `"{B}" "{C}"` for each ring-1 person C of each live target, strongest C first (`ringStrength`: their edges' `publicStrength`, or the shared-org `companyLink`), read for C with `ring2: { dId }`. At most `MAX_PAIR_QUERIES` = 12 searches in all, org searches first |
+| The beam | 80 − k | `BEAM_PAGES` = 3 per C | For each live (non-stale) target, its top `BEAM` = 3 ring-1 people who are not A's taps and have an org (the namesake guard needs one, D30), strongest first; each one's `waveQueries` (their org in every query) minus the two org-ring queries (`site:linkedin.com/in`, `team OR about`), read for C with `allowOrgRing: false` and `ring2: { dId }` |
+
+Every page goes through `processResult` → `extractPage` unchanged: `acceptEdge` (D42 author matches included), the D30 namesake guard on the focal person's org, the D43 people index and edge dedupe (rule 1). With `ring2: { dId }`, a person linked to C is not put in a list of C's own: `addRing2` stores them in D's list as `{ personId, ring: "linked", via: C, depth: 2 }` and emits `person.near` with `via` and `depth: 2`; someone already around D (a ring-1 person, or A's tap B) gets only `edge.added` with `via`, and a target or A gets nothing but the stored edge. Taps on ring-2 people go through the normal know route. A ring-2 person is in the honesty counter's `people` like any orbit person.
+
+Events: `deeper.started { dIds, around, queries }`, then the research's events (feed lines as step `orbit`, no `step.started`, since the UI's step list is fixed), then, on a run that was `completed` and whose top paths (`rankPaths`) changed, steps 6 and 7 again in place (status `ranking` meanwhile, back to `completed`), and `deeper.done { added, paths, ms, partial? }` last. On a `ready` run the pass only researches; `paths` is how many paths `rankPaths` would give, and phase 2 ranks later. `snap.deeper = { at, added, queries, ms, partial? }` records the pass; a replay copies it, and a replay whose own pass ran after its source's runs phase 2 live (`phase2Source`).
+
+**Live, Kenny's Shopify goal (cache-warm phase 1 replay of r_8ae5c1d11bdf, Nicolas Grasset declared):** 24 searches around Vanessa Lee, Gavin Ballard, Rolando Peñate and Matti Pihlainen, 7 ring-2 people in 30 s (partial at the budget), no checked Nicolas–C link, so the best path stayed the 0.10 company path. Tapping one ring-2 person (Victoria Beal, who co-founded Disco Labs with Gavin Ballard, who hosted Paul Nuschke) made a 0.25 chain that outranked it.
+
 ---
 
 ## People index (`lib/people.ts`)
@@ -932,6 +947,7 @@ PATHS: {pathId, kind, nodes with name/role/org, edges with between + relation + 
 - A → B: `"You → {B}: you know them well"` / `"…a bit"`
 - B → D: `"{B} → {D}: {relation phrase} ({domain})"`
 - Company: `"{B} works at {org}"`; at a university or very large org (D46): `"{B} and {D} are both at {org}, a large organisation"`
+- Chain (D50): the weakest of its three hops, each labelled the same way between its own two people: `"Nicolas → Priya: co-authored (arxiv.org)"`, `"Priya works at Shopify"` for an org hop. The template why tells every hop: "You know Nicolas a bit; Nicolas and Priya: co-authored (arxiv.org); Priya and Leonice: worked together (blog.example)." The why prompt's input has `kind: "chain"` and four nodes; the prompt tells each link in order with its own `says`, and never that the second person knows the last. Stale targets are demoted exactly as before.
 
 ---
 
@@ -946,16 +962,20 @@ export const edgesBetween = (g: Graph, a: string, b: string) => g.adj.get(a)?.ge
 export function findPaths(g: Graph, A: string, Ds: string[], knows: Record<string, Know>): Path[] {
   const paths: Path[] = [];
   const tapped = Object.keys(knows);
-  for (const D of Ds) {
+  const targets = new Set(Ds);
+  for (const D of targets) {
     if (knows[D]) paths.push(makePath(g, "known", [A, D]));          // A knows D already
     for (const B of tapped) {
       if (B === D || B === A) continue;
       if (edgesBetween(g, B, D).length) paths.push(makePath(g, "direct", [A, B, D]));
-      else if (sameOrg(g.people[B], g.people[D]) && g.people[B].orgEvidence)
-        paths.push(makePath(g, "company", [A, B, D]));                 // B–D link = shared org
+      else {
+        if (sameOrg(g.people[B], g.people[D]) && g.people[B].orgEvidence)
+          paths.push(makePath(g, "company", [A, B, D]));               // B–D link = shared org
+        paths.push(...chains(g, A, B, D, knows, targets));             // A → B → C → D (D50)
+      }
     }
   }
-  return dedupe(paths);   // same nodes = same path; keep the better kind: known > direct > company
+  return dedupe(paths);   // same nodes = same path; keep the better kind: known > direct > company > chain
 }
 
 const sameOrg = (b: Person, d: Person) => !!b.org && !!d.org && normOrg(b.org) === normOrg(d.org);
@@ -965,7 +985,7 @@ const sameOrg = (b: Person, d: Person) => !!b.org && !!d.org && normOrg(b.org) =
 - A B may be another target (the user knows D2, and D2 is linked to D1). That's a valid path.
 - A company link is labelled "works at {org}" in the UI and is **never shown as a personal relationship**.
 - Boosters (D29): a B whose `orgEvidence.via` is `"import"` came from A's LinkedIn connections (#31) and makes a company path the same way; its receipt reads "your LinkedIn connections", never a public source. Only rows with a company can do this: the post-Dec-20-2026 export has no Company column, and such rows only glow orbit people on an exact full-name match (04 § connections). A B–D edge with `evidenceVia: "screenshot"` (#30) makes a direct path whose B → D link reads "mutual connection (your screenshot)". "Know anyone at {org}?" (#29) adds a B only with public org evidence (a LinkedIn title whose name and org match, or a snippet sentence passing `orgEvidenceOk`). The same proof runs on names given with the goal (D49, `knownToOrgRing`, on step 4's `"{name}" "{org}"` results).
-- Two-hop paths are cut (D21).
+- **Chains (D50):** `chains()` adds A → B → C → D when B is tapped (rule 2) and B–C and C–D are each a verified edge or a checked shared org (both people carry `orgEvidence` for B–C; C's `orgEvidence` at D's org for C–D), at least one of them an edge (two org hops would mean all three share D's org, which is B's company path). C is never A, B, D, a target or someone A tapped (then A → C → D is the honest path), and no chain is built when B and D are linked directly. `kind: "chain"`, `nodes` of length 4, `edges` the B–C then C–D edges (then A–B receipts), and for an org hop `orgLink` (1 = B–C, 2 = C–D) with that person's `orgEvidence`. Chains come from the go-deeper pass (Step 4 → Go deeper) or from any run whose research already holds such links.
 
 ---
 
@@ -1001,9 +1021,9 @@ Pure functions. The worked example below is the unit test.
 
 ### Path score
 
-**score = fit(D) × minᵢ sᵢ × w**, where w = 0.5 when the voice note signalled hesitation, else 1.0.
+**score = fit(D) × minᵢ sᵢ × 0.6^(hops − 2) × w**, where w = 0.5 when the voice note signalled hesitation, else 1.0, and 0.6 is `HOP_PENALTY` (D50, the v2 value): a chain (three hops) costs 0.6, a one-hop path nothing. A chain's strengths are [A → B, B → C, C → D], each hop as in the table above (an edge with the shared org as its floor, or the org link itself, D46; the C → D org link uses D's source page for the team-page rule). So a chain outranks a one-hop path only when that path is weak: with closeness 2 (0.7) and two 0.8 edges a chain rates fit × 0.42, above a 0.12 same-company path (fit × 0.12) and below a 0.7-or-better direct path.
 
-- Ties: the higher sum of link strengths wins, then fewer nodes.
+- Ties: a chain after a shorter path, then the higher sum of link strengths, then fewer nodes.
 - Variety in the top 5: at most 2 paths per D and at most 2 through the same B.
 
 ```ts
@@ -1134,6 +1154,7 @@ Each hook is shown with its date and tense: a date written in the hook's text ("
 - **`tone`** (`casual` or `formal`) from `POST /api/messages` adds one line to the prompt.
 - **Known path:** only `toD`, `subjectLine` and `talkingPoints.withD`, plus "A and D have a public connection: {edge}. Write as a re-connection; no intro is needed."
 - **Company path:** `toB` asks B for an introduction to a colleague and must not claim B knows D personally.
+- **Chain (D50), A → B → C → D:** the input adds `c` (C's name, headline, org) and `cEdges` (the C–D evidence; `edges` is B–C) or `cOrg` (C's org evidence when the C–D hop is a shared org), and the prompt says "B AND D: no public link". `toB` (≤ 90 words) opens with what HOW B KNOWS C is about and asks one thing: would B introduce A to C (by name), who is linked to D (with the LINKS verb), so C might pass A on; `forwardable` (≤ 70) is B's note to C (who A is, that A hopes to reach D, why C), ending with a tiny next step for C; additive `forwardableToD` (≤ 50) is C's short note to D in C's voice ("{B} asked me to pass this along", never a history with A), saying why A fits D's work; `toD` is the opener after the intro. Every other rule is the same (one ask, sourced facts, pronouns, greetings per the style card). Lint: `b_knows_d` (**BLOCKING**, `bKnowsD`): in the ask "you know {D}", "your colleague {D}", "you and {D}", "introduce me to {D}"; in B's note "I know {D}", "my colleague {D}"; in C's note, the opener or the subject "{B} knows you"; `repairMessages` drops such a sentence. `c_name`: the ask doesn't name C. `forwardableToD` must name A (`a_name`) and gets the pronoun, invented-fact, banned-phrase and length checks of the forward.
 
 ### Voice style card (`prompts/styleCard.ts`, fast, temperature 0)
 
