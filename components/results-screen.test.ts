@@ -29,7 +29,7 @@ describe("PathItem", () => {
     const p = paths[0];
     const knows = { "jordan-park@x": { personId: "jordan-park@x", closeness: 3 as const, at: 1 } };
     const html = renderToStaticMarkup(h(PathItem, { path: p, people, knows, rank: 1, selected: true, onSelect: noop }));
-    for (const t of ["You", "Jordan Park", "Maya Lee", "Fit 94%", "Weakest link", "you know them well", "creatorweek.example · collab", p.why]) expect(html).toContain(t);
+    for (const t of ["You", "Jordan Park", "Maya Lee", "94% match", "Weakest link", "you know them well", "creatorweek.example · collab", p.why]) expect(html).toContain(t);
     const hp = hops(p, people, knows);
     expect(hp).toHaveLength(2);
     expect(hp[1].edges.map(e => e.id).sort()).toEqual(["e1", "e2"]);
@@ -83,6 +83,8 @@ describe("FallbackPlan", () => {
     expect(html).toContain('href="https://creatorweek.example/recap"');
     expect(html).toContain("Try another target");
     expect(html).toContain("Dev Rao");
+    expect(html).toContain("Or try");                         // the other targets also sit right under the heading
+    expect(html.match(/Dev Rao/g)?.length).toBeGreaterThanOrEqual(2);
   });
 });
 
@@ -115,6 +117,8 @@ describe("ResultsScreen", () => {
   it("with no paths, the fallback plan", () => {
     const s: UIState = { ...initial, screen: "results", paths: [], fallback: { dId: "x", steps: [] } };
     const hs = { onSelect: noop, onStyle: noop, onEdit: noop, onBack: noop, onNewGoal: noop, onRegenerate: noop, onCreateCard: async () => {}, onTryTarget: noop };
-    expect(renderToStaticMarkup(h(ResultsScreen, { s, h: hs, regen: {} }))).toContain("No warm path yet.");
+    const html = renderToStaticMarkup(h(ResultsScreen, { s, h: hs, regen: {} }));
+    expect(html).toContain("No warm path yet.");
+    expect(html).toContain("Tap more people");               // never a dead end
   });
 });

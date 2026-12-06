@@ -71,41 +71,42 @@ export function KnowPopover(p: KnowPopoverProps) {
 
   const suggested = p.suggestion && !p.suggestion.dismissed;
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-ink/20 p-3 sm:items-center" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}>
+    <div className="fixed inset-0 z-40 flex items-end justify-center bg-ink/30 backdrop-blur-[2px] sm:items-center sm:p-4" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}>
       <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="know-title" onKeyDown={trap}
-        className="rise flex max-h-[92vh] w-full max-w-[460px] flex-col gap-4 overflow-y-auto rounded-2xl border border-line bg-surface p-5 shadow-[0_20px_60px_rgb(0_0_0/.18)]">
+        className="sheet-up flex max-h-[92dvh] w-full max-w-[480px] flex-col gap-5 overflow-y-auto rounded-t-[28px] bg-surface p-5 pb-[max(env(safe-area-inset-bottom),20px)] shadow-[0_24px_70px_rgb(20_20_26/.25)] sm:rounded-[28px] sm:p-6">
+        <span aria-hidden className="mx-auto -mt-2 h-1.5 w-10 rounded-full bg-line sm:hidden" />
         <header className="flex items-start gap-3">
-          <span aria-hidden className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-lg font-semibold ${know ? "bg-accent text-white" : "bg-[#F1F1EE] text-ink/70"}`}>
+          <span aria-hidden className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-full font-display text-xl font-bold ${know ? "bg-accent text-white" : "bg-soft text-ink/75"}`}>
             {initials(person.name)}
           </span>
           <div className="min-w-0 flex-1">
-            <h2 id="know-title" className="truncate text-xl font-semibold">{person.name}</h2>
+            <h2 id="know-title" className="truncate font-display text-[24px] font-bold leading-tight">{person.name}</h2>
             <p className="truncate text-[15px] text-muted">{[person.headline, person.org].filter(Boolean).join(" · ") || person.handles[0] || ""}</p>
           </div>
-          <button type="button" onClick={close} aria-label="Close" className="-mr-1 -mt-1 rounded-full p-1.5 text-muted hover:bg-[#F1F1EE] hover:text-ink">
+          <button type="button" onClick={close} aria-label="Close" className="-mr-1 -mt-1 flex h-10 w-10 items-center justify-center rounded-full text-muted transition hover:bg-soft hover:text-ink">
             <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 4l8 8M12 4l-8 8" strokeLinecap="round" /></svg>
           </button>
         </header>
 
         {suggested && (
-          <div className="rounded-card bg-accent-soft p-3 text-[15px]">
-            <p className="font-semibold text-accent">We think you know {first}.</p>
-            {p.suggestion?.edge && <div className="mt-1.5"><SourceChip edge={p.suggestion.edge} size="sm" /></div>}
+          <div className="rounded-2xl bg-accent-soft p-3.5 text-[15px]">
+            <p className="font-semibold text-accent-strong">We think you know {first}.</p>
+            {p.suggestion?.edge && <div className="mt-2"><SourceChip edge={p.suggestion.edge} size="sm" /></div>}
           </div>
         )}
 
         <div>
-          <p className="mb-2 text-[15px] font-semibold">Do you know {first}?</p>
-          <div className="grid grid-cols-2 gap-2">
+          <p className="mb-2 font-display text-[18px] font-bold">Do you know {first}?</p>
+          <div className="grid grid-cols-2 gap-2.5">
             {LEVELS.map((l, i) => {
               const on = know?.closeness === l.closeness;
               return (
                 <button key={l.key} type="button" aria-pressed={on} data-autofocus={i === 0 ? "" : undefined}
                   onClick={() => p.onKnow(l.closeness, note.trim() || undefined)}
-                  className={`flex items-center justify-between rounded-card border px-3 py-2.5 text-left text-[16px] font-semibold transition-colors ${on
-                    ? "border-accent bg-accent text-white" : "border-line bg-surface hover:border-accent"}`}>
-                  <span className="flex items-center gap-2">{l.label}<ClosenessDots closeness={l.closeness} light={on} /></span>
-                  <kbd className={`rounded border px-1.5 font-mono text-xs ${on ? "border-white/40 text-white/80" : "border-line text-muted"}`}>{l.key}</kbd>
+                  className={`flex min-h-14 items-center justify-between gap-2 rounded-2xl px-4 py-3 text-left text-[16px] font-bold transition active:scale-[.98] ${on
+                    ? "bg-accent text-white shadow-[0_8px_20px_-8px_rgb(214_31_105/.6)]" : "bg-soft text-ink hover:bg-accent-soft"}`}>
+                  <span className="flex flex-col gap-1">{l.label}<ClosenessDots closeness={l.closeness} light={on} /></span>
+                  <kbd className={`hidden rounded-md px-1.5 font-mono text-xs sm:inline ${on ? "bg-white/20 text-white" : "bg-surface text-muted"}`}>{l.key}</kbd>
                 </button>
               );
             })}
@@ -115,17 +116,17 @@ export function KnowPopover(p: KnowPopoverProps) {
         <div>
           <label htmlFor="voice-note" className="mb-1.5 flex items-center justify-between text-[15px] font-semibold">
             <span>Voice note <span className="font-normal text-muted">(optional)</span></span>
-            {listening && <span className="shimmer text-sm font-normal text-accent">Listening…</span>}
+            {listening && <span className="shimmer text-sm font-semibold text-accent">Listening…</span>}
           </label>
           <div className="flex items-start gap-2">
             <VoiceButton size="sm" label="Hold to record a voice note" onAvailable={setVoice}
               onInterim={t => { setListening(true); setNote(t); }} onFinal={t => { setListening(false); if (t) setNote(t); }} />
             <textarea id="voice-note" value={note} onChange={e => setNote(e.target.value)} rows={2}
-              placeholder={voice ? `Hold the mic: how you know ${first}, when you last talked` : `How you know ${first}, when you last talked`}
-              className="min-h-[64px] w-full flex-1 resize-y rounded-card border border-line px-3 py-2 text-[15px] outline-none focus:border-accent" />
+              placeholder={voice ? `Hold the mic: how you know ${first}` : `How you know ${first}, last time you talked`}
+              className="field min-h-[64px] flex-1 resize-y text-[15px]" />
           </div>
           {dirty && (
-            <button type="button" onClick={() => p.onKnow(know!.closeness, note.trim())} className="mt-1.5 text-sm font-semibold text-accent underline underline-offset-4">
+            <button type="button" onClick={() => p.onKnow(know!.closeness, note.trim())} className="btn btn-ghost btn-sm mt-1 -ml-3 text-accent-strong">
               Save note
             </button>
           )}
@@ -133,7 +134,7 @@ export function KnowPopover(p: KnowPopoverProps) {
 
         {(p.evidence.length > 0 || p.orgEvidence) && (
           <div>
-            <p className="mb-1.5 text-[15px] font-semibold">{p.isTarget ? "Why them" : "How they're linked"}</p>
+            <p className="eyebrow mb-2">{p.isTarget ? "Why them" : "Sources"}</p>
             <ul className="flex flex-wrap gap-1.5">
               {p.evidence.map(e => <li key={e.id} className="max-w-full"><SourceChip edge={e} size="sm" /></li>)}
               {p.orgEvidence && <li className="max-w-full"><SourceChip orgEvidence={p.orgEvidence} org={person.org} size="sm" /></li>}
@@ -141,16 +142,16 @@ export function KnowPopover(p: KnowPopoverProps) {
           </div>
         )}
 
-        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 text-[15px]">
-          <span className="flex gap-3">
-            {know && <button type="button" onClick={() => { p.onRemove(); p.onClose(); }} className="text-muted underline underline-offset-4 hover:text-ink">Remove</button>}
+        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
+          <span className="flex gap-1">
+            {know && <button type="button" onClick={() => { p.onRemove(); p.onClose(); }} className="btn btn-ghost btn-sm -ml-3">Remove</button>}
             {suggested && !know && (
-              <button type="button" onClick={() => { p.onDismiss(); p.onClose(); }} className="text-muted underline underline-offset-4 hover:text-ink">
+              <button type="button" onClick={() => { p.onDismiss(); p.onClose(); }} className="btn btn-ghost btn-sm -ml-3">
                 Not someone I know
               </button>
             )}
           </span>
-          <button type="button" onClick={close} className="rounded-card border border-line px-4 py-1.5 font-semibold hover:border-ink/40">Done</button>
+          <button type="button" onClick={close} className="btn btn-ink">Done</button>
         </footer>
       </div>
     </div>

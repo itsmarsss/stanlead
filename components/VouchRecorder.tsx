@@ -71,7 +71,7 @@ export function VouchRecorder({ prompt, onChange }: { prompt: string; onChange: 
 
   if (state === "unsupported" || state === "denied") {
     return (
-      <p className="rounded-card bg-[#F6F6F3] px-4 py-3 text-[15px] text-muted">
+      <p className="rounded-card bg-soft px-4 py-3 text-[15px] text-muted">
         {state === "denied" ? "The microphone isn't available, so no voice note this time." : "This browser can't record audio."}{" "}
         You can still send your answer without one.
       </p>

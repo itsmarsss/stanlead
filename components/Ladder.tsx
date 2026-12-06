@@ -15,15 +15,15 @@ export function Ladder({ rung, vouch, variant = "chips" }: {
   if (variant === "stepper") return <Stepper at={at} />;
   return (
     <div>
-      <ol aria-label="Path Card progress" className="flex items-center gap-1.5">
+      <ol aria-label="Path Card progress" className="flex flex-wrap items-center gap-1">
         {RUNGS.map((r, i) => {
           const done = i < at, current = i === at;
           return (
-            <li key={r.id} className="flex items-center gap-1.5" aria-current={current ? "step" : undefined}>
-              {i > 0 && <span aria-hidden className={`h-0.5 w-5 rounded ${i <= at ? "bg-ink" : "bg-line"}`} />}
+            <li key={r.id} className="flex items-center gap-1" aria-current={current ? "step" : undefined}>
+              {i > 0 && <span aria-hidden className={`h-0.5 w-3 rounded ${i <= at ? "bg-accent" : "bg-line"}`} />}
               <span key={current ? `${r.id}-now` : r.id}
-                className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-sm font-semibold ${current
-                  ? "chip-in bg-accent text-white" : done ? "bg-[#F1F1EE] text-ink" : "border border-dashed border-line text-muted"}`}>
+                className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[13px] font-bold ${current
+                  ? "chip-in bg-accent text-white" : done ? "bg-soft text-ink" : "border border-dashed border-line text-muted"}`}>
                 {(done || current) && <span aria-hidden>✓</span>}{r.label}
               </span>
             </li>
@@ -32,7 +32,7 @@ export function Ladder({ rung, vouch, variant = "chips" }: {
       </ol>
       {vouch && (
         <p className="mt-1.5 text-sm text-muted">
-          Vouched: <span className="font-semibold text-ink">{vouch.level.replace("_", " ")}</span>{vouch.hasAudio ? " · with a voice note" : ""}
+          Vouched: <span className="font-semibold text-ink">{vouch.level.charAt(0).toUpperCase() + vouch.level.slice(1).replace("_", " ")}</span>{vouch.hasAudio ? " · with a voice note" : ""}
         </p>
       )}
     </div>
