@@ -16,7 +16,8 @@ export type RunEvent = { seq: number; t: number } & (
   | { type: "deeper.started"; dIds: string[]; around: string[]; queries: number }  // D50: the go-deeper pass, around these ring-1 people
   | { type: "deeper.done"; added: number; paths: number; ms: number; partial?: boolean }   // D50: ring-2 people added, paths after re-ranking
   | { type: "person.seen"; dId: string; seen: Seen }                             // D60: an unverified name, listed only, never drawn or in a path
-  | { type: "person.suggested"; personId: string; dId: string; edgeId: string; edge?: Edge }   // "we think you know them"; edge = the A-side receipt (added in #14)
+  | { type: "person.suggested"; personId: string; dId: string; edgeId: string; edge?: Edge;   // "we think you know them"; edge = the A-side receipt (added in #14)
+      person?: Person }                                                            // D62: the person again when the match added to them (their LinkedIn photo)
   | { type: "people.merged"; into: string; from: string[] }
   | { type: "place.shared"; personId: string; place: { name: string; type: PlaceType }; aQuote: string; theirQuote: string; urls: string[] }   // D39: "You and Maya: Creator Week 2025"
   | { type: "stats"; stats: RunStats }                                             // honesty counter, ≤ 2/s

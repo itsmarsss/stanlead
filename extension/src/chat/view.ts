@@ -80,6 +80,14 @@ function personCard(item: Extract<Item, { kind: "card" }>, c: PersonCard, h: Han
   box.setAttribute("aria-label", c.name);
   const top = el("div", "pc-top");
   const av = el("span", "avatar", initials(c.name)); av.setAttribute("aria-hidden", "true");
+  if (c.photoUrl && /^https:\/\//.test(c.photoUrl)) {
+    // D62: the face over the initials; a photo that fails (an expired LinkedIn url) leaves the initials.
+    const img = document.createElement("img");
+    img.alt = ""; img.referrerPolicy = "no-referrer"; img.loading = "lazy"; img.decoding = "async";
+    img.addEventListener("error", () => img.remove());
+    img.src = c.photoUrl;
+    av.append(img);
+  }
   const who = el("div", "pc-who");
   const name = el("h3", "pc-name", c.name);
   const role = [c.role, c.org].filter(Boolean).join(" · ");

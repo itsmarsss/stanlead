@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Mark, TopBar } from "@/components/Brand";
+import { Avatar } from "@/components/Avatar";
 import { MiniBackdrop } from "@/components/MiniBackdrop";
 import { cleanOwner, OWNER_KEY } from "@/lib/client/chat";
 import {
@@ -461,7 +462,7 @@ function PersonTop({ p, fresh, tag }: { p: CrmPerson; fresh?: boolean; tag?: str
   const role = [p.headline, p.org && !p.headline?.includes(p.org) ? p.org : undefined].filter(Boolean).join(" · ");
   return (
     <div className="pp-top">
-      <span className="pp-avatar" aria-hidden>{initials}</span>
+      <Avatar name={p.name} photoUrl={p.photoUrl} className="pp-avatar">{initials}</Avatar>
       <div className="pp-who">
         <h3 className="pp-name">{p.name}</h3>
         {role && <p className="pp-muted pp-role">{role}</p>}
