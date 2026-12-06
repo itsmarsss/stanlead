@@ -175,7 +175,6 @@ function Slide({ step }: SlideProps) {
         </div>
       </div>
 
-      <div className="example-tag">Example · names are illustrative</div>
     </div>
   );
 }

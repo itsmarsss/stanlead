@@ -131,7 +131,6 @@ function Slide({ step }: SlideProps) {
       </div>
       <div className="rc-ghost">{JORDAN.name}</div>
 
-      <div className="example-tag">Example · names are illustrative</div>
     </div>
   );
 }
