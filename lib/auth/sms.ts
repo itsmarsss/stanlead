@@ -1,5 +1,5 @@
-// How a login code reaches her phone (D65). Pingram SMS (lib/messaging/pingram.ts, `sendSms`) when
-// that module is in the build; until then the Text StanLead transport: BlueBubbles iMessage when
+// How a login code reaches her phone (D65). Pingram SMS (lib/messaging/pingram.ts, `sendSms`) with
+// MESSAGING=pingram; otherwise the Text StanLead transport: BlueBubbles iMessage when
 // MESSAGING=bluebubbles, else the in-memory /dev/phone sim (only readable with ALLOW_MOCK=1). The
 // code itself is never logged.
 import { getEnv } from "../env";
@@ -29,9 +29,10 @@ export const codeText = (code: string) => `Your StanLead code is ${code}. Reply 
 export async function sendCode(phone: string, code: string): Promise<Sent> {
   const text = codeText(code);
   if (testSender) { await testSender(phone, text); return { via: "test" }; }
-  const p = await pingram();
-  if (p) { await p(phone, text); return { via: "pingram" }; }
   const kind = getEnv().MESSAGING;
+  // Only with MESSAGING=pingram: a local server on MESSAGING=sim never texts a real phone (D67).
+  const p = kind === "pingram" ? await pingram() : undefined;
+  if (p) { await p(phone, text); return { via: "pingram" }; }
   await getTransport().send(phone, text);
   if (kind === "sim") console.info(`[auth] code sent (dev) to ${maskPhone(phone)}: no SMS provider, see /dev/phone`);
   return { via: kind };
