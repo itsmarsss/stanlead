@@ -63,6 +63,7 @@ export function TalkScene({ speaker = "Bridge", shout, shoutX = 0.5, line, stepK
       <div className="talk-stage">
         <div className="talk-main">
           {transcript}
+          <span aria-hidden className="talk-frame">{shout.replace(/[!?]+$/, "")}<i /></span>
           <div className="flex items-start gap-4">
             <Question line={line} stepKey={stepKey} dir={dir} lineId={lineId} onTyped={onTyped} />
             {portrait}
