@@ -102,6 +102,7 @@ export const PersonSchema = z.object({
   headline: z.string().optional(), org: z.string().optional(), urls: z.array(z.string()),
   orgEvidence: evidence.optional(),
   photoUrl: z.string().optional(),
+  honorific: z.string().optional(),
 }).strict();
 
 export const EdgeSchema = z.object({
@@ -113,6 +114,8 @@ export const EdgeSchema = z.object({
   confidence: z.number().min(0).max(1),
   foundVia: z.array(z.string()),
   authorMatch: z.enum(["handle", "byline"]).optional(),
+  alsoAt: z.array(z.string()).optional(),
+  displayQuote: z.string().optional(),
 }).strict();
 
 export const TargetSpecSchema = z.object({
