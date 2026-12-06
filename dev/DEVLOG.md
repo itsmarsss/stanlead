@@ -15,6 +15,14 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6, early — Tim + Claude: visual restyle and shorter copy (D32)
+**Did:** Restyled every screen (input, orbit, popover, boosters, results, messages, Path Card panel, no-path plan, card bridge and target views, OG images, debug overlay, error, 404) with new tokens, a display font and a Bridge mark; cut the copy; made the no-path state lead with the plan and the other targets; pinned Find my path on phones. Drove the whole flow in headless Chrome at 1440 × 900 and 375 × 812 on mock, the pinned demo and stored runs (create card → vouch → book → ladder at Accepted; CSV and name boosters).
+**Numbers:** 402 → 405 tests. Layout shift 0 on every screen at rest; the phone orbit list shifts while people stream in (live content, by design). Only console noise left: expected 404s (`GET /api/cards?runId=` when a path has no card yet, an unknown run, an unknown card).
+**Broke / learned:** Two old bugs on the way: `KnowAnyone` and `MutualsPaste` shared a React key, so "Know anyone at {org}?" rendered twice; the phone list could show a person twice while they moved from the org ring to linked. The layout's new title template doubled "· Bridge" on card pages until those titles were made absolute. Favicons for the fixtures' `.example` domains were 404ing in the console; reserved test domains now get the letter avatar.
+📸 Before/after of the orbit and the no-path screen.
+
+---
+
 ## Sat Dec 5, 11:55 PM — Tim: first live runs, namesakes and data brokers (D30, D31)
 **Did:** wired keys locally (OpenRouter, Tavily as the search provider) and ran the same goal live 6 times ("Get my first paid brand deal with an indie skincare brand", Haiku 5.5 fast, Sonnet 5.5 strong). Fixed what the runs showed: org in every name query, a target's pages must name its org, leads must name the org / a linked person / a verified page, LinkedIn title parsing, no-org unnamed targets, LinkedIn colleague titles into the org ring, people-data brokers blocked, the CLI no longer searches its placeholder name.
 **Numbers (live):** run 1: 64 s, 99k tokens, **$0.036**, 30 searches; 2 targets, 5 people all around one target, 1 "verified" link that was a namesake's, 5 of 6 leads about other people, empty earn-a-link plan. Run 6 (mostly cached): 2 targets (Rachel Aaron @ BYOMA fit 0.95, Kathy Yang @ Cocokind fit 0.65), 7 people (1 + 6), 0 namesake links, 0 broker pages, 3-step earn-a-link plan. Fresh runs cost $0.025–0.036, far under the 280k-token estimate.

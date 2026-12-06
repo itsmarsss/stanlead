@@ -151,7 +151,7 @@ function reducer(s: UIState, a: Action): UIState {
 | `TalkingPoints` | `points` | Two lists: "With {B}" and "With {D}"; D points link to their hook source |
 | `CardPanel` | `path`, `card?`, `onCreate` | "Create Path Card" → bridge link + copy + "Send to {B}" (`navigator.share` when available); shows the `Ladder` live |
 | `Ladder` | `rung`, `vouch?` | Found ✓ → Confirmed ✓ → Vouched → Accepted, with the current rung highlighted; animates when it climbs |
-| `FallbackPlan` | `fallback`, `targets`, `onTryTarget` | "No warm path yet. Here's how to earn one:" 3 steps with sources; "Try another target" |
+| `FallbackPlan` | `fallback`, `targets`, `onTryTarget`, `onBack?` | "No warm path yet." then "Here's how to earn one with {D}" as the page's heading; 3 steps with sources; the other targets as buttons under the heading ("Or try") and in a "Try another target" card; "Tap more people" |
 | `DebugOverlay` (P1) | `state` | Press `d`: run id, replay flag, step timings, tokens, rejected edges |
 
 ## Orbit view
@@ -246,17 +246,23 @@ The card shows only the people on the path, public sourced facts, and A's own in
 
 ## Visual design (for Best Design)
 
-- **One accent colour**, used only for the chosen path, known chips, the ladder's current rung and the primary button. Everything else is neutral.
-- **Evidence is always visible:** every claim has a source chip next to it. That's the product's promise, so the design makes it obvious.
-- **Motion only where it carries meaning:** chips arriving, the path drawing, the ladder climbing.
+Restyled in D32: bright and confident, creator-friendly. Lots of white space, big bold display headings (Bricolage Grotesque, body in Inter, both self-hosted by `next/font`), rounded cards with soft shadows, pill buttons, a pink accent, mobile-first layouts and small press/hover feedback.
+
+- **One accent colour**, used for the chosen path, known chips, the ladder's current rung and the primary button (plus the logo mark and one highlighted word in a heading). Everything else is neutral: secondary actions are black or outlined pills.
+- **Evidence is always visible:** every claim has a source chip next to it. Public sources are green "✓ domain · relation" pills; the user's own data (D29) is a grey pill with a person icon, never green.
+- **Short copy:** short labels, one-line helper text, obvious next action. The fit score reads "94% match" in the UI.
+- **Phones:** on Orbit, Find my path sits in a bar pinned to the bottom; the KnowPopover is a bottom sheet; the boosters are one "Know someone we missed?" card with a row each.
+- **Motion only where it carries meaning:** chips arriving, the path drawing, the ladder climbing, plus small press feedback. All off under `prefers-reduced-motion`.
 - **Projector sizes:** body text at least 16 px, chip names at least 15 px, path names at least 20 px. No scrolling at 1440 × 900 at 110% zoom.
+- **Contrast:** every text colour pair meets WCAG AA (accent on white 4.9:1). One focus ring everywhere (`:focus-visible`, accent).
 
 ```css
 :root {
-  --bg: #FAFAF7;  --surface: #FFFFFF;  --ink: #16181D;  --muted: #6B7280;  --line: #E5E7EB;
-  --accent: #4F46E5;  --accent-soft: #EEF0FF;
-  --ok: #16A34A;  --warn: #D97706;
-  --radius: 12px;  --shadow: 0 1px 2px rgb(0 0 0 / .06);
-  --font: Inter, system-ui, sans-serif;  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --bg: #F8F7F4;  --surface: #FFFFFF;  --ink: #14141A;  --muted: #5F6672;  --line: #E8E6E1;  --soft: #F1F0EC;
+  --accent: #D61F69;  --accent-strong: #B5145A;  --accent-soft: #FDE8F0;
+  --ok: #15803D;  --ok-soft: #E8F6EC;  --warn: #B45309;  --warn-soft: #FEF3E2;
+  --radius: 20px;  --shadow: 0 1px 2px rgb(20 20 26 / .04), 0 6px 20px -8px rgb(20 20 26 / .12);
 }
 ```
+
+Shared classes in `app/globals.css`: `.card`, `.btn` (+ `-primary`, `-ink`, `-outline`, `-ghost`, `-sm`, `-lg`), `.field`, `.eyebrow`. The mark and top bar are in `components/Brand.tsx`.

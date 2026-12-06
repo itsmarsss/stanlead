@@ -101,3 +101,10 @@ Add one whenever the team changes how something works. If it changes the spec, u
 **Context:** After D30, the second live run's org rings for BYOMA and Cocokind came mostly from rocketreach.co "colleagues" lists. Their quotes carried email domains and a partly masked phone number, which the app would show as evidence, and the lists mix in people whose line never names the org.
 **Decision:** `lib/search.ts` always blocks people-data brokers (`DATA_BROKERS`: RocketReach, ZoomInfo, ContactOut, SignalHire, Apollo, Lusha, LeadIQ, Adapt, Spokeo, Whitepages and other people-search sites), whatever `BLOCK_DOMAINS` says, and cached search results are filtered again on read so a newly blocked domain disappears at once. Public org charts (theorg.com), company sites and press stay allowed.
 **Spec:** docs/05-pipeline.md § Search
+
+### D32 · Visual restyle: bright creator style, shorter copy
+**Date / who:** Sat Dec 5, Tim
+**Context:** The UI worked but read as a dev tool: indigo on grey, small labels, long helper sentences, and the no-path screen ended in a small "Try another target" line. We want it to feel like the creator tools our users already use (stan.store was the reference for feel only; no assets, copy or brand taken from it).
+**Decision:** New tokens and type (06 § Visual design): warm white page, white rounded cards with soft shadows, pill buttons, a pink accent (`#D61F69`, AA on white), Bricolage Grotesque headings and Inter body, self-hosted by `next/font`. Bridge gets its own mark (an arch between two dots). Copy is cut everywhere; the fit score reads "94% match". On phones Find my path is pinned to the bottom and the know popover is a bottom sheet. The boosters share one card. The no-path screen leads with the plan and puts the other targets right under the heading and in a dark "Try another target" card. Receipts keep their wording rules and still open at the quote; the user's own data (D29) gets a grey pill so it never looks like a checked public source. No contract, API or pipeline change.
+**Spec:** docs/06-frontend.md § Visual design, § Components → FallbackPlan
+
