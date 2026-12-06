@@ -25,6 +25,13 @@ describe("peopleRows", () => {
     expect(rows.find(r => r.id === "nina")?.known).toBe(true);
     expect(peopleRows(targets, near, {}, {}, {}, "dev").map(r => r.id)).toEqual(["sam"]);
   });
+  it("lists everyone else the research found last, never you or a target", () => {
+    const people = { a: 1, maya: 1, nina: 1, lena: 1 };
+    const rows = peopleRows(targets, near, {}, {}, {}, undefined, people);
+    expect(rows.map(r => r.id)).toEqual(["sam", "jordan", "nina", "lena"]);
+    expect(rows.at(-1)).toMatchObject({ ring: "found", dIds: [] });
+    expect(peopleRows(targets, near, {}, {}, {}, "maya", people).map(r => r.id)).not.toContain("lena");
+  });
 });
 
 describe("pathGraph", () => {

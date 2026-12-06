@@ -6,39 +6,43 @@ import { edgesBetween } from "./labels";
 
 export type PersonRow = {
   id: string;
-  ring: Ring;            // the closest ring they're on for any target: linked beats org
-  dIds: string[];        // the targets they're near, in target order
+  ring: Ring | "found";  // the closest ring they're on for any target: linked beats org; "found"
+                         // is anyone else the research turned up (near no target yet)
+  dIds: string[];        // the targets they're near, in target order (empty when "found")
   suggested: boolean;    // "we think you know them", not dismissed
   known: boolean;
 };
 
 type Sug = Record<string, { dId: string; edgeId: string }[]>;
 
-// Suggested first (the likeliest taps), then linked, then org; within each, people near more
-// targets first, then the order they were found.
+// Suggested first (the likeliest taps), then linked, then org, then everyone else the research
+// found (passed as `people`, minus you and the targets); within each, people near more targets
+// first, then the order they were found.
 export function peopleRows(
   targets: Target[], near: Record<string, Near[]>, suggested: Sug,
   dismissed: Record<string, true>, knows: Record<string, Know>, onlyD?: string,
+  people: Record<string, unknown> = {},
 ): PersonRow[] {
   const targetIds = new Set(targets.map(t => t.person.id));
   const rows = new Map<string, PersonRow & { seen: number }>();
   let seen = 0;
-  const add = (id: string, dId: string, ring: Ring) => {
-    if (targetIds.has(id)) return;
+  const add = (id: string, dId: string | undefined, ring: PersonRow["ring"]) => {
+    if (targetIds.has(id) || id === "a") return;
     const r = rows.get(id) ?? { id, ring, dIds: [], suggested: false, known: false, seen: seen++ };
-    if (ring === "linked") r.ring = "linked";
-    if (!r.dIds.includes(dId)) r.dIds.push(dId);
+    if (ring === "linked" || (ring === "org" && r.ring === "found")) r.ring = ring;
+    if (dId && !r.dIds.includes(dId)) r.dIds.push(dId);
     rows.set(id, r);
   };
   for (const t of targets) for (const n of near[t.person.id] ?? []) add(n.personId, t.person.id, n.ring);
   for (const [id, list] of Object.entries(suggested))
     for (const sg of list) if (targetIds.has(sg.dId)) add(id, sg.dId, "linked");
+  for (const id of Object.keys(people)) add(id, undefined, "found");
   const order = targets.map(t => t.person.id);
   const out = [...rows.values()].map(r => ({
     ...r, dIds: [...r.dIds].sort((a, b) => order.indexOf(a) - order.indexOf(b)),
     suggested: !!suggested[r.id]?.length && !dismissed[r.id], known: !!knows[r.id],
   }));
-  const rank = (r: PersonRow) => (r.suggested ? 0 : r.ring === "linked" ? 1 : 2);
+  const rank = (r: PersonRow) => (r.suggested ? 0 : r.ring === "linked" ? 1 : r.ring === "org" ? 2 : 3);
   return out
     .filter(r => !onlyD || r.dIds.includes(onlyD))
     .sort((a, b) => rank(a) - rank(b) || b.dIds.length - a.dIds.length || a.seen - b.seen)

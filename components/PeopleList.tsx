@@ -1,5 +1,6 @@
 "use client";
-// Who's around them: everyone found near any target, once each, likeliest first (peopleRows).
+// Who's around them: everyone the research found, once each, likeliest first (peopleRows):
+// people near a target, then anyone else it turned up (they can still be tapped).
 // Each row says how they're linked and which targets they're near; tapping one opens "How well
 // do you know them?". The chips above filter to one target's circle.
 import { useState } from "react";
@@ -21,7 +22,7 @@ type Props = {
 
 export function PeopleList({ targets, people, near, edges, knows, suggested, dismissed, loading, only, onOnly, onPerson }: Props) {
   const [all, setAll] = useState(false);
-  const rows = peopleRows(targets, near, suggested, dismissed, knows, only);
+  const rows = peopleRows(targets, near, suggested, dismissed, knows, only, people);
   const shown = all ? rows : rows.slice(0, FIRST);
   const nameOf = (d: string) => firstName(people[d]?.name);
 
@@ -55,12 +56,12 @@ export function PeopleList({ targets, people, near, edges, knows, suggested, dis
                   <Avatar name={p.name} photoUrl={p.photoUrl} className="h-10 w-10 shrink-0 text-[13px]" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold">{p.name}</span>
-                    <Meta className="block truncate text-[13px] text-muted" parts={chipLabel(p, r.dIds[0], edges)} />
+                    <Meta className="block truncate text-[13px] text-muted" parts={chipLabel(p, r.dIds[0] ?? "a", edges)} />
                   </span>
                   <span className="pl-side">
                     {k ? <span className="pl-badge known">✓ {LEVEL_LABEL[levelOf(k)]}</span>
                       : r.suggested ? <span className="pl-badge">We think you know them</span> : null}
-                    {!only && <span className="pl-near">Near {r.dIds.map(nameOf).join(", ")}</span>}
+                    {!only && r.dIds.length > 0 && <span className="pl-near">Near {r.dIds.map(nameOf).join(", ")}</span>}
                   </span>
                 </button>
               </li>
