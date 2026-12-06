@@ -61,7 +61,7 @@ export function findLabel(s: UIState): string {
   const taps = Object.keys(s.knows).length;
   if (s.ranking) return taps ? "Finding your path…" : "Planning a way in…";
   if (!taps) return s.researchDone ? "Show me how to earn a link" : "Find my path";
-  return `Find my path, ${taps} tapped`;
+  return "Find my path";
 }
 
 export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
@@ -109,7 +109,7 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
       <MiniBackdrop />
       <h1 className="sr-only">Tap the people you know</h1>
       <TopBar goal={s.goal} onHome={h.onNewGoal} onGoal={h.onChangeGoal}>
-        <button type="button" onClick={h.onNewGoal} className="btn btn-ghost btn-sm">New goal</button>
+        <NewGoal onClick={h.onNewGoal} />
       </TopBar>
       <Progress s={s} />
 
@@ -171,7 +171,7 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
           )}
           {/* No buttons in the summary row (clicks there toggle the fold): the counter, with its
               rejected-links list, sits in the body. */}
-          <Fold title="Sources checked" meta={`${s.stats?.pagesRead ?? 0} pages read, ${s.stats?.edgesVerified ?? 0} links verified`}>
+          <Fold title="Sources checked" meta={<Meta parts={[`${s.stats?.pagesRead ?? 0} pages read`, `${s.stats?.edgesVerified ?? 0} links verified`]} />}>
             <div className="mb-4"><HonestyCounter stats={s.stats} people={s.people} loadRejected={h.onLoadRejected} /></div>
             <ResearchFeed lines={s.feed} />
           </Fold>

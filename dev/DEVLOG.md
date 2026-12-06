@@ -20,6 +20,334 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 **Numbers:** 435 → 448 tests (dialogue reducer, limits, free-text parsers); offline eval PASS; typecheck and build clean. Drove it in headless Chrome over CDP on a production build at 1440 × 900 and 375 × 812 (mock, stored run, `/c/demo`): vouch POST 200, stored run hydrates. GIF: 57 frames, 1 MB.
 **Broke / learned:** A hidden browser pane throttles rAF, so GSAP tweens stall mid-way and screenshots look washed out; headless Chrome over CDP captures them properly. A dotted halftone shadow behind a card needs an L-shaped `clip-path` on a `::before`, or the dots show through a translucent card. "Ahead" answers at 70% opacity fell under AA, so they get a dashed border instead. On phones the results bubble was squeezed until it got a flex basis.
 📸 `dev/docs/images/halftone/dialogue-back-and-forth.gif`, `desktop-input.jpg`, `mobile-know.jpg`
+## Sun Dec 6 — Mars + Claude: a vouch texts back
+**Did:** when B vouches Intro or Mention me on a Path Card, Bridge texts the Text Bridge user whose run owns the card: "{B} just vouched for you ({level}). Send {D} this: {target link}", plus "{B} offered to introduce you; they'll reach out to {D}." for Intro. `textVouch()` in `lib/messaging/conversation.ts` (called at the end of `vouch()`), `vouchText()` in `text.ts`, `handlesForRun()` in `db.ts` (the run, its source and their replays) and an index on `conversations(run_id)`. Once per card per level; web runs, Advice only and Not now send nothing; a failed send is logged and the vouch still succeeds. Spec: 04 § Text Bridge states. Pitch: the 1:55 beat buzzes the presenter's phone when the run came from Text Bridge.
+**Numbers:** 8 new tests in `lib/messaging/vouchText.test.ts` on the sim transport (text run, web run, replay of a text run, conversation on a replay, transport error, duplicates and flips, advice/not now).
+**Broke / learned:** the "once" set is per process; the stored vouch level also blocks a repeat of the same level, so a restart can at most re-text a level after a flip.
+
+## Sun Dec 6 — Mars + Claude: npm to pnpm
+**Did:** `pnpm import` from package-lock.json (same resolved versions), package-lock.json deleted, `packageManager: pnpm@10.34.9`, `engines.node` now `>=22`. pnpm 10 skips install scripts unless allowed, so `pnpm.onlyBuiltDependencies` lists better-sqlite3 and esbuild (the only two it flagged). No phantom deps, no `.npmrc`. Dockerfile uses `corepack enable` + `pnpm install --frozen-lockfile` and copies corepack's pnpm into the node user's HOME so `as-app pnpm run doctor` works in the Railway shell. Docs and script comments use pnpm commands. `scripts/cli-shared.ts` skips a leading `--`.
+**Numbers:** 1041 tests pass (76 files); `pnpm eval --no-report` 0 blocking failures; `pnpm smoke` PASS locally; image builds and goes healthy with `PORT=8080`.
+**Broke / learned:** `pnpm doctor` is a pnpm built-in, so ours is `pnpm run doctor`. `pnpm run x -- --flag` passes the `--` through to the script (cli and warm skip it; doctor, eval and smoke don't, so the docs drop the `--`). After pulling: delete node_modules, then `corepack enable && pnpm install`.
+
+## Sun Dec 6 — Mars + Claude: flake sweep and three runs at once
+**Did:** ran the full suite 6 times with 4 `yes` hogs on a 12-core Mac. One flake: `lib/cards.test.ts` "on the fake world: a replay with the same taps gets the live run's card and its vouch" failed 1/6 with `Test timed out in 5000ms` (it ran 5.3 s). Nothing asserted wrong; whole fake runs take 2–3 s because `llm()` really sleeps its 0.5 s + 1.5 s backoff, and 9 more pipeline tests peaked at 4.0–5.0 s. Fix: `testTimeout: 20_000` in `vitest.config.mts` (a hang guard, not a timing assertion). The replay "Find my path mid-replay…" bound (4.0 s) held 6/6; its phase 2 took 1.7–2.5 s under load. New `lib/concurrency.test.ts`: three runs at once (web demo plus two judges, different goals) on renamed copies of the fake world (`lib/testing/variantWorld.ts`), with a podcast producer added so each run merges two people. `fakeNet`'s latency function now also gets the request body, to tell a fast model from a strong one.
+**Numbers:** after: 6/6 green under the same load. Three runs at once: the two nobody stopped end exactly as they do alone (people, edges, targets, stats, near/merged/place counts), all 8 steps inside their timeouts, none partial; the run stopped by Find my path after its first target ranks what it had and the others' research signals never abort; memory rows land under each owner (3 + 3 + 0); each `people.merged` names only its own run's people; each SSE stream equals its run's events up to `research.done`. Pool timing (fake search 1.2 s, page 0.9 s, fast 2.5 s, strong 7 s): alone 34.8 s to research.done, 56.4 s to completed; the third of three adds +9.4 s / +20.9 s (messages 21.1 of 30 s); five at once break runs 4–5 (partial targets and rank, no messages). With `llmStrong` 6: +6.1 s / +10.7 s for three, five stay whole. Table and demo-day advice in 07 § Concurrency.
+**Broke / learned:** no concurrency bug in registry, runner, limits or search: all per-run state is on the handle or in WeakMaps keyed by it, and the breaker and pools are the only shared state, by design. A single run already fills the strong pool (3 of 3) and the search pool (5 of 5), so the strong pool is what a second and third run wait on. The first variant world leaked: a lead query with no renamed word ("Creator Week 2025 panel speakers") reached the base world's page, and step 4 dropped it as `skip:other-person`, so the test now also checks every page a run reads is its own. `llm()` starts its call timer before the pool wait (search and pages start theirs inside), so a long queue eats the call's 20 s / 40 s; not reached with five runs, left in `lib/llm.ts`.
+
+---
+
+## Sun Dec 6 — Mars + Claude: stale targets in the past tense, B at B's own org (D38 fifth follow-up)
+**Did:** fixed live round six run A's message findings. `messagesInput` and `whyInput` carry `Target.stale`; new lint rules with code repairs: `stale_present`, `b_org`, `closeness`, `voice`, and `hook_kind` for reaction hooks ("Liking …"); A's pronoun only from A's own words (`aOwn`); the subject line is repaired too; plan dates get their year (`datePlan`, `planIssues`). Eval: `checkMessageRoundSix`, `checkWhyStale`.
+**Numbers:** offline on the run A snapshot, the stored Dina set raises `stale_present` x2, `closeness`, `pronoun`, `voice`, `hook_kind`; after `repairMessages` none remain (only the old `untied_point`). Live, 6 calls (1 why, 4 messages at most, 1 plan): the Dina why and the ask to Arina now say "where Dina Lipton used to work", the forward has no pronoun, no reaction point; the Megan plan dated all 3 steps with the year.
+**Broke / learned:** "she's looking" passed the pronoun lint because the model's own ABOUT A ("She also runs…") counted as a source for A. Repairing it as "Erin is looking for Erin's first deal" read badly, so a possessive after a pronoun-turned-name in the same sentence becomes "their". Still open: an opener's "…, and would a creator brief be the place to start?" is a second ask that `doubleAsk` misses (its subject is not you/I/we/that/it/this).
+
+---
+
+## Sun Dec 6 — Mars + Claude: known names, same answer cold and warm (D49 follow-up)
+**Did:** fixed live round six's regression (cold tapped Arina Hemati with 2 paths, warm on the same cache found her near no target). Known-name searches fill fixed slots; when the last returns, `matchKnown` checks every target against every title and snippet in search order, outside the page cap, then the pages are read in that order. Garbled Exa titles are not org proof; the person's own LinkedIn profile ("### Role - Org (Current)") gives their real org and closes other orgs' rings to them. A name with no public link is tapped on A's word with their own org and no edge; the feed says "Checked {name} against {n} targets: no public link found".
+**Numbers:** offline on the A/B cache, `matchKnown` gives no target and Arina's profile as Founder & Creative Director at Barclay Media. Live goal c `--know "Arina Hemati:3"`: cold 75.1 s (phase 1 67.8 s), warm 71.4 s (phase 1 62.8 s); both tapped Arina with the same evidence (Barclay Media, her profile), 0 paths each. 921 → 927 tests (shuffled-arrival fake world: same taps, evidence and paths in 5 orders).
+**Broke / learned:** the cause was an `await` before pushing the org query's results, which let the name query's pages take the cap in a warm run. The cold match was a false link anyway: "you're at Province Apothecary" came from a title Exa stitched from several pages. The "warm" run here wasn't fully warm: the cold run's profile call hit its 8 s step timeout (a null is never cached), so the warm run re-ran the profile and got other targets.
+
+---
+
+## Sun Dec 6 — Mars + Claude: security pass before the public demo
+**Did:** SSRF guard on every page read and every redirect hop (scheme, internal names, private / loopback / link-local / metadata addresses, and DNS answers in those ranges). Per-IP token-bucket rate limits on run, paths, taps, messages, know-name, mutuals, cards and the sms sim (`RATE_LIMIT_PER_MIN`, 429 with a clear message), a per-IP cap on open SSE streams, 413 body caps, a team bypass (`RATE_LIMIT_ALLOW_IPS`, `x-bridge-team: TEAM_SECRET`). Pinning a demo label needs the team in production; `/api/demo/:label` no longer returns the run id. Webhook body capped at 256 KB. Security headers in `next.config.ts` (nosniff, frame-ancestors self, no referrer on the card page so `?k=` stays put). Verified: card tokens are 128 bits and constant-time, audio file names come from the card id only, the webhook compares its secret in constant time and dedupes, mock and dev routes 404 without `ALLOW_MOCK`, no keys or `NEXT_PUBLIC_` secrets in the repo, error logs print messages, never keys.
+**Numbers:** 921 → 994 tests (security.test.ts: SSRF ranges, redirects to private hosts, DNS, limiter, stream cap, token compare, webhook cap, pin gate). Offline eval PASS.
+**Broke / learned:** the first IPv4 range check used `<<` and went negative above 127.x, so 169.254 / 172.16 / 192.168 passed; the test table caught it. Left as issues: the run id is the only owner credential and sits in the URL (#118), web memory keys are claims (#119), DNS rebinding and chunked bodies (#120).
+
+---
+
+## Sun Dec 6 — Mars + Claude: names, not titles (D43 fourth follow-up)
+**Did:** live round 6's people finding. A job title used as a name ("Marketing Manager at Province Apothecary") is never a person: `normName` gives `""` so every step's `hasFullName` drops it, and orbit extraction logs `skip:not-a-name`. Two people on one profile url (`profileKey`, any LinkedIn host) are one when the slug is one of theirs (`sameProfile`), and the better name wins. `splitName` turns "(rudy)" into an alias, drops pronouns and short credentials after a comma ("Chn, Rhnp"), and title-cases lowercase names.
+**Numbers:** replaying `finalPass` over run A's snapshot merges `marketing-manager-at-province-apothecary` into `claire-davidson` (index 26 → 25; `exactCounts.people` stays 8, the title id was never in an orbit). Unit tests with the live strings, `exactCounts.people` asserted (2 → 1 on the merged pair). 921 → 932 tests.
+**Broke / learned:** the first cut matched a shared profile url on a shared first name, and "Michelle Obama" on Michelle Massunken's post merged into her (an existing test caught it): a nickname now needs the owner's last name and first initial. Profile urls on people are also pages where they were *quoted* (Rachel Kimel sits on Deena DelZotto's profile url), so a shared url alone is never enough: the slug must be one of theirs.
+
+---
+
+## Sun Dec 6 — Mars + Claude: boring deploy
+**Did:** two-stage Dockerfile (compilers only in the build stage; the run stage keeps tsx so doctor, warm and `--pin` run in the Railway shell), an `as-app` wrapper that chowns the root-mounted `/data` volume and drops to the `node` user, `HEALTHCHECK` on `/api/health`, and `PORT` honoured with `exec` so SIGTERM reaches Next. `railway.json` loses its `startCommand` (it would have bypassed the `CMD`), restart policy `ALWAYS`, health timeout 120 s. `/api/health` adds `uptime` and answers 503 when the database won't open. `npm run smoke -- <url>`: health, `/`, 5 s of the mock stream, exit 1 on failure. Runbook in `dev/docs/DEPLOY.md` (env table, shell, rollback, the 4:30 plan).
+**Numbers:** `npm run build` clean apart from the root `metadataBase` warning. Image smoke with a root-owned volume and `PORT=8080`: server runs as uid 1000, the root-owned file on the volume re-owned, health `healthy`, smoke 3/3, `docker stop` 0.2 s; with `ALLOW_MOCK` unset smoke exits 1 on the stream check.
+**Broke / learned:** Railway mounts volumes root-owned, so a plain `USER node` image can't write `/data` (Railway's documented fix, `RAILWAY_RUN_UID=0`, just runs everything as root). A root shell creating `bridge.db-wal` would also lock the server out; hence `as-app` for shell commands. better-sqlite3 13 needs Node 22 while `engines` still says `>=20`.
+
+---
+
+## Sun Dec 6 — Mars + Claude: backend lab at /dev/lab
+**Did:** a dev-only page (ALLOW_MOCK=1) to exercise the backend end to end without the real UI: run form (goal, links, name, about, known names, Live), raw event feed (debug behind a toggle), targets with each orbit's receipts and Know well / Know a bit / Untap, stats, rejected, places, known names from the snapshot, then paths, both message styles, talking points, lint notes, the earn-a-link plan and Create Path Card with the card JSON. It runs on the real client reducer (`app/state.ts`) and `lib/client/api.ts`, plus `GET /api/run/:id` every 4 s while streaming. `?mock=1&go=1` plays the fixture.
+**Broke / learned:** the real client's `startRun` has no `knows`, so the lab posts `/api/run` through `streamEvents` with the same body plus `knows`. Headless `--screenshot` / `--dump-dom` fire before React hydrates; a CDP script that waits works.
+
+---
+
+## Sun Dec 6 — Mars + Claude: one ask, links as the evidence tells them (D38 fourth follow-up)
+**Did:** fixed live round five's message findings. New lint rules with code repairs: `double_ask` (cut at ", and would you…" / "in return"), `overstated_link` (no collaboration / working relationship the edge, D's own hook or A's note doesn't state; the clause or point goes), `stale_recent` ("recently" only within 90 days), `hook_kind` (no job-ad opener), `sign_off` (A's name added), `b_third_person` (B's name in B's forward becomes "me"), `parens`; `hook_year` from 6 months. The prompt gets each link's `says` sentence and a LINKS line, RECENT / JOB AD / TAGGED hook marks, and `newestHook` skips job ads and tags. The plan prompt dates old sources with their year and makes every step act toward the target. The why ends in one of three phrasings or not at all, and says "large organisation" only for a big-named weakOrg org.
+**Numbers:** offline, the recorded a2/b2/c2/d2 sets now raise 2 `double_ask`, 3 `overstated_link`, 1 `stale_recent`, 1 `hook_kind`, 2 `sign_off`, 1 `b_third_person`; `repairMessages` clears all but `hook_kind` (regeneration only). Live, 7 strong calls (c2 Maggie and Sherlyn, d2 Jüri, one why call): all three sets lint clean, Maggie opens on the Dec 2025 brand trip with its year instead of the job ad, no "recently", "collaboration" or "working relationship", one ask each. Tests 861 → 875.
+**Broke / learned:** the first why try set no ending on company paths but still sent `weakest`, and the model wrote "The weak spot is…" on all three; sending no label with `"ending":"none"` fixed it. The model found a new double-ask tail ("…, and would that be useful to look at?"), now caught. d2's "working relationship" came with a closeness-3 tap, so closeness alone doesn't license work words between A and B.
+
+---
+
+## Sun Dec 6 — Mars + Claude: ask who they know (D49)
+**Did:** `RunRequest.knows` (≤ 10 names, optional closeness and note). Step 4 searches each name against every target first (`"{name}" "{org}"`, `"{name}" "{target}"`, the headline company), priority 110, "Checking {name}, who you said you know"; pages go through the normal extraction and `acceptEdge`, and the org query also gets the "Know anyone at {org}?" proof. The runner taps a matching person through `applyKnow` as they arrive (any search), so paths can go through them and memory keeps them. Unfound names go to `snap.knowsUnmatched` with "Couldn't find {name} near any target (yet)". Text Bridge asks "Anyone you already know in this world? Send names, or 'skip'." after a new profile. `--know` fills `knows`.
+**Numbers:** live goal c with `--know "Arina Hemati:3"`, cold: the first orbit query was Arina's, she was in Dina Lipton's org ring and tapped 3.6 s into the orbit step, 2 company paths both through her (0.28, 0.25), 71 s total. Warm: full replay of both phases in 23 s. 877 → 889 tests; offline eval PASS.
+**Broke / learned:** a step can't import the runner (runner → steps → step 4 is a load-order cycle), so the tap lives in the runner as an event watcher, like memory's, and step 4 loads the booster proof lazily. `ConvState` is fixed in `lib/db.ts`, so the knows question is "profile with a profile saved".
+
+---
+
+## Sun Dec 6 — Mars + Claude: the creator's audience is a preference; late hooks get a refit (D44 follow-up 2, D47 follow-up)
+**Did:** fixed live round 5 defects 2 and 4. The spec puts A's audience in a new `spec.prefer` (soft signals the fit prompt reads as +0.1 to +0.2, never a cap) and never in `mustHave`; `cleanSpec` moves any must-have sharing a word with A's audience or offer titles (minus goal and location words) into `prefer`. Step 8 re-checks its earn-a-link pick with step 6's refit when the pick's hooks arrive only in step 8, and moves to a target that still fits on a "no".
+**Numbers:** 1 live strong call on Erin's stored c' inputs: before `mustHave: ["customers include women founders and entrepreneurs", "indie skincare brand"]`, after `mustHave: []`, `prefer` holds the audience line. 861 → 874 tests; offline eval PASS.
+**Broke / learned:** the fit bonus needs one line in `3-targets.ts` (`prefer: spec.prefer` in `fitPrompt.build`), outside this change. Step 6's refit memo is private, so step 8 may ask once more for a target step 6 already cleared.
+
+---
+
+## Sun Dec 6 — Mars + Claude: a target is one id everywhere (D43 follow-up 3)
+**Did:** fixed live round 5 defect 1. Co-host targets named in each other's orbit resolve to the target (`sameBrand`: "The MindSpa Podcast" = "MindSpa Mental Health Centre" for a seed), and a stored copy folds in at `finalPass`; a 3+-word full name is a tie by itself (Romeo Martin Rosales); an org's initials match the org ("OICR" = "Ontario Institute for Cancer Research", Jüri Reimand); a first-person quote on a seed's own page with the seed's first name and an unspoken surname is the seed ("Michelle Antwi" was Michelle Massunken).
+**Numbers:** `finalPass` over the stored round-5 snapshots: a1 `people` 11 → 10, a2 13 → 12 (Romeo), d1/d2 one Reimand candidate instead of two; b, c, c' unchanged. 861 → 866 tests; offline eval PASS. No live runs.
+**Broke / learned:** "two seeds never merge" was not the cause: the target copy was minted because `sameOrg` rejected two spellings of the brand, and the seed rule used `sameOrg`. Diacritics were already folded; Reimand's two ids came from an acronym. The SMS run's DB wasn't kept, so its cases are unit tests with the live names.
+
+---
+
+## Sun Dec 6 — Mars + Claude: a goal plus one link is enough (D48)
+**Did:** `ProfileSchema.name` is optional (a name or a link, "Give a name or a link"). Step 1 reads A's name from page titles in code (Stan, Linktree/Beacons, Instagram/TikTok/YouTube profiles, a personal site whose host has the name), else from the profile call's new optional `name`, kept only if it is on one of A's pages; it replaces "You" in the profile and A's person and the feed says "Reading your page… you're Erin Treloar". Text Bridge takes a bare "stan.store/erintreloar"; the CLI's `--name` is optional with `--link`. "You" never reaches a message (`aName: ""`, two-line lint guard).
+**Numbers:** live, 3 pages, 0 model calls: stan.store/erintreloar → Erin Treloar, linktr.ee/selenagomez → Selena Gomez, paulgraham.com → Paul Graham. 861 → 877 tests; offline eval PASS.
+**Broke / learned:** Linktree titles aren't "Name | Linktree": they read "Selena Gomez Songs, Instagram & Twitter Links | Linktree", so the name is the leading run of name words before the comma. With an empty aName the lint's invented-claim regex got an empty alternative and flagged "Maya saw…" as A's claim.
+
+---
+
+## Sun Dec 6 — Mars + Claude: messages invent nothing A did (D38 third follow-up)
+**Did:** fixed live round four's message findings. A hook is what D did, never what A consumed: "I watched / read / keep thinking about / have been following…", "Kay also read…", "…stuck with me" and A–B history ("recent conversations", "existing connection") are `invented_fact` unless A's own words say so. `pronoun` and `invented_fact` now block: one regeneration, then `repairMessages` rewrites in code (keeps "You were named…" from "I saw that you were named…", else drops the sentence; "since he leads" → "since David leads"). Easy outs, forward endings and the note offer come from pools by hash(pathId + field); every opener ask is a question and "if it fits" is banned; toB and toD always greet by name with at most one "!"; old hooks carry their year; unsourced withD points are dropped, never padded. Why prompt gets the pronoun rule and `whyPronoun` is exported (step 6 needs a one-line call).
+**Numbers:** 7 live strong calls on the b2 and c2 inputs (from the stored snapshots). Before: 3 of 4 sets broke a now-blocking or courtesy rule (I watched, I keep thinking + Kay also read, I saw your post + no greeting). After: 4 of 4 lint clean. The deterministic pass alone on the stored a2/b2/c2/d2 sets fixes every pronoun, invented claim, missing greeting and "in August" (→ "in August 2025"). 792 → 807 tests; offline eval PASS.
+**Broke / learned:** allowing evidence urls on talking points broke the blocking eval rule "talking-point links are hooks" (and the card check), so evidence-based points keep url null instead. A sentence splitter that broke "Anthony L. Wolf" at the initial dropped half a sentence; the lint's splitter now skips initials and month abbreviations.
+
+---
+
+## Sun Dec 6 — Mars + Claude: edges point the right way, mirrors count once (D43 follow-up 2)
+**Did:** fixed live round 4 defects 3, 4, 7 and 8. `hostOf` reads who hosts from the quote and the orbit prompt now returns a `direction` for directional relations, used when the quote doesn't say; the same quote for the same pair on a mirror host is one edge with `alsoAt`; a receipt quote that doesn't name the other person (or was cut mid-word) gets a `displayQuote` with the page's sentence naming both; honorifics and credentials leave names and ids (`Person.honorific` keeps "Dr.").
+**Numbers:** the 8 live hosted quotes: 6 stored backwards → all 8 right (unit tests, both argument orders). c2's 4 edges for 3 pairs → `edgesVerified` 3. The Hoffman – Bratman receipt: 68 characters cut mid-word → the 259-character sentence naming both. `dr-michael-hoffman` → `michael-hoffman`, `selin-jessa-phd` → `selin-jessa`. 792 → 813 tests; offline eval PASS. No live runs, no model calls.
+**Broke / learned:** the eval's `checkEdges` re-derives a D42 author only for `from`, so an author-matched edge with the guest as author fails there once it points host → guest (already true for guest_of flips); `checkAuthorMatches` tries both ends and `checkEdges` should too. The UI should show `displayQuote ?? evidenceQuote` (Tim).
+
+---
+
+---
+
+## Sun Dec 6 — Mars + Claude: whose store it is, audience fallback, Text Bridge keeps the profile
+**Did:** step 1 checks a Stan Store is A's before using it (`storeOwner`: title name, or the handle in A's about or other links, or spelled from A's name); someone else's store gives nothing, with a `profile:not-own` debug event and a feed line. The profile prompt asks for `audience` as required, and code derives one from the offer titles when it is empty (`audienceSource`). Text Bridge: a goal texted after a result starts the next run on the saved profile ("New goal: … Using your saved profile. Reply 'profile' to change it."), "new" keeps the profile, "profile" changes it; the list says "hosted Oyéta" / "was hosted by Oyéta" from the edge's direction. Doctor warns when `PORT` and a localhost `PUBLIC_BASE_URL` disagree. D44 follow-up.
+**Numbers:** live, `stan.store/erintreloar`: as Erin Treloar 3 offers, `@erintreloar`, 4 samples, model audience "Founders ready to step into more visibility, voice, and impact."; as Kay Brooks 0 handles, 0 offers, 0 samples, no model call. 1 llm call, 1 page.
+**Broke / learned:** the Path Card's `storeUrl` still comes from `snap.profile.links` (`lib/cards.ts`, not touched here), so a wrong store link the user typed can still be the store button.
+
+---
+
+## Sun Dec 6 — Mars + Claude: targets re-checked against their latest posts (D47)
+**Did:** step 6 now asks one fast call whether each target's own hooks contradict their fit (left the org, stopped serving the segment, changed role). A "no" marks `Target.stale` (kept, shown as "may no longer fit"), caps fit at 0.3 for ranking, puts its paths below every path to a target that still fits, and step 8 earns a link to the next target instead. The fit prompt also caps an outdated source (over 3 years, or "left the org") at 0.5 in code.
+**Numbers:** 802 tests pass (refit prompt 2, fit 3, rank 2, fallback 3, eval check); offline eval PASS. Live spot check, 1 call: Rhami (stopped SaaS) → stale `stopped_segment`, Claire (moved on from Province Apothecary) → stale `left_org`, neutral hook → still fits.
+**Broke / learned:** the refit runs only on targets whose hooks are already in `snap.hooks` (prefetched in phase 1); a target with no hooks yet is never marked stale.
+
+---
+
+---
+
+## Sun Dec 6 — Mars + Claude: target orgs from LinkedIn titles and known orgs
+**Did:** `parseLinkedInTitle` reads "Role, Org" (not a credential, place or job area after the comma) and "Org Role" when the leading words are a spec org (`knownOrgs`). Step 3 passes the spec's orgs, and a mention still without an org takes a known org named in its headline, snippet headline, role or quote (`targets:org-from-text` debug).
+**Numbers:** goal c live, cold then warm: `target_no_org` 6 → 2 rejections per run (round 4 had 34/78 across goals). Maggie Rummel (cocokind) is now target 1, fit 0.82; Karren Nguyen (Naturium) is a scored candidate. Targets: Rummel @ cocokind, Desiree Verdejo @ Hyper Skin, Jessica Lafleur @ Stark Skincare (was: Claire Davidson, an ex-employee, at Province Apothecary). 790 → 798 tests.
+**Broke / learned:** Exa's LinkedIn titles have no "| LinkedIn" suffix and the snippet starts with "# Name / headline / location", so the snippet's first block is a second headline worth reading. Goal d's Haibe-Kains and Selin Jessa are covered by unit tests on their live text, not re-run.
+## Sun Dec 6 — Mars + Claude: why lint wired in, booster edges deduped
+**Did:** step 6 now runs `jargonIn` and `whyInverted` on every why; a failing path gets one regeneration naming the problem and the right `says` sentence, else the template, with a `why.lint` debug event. Booster edges (connections import, mutuals screenshot) go through `storeBoostEdge` (id or `edgeKey`, update in place, id kept), so a re-upload can't store a link twice.
+**Numbers:** 786 → 790 tests (2 rank, 2 boosters); offline eval PASS. No live runs.
+
+## Sun Dec 6 — Mars + Claude: messages tell the truth (D38 second follow-up)
+**Did:** fixed the round-three message findings. No invented facts about the user (prompt rules plus `pronoun` and `invented_fact` lint); hooks over 18 months old are labelled OLD (history only) in the messages and the plan, and the newest recent hook is marked to lead; the hooks prompt prefers the person's own posts over comments; 5 structure patterns per message picked by a hash of the path id, one ask never "X, or Y?"; the why gets each link as one directed sentence (host by role for hosted / guest_of) and `whyInverted` checks it; over-length drafts are cut at sentence boundaries; a big shared employer (university, hospital…) is never the opener. 3 new reported eval checks.
+**Numbers:** 6 live strong calls on the d2 and b2 inputs (reconstructed from the round-three dumps). Before → after: Ivy's ask "I know you're at University of Toronto, in the same university as Hannes Röst" → "I saw that Hannes Röst joined the US HUPO … webinar on Nov. 17. Since you're both at University of Toronto, would you be open to introducing me?"; Lea's forward "8k followers on Bluesky, mostly indie developers and game fans … Can I send you her email?" → "has 8k followers on Bluesky. Worth a chat about Lea as a guest on indie development?"; Hannes's opener "Could we meet briefly, or could you suggest one thing to read first?" (69 words) → "I can send a one-page summary of my thesis interests first. Would that be a useful starting point?"; why "Ale … was a guest of Glen Schofield" → "Glen Schofield, creator of Dead Space, who was a guest of Ale "Gengis" Penno on The Party Is Full". 0 lint issues left on all three final drafts (two needed the one regeneration). 702 → 723 tests; offline eval PASS.
+**Broke / learned:** reordering hooks newest-first broke the fake model (it reads the first hook) and an e2e expectation, so the prompt marks NEWEST instead of reordering. The stored edge for "Ale with Glen Schofield" is `penno -> glen guest_of`: the extractor's direction for hosted / guest_of is a coin flip, so the why orients by role; the extractor itself still needs a fix.
+
+---
+
+## Sun Dec 6 — Mars + Claude: cold runs read pages while searches finish (D41 follow-up)
+**Did:** fixed live round 3's cold-run starvation (a1: 0 targets, an empty plan). Step 3's searches now have their own window and pages start reading as each search answers; extraction's 10 s starts at the first readable page, and results still apply in search order. Round 1 reads at least 10 pages before its early stop. Nobody over 0.5 → the closest candidates come back as `weak: true` targets; nobody at all → step 8 plans from the spec and the pages read (or says in one sentence there was nothing). `parseLinkedInTitle` reads `@` as `at` ("@ Cossette") and returns places as `location`.
+**Numbers:** cold goal (a): 0 targets / 15 pages → 3 targets (Derek Vaz @ With 0.6, Shawn Johnston 0.6, Pam Kearley 0.55 @ Forge and Smith), 12/12 pages applied, step 13.0 s; the warm rerun gave the same 3 with the same fits in 45 ms. Cold goal (c): 1 target / 31 pages → 2 targets (Graydon Moffat 0.8, Sherlyn Gregory 0.72), 10/12 pages, step 14.7 s; warm: 3 targets, 12/12, 10.6 s. The fake-world test with one slow search reads 6 of 12 pages under the old clock and 10+ now.
+**Broke / learned:** a second warm run of (c) after rebasing onto #98 rescored everyone (Moffat 0.9, Gregory 0.7, Wesel dropped): the new `slug(name)` ids changed every fit prompt, so the cache missed. That's a one-off from the id change, not arrival order. Cold vs warm can still differ when the cold run hits the extraction deadline (aborted reads aren't cached), as D41 says. The web UI doesn't show `Fallback.note` or `Target.weak` yet.
+**Next:** render the weak flag and the note in the results screen.
+
+---
+
+## Sun Dec 6 — Mars + Claude: why places and author matches gave nothing live (D39, D42 follow-ups)
+**Did:** reproduced live3's zero `place.shared` and zero `authorMatch` on the real pages (4 fetched, 6 orbit calls). Author matches: Kit's "Name / date" byline is read, a Medium/Kit/Substack/Beehiiv subdomain or personal domain spelled from the full name is a handle, and either end of a link may be the page's author (edge stored from the author). Places: the prompt no longer demands one sentence naming both the place and the person, a first-person place under the person's own byline is theirs, and a year may sit just outside the quote.
+**Numbers:** A had 0 places in all 9 runs (64 of 65 A-side pages were namesakes, 1 a store front page). Old prompt: 0 places on 3 real pages. New prompt: 3 (newsletter), 3 (thepartyisfull.com), 1 (Wolf's Medium post); 6 of 7 pass `placeOnPage` (EA, two letters, is refused) and 5 have an owner. Mike Arnone's newsletter: 2 edges `names_far_from_quote` → 2 `byline` edges; Wolf's Medium post and site: 2 rejected → 2 `handle` edges.
+**Broke / learned:** two live misses are names, not D42: the target "Mike Arone" (his newsletter says Arnone) and "Alessandro Penno" vs `Ale "Gengis" Penno` on Zachary's post. Personas with no public pages will never share a place.
+
+---
+
+## Sun Dec 6 — Mars + Claude: stable ids, org-less merges, one edge per link (D43 follow-up)
+**Did:** looked into why 9 live runs had 0 `people.merged` and 4 edges for 2 links. No run ever had two ids for one person. The duplicates were ids drifting between runs (Frank `@x` in c2, `@in-good-company-podcast` in c3) and edges stored twice (`linkedin.com` vs `www.linkedin.com`, `guest_of` vs `hosted`). Fixes: new ids are `slug(name)` (only namesakes get `@org`), so the order mentions arrive in and an uncached org no longer change the id; a person keeps their id and gains the org. New rule 2c merges an org-less id into the same name with an org (vetoed when its headline names another org, or the name fits two orgs), at mention time and in a sweep at the start of `finalPass`. `storeEdge` dedupes on (pair, canonical relation, url without `www.`, quote), with `guest_of(A→B)` stored as `hosted(B→A)`. Memory reuses an existing row's key when the orgs agree and collapses duplicate rows.
+**Numbers:** every order of the 6 live mentions (720 orders) now gives one outcome, `brandon-nickerson` (Tiller Digital) and `frank-spadafora` (In Good Company Podcast). It gave 8 outcomes before. c2's 4 edges now count as 2, Frank and Bill's 4 memory rows become 2, and restored `@x` / `@org` pairs emit `people.merged`. 702 → 715 tests; offline eval PASS.
+**Broke / learned:** "0 merges" was the right answer for those runs. The real gaps only showed in unit tests: an `@x` id next to an `@org` id never merged, and nothing re-checked when no new mention came.
+
+---
+
+## Sun Dec 6 — Mars + Claude: a shared university is not a shared team (D46)
+**Did:** the company link is now a function of the org (`companyLink` in `lib/score.ts`): 0.35 for a normal company or when B was found on D's own team page, 0.12 for a university, hospital, government or very large org, 0.06 when their headlines name different departments or labs. A verified edge is never added to the org link (it is the edge, with the org link as a floor). Discounted paths read "both at {org}" and the why input carries `weakOrg: true`.
+**Numbers:** d2 replayed in a fake world: Marinella → Röst (same university) 0.28 → 0.10; Marinella → Morris (his team page) stays 0.21 and is now first; with a lab edge it scores 0.45. 720 → 728 tests (6 score, 2 rank); offline eval PASS.
+**Broke / learned:** in d2 there was no Marinella–Morris edge at all, only the org ring from Morris's `/team` page, so a discount alone would have sunk both paths equally; the "same page as D's source" rule is what puts Morris first.
+
+## Sun Dec 6 — Mars + Claude: the Path Card is a media kit (D45)
+**Did:** the card API now serves a `creator` block on both views: name, handle, Stan Store and booking links, up to 3 offers, audience, platforms, and `proof` (only the path's verified edges and the places shared with D). Frozen with the card from the run snapshot, no new column. Text Bridge asks creator-first ("a brand deal, a podcast slot, a collab?", then "Send your Stan Store or link-in-bio") and, when the run read offers, says the card shows what you sell. The demo card fixture carries a filled-in block for the frontend; `eval/goals.example.json` has brand deal / podcast / collab / sponsor templates. The engine is untouched (D34).
+**Numbers:** 702 → 708 tests; offline eval PASS. No live calls.
+📸 the target view with Kay's course, call and audience above the path receipts
+
+---
+
+## Sun Dec 6 — Mars + Claude: Your voice learns from the Stan Store bio and posts (D38 follow-up)
+**Did:** "Your voice vs Generic" only works with writing samples, and they came only from what the model picked out of Readability's text, which drops a store's bio. Step 1 now reads A's own pages with `fetchPage(..., { keepShort: true })`, which adds `Page.ownText` (whole body, short lines kept; `text` unchanged), and takes samples in code: the Stan Store bio and block descriptions, first-person passages on A's links and link-in-bio targets, and the first 2 posts of A's own Substack / Beehiiv / Medium (read alongside the profile call, 2.5 s cap each). Boilerplate, links, menus and quoted voices are dropped; first-person first, 4 per page, 8 in all. Each sample keeps its page and kind in `normalized.styleSampleSources`, so the UI can say "learned from your Stan bio".
+**Numbers:** 2 real public stores through fetchPage: one gave 4 samples (bio + 3 descriptions), and the full step 1 run live took 3.7 s with `hasVoice` true; the other gave 4 (4 block descriptions; its bio is a 28-character label, under the 40-character minimum), `hasVoice` true. Kay's fixture run now has 5 samples (it had 1). 700 tests; offline eval PASS.
+**Broke / learned:** a Substack home page read directly is a subscribe page with a testimonial in quotes and no post links; `/archive` lists the posts. A Bluesky profile gives no text through fetchPage (null), so it adds nothing. A separate cache key for `keepShort` broke the eval's offer re-check (it reads the default key), so `keepShort` adds a field to the same cache entry instead.
+
+---
+
+## Sun Dec 6 — Mars + Claude: the outreach says what the creator sells (D44 follow-up)
+**Did:** the messages prompt now gets A's Stan Store offers (at most 3) and audience: the opener and the forward may introduce the creator with one offer and who it's for when it fits D's work; never a pitch, a link or a price; the ask to B skips it when B knows A well (closeness 3). The linter checks it in code (`offer_unknown`, `offer_count`, `offer_price`, `offer_to_b`) inside the same one-regeneration flow. The earn-a-link prompt gets the offers too. New blocking eval check `Offers named are A's offers`.
+**Numbers:** 6 live strong calls on Kay's fixture (routine course $49, routine call $35, "people with acne-prone skin"). Before: Kay is "I review skincare for oily skin on YouTube" everywhere. After: the opener and forward add "run a 4-week oily-skin routine course for people with acne-prone skin", no price, no second offer; Jordan's ask (closeness 3) leaves it out; Sam's ask (closeness 2) mentions it once; one earn-a-link step ties the course to Maya's creator fund. 0 offer lint issues on all three live drafts. 688 → 702 tests; offline eval PASS.
+**Broke / learned:** the first Title Case detector joined "Glass Skin Masterclass and a Routine Call" into one title that contained a real offer and so passed; "and"/"a" no longer join a title.
+📸 the opener before/after: "I review skincare for oily skin" → "…and run a 4-week oily-skin routine course for people with acne-prone skin"
+
+---
+
+## Sun Dec 6 — Mars + Claude: a Stan Store link says what the creator sells (D44)
+**Did:** step 1 now reads A's Stan Store (directly, or behind their Linktree with a 3 s budget) and `parseStorefront` reads each offer in code: title by the product link's slug, renamed cards by their price line, price, kind (digital product, coaching, course, community, membership, event, freebie) and the display name as an alias. The profile prompt, only when there is a store, adds missed offers and a one-line `audience`. Every offer must be a substring of A's page text before it is stored. New optional `normalized.offers` / `normalized.audience`; the spec prompt uses them to match brands' customers and price point (and adds one audience mustHave). Kay's fake world got a Stan Store page built in the real shape, and the eval checks her two offers are read and re-verified offline.
+**Numbers:** 3 real stores read through fetchPage (uncapped parse): 2 of 2 offers; 26 of 26 (23 by slug, 3 coaching tiers by layout); 19 of 31 product links on a store with many renamed cards (6 by slug, 13 by layout; one community card took its description as the title). 688 tests; offline eval PASS. Live spot check (Philip Blackett's store, "get a wellness brand to sponsor my podcast"): audience "Adults over 40 seeking more energy, health, and clarity in midlife"; the spec's orgTypes became midlife supplement, sleep and recovery brands, with mustHave "Brand's customers include adults over 40". The first try returned no audience: it sat after a long offers list, so it moved first.
+**Broke / learned:** fetchPage's text ran product cards together ("…RESALE$200$300SAM'S FACELESS…") until the block line-break fix on main; repeated short lines like "$17$27" are still dropped by cleanText, so many prices are missing, and an offer just has no price then.
+📸 the spec chips turning from "skincare brands" into brands whose customers match "people with oily, acne-prone skin"
+
+---
+
+## Sun Dec 6 — Mars: the target's own words count, team pages stop making fake links (D42)
+**Did:** `pageAuthorMatch` (handle in the URL, or a full-name byline / LinkedIn result title) lets a first-person quote on the author's own page stand in for the author's name; the other person must be named inside the quote. Edges record `authorMatch: "handle" | "byline"`. Roster lines that never name the target ("Vishu Mahajan, Head of Design") go to the org-ring check instead of becoming edges. `fetchPage` breaks lines inside block elements, so team cards no longer read "Jamal HaymourCRO". The orbit prompt asks for 8+ word quotes with the full name and role lines as org entries on team lists.
+**Numbers:** 560 → 590 tests (+1 new eval check, `Author matches re-derived (D42)`); offline eval PASS (10 edges re-verified, 0 blocking failures). The live smoke lost 37 of 96 candidates to `name_missing`, five of them Mike Arnone's guests on his own profile; the fixture version of that quote now passes on `linkedin.com/in/marnone` and still fails on a third-party page.
+**Broke / learned:** Readability drops whitespace-only nodes *between* blocks, so the separator has to go *inside* each block element. Deriving a known LinkedIn handle from `person.urls` is unsafe on its own (Ruwan was mentioned on `/in/marnone`), so a slug counts only if it is spelled from the person's name.
+**Next:** live rerun of goal b to count recovered guests; UI label "from Mike's own post".
+
+---
+
+## Sun Dec 6 — Mars + Claude: three small follow-ups
+**Did:** step 8 now tells the model who is asking (a "Who's asking: <aboutA>" line in both earn-a-link prompt branches). `parseLinkedInTitle` no longer makes a tagline the org: a candidate that reads like a sentence (ends in . ! ?, more than 5 words, or a gerund plus lowercase words) stays in the headline, and "Acme | Building the future" / "Acme – Building the future" keep Acme. With PUBLIC_BASE_URL unset and PORT set, the default is http://localhost:$PORT, and `npm run doctor` warns when PUBLIC_BASE_URL is localhost under NODE_ENV=production or on Railway.
+**Numbers:** 643 tests (+8 cases in 4 files); offline eval PASS. No live runs.
+
+## Sun Dec 6 — Mars + Claude: messages pass a rubric; voice from a style card (D38)
+**Did:** the writing prompt now states a founder's rubric (ask ≤ 90 words naming the shared thing, forward ≤ 70 in B's voice, opener ≤ 60 leading with D's own recent thing, one easy out, a goal-shaped next step, sourced topic talking points) and `lib/messages.lint.ts` enforces it offline, with one regeneration and best-of-two. Your voice gets a style card (fast, temperature 0, once per run) plus 2–3 samples; no samples means Generic, with a debug event. Hooks get past/upcoming labels against TODAY. The why names both people per edge with the relation verb and ends on the weakest link. The mock demo's three messages were rewritten to pass the rubric (they said "Jordan Park suggested I reach out").
+**Numbers:** 11 live calls on two fixtures (Kay → Jordan → Maya; Kay → Felix Grant of Patchwork Agency → Dev Rao). Before: 4 of 4 drafts failed the linter (openers 91–114 words, one "suggested I reach out", 13 instruction-style talking points). After: 4 of 4 first drafts passed, openers 49–58 words. 532 tests (+19); offline eval PASS.
+**Broke / learned:** raw samples alone barely moved the text: both styles opened "Hi Maya, I saw…". With the card, Your voice drops the greeting and sign-off (Kay's samples have none) and Generic keeps "Hi Jordan, … Thanks, Kay". `verifyQuote` can't check a 4-word phrase (too short), so card phrases are checked by normalized substring. "I'm" was being flagged as an unknown proper noun.
+📸 the same ask, Your voice vs Generic, side by side
+
+---
+
+## Sun Dec 6 — Mars + Claude: earn-a-link plans that read like a friend's advice
+**Did:** The step 8 prompt now gets today's date and a past/upcoming/undated label on every hook and source (`parseDates`/`dateLabel` in `lib/hooks.ts`: Month D, YYYY · D Month YYYY · YYYY-MM-DD). Past events can only be mentioned in the past tense. Steps must start with a verb, name one sourced thing, fit a peer in A's field and stay under 30 words; "engage with their content", "add value", "get on their radar" and "as a fan" are banned. The hooks prompt keeps event dates in the hook text. New blocking eval check `checkFallbackQuality`: known url, ≤ 40 words, no banned phrase, no attending a past event.
+**Numbers:** 8 live calls (2 hooks gathers, 3 before/after pairs). Creator (Kay → Oyéta Kokoroko) and agency (Marcus → Stefan Katanic): every after-step names a dated post/episode, 27–34 words; the Nov 25 workshop is "she ran November 25", never "attend". Before: "Engages with her venture story", "Makes you visible by engaging thoughtfully".
+**Broke / learned:** The first after-prompt asked for 25-word actions and got 41-word steps; a combined "under 30 words" rule fixed it. Step 8 doesn't pass `aboutA`, so the model only knows A through the goal; a one-line follow-up in `8-fallback.ts`.
+
+---
+
+## Sat Dec 5, late — Mars + Claude: one person, one id; exact honesty counts (D43)
+**Did:** `PeopleIndex` rule 2b (`samePerson`): same full name + same org by `sameOrg` ("Tiller" ⊂ "Tiller Digital"), a shared url/handle, or a headline naming the other org; checked on arrival and against existing same-name ids, so merges now fire (`people.merged` + `applyMerge`). `RunHandle.emit` sends `person.near` once per (person, target) plus the org → linked move; later edges go out as the new `edge.added` (reducer adds the edge). `edgesVerified` / `edgesRejected` / `people` are recomputed from the snapshot (`exactCounts`).
+**Numbers:** live run before: 0 merges in 9 runs, Luka ×3 / Pauline ×4 `person.near`, 58 "verified" for 47 distinct links. 560 → 570 tests; offline eval PASS.
+**Broke / learned:** a counter that adds 1 per stored edge lies as soon as evidence repeats; count distinct facts from the snapshot instead.
+
+---
+
+## Sun Dec 6 — Mars + Claude: step 3 picks the same targets twice (D41)
+**Did:** Found why warm reruns changed targets and fit scores: round 1 stopped at whichever 12 people arrived first, a person kept whichever mention arrived first, and all fresh candidates went into one fit call, so one extra person changed the prompt, missed the cache and re-scored everyone relative to a new list. Now pages apply in search order (the early stop counts that prefix), fit runs in 3 chunks by a hash of the id, and the pick is a pure `choose()`. The spec's `mustHave` and source dates reach the fit prompt; a `violates` answer caps fit at 0.3 in code. Target orgs go through `targetOrg` (no more 120-character ids), LinkedIn orgs over 60 characters stay in the headline.
+**Numbers:** 545 tests (8 new; the shuffled-arrival test fails on the old step 3). Agency goal live, three runs back to back: cold run Wendy Covey 0.72, Arsh Sanwarwala 0.6, Afton Negrea 0.5 (extraction hit 10 s, the morphsites page was aborted); warm run 2 and warm run 3 both Wendy Covey @ TREW Marketing 0.72, Pete Fairburn @ morphsites 0.6, Tom Savage @ morphsites 0.6, identical reasons; run 3's step 3 took 28 ms (every fit chunk a cache hit). Wendy's 0.72 held across all three even though run 2 had more candidates.
+**Broke / learned:** A cold run that times out still differs from the next one, because aborted page reads aren't cached. That's the remaining source of "different targets", and it only goes one way: more people, never fewer. The model's must-have for this goal was "B2B SaaS website experience", not location; "unconfirmed" reasons land at 0.5-0.6 as the prompt asks.
+**Next:** "Jonathan Steele at Building relationships to grow with Vena." came through as a LinkedIn org (a tagline after "at"); worth a look.
+
+---
+
+## Sun Dec 6 — Mars + Claude: Bridge remembers who you know (D40)
+**Did:** taps now outlive the run. New `known_people` table and `lib/memory.ts`: `applyKnow` remembers each tap (closeness, voice note) for the run's owner (the Text Bridge phone handle, else the first link, else the full name), and the next run, on any goal, glows a remembered person the moment they appear in an orbit, labelled "You told Bridge you know Jordan Park (Sun Dec 6), know well". The suggestion edge is `evidenceVia: "memory"` and never enters `snap.edges`, so it can't make a path without a fresh tap. Text Bridge's last text adds "I'll remember you know Jordan next time." `MEMORY=0` switches it off; `forget(ownerKey)` deletes; 500 people per owner.
+**Numbers:** 535 → 550 tests; offline eval PASS (the eval runs with `MEMORY=0`, its taps are scripted).
+**Broke / learned:** a replay re-emits the source run's events, which would have shown one Text Bridge sender's memory to another with the same profile line, so replays drop memory suggestions and recall their own owner's. The web owner key is a claim, not a login (noted in D40).
+📸 Text Bridge, second goal from the same phone: Jordan is number 1 before you reply.
+
+---
+
+## Sun Dec 6 — Mars + Claude: search breaker and phase 2 keeps its paths
+**Did:** #81: the search fallback was sticky for the whole process, so one 429 burst moved every later search (and the stage run) to the fallback, cold for everything `npm run warm` cached on the primary. Now a circuit breaker: 2 failed primary calls in a row open it for 60 s, then one no-retry probe closes or re-opens it; `debug` events `breaker:open|half-open|closed`. Search cache keys stay per provider (results differ), but `search()` checks the primary's entry first in every state, so warmed queries hit even while the breaker is open. #79: a fatal model error (401/402, no credits) in phase 2 after `path.ranked` no longer fails the run; it emits a recoverable `error` + `step.progress` ("Messages unavailable … Your paths are kept."), skips the rest of phase 2, sets `snap.partial`, and ends with `run.completed`, so the Results screen keeps the paths. Recoverable on purpose: `app/state.ts` sends any non-recoverable error to the error screen.
+**Numbers:** 553 tests (+9); offline eval PASS.
+
+---
+
+## Sun Dec 6 — Mars + Claude: the orbit leans toward the user's world (D39, #54 Ideas 1+2)
+**Did:** lead affinity: the model still proposes the follow-up searches, and `lib/affinity.ts` decides the order from one weight table (aLinked name +4, A's org +3, school or city +2, platform +1.5, topic Jaccard 0–2, −1 per page already read from that domain). The feed says why: "Following lead: Creator Week 2025 panel — mentions Toronto, like you". Shared places: the orbit prompt also returns `places`, each checked with the unchanged `verifyQuote` plus "the quote names the place" and "the person is named within 600 chars"; `lib/places.ts` matches A's places to targets' and ring-1 people's in code (Jaccard ≥ 0.8, same year). New additive `snap.places`, `place.shared` event and profile fields `schools/locations/platforms/topics`; shared places reach the talking points as hooks.
+**Numbers:** 508 → 524 tests; offline eval PASS (10 edges re-verified, 0 blocking failures, 8 bad model outputs caught, +1: the fixture's made-up "Milan Beauty Summit" place). In the fake world the Toronto lead, listed last by the model, runs first, and Kay's "CreatorWeek 2025" matches Maya's and Jordan's "Creator Week 2025" with both quotes re-verified.
+**Broke / learned:** the domain penalty finds a lead's domain by title overlap, so "Glow Recipe creator summit workshop" maps to Maya's LinkedIn result title (2 linkedin.com pages read, −2) rather than the team page. Deterministic, and arguably right (it pushes away from LinkedIn), but worth watching when tuning. No live run yet: the weights are untuned guesses.
+📸 the feed line "— mentions Toronto, like you" next to the orbit
+
+---
+
+## Sun Dec 6 — Mars + Claude: demo doctor, warm-up and run resilience
+**Did:** `npm run doctor` (scripts/doctor.ts): a PASS/WARN/FAIL preflight for Node, env names, the database and migrations, disk, the pinned runs, `ALLOW_MOCK`/`MESSAGING`/`PUBLIC_BASE_URL`, and one tiny live call each to search, the fast and strong models, a page fetch and Jina; exits 1 on a critical FAIL. `npm run warm` (scripts/warm.ts) runs phase 1 once through the normal runner so the stage run is live but mostly cache hits; it shares argument parsing and the event printer with `npm run cli` (scripts/cli-shared.ts). Resilience audit of the runner and steps: the runner now leaves behind a step that ignores its signal 5 s after its timeout (partial, "Took too long" progress, late rejection swallowed); anything that escapes a phase ends it with one fatal `error` instead of a silent hang; snapshot and event writes and subscribers can't throw into a step; step 2's strong call stops at 8.5 s so the fast retry can answer inside 12 s (it used to get 0 s); step 7 waits for every path before finishing, so no `messages.ready` lands after `run.completed`. SSE sends `: open` at once and pings every 10 s (was 15 s); the client watchdog re-attaches after 35 s of silence. Search failover was already covered (search.test.ts).
+**Numbers:** doctor on the dev laptop: 1.5 s, search 467 ms, fast 676 ms, strong 766 ms, page 612 ms, Jina 1479 ms. 517 tests (+9); offline eval PASS.
+**Broke / learned:** filed #79 (a fatal model error in phase 2 hides paths already ranked), #80 (a step left behind can still write to the snapshot) and #81 (the search fallback stays on for the whole process, so one 429 burst moves the stage run off the warmed provider's cache).
+
+---
+
+## Sun Dec 6 — Mars + Claude: Text Bridge over real iMessage, code half (#59)
+**Did:** `MESSAGING=bluebubbles` now works end to end in code. `lib/messaging/bluebubbles.ts` posts to BlueBubbles' `/api/v1/message/text` (chat `iMessage;-;<handle>`, AppleScript), falls back once to `/api/v1/chat/new` when the chat doesn't exist, splits at 600 characters like the sim, and sends ~1 text per second per chat. `POST /api/sms/inbound?secret=` takes the new-message webhook, ignores Bridge's own texts, dedupes on the message guid (new `inbound_messages` table) and hands the text to the same conversation engine as the fake phone. Mac checklist in `dev/demo/imessage-setup.md`.
+**Numbers:** 508 → 527 tests; offline eval PASS. Nothing run against a real BlueBubbles server yet.
+**Broke / learned:** the password is BlueBubbles' query-string auth, so send errors are rebuilt from the status code alone and never carry the URL. The macOS 26 smoke test and the real-iPhone round trip are still open for a person at the Mac.
+
+---
+
+## Sun Dec 6 — Mars + Claude: page reads stop at 10 s, Jina hedged after 3 s (D37)
+**Did:** shortened the orbit's tail. `fetchPage` now gives the direct fetch 5 s to its headers (8 s total), starts Jina in parallel after 3 s, takes the first good body and aborts the other, and gives up at a 10 s per-page deadline in favour of the search snippet. It resolves at once on the step signal even if a request ignores it, and never requests a blocked host (`BLOCK_DOMAINS`, D31 brokers). Caching unchanged (failures and snippets 1 h, aborts never). New `lib/fetchPage.timing.test.ts` on a fake clock.
+**Numbers:** worst-case page read 18 s → 10 s; direct-slow/Jina-fast page ~3.5 s instead of 8 s + Jina. 508 → 516 tests; offline eval PASS. No live run yet: the next one should show the orbit ending nearer the ~25 s where its work was done.
+**Broke / learned:** a hedged Jina call costs a Jina request for every page whose direct fetch takes over 3 s; with the 6-slot page pool that's fine. The 5.6 s hooks call in the same tail is untouched.
+
+---
+
+## Sun Dec 6 — Mars + Claude: Text Bridge on a fake phone (#58)
+**Did:** text Bridge a goal and it texts back. `lib/messaging/` has a `Transport` (`MESSAGING=sim`, BlueBubbles is #59), the in-memory sim behind `/dev/phone` (`POST /api/sms/sim`, `GET /api/sms/sim/stream?from=`), and a per-sender state machine (new → profile → researching → numbers → done, stored in a new `conversations` table) that drives the runner like `scripts/run-cli.ts`: startOrReplay, `1 know well …, 4` → applyKnow taps, phase2, then the path, 3 talking points, the ask to B and a Path Card link, each text ≤ 600 characters. It only ever replies to the sender.
+**Numbers:** offline on the pinned synthetic `demo` run: goal → profile → 4 numbered people in ~5 s → reply with the recorded taps → path, points, ask and card in ~1.5 s. 475 tests (+22).
+**Broke / learned:** offline, a reply whose taps differ from the recorded run's (e.g. just `1`) runs phase 2 live and fails without keys (texted back as "Something went wrong: MODEL_STRONG is not set"); only the recorded taps replay.
+📸 the fake phone thread, goal to Path Card link in one screen
+
+---
+
+## Sun Dec 6 — Mars + Claude: A-side pages must name the user's org (D35 follow-up)
+**Did:** closed the follow-up #71 left open. The live "Marcus Chen" (SaaS founder, Toronto) got linked to a cardiologist from a page naming "Dr. Marcus Chen" in full, which passes the tightened `findName`; the anchored query was the only guard. Now `pageAboutA` (`lib/steps/aside.ts`) applies D30 to A-side search pages: one of A's own links (or a link on A's link-in-bio page), A's handle, or A's org (profile orgs, A's org, headline orgs). With no org, every anchor word the search used must appear (one word like "Toronto" would still admit the cardiologist). Failing pages are still extracted so their links land in `snap.rejected` as the new `not_about_a` reason (labelled in the honesty counter); nothing from them is stored.
+**Numbers:** 474 → 480 tests; offline eval PASS (10 edges re-verified, 0 blocking failures). The research fixture's A-side collab page gained one line naming `@kaybeauty`, since it named neither Kay's handle nor both anchor words.
+**Broke / learned:** this costs one fast extraction per refused A-side page (at most 8) so the honesty counter can show what was refused. Recall drops for pages about A that name neither A's org nor handle; same deliberate trade as D30.
+
+---
+
+## Sun Dec 6 — Mars + Claude: the orbit already ends when idle; the 40 s runs are stragglers
+**Did:** two live CLI runs looked like the orbit always waits out its budget: run 1 (one target, 33 pages, 0 people) took 39.7 s with a 12 s silent gap (56 s → 68 s) at the end; run 2 took 25.2 s. The step already resolves on `q.idle()` (nothing queued, nothing running), which is how run 2 ended early, and work pushes its follow-ups before it settles, so there's no microtask window where it looks idle too soon. Run 1 was waiting on something still running: an earlier run in `data/bridge.db` (orbit 35.5 s, not partial) ends right after an 18 s page read (8 s direct timeout, Jina, then the snippet, then skipped as a namesake) and a 5.6 s hooks call, with silence in between. No code change; added `4-orbit.idle.test.ts` (fake clock: idle finish with no timer, the lead round runs before the end, no finish while a page is pending, 40 s bound when model calls hang) and two queue tests, and wrote the endings into 05 § Step 4.
+**Numbers:** 474 → 480 tests; offline eval PASS.
+**Next:** the tail is the slow page path and the hooks prefetch, not the queue. Shortening it means a faster give-up in `fetchPage` when nothing else is queued, or letting hooks finish in phase 2: both cut research a little, so they need a decision first.
+
+---
+
+## Sun Dec 6 — Tim + Claude: A-side edges must name the user; cleaner LinkedIn names (D35)
+**Did:** two live CLI runs showed the A side linking the user to namesakes as verified edges at 0.8: "Marcus Chen" (SaaS founder) got `collaborated` with a cardiologist ("Dr. Marcus Chen and Dr. Catalin Loghin speaking on cardiac CT") and `guest_of` Dave Ramsey from a quote that never names him; "Priya Raman" got `collaborated` with Julie Sweet ("the incredible work Priya and Accenture CEO, Julie Sweet…") and `guest_of` an Accenture podcast guest; one edge's 89-char quote didn't contain the linked person's name. `acceptEdge` already requires both names within 600 chars of the quote, but `findName` counted a bare surname as the person, so a stray "Chen" satisfied it. Now a surname or first name alone never counts; the full name, "first last" without the middle name, and "F. Last" do (D35). A-side queries are anchored to A's org, else two distinctive words from the about line, and skipped when there's nothing to anchor on. `parseLinkedInTitle` drops trailing credentials ("marcello gortana, mba" → "Marcello Gortana", "Douglas Lui, CPA, CA" → "Douglas Lui") and title-cases all-lowercase names, so ids and `findName` work. Step 8 no longer ends a one-weak-target run with an empty plan: with no hooks it plans from the target's checked sources (source quote, org evidence, verified edges), and the eval's earn-a-link check accepts exactly those urls in that case.
+**Numbers:** 423 → 441 tests; offline eval PASS (10 edges re-verified, 0 blocking failures).
+**Broke / learned:** the recall cost is prose that refers to someone by surname only with their full name more than 600 chars away ("Lee booked Park"); that used to pass and is now `name_missing`. Pages are not yet gated on A's org the way D30 gates a target's pages (needs a change in `extract.ts`).
+
+---
+
+## Sun Dec 6 — Claude: review follow-ups for any-goal research (D34)
+**Did:** `headlineOrgs` read job titles as orgs ("Head of Partnerships at Glow Recipe" gave "Partnerships", "Head of Growth @ Stripe" gave "Growth" and missed Stripe), so orbit ran a name-only `"{name}" "Partnerships"` query and a page that just said "partnerships" counted as about the target (the D30 namesake hole). Now only the employer part counts: the last "at X" / "@ X" of each headline part, and "of X" only after founder, owner, CEO, president or partner. Step 3 stops round-1 extraction once 12 people with an org are in and sizes the retry's fit reserve from round 1's measured fit call (it was the 2 s floor, so the retry's fit call was cut off). Org-less candidates the goal doesn't name are recorded as rejected (`target_no_org`) and no longer sent to the fit call. Spec org names lose bracketed notes ("Fuze (Toronto)"); "(not Canadian, skip)" orgs are dropped. Ties capped at 2, matching the two wave queries.
+**Numbers:** 453 tests with main merged in (+6 on this branch); offline eval PASS.
+
+---
+
+## Sun Dec 6 — Tim + Claude: research works for any goal (D34)
+**Did:** removed the creator and media vocabulary built into research. The spec now returns `ties` (how people in the goal's field show they worked together) and the wave queries use them; orbit, lead and hooks prompts and objectives list every kind of tie (clients, vendors, hires, co-authors, investors, events); the org-ring cap prefers the spec's roles; the fit prompt scores a person's own role (a guest or customer next to a decider scores at most 0.3); the path explanation knows who each edge connects. Target picking keeps model scores across its two rounds and gives the retry an extraction cap (it was usually the 2 s floor, fixed in the follow-up below); retry queries are `"{org}" team OR about`. A company named in a target's headline ("Founder of Harborview Web Design") counts as theirs and gets a query.
+**Numbers (live, through the app, no mock):** podcast goal: 3 targets, 3 verified links, path + messages in ~20 s after a tap. Agency goal ("Find a small web design agency to rebuild our company website", HVAC owner in Austin), 3 runs: the spec's ties were `"case study" OR client OR portfolio` and `testimonial OR review OR "website by"`. Run 1 lost its fit scores to a timed-out retry and picked a 0.3-scored person; run 3 (all fixes): Isaac Simon, Founder/Owner of Austin Web and Design (0.9), and Austin Miedema (0.6) with his co-founder found on harborviewwebdesign.com. 425 tests; offline eval PASS.
+**Broke / learned:** a LinkedIn title's last part can be an old or side employer ("Logos") while the headline names the person's own company. Tavily returns few LinkedIn profiles below founders, so org rings stay thin.
+**Next:** junk LinkedIn "names" that are company pages ("Logos Travel Support Logos") still reach the org ring.
+
+---
+
+## Sun Dec 6 — Mars + Claude: connections CSV without a company column
+**Did:** LinkedIn's Connections.csv loses its Company and Position columns on Dec 20, 2026. The parser already read columns by name, so the new header parses; the #31 booster now glows an orbit person from a company-less row only on an exact normalised full-name match (two or more tokens, never surname-only), labelled "your LinkedIn connection (no company in export)", and never adds such a row to an org ring. Rows with a company work as before.
+**Numbers:** 423 tests (+3).
 
 ---
 

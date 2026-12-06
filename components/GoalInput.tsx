@@ -112,7 +112,7 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
 
   // The suggestion runs only while the goal field is empty, unfocused and the mic is idle.
   const sug = useTypingSuggestion(step.id === "goal" && !goal && !focused);
-  const shown = sug.phase === "hold" ? sug.goal : sug.phase === "dots" ? "" : sug.text;
+  const shown = sug.phase === "hold" ? sug.goal : sug.phase === "pause" ? "" : sug.text;
   // Focused: freeze the example in full, so Tab accepts exactly what is shown.
   const ghost = goal ? "" : focused ? (shown ? sug.goal : "") : shown;
 

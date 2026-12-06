@@ -1,7 +1,7 @@
 "use client";
 // A receipt (06 § Components → SourceChip): "{domain} · {relation}". Hover or focus shows the
 // quote; clicking opens the page scrolled to the quote (text fragment). Snippet evidence
-// (LinkedIn search results) reads "LinkedIn: search result" and opens the URL as-is.
+// (LinkedIn search results) reads "LinkedIn · search result" and opens the URL as-is.
 import type { Edge } from "@/lib/types";
 import { receiptUrl } from "@/lib/client/receipt";
 import { RELATION_LABEL, domainOf } from "@/lib/client/labels";
@@ -14,15 +14,16 @@ type Props =
 export function sourceOf(p: Props): { href: string; label: string; quote: string } {
   if (p.edge) {
     const e = p.edge;
-    if (e.evidenceVia === "snippet") return { href: e.evidenceUrl, label: "LinkedIn: search result", quote: e.evidenceQuote };
+    if (e.evidenceVia === "snippet") return { href: e.evidenceUrl, label: "LinkedIn · search result", quote: e.evidenceQuote };
     if (e.evidenceVia === "import") return { href: e.evidenceUrl, label: "your LinkedIn connections", quote: e.evidenceQuote };
     if (e.evidenceVia === "screenshot") return { href: "", label: "mutual connection, from your screenshot", quote: e.evidenceQuote };
-    return { href: receiptUrl(e.evidenceUrl, e.evidenceQuote), label: `${domainOf(e.evidenceUrl) ?? "source"}: ${RELATION_LABEL[e.relation]}`, quote: e.evidenceQuote };
+    if (e.evidenceVia === "memory") return { href: "", label: "you told Bridge", quote: e.evidenceQuote };
+    return { href: receiptUrl(e.evidenceUrl, e.evidenceQuote), label: `${domainOf(e.evidenceUrl) ?? "source"} · ${RELATION_LABEL[e.relation]}`, quote: e.evidenceQuote };
   }
   const o = p.orgEvidence!;
   // A's own export (D29): labelled as theirs, never as a public source.
-  if (o.via === "import") return { href: o.url, label: `your LinkedIn connections: ${p.org ? `at ${p.org}` : "works there"}`, quote: o.quote };
-  return { href: receiptUrl(o.url, o.quote), label: `${domainOf(o.url) ?? "source"}: ${p.org ? `works at ${p.org}` : "works there"}`, quote: o.quote };
+  if (o.via === "import") return { href: o.url, label: `your LinkedIn connections · ${p.org ? `at ${p.org}` : "works there"}`, quote: o.quote };
+  return { href: receiptUrl(o.url, o.quote), label: `${domainOf(o.url) ?? "source"} · ${p.org ? `works at ${p.org}` : "works there"}`, quote: o.quote };
 }
 
 export function SourceChip(props: Props) {

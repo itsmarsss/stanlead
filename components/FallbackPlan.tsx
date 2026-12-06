@@ -41,7 +41,7 @@ export function FallbackPlan({ fallback, targets, people, ranking, onTryTarget, 
             <li key={i} className="card rise flex flex-col p-6" style={{ animationDelay: `${i * 70}ms` }}>
               <span className="text-[14px] font-medium text-muted">Step {i + 1}</span>
               <p className="mt-2 text-[17px] font-semibold leading-snug">{st.action}</p>
-              <p className="mt-2 text-[15px] text-muted"><span className="font-medium text-ink">{st.where}:</span> {st.why}</p>
+              <p className="mt-2 text-[15px] text-muted"><Meta parts={[<span key="w" className="font-medium text-ink">{st.where}</span>, st.why]} /></p>
               <div className="mt-auto pt-5">
                 <a href={st.url} target="_blank" rel="noopener noreferrer" data-source
                   className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-ok-soft px-3 py-1 text-[13px] font-medium text-[#14532D] ring-1 ring-ok/15 hover:ring-ok/50">
@@ -75,7 +75,7 @@ export function FallbackPlan({ fallback, targets, people, ranking, onTryTarget, 
                     <Avatar name={t.person.name} photoUrl={t.person.photoUrl} className="h-14 w-14 rounded-full bg-soft text-[17px] font-semibold text-ink" />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[17px] font-semibold">{t.person.name}</span>
-                      <span className="block truncate text-[14px] text-muted">{[t.person.org, `${pct(t.fit)} match`].filter(Boolean).join(", ")}</span>
+                      <span className="block truncate text-[14px] text-muted"><Meta parts={[t.person.org, `${pct(t.fit)} match`]} /></span>
                     </span>
                   </button>
                 </li>

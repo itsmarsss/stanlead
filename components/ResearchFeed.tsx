@@ -49,7 +49,7 @@ export function ResearchFeed({ lines }: { lines: FeedLine[]; done?: boolean; sta
             <span className={`min-w-0 break-words ${l.kind === "warn" ? "text-warn" : l.kind === "edge" || l.kind === "lead" ? "text-ink" : "text-muted"}`}>
               {l.message}
               {l.kind === "edge" && <span className="text-ok" aria-label="verified"> ✓</span>}
-              {l.domain && l.kind !== "lead" && !l.message.includes(l.domain) && <span className="text-muted">, {l.domain}</span>}
+              {l.domain && l.kind !== "lead" && !l.message.includes(l.domain) && <span className="ml-2 text-muted opacity-80">{l.domain}</span>}
             </span>
           </li>
         ))}
