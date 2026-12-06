@@ -1,6 +1,7 @@
 // Text Bridge transports (#58): how texts reach Bridge and how its replies go out. Bridge only
 // ever replies to the handle that texted it (AGENTS rule 3: it never messages B or D).
 import { getEnv } from "../env";
+import { blueBubblesTransport } from "./bluebubbles";
 import { simTransport } from "./sim";
 
 export type InboundHandler = (from: string, text: string) => Promise<void>;
@@ -13,6 +14,6 @@ export interface Transport {
 // MESSAGING=sim (the default) is the /dev/phone fake phone; bluebubbles is real iMessage (#59).
 export function getTransport(): Transport {
   const kind = getEnv().MESSAGING;
-  if (kind === "bluebubbles") throw new Error("MESSAGING=bluebubbles is not implemented yet (#59)");
+  if (kind === "bluebubbles") return blueBubblesTransport();
   return simTransport();
 }
