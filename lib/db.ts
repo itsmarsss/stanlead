@@ -61,6 +61,7 @@ CREATE TABLE IF NOT EXISTS conversations (
   picks TEXT,
   updated_at INTEGER
 );
+CREATE INDEX IF NOT EXISTS conversations_run ON conversations(run_id);
 
 CREATE TABLE IF NOT EXISTS inbound_messages (
   guid TEXT PRIMARY KEY,
@@ -201,6 +202,18 @@ export function saveConversation(c: Conversation): void {
     profile: c.profile ? JSON.stringify(c.profile) : null, goal: c.goal ?? null,
     picks: c.picks ? JSON.stringify(c.picks) : null, updatedAt: c.updatedAt,
   });
+}
+
+// The handles whose conversation's run owns a card stored against `runId`: the run itself, its
+// source when it is a replay, and any replay of either (a card is shared by them all, D25).
+export function handlesForRun(runId: string): string[] {
+  const rows = db().prepare(`
+    WITH k(id) AS (SELECT ? UNION SELECT source_run_id FROM runs WHERE id = ? AND source_run_id IS NOT NULL)
+    SELECT DISTINCT c.handle FROM conversations c LEFT JOIN runs r ON r.id = c.run_id
+    WHERE c.run_id IN (SELECT id FROM k) OR r.source_run_id IN (SELECT id FROM k)
+    ORDER BY c.handle
+  `).all(runId, runId) as { handle: string }[];
+  return rows.map(r => r.handle);
 }
 
 // ---- Inbound webhook dedupe (#59): BlueBubbles can deliver the same message twice ----
