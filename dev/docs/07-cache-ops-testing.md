@@ -51,7 +51,22 @@ CREATE TABLE IF NOT EXISTS vouches (
   audio_path TEXT, mime TEXT,    -- under ${DATA_DIR}/audio/
   created_at INTEGER
 );
+
+-- D40, additive: who each user told Bridge they know (05 § Network memory)
+CREATE TABLE IF NOT EXISTS known_people (
+  owner_key TEXT,                -- sms:+1555… | web:host/path | name:first last
+  person_key TEXT,               -- normName, plus "@" + normOrg when the org is known
+  name TEXT, org TEXT,
+  closeness INTEGER,             -- 1 | 2 | 3
+  note TEXT,                     -- the voice note, if any
+  source TEXT,                   -- tap | text | import
+  first_seen INTEGER, last_seen INTEGER,
+  PRIMARY KEY (owner_key, person_key)
+);
+CREATE INDEX IF NOT EXISTS known_people_seen ON known_people(owner_key, last_seen);
 ```
+
+(`conversations` and `inbound_messages` for Text Bridge are listed in `lib/db.ts`.)
 
 ### Keys
 
@@ -208,8 +223,11 @@ BLOCK_DOMAINS=pinterest.com,quora.com
 SNIPPET_ONLY_DOMAINS=linkedin.com
 JINA_DOMAINS=x.com,twitter.com,instagram.com,tiktok.com,youtube.com
 ALLOW_MOCK=1                    # serves /api/mock-run and the "demo" card; set 0 in production if you like
+MEMORY=1                        # D40: remember who each user taps (per owner, max 500); 0 = off (reads and writes)
 LOG_LEVEL=info
 ```
+
+To forget one user: `forget(ownerKey)` in `lib/memory.ts` (e.g. `npx tsx -e 'import("./lib/memory").then(m => console.log(m.forget("sms:+15551234567")))'`), or `DELETE FROM known_people WHERE owner_key = ?`.
 
 ### Packages
 
