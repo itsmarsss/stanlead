@@ -330,7 +330,7 @@ function Tiles() {
 }
 
 const def: SlideDef = {
-  id: "engineered", title: "Built to work live (backup)", steps: 5, Slide,
+  id: "engineered", title: "Built to work live (backup)", section: "Engineering", backup: true, steps: 5, Slide,
   notes: "Backup for Q&A. Doctor: pnpm run doctor checks env, database, disk and the pinned run, and makes one tiny live call to each provider: 1.5 s on the dev laptop, exit 1 on any critical failure. "
     + "Safety net: every step has its own time limit and keeps what it found when it runs out; if the live run errors, we switch to a saved real run, then an offline replay labelled as an example. "
     + "Proof: the offline eval re-checks every link against its page and fails on any hallucinated link (that run caught a made-up link the model invented); 1,041 tests in 76 files, all passing. "

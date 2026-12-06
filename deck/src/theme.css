@@ -7,6 +7,8 @@
   --navy: #131F60;  --ink: #18234C;  --night: #10092F;
   --mint: #30FFB4;  --yellow: #FFBB00;  --ok: #01B88C;  --no: #FF5050;
   --paper: #FFFFFF;  --mist: #F2F4F8;  --muted: #808EB6;
+  --canvas: #F7F6FB;   /* light slides sit on a warm off-white; cards and UI are pure white on it */
+  --ui-shadow: 0 1px 2px rgb(19 31 96 / .06), 0 8px 24px rgb(19 31 96 / .08), 0 32px 64px rgb(19 31 96 / .12);
   --grad: linear-gradient(135deg, #3E68FF 0%, #6D55FF 100%);   /* Stan's badge gradient */
   --sans: "Plus Jakarta Sans", system-ui, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
@@ -47,5 +49,18 @@ body { background: var(--night); color: var(--navy); font-family: var(--sans); o
 [data-layer] [style*="overflow: clip"] { overflow-clip-margin: 0.24em; }
 
 /* One label for fictional example data, same place and case on every slide that shows it. */
-.example-tag { position: absolute; right: 64px; top: 64px; z-index: 5; font-family: var(--sans); font-weight: 500; font-size: 22px;
+.example-tag { position: absolute; left: 144px; bottom: 40px; z-index: 5; font-family: var(--sans); font-weight: 500; font-size: 22px;
   letter-spacing: 0; color: var(--muted); padding: 6px 16px; border-radius: 999px; background: rgb(128 142 182 / .10); }
+
+/* Persistent chrome (deck/Deck.tsx): slide number + section top-left, wordmark top-right.
+   Quiet, never animated. Slides keep clear of the top 120 px band. */
+.chrome { position: absolute; left: 144px; right: 144px; top: 52px; display: flex; justify-content: space-between;
+  font-family: var(--sans); font-size: 22px; font-weight: 500; color: var(--muted); pointer-events: none; z-index: 6; }
+.chrome b { font-weight: 600; color: var(--navy); margin-right: 18px; font-variant-numeric: tabular-nums; }
+.chrome span:last-child { font-weight: 700; color: var(--navy); letter-spacing: -.01em; }
+.chrome.dark { color: rgb(255 255 255 / .55); }
+.chrome.dark b, .chrome.dark span:last-child { color: #fff; }
+
+/* Static film grain over everything (4–5%), the texture that keeps flat colour from looking digital. */
+.grain { position: absolute; inset: 0; pointer-events: none; z-index: 7; opacity: .05; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); }
