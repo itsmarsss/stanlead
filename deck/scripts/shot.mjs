@@ -2,7 +2,8 @@
 //   node scripts/shot.mjs 3/0 3/2 4/1        → /tmp/deckshots/3-0.png …
 //   node scripts/shot.mjs --walk 3           → presses → through every step of slide 3, a shot per step
 // slide/step: slide is 1-based (as in the URL hash). Needs `pnpm dev` running (DECK_URL
-// overrides http://localhost:5174). WAIT_MS (default 2500) is how long animations get to settle.
+// overrides http://localhost:5174). WAIT_MS (default 2500) is how long animations get to settle;
+// REDUCED=1 emulates prefers-reduced-motion, so every build snaps to its final state.
 // Uses Playwright's Chromium, or Chrome if CHROME is set to its executable. Prints console errors.
 import { chromium } from "playwright-core";
 import { mkdirSync, existsSync } from "node:fs";
@@ -17,7 +18,7 @@ const executablePath = process.env.CHROME ?? (existsSync(shell) ? shell : chrome
 mkdirSync(OUT, { recursive: true });
 
 const browser = await chromium.launch({ executablePath, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, reducedMotion: process.env.REDUCED ? "reduce" : "no-preference" });
 page.on("console", m => { if (m.type() === "error" || m.type() === "warning") console.log(`[${m.type()}] ${m.text()}`); });
 page.on("pageerror", e => console.log(`[pageerror] ${e.message}`));
 
