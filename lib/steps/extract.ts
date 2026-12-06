@@ -6,7 +6,7 @@ import { fetchPage } from "../fetchPage";
 import { linkedInEvidenceText, parseLinkedInTitle } from "../linkedin";
 import { llm } from "../llm";
 import { attachPhoto } from "../photos";
-import { normHandle, normName, normOrg, splitName } from "../people";
+import { isPersonName, normHandle, normName, normOrg, splitName } from "../people";
 import { placeIsTheirs, placeKey, placeOnPage, samePlace, sharedPlaces, toPlaceType } from "../places";
 import { DIRECTED, orbitPrompt, toDirection, toRelation, type OrbitOut } from "../prompts/orbit";
 import type { Queue } from "../queue";
@@ -273,10 +273,25 @@ export function capOrg(list: Extracted[], roles: string[] = []): Extracted[] {
 
 const isFocal = (f: Focal, name: string) => [f.name, ...f.aliases].some(n => normName(n) === normName(name));
 
+/**
+ * Live round 6: "Marketing Manager at Province Apothecary" came back as a name and became a person.
+ * A job title, a sentence, or (without a handle) anything not shaped like a name is never a person
+ * (people.ts isPersonName); it is dropped with a debug note. A handle-only mention stays allowed.
+ */
+export function notAName(name: string, handle?: string): boolean {
+  return normName(name) === "" || (!handle && !isPersonName(name));
+}
+
+function dropNotAName(ctx: StepCtx, page: Page, name: string, handle?: string): boolean {
+  if (!notAName(name, handle)) return false;
+  ctx.run.emit({ type: "debug", kind: "page", detail: { tag: "skip:not-a-name", cache: false, url: page.url, note: name } });
+  return true;
+}
+
 function onLinked(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, foundVia: string[], about = true, author: AuthorMatch | null = null) {
   const name = p.name.trim();
   const handle = p.handle?.trim() || undefined;
-  if (isFocal(focal, name) || (!hasFullName(name) && !handle)) return;
+  if (isFocal(focal, name) || dropNotAName(ctx, page, name, handle) || (!hasFullName(name) && !handle)) return;
   const fRef = refOf(focal);
 
   // A on a target's page: an A–D link, shown as "We think you know them" on D itself.
@@ -343,7 +358,7 @@ function onOrg(ctx: StepCtx, focal: Focal, page: Page, p: Extracted) {
   const name = p.name.trim();
   const handle = p.handle?.trim() || undefined;
   const org = focal.org!;
-  if (isFocal(focal, name) || isA(ctx, name, handle) || (!hasFullName(name) && !handle)) return;
+  if (isFocal(focal, name) || isA(ctx, name, handle) || dropNotAName(ctx, page, name, handle) || (!hasFullName(name) && !handle)) return;
   const pRef: NameRef = { name, aliases: handle ? [handle] : [] };
   if (!orgEvidenceOk(p.quote, pRef, org, page.text)) {
     reject(ctx, { url: page.url, from: focal.id, to: name, quote: p.quote, reason: orgRejectReason(p.quote, pRef, page.text) });
