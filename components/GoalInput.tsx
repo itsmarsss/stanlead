@@ -7,13 +7,12 @@
 // modes); a returning user can submit straight from the goal step.
 import { useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import type { Profile } from "@/lib/types";
-import { useTypingSuggestion, ExamplePills } from "./Examples";
+import { useTypingSuggestion } from "./Examples";
 import { VoiceButton } from "./VoiceButton";
-import { reducedMotion } from "./motion";
 import { MiniCounter, nearLimit, useCharLimit } from "./CharLimit";
 import { suggestGoal } from "@/lib/client/suggest";
 import { LIMITS } from "@/lib/client/limit";
-import { dialogueReducer, firstInvalid, INPUT_STEPS, joinName, linkList, MAX_KNOWS, nameList, restAnswered, splitName, startDialogue } from "@/lib/client/dialogue";
+import { dialogueReducer, firstInvalid, INPUT_STEPS, joinName, linkList, MAX_KNOWS, nameList, splitName, startDialogue } from "@/lib/client/dialogue";
 import { useDialogueKeys } from "./Dialogue";
 import { MiniBackdrop } from "./MiniBackdrop";
 
@@ -110,7 +109,6 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
 
   const [focused, setFocused] = useState(false);
   const [listening, setListening] = useState(false);
-  const typer = useRef<ReturnType<typeof setInterval> | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const stage = useRef<HTMLFormElement>(null);
   const moved = useRef(false);
@@ -121,21 +119,6 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
   // Focused: freeze the example in full, so Tab accepts exactly what is shown.
   const ghost = goal ? "" : focused ? (shown ? sug.goal : "") : shown;
 
-  const stopTyping = () => { if (typer.current) { clearInterval(typer.current); typer.current = null; } };
-  useEffect(() => stopTyping, []);
-
-  // Fills the goal as if typed (an example was picked). Any keypress stops it.
-  const typeGoal = (g: string) => {
-    stopTyping();
-    if (reducedMotion()) { setGoal(g); field.current?.focus(); return; }
-    let n = 0;
-    setGoal("");
-    typer.current = setInterval(() => {
-      n = Math.min(g.length, n + 2);
-      setGoal(g.slice(0, n));
-      if (n >= g.length) { stopTyping(); field.current?.focus(); }
-    }, 16);
-  };
 
   const accept = () => { if (!goal && sug.goal) { setGoal(sug.goal); return true; } return false; };
 
@@ -143,7 +126,7 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
   // takes, Esc dismisses (until the text changes), and more typing narrows.
   const [atEnd, setAtEnd] = useState(true);
   const [dismissed, setDismissed] = useState<string | null>(null);
-  const completion = step.id === "goal" && focused && goal && atEnd && dismissed !== goal && !typer.current ? suggestGoal(goal, LIMITS.goal) : "";
+  const completion = step.id === "goal" && focused && goal && atEnd && dismissed !== goal ? suggestGoal(goal, LIMITS.goal) : "";
   const trackCaret = (el: HTMLTextAreaElement) => setAtEnd(el.selectionStart === el.selectionEnd && el.selectionEnd === el.value.length);
   const takeCompletion = () => {
     const next = goal + completion;
@@ -151,7 +134,7 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
     requestAnimationFrame(() => field.current?.setSelectionRange(next.length, next.length));
   };
 
-  const goalLimit = useCharLimit(LIMITS.goal, goal, v => { stopTyping(); setGoal(v); });
+  const goalLimit = useCharLimit(LIMITS.goal, goal, setGoal);
   const firstLimit = useCharLimit(LIMITS.name, first, set("first"));
   const lastLimit = useCharLimit(LIMITS.name, lastName, set("last"));
   const aboutLimit = useCharLimit(LIMITS.about, about, set("about"));
@@ -180,7 +163,6 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
 
   // Focus follows the question: the new step's field, once the user has moved at least once.
   useEffect(() => {
-    stopTyping();
     if (!moved.current) return;
     requestAnimationFrame(() => stage.current?.querySelector<HTMLElement>("[data-answer]")?.focus());
   }, [s.index]);
@@ -199,11 +181,10 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
     onSubmit(profile, goal.trim(), nameList(s.values.knows ?? ""));
   };
 
-  // The primary action submits on the last step, or on the goal when everything after it is
-  // answered (a returning user). Anywhere else Next goes one step on, so after going back you
-  // click through your saved answers.
+  // Only the last step submits. Everywhere else Next goes one step on, so saved answers are
+  // shown filled in and you click through each of them.
   const last = s.index === INPUT_STEPS.length - 1;
-  const canSubmit = last || (step.id === "goal" && restAnswered(INPUT_STEPS, s));
+  const canSubmit = last;
   // Every press of Next (or Enter) counts, so a repeated failure shakes the field again.
   const [attempt, setAttempt] = useState(0);
   const primary = () => { setAttempt(a => a + 1); if (canSubmit) submit(); else move({ type: "next" }); };
@@ -281,7 +262,7 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
         <div data-composer className={`mini-field ${errClass} ${counting ? "counting" : ""}`}>
           {step.id === "goal" && (
             <VoiceButton size="sm" label="Hold to say your goal"
-              onInterim={t => { stopTyping(); setListening(true); setGoal(t.slice(0, LIMITS.goal)); }}
+              onInterim={t => { setListening(true); setGoal(t.slice(0, LIMITS.goal)); }}
               onFinal={t => { setListening(false); if (t) setGoal(t.slice(0, LIMITS.goal)); }} />
           )}
           {step.id === "goal" ? (
@@ -293,7 +274,7 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
               <textarea key="goal" ref={field} data-answer name="goal" value={goal} rows={1} autoFocus {...goalLimit.inputProps}
                 aria-describedby={lineId} aria-label={plain}
                 placeholder="An investor, a mentor, a first customer…"
-                onChange={e => { stopTyping(); setGoal(e.target.value); trackCaret(e.currentTarget); }}
+                onChange={e => { setGoal(e.target.value); trackCaret(e.currentTarget); }}
                 onSelect={e => trackCaret(e.currentTarget)}
                 onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
                 onKeyDown={e => {
@@ -377,7 +358,6 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
         </div>
         <p className="mini-err" role="alert">{s.error ?? ""}</p>
         {/* Examples under the step bar on the goal step; picking one types it in. */}
-        {step.id === "goal" && !goal && <div className="mini-examples"><ExamplePills onPick={typeGoal} /></div>}
       </div>
     </form>
   );

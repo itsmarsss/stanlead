@@ -951,9 +951,3 @@ button.reply:hover { transform: none; box-shadow: none; background: #C6F51F; }
 .outreach-does { font-size: 14px; line-height: 1.45; color: var(--ink); opacity: .85; }
 .outreach-gets { font-size: 13px; line-height: 1.4; color: var(--muted); }
 .outreach-gets::before { content: "→ "; }
-
-/* Example goals under the question's step bar: quiet label, pills left-aligned in the column. */
-.mini-examples { margin-top: 20px; text-align: left; animation: mini-fade .35s ease-out .15s both; }
-.mini-examples h2 { font-size: 11px !important; font-weight: 600 !important; letter-spacing: .08em; color: var(--g-dim, rgb(255 255 255 / .5)); }
-.mini-examples h2 .sup-count { display: none; }
-[data-theme="light"] .mini-examples h2 { color: #8A8A9A; }

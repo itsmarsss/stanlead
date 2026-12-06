@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dialogueReducer, firstInvalid, INPUT_STEPS, joinName, parseCloseness, parseVouch, restAnswered, splitName, startDialogue, transcript } from "./dialogue";
+import { dialogueReducer, firstInvalid, INPUT_STEPS, joinName, parseCloseness, parseVouch, splitName, startDialogue, transcript } from "./dialogue";
 import type { DialogueAction, DialogueState, DialogueStep } from "./dialogue";
 import { LIMITS } from "./limit";
 
@@ -104,7 +104,6 @@ describe("dialogue: back and edit", () => {
     const s = run(INPUT_STEPS, [{ type: "fill", values: { first: "Kay", last: "Brooks", about: "", links: "", knows: "" }, commit: true }, { type: "jump", index: 3 }]);
     expect(s.index).toBe(3);
     expect(s.furthest).toBe(3);
-    expect(restAnswered(INPUT_STEPS, s)).toBe(true);        // so Enter on the goal submits
     // Without the profile, the same jump is refused.
     expect(run(INPUT_STEPS, [{ type: "jump", index: 3 }]).index).toBe(0);
     // A profile saved with a one-word name is fine too: the last name is optional.
@@ -130,10 +129,9 @@ describe("dialogue: back and edit", () => {
 });
 
 describe("dialogue: prefill and submit", () => {
-  it("a remembered profile is committed, so the goal step can submit straight away", () => {
+  it("a remembered profile is committed, so only the goal is left to fill", () => {
     const s = run(INPUT_STEPS, [{ type: "fill", values: { first: "Kay", last: "Brooks", about: "", links: "", knows: "" }, commit: true }]);
     const atGoal = run(INPUT_STEPS, [{ type: "jump", index: 3 }], s);
-    expect(restAnswered(INPUT_STEPS, atGoal)).toBe(true);
     expect(firstInvalid(INPUT_STEPS, s.values)).toBe(3);
     const ready = run(INPUT_STEPS, [{ type: "set", value: "Hire a contractor to renovate my kitchen" }], atGoal);
     expect(firstInvalid(INPUT_STEPS, ready.values)).toBe(-1);

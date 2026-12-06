@@ -130,9 +130,6 @@ export function transcript(steps: DialogueStep[], s: DialogueState) {
     .filter(t => t.index < s.index && t.answer !== undefined);
 }
 
-// Whether every step after `index` already has an answer (so the current step can submit).
-export const restAnswered = (steps: DialogueStep[], s: DialogueState, index = s.index) =>
-  steps.slice(index + 1).every(st => isAnswered(s, st.id) && validateStep(st, s.values) === null);
 
 // ---- The input screen's steps: who you are first (first and last name, about), then the goal, links, and people you know ----
 
