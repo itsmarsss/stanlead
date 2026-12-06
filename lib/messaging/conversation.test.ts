@@ -6,6 +6,7 @@ import type { KnowBody, RunRequest } from "../schemas";
 import { emptySnapshot } from "../testing/ctx";
 import type { Person } from "../types";
 import { ASK_GOAL, ASK_PROFILE, LOOKING, handleText, type BridgeDeps } from "./conversation";
+import { ASK_PROFILE_AGAIN, NEXT_GOAL } from "./text";
 import { createSim } from "./sim";
 
 afterEach(() => { db().exec("DELETE FROM conversations;"); });
@@ -94,7 +95,7 @@ describe("conversation", () => {
       { personId: "jordan", closeness: 3, voiceNote: "know well we did 2 collabs" },
       { personId: "p1", closeness: 2 },
     ]);
-    await until(() => textsTo(f, "+1").at(-1) === `Text "new" to start another goal.`);
+    await until(() => textsTo(f, "+1").at(-1) === NEXT_GOAL);
     expect(loadConversation("+1")?.state).toBe("done");
     const out = textsTo(f, "+1");
     expect(out).toContain("You → Jordan Park → Maya Lee\n\nJordan was on a panel with Maya.");
@@ -165,6 +166,73 @@ describe("conversation", () => {
     expect(loadConversation("+2")).toMatchObject({ state: "researching", goal: "book a podcast guest", runId: "r_1" });
     expect(textsTo(f, "+1")).toEqual([ASK_PROFILE]);
     expect(textsTo(f, "+2")).toEqual([ASK_PROFILE, LOOKING]);
+  });
+
+  // Live round 4 (N11): a goal sent right after the card was dropped, and "new" re-asked the profile.
+  async function toDone(f: Fake) {
+    await handleText(f.deps, "+1", "get a skincare brand deal");
+    await handleText(f.deps, "+1", "Kay Brooks, beauty creator https://stan.store/kay");
+    research(f.runs[0], 3);
+    await until(() => loadConversation("+1")?.state === "numbers");
+    await handleText(f.deps, "+1", "1");
+    await until(() => loadConversation("+1")?.state === "done");
+  }
+  const KAY = { name: "Kay Brooks", about: "beauty creator", links: ["https://stan.store/kay"] };
+
+  it("after a result, a goal texted straight away is the next goal, on the saved profile", async () => {
+    const f = fake();
+    await toDone(f);
+    await handleText(f.deps, "+1", "Get on a podcast about skincare routines");
+    expect(f.reqs[1]).toEqual({ profile: KAY, goal: "Get on a podcast about skincare routines", mode: "auto" });
+    expect(loadConversation("+1")).toMatchObject({ state: "researching", runId: "r_2", profile: KAY, goal: "Get on a podcast about skincare routines" });
+    expect(textsTo(f, "+1").at(-1)).toBe(`New goal: Get on a podcast about skincare routines. Using your saved profile. Reply "profile" to change it.\n${LOOKING}`);
+    expect(textsTo(f, "+1")).not.toContain(ASK_PROFILE.replace("On it. ", ""));
+  });
+
+  it("thanks after a result is not a goal", async () => {
+    const f = fake();
+    await toDone(f);
+    await handleText(f.deps, "+1", "Thanks!");
+    expect(f.reqs).toHaveLength(1);
+    expect(textsTo(f, "+1").at(-1)).toBe(`Anytime. ${NEXT_GOAL}`);
+    expect(loadConversation("+1")?.state).toBe("done");
+  });
+
+  it('"new" keeps the profile: the next goal starts without asking for it again', async () => {
+    const f = fake();
+    await toDone(f);
+    await handleText(f.deps, "+1", "new");
+    expect(loadConversation("+1")).toMatchObject({ state: "new", profile: KAY });
+    expect(textsTo(f, "+1").at(-1)).toBe(`Fresh start. ${ASK_GOAL}`);
+    await handleText(f.deps, "+1", "a podcast slot on a skincare show");
+    expect(f.reqs[1].profile).toEqual(KAY);
+    expect(textsTo(f, "+1").at(-1)).toMatch(/^New goal: a podcast slot on a skincare show\. Using your saved profile/);
+  });
+
+  it('"profile" drops the run just started and asks for the new profile; the goal is kept', async () => {
+    const f = fake();
+    await toDone(f);
+    await handleText(f.deps, "+1", "a podcast slot on a skincare show");
+    await handleText(f.deps, "+1", "profile");
+    expect(loadConversation("+1")).toMatchObject({ state: "profile", goal: "a podcast slot on a skincare show" });
+    expect(loadConversation("+1")?.profile).toBeUndefined();
+    expect(textsTo(f, "+1").at(-1)).toBe(ASK_PROFILE_AGAIN);
+    research(f.runs[1], 9);                                    // the dropped run's list never arrives
+    await new Promise(r => setTimeout(r, 20));
+    expect(textsTo(f, "+1").filter(t => t.startsWith("Best person"))).toHaveLength(1);
+    await handleText(f.deps, "+1", "Kay B, skincare podcaster https://linktr.ee/kayb");
+    expect(f.reqs[2]).toEqual({ profile: { name: "Kay B", about: "skincare podcaster", links: ["https://linktr.ee/kayb"] }, goal: "a podcast slot on a skincare show", mode: "auto" });
+    expect(textsTo(f, "+1").at(-1)).toBe(LOOKING);
+  });
+
+  it('"profile" after a result forgets the saved one; the next goal asks for it', async () => {
+    const f = fake();
+    await toDone(f);
+    await handleText(f.deps, "+1", "change profile");
+    expect(loadConversation("+1")).toMatchObject({ state: "new" });
+    expect(loadConversation("+1")?.profile).toBeUndefined();
+    await handleText(f.deps, "+1", "a podcast slot on a skincare show");
+    expect(textsTo(f, "+1").at(-1)).toBe(ASK_PROFILE);
   });
 
   it("reports a failed run", async () => {

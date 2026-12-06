@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { RunEvent } from "../events";
 import { emptySnapshot } from "../testing/ctx";
 import type { Person } from "../types";
-import { KIT_LINE, isReset, orbitList, parseProfile, parseReply, resolveId, resultTexts, splitText } from "./text";
+import { KIT_LINE, NEXT_GOAL, isAck, isProfileWord, isReset, orbitList, parseProfile, parseReply, relationLabel, resolveId, resultTexts, splitText } from "./text";
 
 describe("parseReply", () => {
   it("reads 1,4 and 1 and 4 as two taps at closeness 2", () => {
@@ -103,6 +103,32 @@ describe("orbitList", () => {
     expect(l.picks[3].label).toContain("near Leo");
     expect(l.count).toBe(4);
     expect(orbitList(evs, 2).picks).toHaveLength(2);
+  });
+
+  it("one-way relations read from the listed person's side of the stored edge (live round 4)", () => {
+    const hosted = (from: string, to: string) => ({ ...edge(from, to), relation: "hosted", evidenceUrl: "https://thestoryofabrand.com/ep" });
+    const evs = [
+      target(person("oyeta", "Oyéta Kokoroko")),
+      ev({ type: "person.near", dId: "oyeta", ring: "linked", person: person("rose", "Rose Hamilton"), edge: hosted("rose", "oyeta") }),
+      ev({ type: "person.near", dId: "oyeta", ring: "linked", person: person("eitan", "Eitan Koter"), edge: hosted("oyeta", "eitan") }),
+      ev({ type: "person.near", dId: "oyeta", ring: "linked", person: person("arina", "Arina Hemati"), edge: { ...edge("oyeta", "arina"), relation: "worked_with" } }),
+    ];
+    expect(orbitList(evs).picks.map(p => `${p.name}: ${p.label}`)).toEqual([
+      "Rose Hamilton: hosted Oyéta (thestoryofabrand.com)",
+      "Eitan Koter: was hosted by Oyéta (thestoryofabrand.com)",
+      "Arina Hemati: worked together (creatorweek.example)",
+    ]);
+    expect(relationLabel({ from: "d", to: "p", relation: "guest_of" }, "p", "Maya Lee")).toBe("hosted Maya");
+    expect(relationLabel({ from: "p", to: "d", relation: "guest_of" }, "p", "Maya Lee")).toBe("was a guest of Maya");
+    expect(relationLabel({ from: "p", to: "d", relation: "mentored" }, "x", "Maya Lee")).toBe("mentored");
+  });
+
+  it("knows reset, profile and thanks words", () => {
+    expect(["new", "Reset!", "start  over"].every(isReset)).toBe(true);
+    expect(["profile", "Change profile."].every(isProfileWord)).toBe(true);
+    expect(["Thanks!", "thank you so much", "ok", "Got it."].every(isAck)).toBe(true);
+    expect(isAck("Get on a podcast about skincare")).toBe(false);
+    expect(NEXT_GOAL).toBe("Text me your next goal anytime.");
   });
 
   it("follows merges", () => {
