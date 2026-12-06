@@ -9,7 +9,7 @@ import "./engineered/engineered.css";
 // Backup slide for Q&A (DESIGN.md). Headline left, one statement per step under it, one piece of
 // real product surface on the right:
 // s0 the doctor's checks tick through; s1 the live track fails and that line morphs into the
-// saved-run path (the signature move); s2 real eval output passes, 1,041 tests; s3 the eval's
+// saved-run path (the signature move); s2 real eval output passes, 1,422 tests; s3 the eval's
 // --corrupt run fails as it must; s4 three measured numbers, each with its own source.
 
 // One claim per step on the left; the explanation lives in the script (notes).
@@ -305,7 +305,7 @@ const def: SlideDef = {
   notes: [
     "[s0] Before we go on stage, one command, pnpm run doctor, checks the env, the database, the disk and our saved demo run, and makes one tiny live call to search and to each model. On the dev laptop the whole thing took a second and a half, and it exits with an error if anything critical fails.",
     "[s1] Every step in a run has its own time limit, from 8 to 40 seconds. Past it, the step keeps what it found and the run moves on. If the live run errors, we switch to a saved real run, and every search, page read and text-model call is cached by hash, so it replays exactly. Behind that is an offline replay that's labelled as an example.",
-    "[s2] Trust comes from the eval. It runs offline on a synthetic world of pages, re-checks every link a run would show against its saved page with 28 checks per goal, and fails on any hallucinated link. In this run it caught a link the model made up. On top of that: 1,041 tests in 76 files, all passing.",
+    "[s2] Trust comes from the eval. It runs offline on a synthetic world of pages, re-checks every link a run would show against its saved page with 28 checks per goal, and fails on any hallucinated link. In this run it caught a link the model made up. On top of that: 1,422 tests in 112 files, all passing.",
     "[s3] And we test the tester. With --corrupt, the eval overwrites one saved page after the run. Both links that cited that page fail, and the run exits with code 1. The names here are the synthetic fixture's.",
     "[s4] It's also fast and cheap enough to run live. About 60 seconds from goal to people, the median of four live runs at once. Three to four cents a run, measured on live runs on December 5th. And 43.3 seconds from first text to Path Card, on a simulated phone with a cached run.",
     "[\u2192 next] Anyone could build the pipeline. What's hard to copy is the trust we've built into it.",
