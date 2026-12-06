@@ -23,6 +23,13 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: why places and author matches gave nothing live (D39, D42 follow-ups)
+**Did:** reproduced live3's zero `place.shared` and zero `authorMatch` on the real pages (4 fetched, 6 orbit calls). Author matches: Kit's "Name / date" byline is read, a Medium/Kit/Substack/Beehiiv subdomain or personal domain spelled from the full name is a handle, and either end of a link may be the page's author (edge stored from the author). Places: the prompt no longer demands one sentence naming both the place and the person, a first-person place under the person's own byline is theirs, and a year may sit just outside the quote.
+**Numbers:** A had 0 places in all 9 runs (64 of 65 A-side pages were namesakes, 1 a store front page). Old prompt: 0 places on 3 real pages. New prompt: 3 (newsletter), 3 (thepartyisfull.com), 1 (Wolf's Medium post); 6 of 7 pass `placeOnPage` (EA, two letters, is refused) and 5 have an owner. Mike Arnone's newsletter: 2 edges `names_far_from_quote` → 2 `byline` edges; Wolf's Medium post and site: 2 rejected → 2 `handle` edges.
+**Broke / learned:** two live misses are names, not D42: the target "Mike Arone" (his newsletter says Arnone) and "Alessandro Penno" vs `Ale "Gengis" Penno` on Zachary's post. Personas with no public pages will never share a place.
+
+---
+
 ## Sun Dec 6 — Mars + Claude: stable ids, org-less merges, one edge per link (D43 follow-up)
 **Did:** looked into why 9 live runs had 0 `people.merged` and 4 edges for 2 links. No run ever had two ids for one person. The duplicates were ids drifting between runs (Frank `@x` in c2, `@in-good-company-podcast` in c3) and edges stored twice (`linkedin.com` vs `www.linkedin.com`, `guest_of` vs `hosted`). Fixes: new ids are `slug(name)` (only namesakes get `@org`), so the order mentions arrive in and an uncached org no longer change the id; a person keeps their id and gains the org. New rule 2c merges an org-less id into the same name with an org (vetoed when its headline names another org, or the name fits two orgs), at mention time and in a sweep at the start of `finalPass`. `storeEdge` dedupes on (pair, canonical relation, url without `www.`, quote), with `guest_of(A→B)` stored as `hosted(B→A)`. Memory reuses an existing row's key when the orgs agree and collapses duplicate rows.
 **Numbers:** every order of the 6 live mentions (720 orders) now gives one outcome, `brandon-nickerson` (Tiller Digital) and `frank-spadafora` (In Good Company Podcast). It gave 8 outcomes before. c2's 4 edges now count as 2, Frank and Bill's 4 memory rows become 2, and restored `@x` / `@org` pairs emit `people.merged`. 702 → 715 tests; offline eval PASS.
