@@ -4,14 +4,14 @@ import { gsap, useStepTimeline } from "../deck/timeline";
 import { decode, lineRise, rise } from "../deck/motion";
 import { Mark, drawMark, lockupAt, wordmarkStyle, MARK_RATIO } from "../ui/Mark";
 
-// Title. s0: the flat mark draws itself (you → friend → target) while "StanLead" decodes under it.
+// Title. s0: the open-door mark draws in (tile, disc, then the door opens) while "StanLead" decodes under it.
 // s1 (the signature): mark and wordmark move together into the side-by-side lockup (ui/Mark.tsx
 // LOCKUP, shared with the close). Both start at once and differ only in duration, the mark
 // arriving first, so they never cross. Tagline and meta settle in beneath.
 
 const WORD = "StanLead";
 const LOCK = lockupAt(960, 372);                                  // s1: the lockup, centred
-const HERO = { mark: { width: 500, top: 176 }, word: { fontSize: 220, top: 596 } };  // s0: stacked, centred
+const HERO = { mark: { width: 300, top: 196 }, word: { fontSize: 220, top: 596 } };  // s0: stacked, centred
 
 function Slide({ step }: SlideProps) {
   const root = useRef<HTMLDivElement>(null);
