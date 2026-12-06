@@ -84,7 +84,7 @@ Voice input and written-for-you messages are not on this list on purpose: everyo
 2. Click one person's source chip. The page opens with the quote highlighted. Come back.
 3. Click the **rejected** number. The list of thrown-out links opens.
 
-> "It aims for the person who can say yes, not the most famous name. Every line around them has a source: click it and the page opens at the sentence. And this number is what makes it honest: links our own model proposed that no page backed up. Across four live runs tonight: 189 public pages read, 11 links verified, 39 candidate links rejected. We throw out about four of every five links our model suggests, and we show you which."
+> "It aims for the person who can say yes, not the most famous name. Every line around them has a source: click it and the page opens at the sentence. And this number is what makes it honest: links our own model proposed that no page backed up. Across four live runs tonight: 215 public pages read, 9 links verified, 29 candidate links rejected. We throw out about three of every four links our model suggests, and we show you which."
 
 Source: `/tmp/live2-report.md`, "Three numbers for the pitch": the 4 independent first attempts (`r_d812ac6d6b7b`, `r_cf649db91a86`, `r_dfb1c2d6e623`, `r_23a8aa74eb4d`), pages 33+58+52+46, verified 1+3+5+2, rejected 7+16+14+2. Those runs were before D43; 11 verified is 9 distinct pairs. If a judge asks, say 9 distinct.
 
@@ -213,7 +213,7 @@ Only these. Each one is measured, and the source is given. Say "synthetic" or "o
 
 | Say | Number | Source |
 |---|---|---|
-| Honesty counter, tonight | 4 live runs: **189** pages read, **11** links verified (9 distinct pairs), **39** candidate links rejected; about 4 of every 5 thrown out | `/tmp/live2-report.md`, "Three numbers for the pitch" (4 independent first attempts) |
+| Honesty counter, tonight | 4 live cold runs (round four, after all fixes): **215** pages read, **9** links verified (9 distinct pairs), **29** candidate links rejected; about 3 of every 4 thrown out | `/tmp/live4-report.md`, "Pitch numbers" (4 cold first runs, one per goal) |
 | Time from goal to people | median about 60 s, with 4 runs at once | `/tmp/live2-report.md`, same section |
 | Text Bridge end to end | 43.3 s from first text to Path Card link (sim, warm cache; cold about +10 s) | `/tmp/live2-report.md`, "Text Bridge" |
 | Text Bridge over real iMessage | [TIME] | **#59 smoke test 3, not measured yet** |
