@@ -20,6 +20,8 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 **Numbers:** 420 tests; offline eval PASS. Headless Chrome on a production build at 1440 × 900 and 375 × 812 (mock, pinned demo, stored no-path run): all scenes pass, no console errors beyond the expected 404s, layout shift 0 at rest. Under reduced motion the suggestion is a static example and everything is visible at once.
 **Broke / learned:** A transform on the screen wrapper would make the phone's fixed bottom bar position against the wrapper mid-fade, so screens fade with opacity only. Fading the server-rendered Path Card in would hide content already on screen, so it only gets press feedback.
 📸 `dev/docs/images/motion/typing.gif`
+**Then:** Inline goal autocomplete (ghost text; Tab, → or Esc) from curated templates, and character limits with a counter near the limit that shakes and turns red on a blocked insert or an over-long paste. 433 tests; offline eval PASS; both sizes checked in headless Chrome. Learned: the global `:focus-visible` outline is unlayered, so it beats Tailwind utilities and drew a box inside the card around the goal field. Text fields now show focus with a soft background instead.
+📸 `dev/docs/images/motion/after-desktop-autocomplete.jpg`, `after-desktop-limit.jpg`
 
 ---
 
