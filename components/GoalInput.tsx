@@ -271,13 +271,22 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
             ); })}
           </ul>
         )}
+        <div className="mini-nav">
+        {/* Back: always there after the first step, so earlier answers are one click away (the
+            bar's finished segments and Alt+← go back too, and Enter after an edit returns here). */}
+        <button type="button" className="mini-back" onClick={back} disabled={s.index === 0} aria-label="Back to the previous question">
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          Back
+        </button>
         <p className="mini-steps" aria-label={`Step ${s.index + 1} of ${INPUT_STEPS.length}`}>
           {INPUT_STEPS.map((st, i) => (
             <button key={st.id} type="button" disabled={i > s.furthest || i === s.index} aria-current={i === s.index ? "step" : undefined}
               aria-label={`Step ${i + 1}: ${COPY[st.id].short}`} onClick={() => move({ type: "jump", index: i })}
+              title={i < s.index || i <= s.furthest ? `Edit: ${COPY[st.id].short}` : undefined}
               className={i === s.index ? "on" : i < s.index ? "done" : i <= s.furthest ? "seen" : ""} />
           ))}
         </p>
+        </div>
         <p className="mini-err" role="alert">{s.error ?? ""}</p>
       </div>
     </form>
