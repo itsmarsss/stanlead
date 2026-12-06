@@ -95,7 +95,7 @@ export function PathsGraph({ targets, people, near, edges, knows, paths, onPerso
 }
 
 // "Creator Partnerships Manager at Glow Recipe", or whichever half is known.
-function roleLine(p?: Person): string | undefined {
+export function roleLine(p?: Person): string | undefined {
   if (!p) return undefined;
   if (p.headline && p.org && !p.headline.toLowerCase().includes(p.org.toLowerCase())) return `${p.headline} at ${p.org}`;
   return p.headline ?? p.org;
@@ -103,7 +103,7 @@ function roleLine(p?: Person): string | undefined {
 
 // A short summary on hover or keyboard focus: who they are and why they're on the graph.
 // Shown over this node only (.pg-node:hover / :focus-visible), never over its neighbours.
-function PersonTip({ name, role, lines, right }: { name: string; role?: string; lines: string[]; right?: boolean }) {
+export function PersonTip({ name, role, lines, right }: { name: string; role?: string; lines: string[]; right?: boolean }) {
   return (
     <span role="tooltip" className={`pg-tip ${right ? "right" : ""}`}>
       <span className="block font-semibold">{name}</span>
