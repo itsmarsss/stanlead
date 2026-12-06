@@ -13,6 +13,7 @@ import { CopyButton, copyText } from "./MessagePanel";
 import { SourceChip } from "./SourceChip";
 import { VouchRecorder } from "./VouchRecorder";
 import { Logo } from "./Brand";
+import { MediaKit } from "./MediaKit";
 import { TalkScene } from "./talk/TalkScene";
 import { DialogueNav, QuickReplies, StepDots, Transcript, useDialogueKeys } from "./Dialogue";
 import { dialogueReducer, parseVouch, startDialogue, transcript, type DialogueStep } from "@/lib/client/dialogue";
@@ -426,6 +427,8 @@ function TargetView({ card, onCard }: { card: PublicCard; onCard: (c: PublicCard
         <p className="text-[17px] leading-snug">about <span className="font-semibold">{card.goal.charAt(0).toLowerCase() + card.goal.slice(1)}</span>.</p>
         {card.a.about && <p className="text-[15px] text-muted">{card.a.about}</p>}
       </section>
+
+      <MediaKit creator={card.creator} hideBookingUrl={card.a.bookingUrl} />
 
       <Section title="How you're connected">
         <Panel><Chain card={card} me={d.id} /></Panel>
