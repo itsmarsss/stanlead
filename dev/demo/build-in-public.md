@@ -202,7 +202,7 @@ Tag the event and Stan on each post.
 
 > 30 hours, one question: can a creator reach anyone through someone she already knows?
 >
-> Bridge: paste your Stan link and say a goal. It finds the person who can say yes, shows the people around them with a checked public source for every link (and the ones it threw out: across four live runs last night, 11 links verified and 39 rejected), and you tap who you know. It writes the path, something real to talk about and the ask in your voice, and your friend vouches by voice on a Path Card. The brand books a call on your Stan page. Or just text it.
+> Bridge: paste your Stan link and say a goal. It finds the person who can say yes, shows the people around them with a checked public source for every link (and the ones it threw out: across four live runs last night, 9 links verified and 29 rejected), and you tap who you know. It writes the path, something real to talk about and the ask in your voice, and your friend vouches by voice on a Path Card. The brand books a call on your Stan page. Or just text it.
 >
 > [N people at HackAI tried it; M recognised someone near their target.] [Our real intro: the ask, the vouch, the reply.]
 >
