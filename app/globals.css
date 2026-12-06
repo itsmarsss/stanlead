@@ -388,14 +388,8 @@ button.reply:hover { transform: none; box-shadow: none; background: #C6F51F; }
   --g-indigo: #6B5CFF; --g-mint: #30FFB4; --g-err: #FF6B6B; }
 .mini { position: relative; min-height: 100dvh; display: grid; justify-items: center; align-content: start; padding: 30vh 24px 24px; color: var(--g-ink);
   background: var(--g-base); font-family: var(--font-body), system-ui, sans-serif; overflow: hidden; }
-.mini-bg { position: fixed; inset: 0; pointer-events: none;
-  background:
-    radial-gradient(55% 45% at 50% 40%, rgb(107 92 255 / .11), transparent 72%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='1' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 24.0 0 0 0 -17.6'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.7' numOctaves='1' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.42 0 0 0 0 0.36 0 0 0 0 1 20.0 0 0 0 -14.2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='340' height='340'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='1' seed='23' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.19 0 0 0 0 1 0 0 0 0 0.71 24.0 0 0 0 -18.2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='1' seed='5' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.55 0 0 0 0 0.57 0 0 0 0 0.68 0.5 0 0 0 -0.2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
-    linear-gradient(180deg, #1A1B27, #0F1018); }
+.mini-bg { position: fixed; inset: 0; pointer-events: none; background: #101118; }
+.mini-veil { position: absolute; inset: 0; background: radial-gradient(70% 55% at 50% 38%, rgb(16 17 24 / .55), rgb(16 17 24 / .15) 70%); }
 .mini-col { position: relative; width: min(620px, 100%); animation: mini-in .5s cubic-bezier(.22,1,.36,1) both; }
 .mini-col[data-dir="-1"] { animation-name: mini-in-back; }
 @keyframes mini-in { from { opacity: 0; transform: translateY(14px); } }
@@ -432,3 +426,19 @@ button.reply:hover { transform: none; box-shadow: none; background: #C6F51F; }
 .mini-go.final { width: auto; gap: 6px; padding: 0 12px 0 14px; display: flex; align-items: center; font-size: 14px; font-weight: 500; background: var(--g-mint); }
 .mini-go.final:hover { background: var(--g-ink); }
 .mini-input.ph-hide::placeholder { color: transparent; }
+.mini-steps { display: flex; align-items: center; gap: 6px; margin: 0 0 24px; }
+.mini-steps button { width: 28px; height: 4px; border-radius: 2px; background: rgb(242 244 248 / .16); transition: background .3s, width .3s; }
+.mini-steps button.done, .mini-steps button.seen { background: rgb(242 244 248 / .55); cursor: pointer; }
+.mini-steps button.done:hover, .mini-steps button.seen:hover { background: var(--g-ink); }
+.mini-steps button.on { width: 44px; background: var(--g-mint); }
+.mini-steps button:disabled { cursor: default; }
+.mini-steps-n { margin-left: 8px; font: 500 12px/1 ui-monospace, "SF Mono", Menlo, monospace; color: var(--g-dim); letter-spacing: .06em; }
+/* Alignment pass: one centred column; the field's text and the button share a centre line. */
+.mini-col { text-align: center; }
+.mini-steps { justify-content: center; }
+.mini-q { text-wrap: balance; }
+.mini-err { text-align: left; }
+.mini-field { align-items: center; padding: 6px; padding-left: 18px; text-align: left; }
+.mini-input, .mini-mirror, .mini-ghost { padding: 6px 0; line-height: 28px; }
+.mini-ghost { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-go { align-self: center; }
