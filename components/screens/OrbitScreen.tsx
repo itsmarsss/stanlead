@@ -19,6 +19,7 @@ import { Boosters } from "../Boosters";
 import { TopBar } from "../Brand";
 import { gsap, reducedMotion, useGSAP, EASE } from "../motion";
 import { Meta } from "../Meta";
+import { ResearchLoader } from "../ResearchLoader";
 
 export type OrbitHandlers = {
   onKnow: (personId: string, closeness: 1 | 2 | 3, voiceNote?: string, level?: 1 | 2 | 3 | 4 | 5) => void;
@@ -112,8 +113,6 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
       <Progress s={s} />
 
       <main className="run-col run-col-wide flex flex-col gap-6 pt-6 lg:pt-8">
-        {!s.targets.length && <SpecLine s={s} />}
-
         {s.connectionLost && (
           <div role="alert" className="flex items-center justify-between gap-3 rounded-ctl bg-warn-soft px-4 py-3 text-[15px] font-medium text-warn">
             Connection lost.
@@ -121,6 +120,8 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
           </div>
         )}
 
+        {/* Until research is done, one loading view instead of a half-filled page. */}
+        {!s.researchDone ? <ResearchLoader s={s} /> : <div className="rise flex flex-col gap-6">
         {s.targets.length ? (
           <>
             <section aria-label="Your paths" className="card flex min-w-0 flex-col gap-3 p-5">
@@ -160,13 +161,14 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
             <ResearchFeed lines={s.feed} />
           </Fold>
         </div>
+        </div>}
       </main>
 
       {/* The next action is always in reach, pinned to the bottom. With nobody tapped it plans a
           way in (the fallback); each tap turns it into your path through them. */}
       {/* One dock, always the same parts: on the first tap the button slides into the corner and
           who you know fades in beside it (CSS transitions on .has-taps), and back again at zero. */}
-      <div className={`run-dock ${taps ? "has-taps" : ""}`}>
+      {s.researchDone && <div className={`run-dock ${taps ? "has-taps" : ""}`}>
         <div className="dock-row">
           <p className="dock-known" aria-hidden={!taps}>
             <span className="block truncate font-semibold">{taps} {taps === 1 ? "person" : "people"} you know</span>
@@ -174,7 +176,7 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
           </p>
           {findButton("dock-find")}
         </div>
-      </div>
+      </div>}
       {popover}
     </div>
   );
@@ -186,7 +188,7 @@ const RESEARCH: StepId[] = ["profile", "spec", "targets", "orbit"];
 // bar eases to each step with GSAP.
 function Progress({ s }: { s: UIState }) {
   const bar = useRef<HTMLDivElement>(null);
-  const show = !(s.researchDone && !s.ranking);
+  const show = s.ranking;               // research has its own loading view (ResearchLoader)
   const done = RESEARCH.filter(k => s.steps[k] && s.steps[k]!.status !== "running").length;
   const width = `${Math.max(8, (done / RESEARCH.length) * 100)}%`;
   useGSAP(() => {
@@ -206,21 +208,6 @@ function Progress({ s }: { s: UIState }) {
           ? <div className="indeterminate h-full w-2/5 rounded-full bg-ink" />
           : <div ref={bar} className="h-full w-[8%] rounded-full bg-ink" />}
       </div>
-    </div>
-  );
-}
-
-function SpecLine({ s }: { s: UIState }) {
-  if (!s.spec) return (
-    <div className="flex gap-3" aria-hidden>
-      {[0, 1, 2].map(i => <span key={i} className="skeleton h-[70px] w-[240px] shrink-0 !rounded-card" />)}
-    </div>
-  );
-  return (
-    <div className="rise flex min-h-[70px] flex-wrap items-center gap-x-2 gap-y-1 text-[15px]">
-      <span className="text-muted">Looking for</span>
-      <span className="font-medium">{s.spec.roles.slice(0, 3).join(", ")}</span>
-      {s.spec.exampleOrgs.length > 0 && <span className="text-muted">at places like {s.spec.exampleOrgs.slice(0, 3).join(", ")}</span>}
     </div>
   );
 }

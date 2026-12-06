@@ -1047,3 +1047,28 @@ button.reply:hover { transform: none; box-shadow: none; background: #C6F51F; }
 .pg-tip.right { left: auto; right: 0; }
 .pg-node:hover .pg-tip, .pg-node:focus-visible .pg-tip { display: block; animation: fold-in .18s var(--ease-out); }
 .pg-node:hover, .pg-node:focus-visible { z-index: 41; }
+
+/* ==== Research loader (ResearchLoader): one arch drawing itself, steps ticking off ==== */
+.run .rl { display: flex; flex-direction: column; align-items: center; gap: 28px; margin: 0 auto; width: 100%; max-width: 440px;
+  min-height: calc(100dvh - var(--topbar) - 120px); justify-content: center; padding: 24px 0 48px; }
+.run .rl-arch { width: 220px; height: auto; overflow: visible; }
+.run .rl-track, .run .rl-run { fill: none; stroke-width: 6; stroke-linecap: round; }
+.run .rl-track { stroke: var(--line); }
+.run .rl-run { stroke: var(--accent); stroke-dasharray: 28 72; animation: rl-run 1.8s var(--ease-out) infinite; }
+.run .rl-dot { fill: var(--accent); }
+.run .rl-dot.mid { fill: var(--paper); stroke: var(--accent); stroke-width: 4; animation: rl-pulse 1.8s ease-in-out infinite; }
+.run .rl-dot.end { fill: var(--paper); stroke: var(--line); stroke-width: 4; }
+.run .rl-steps { display: flex; flex-direction: column; gap: 4px; width: 100%; }
+.run .rl-step { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 12px; font-size: 15px;
+  color: var(--muted); transition: color .3s, background-color .3s; }
+.run .rl-step.running { color: var(--ink); font-weight: 600; background: rgb(124 92 240 / .07); }
+.run .rl-step.done { color: var(--ink); }
+.run .rl-ico { display: grid; place-items: center; width: 22px; height: 22px; flex-shrink: 0; border-radius: 999px;
+  border: 2px solid var(--line); font-size: 12px; font-weight: 700; line-height: 1; transition: background-color .3s, border-color .3s; }
+.run .rl-step.done .rl-ico { background: var(--accent); border-color: var(--accent); color: #fff; }
+.run .rl-step.running .rl-ico { border-color: rgb(124 92 240 / .25); border-top-color: var(--accent); animation: spin .8s linear infinite; }
+.run .rl-face { box-shadow: 0 0 0 3px var(--paper); }
+@keyframes rl-run { from { stroke-dashoffset: 28; } to { stroke-dashoffset: -100; } }
+@keyframes rl-pulse { 50% { transform: scale(1.18); } }
+.run .rl-dot.mid { transform-origin: 120px 18px; }
+@media (prefers-reduced-motion: reduce) { .run .rl-run, .run .rl-dot.mid, .run .rl-step.running .rl-ico { animation: none; } }
