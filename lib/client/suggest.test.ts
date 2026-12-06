@@ -5,12 +5,12 @@ import { fitInsert, LIMITS, showCounter } from "./limit";
 describe("suggestGoal (inline goal autocomplete)", () => {
   it("completes the starters from a template, keeping the user's casing", () => {
     expect(suggestGoal("Find a ")).toBe("small web design agency to rebuild our website");
-    expect(suggestGoal("Hire a ")).toBe("contractor to renovate our office in Austin");
+    expect(suggestGoal("Hire a ")).toBe("contractor to renovate my kitchen in Austin");
     expect(suggestGoal("Meet a ")).toBe("seed investor who backs consumer apps");
     expect(suggestGoal("Get a guest spot on ")).toBe("a small-business podcast");
     expect(suggestGoal("Find a research mentor ")).toBe("in computational biology");
     expect(suggestGoal("Get my first ")).toBe("paid brand deal with an indie skincare brand");
-    expect(suggestGoal("hire a ")).toBe("contractor to renovate our office in Austin");
+    expect(suggestGoal("hire a ")).toBe("contractor to renovate my kitchen in Austin");
   });
 
   it("narrows as the user types", () => {
@@ -24,9 +24,15 @@ describe("suggestGoal (inline goal autocomplete)", () => {
   });
 
   it("adds a guiding ending once a short goal names a role", () => {
-    expect(suggestGoal("Looking for a plumber")).toBe(" in Austin for a small office");
-    expect(suggestGoal("Looking for a plumber ")).toBe("in Austin for a small office");
-    expect(suggestGoal("We need a lawyer")).toBe(" who works with small businesses");
+    expect(suggestGoal("Looking for a plumber")).toBe(" in Austin who can start this month");
+    expect(suggestGoal("Looking for a plumber ")).toBe("in Austin who can start this month");
+    expect(suggestGoal("We need a lawyer")).toBe(" who handles small-business leases");
+  });
+
+  it("never suggests finding customers, clients or leads", () => {
+    const sales = /\b(customers?|clients?|leads?|buyers?|prospects?|sell)\b/i;
+    expect(GOAL_TEMPLATES.filter(g => sales.test(g))).toEqual([]);
+    for (const t of ["Find a ", "Get my first ", "Land a ", "Meet a ", "We need a customer", "Find a client"]) expect(suggestGoal(t)).not.toMatch(sales);
   });
 
   it("stays quiet when there is nothing useful to add", () => {
@@ -38,7 +44,7 @@ describe("suggestGoal (inline goal autocomplete)", () => {
   });
 
   it("covers goals well beyond creators", () => {
-    for (const w of ["Hire", "investor", "internship", "mentor", "customer", "Partner", "podcast", "brand deal"]) {
+    for (const w of ["Hire", "investor", "internship", "mentor", "lawyer", "therapist", "intro", "podcast", "brand deal"]) {
       expect(GOAL_TEMPLATES.some(g => g.includes(w))).toBe(true);
     }
   });

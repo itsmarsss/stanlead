@@ -6,10 +6,15 @@ import { EXAMPLE_GOALS, GoalInput } from "./GoalInput";
 
 describe("Example goals (D33)", () => {
   it("cover goals beyond creators, each with a category", () => {
-    for (const g of ["Find a small web design agency to rebuild our website", "Hire a contractor to renovate our office",
+    for (const g of ["Find a small web design agency to rebuild our website", "Hire a contractor to renovate my kitchen",
       "Meet a seed investor who backs consumer apps", "Get a guest spot on a small-business podcast",
       "Find a research mentor in computational biology", "Get my first paid brand deal with an indie skincare brand"]) expect(EXAMPLE_GOALS).toContain(g);
     expect(new Set(EXAMPLES.map(e => e.cat)).size).toBe(EXAMPLES.length);
+  });
+
+  it("are framed from the person's side, never finding customers or leads", () => {
+    const sales = /\b(customers?|clients?|leads?|buyers?|prospects?|sell)\b/i;
+    expect(EXAMPLES.filter(e => sales.test(e.goal) || sales.test(e.label))).toEqual([]);
   });
 
   it("shows three cards with an icon and the goal", () => {

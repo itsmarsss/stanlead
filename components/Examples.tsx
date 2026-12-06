@@ -2,22 +2,22 @@
 // Example goals for the input screen: a typing suggestion in the empty goal field (an
 // iMessage-style typing bubble, then the example typed out, held, deleted, next) and a row of
 // example cards that rotate through the same pool. Bridge finds people for any goal, so the
-// examples span work, money, media, research and creators.
+// examples span work, care, money, media, research and creators, from the person's side.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { gsap, reducedMotion, useTilt, EASE } from "./motion";
 
-type Cat = "web" | "build" | "invest" | "media" | "research" | "brand" | "hire" | "sales";
+type Cat = "web" | "build" | "invest" | "media" | "research" | "brand" | "job" | "legal";
 export type Example = { goal: string; cat: Cat; label: string };
 
 export const EXAMPLES: Example[] = [
   { goal: "Find a small web design agency to rebuild our website", cat: "web", label: "Agencies" },
-  { goal: "Hire a contractor to renovate our office", cat: "build", label: "Contractors" },
+  { goal: "Hire a contractor to renovate my kitchen", cat: "build", label: "Contractors" },
   { goal: "Meet a seed investor who backs consumer apps", cat: "invest", label: "Investors" },
   { goal: "Get a guest spot on a small-business podcast", cat: "media", label: "Podcasts" },
   { goal: "Find a research mentor in computational biology", cat: "research", label: "Mentors" },
   { goal: "Get my first paid brand deal with an indie skincare brand", cat: "brand", label: "Brand deals" },
-  { goal: "Hire a fractional CFO for our startup", cat: "hire", label: "Hiring" },
-  { goal: "Land a pilot customer at a regional hospital", cat: "sales", label: "Customers" },
+  { goal: "Get an intro to a recruiter at a design studio", cat: "job", label: "Job intros" },
+  { goal: "Find a lawyer who handles small-business leases", cat: "legal", label: "Lawyers" },
 ];
 
 // Kept for callers that only need the strings.
@@ -30,8 +30,8 @@ const ICON: Record<Cat, ReactNode> = {
   media: <><rect x="9" y="3.5" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></>,
   research: <><path d="M9 3.5h6M10 3.5v6.2L5 18.5a1.5 1.5 0 0 0 1.3 2h11.4a1.5 1.5 0 0 0 1.3-2l-5-8.8V3.5" /><path d="M7.5 14h9" /></>,
   brand: <><path d="M12 3.5l2.4 5 5.4.6-4 3.7 1.1 5.4L12 15.5l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z" /></>,
-  hire: <><circle cx="12" cy="8" r="3.5" /><path d="M5 20a7 7 0 0 1 14 0" /></>,
-  sales: <><path d="M4 12h4l2-6 4 12 2-6h4" /></>,
+  job: <><rect x="3.5" y="7.5" width="17" height="12" rx="2.5" /><path d="M9 7.5V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1.5M3.5 13h17" /></>,
+  legal: <><path d="M12 4v16M8 20h8M5 7h14" /><path d="M5 7l-2.5 6a2.5 2 0 0 0 5 0zM19 7l-2.5 6a2.5 2 0 0 0 5 0z" /></>,
 };
 
 export function CatIcon({ cat, className = "h-5 w-5" }: { cat: Cat; className?: string }) {
@@ -110,7 +110,7 @@ export function ExampleCards({ onPick }: { onPick: (goal: string) => void }) {
   return (
     <section aria-label="Example goals" onPointerEnter={() => setPaused(true)} onPointerLeave={() => setPaused(false)}
       onFocusCapture={() => setPaused(true)} onBlurCapture={() => setPaused(false)}>
-      <h2 className="text-[18px] font-semibold">Try an example</h2>
+      <h2 className="text-[18px] font-semibold">Try an example<span className="sup-count" aria-hidden>{EXAMPLES.length}</span></h2>
       <ul ref={list} className="mt-3 grid gap-3 sm:grid-cols-3">
         {shown.map((ex, k) => <ExampleCard key={k} ex={ex} onPick={onPick} />)}
       </ul>
@@ -124,13 +124,14 @@ function ExampleCard({ ex, onPick }: { ex: Example; onPick: (goal: string) => vo
   return (
     <li className="flex">
       <button ref={ref} type="button" onClick={() => onPick(ex.goal)} data-example={ex.cat}
-        className="card flex w-full flex-col items-start gap-3 p-4 text-left transition-shadow duration-200 will-change-transform hover:shadow-lift">
+        className="card group flex w-full flex-col items-start gap-3 p-4 text-left transition-shadow duration-200 will-change-transform hover:shadow-lift">
         <span data-example-body className="flex w-full flex-col gap-3">
-          <span className="flex items-center gap-2 text-[13px] font-medium text-muted">
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-soft text-ink"><CatIcon cat={ex.cat} className="h-4 w-4" /></span>
+          <span className="flex items-center gap-2 text-[12px] font-semibold uppercase tracking-[0.06em] text-muted">
+            <span className="pop flex h-8 w-8 items-center justify-center rounded-full bg-soft text-ink group-hover:bg-accent-soft group-hover:text-accent"><CatIcon cat={ex.cat} className="h-4 w-4" /></span>
             {ex.label}
           </span>
           <span className="min-h-[3.9em] text-[15px] leading-[1.3]">{ex.goal}</span>
+          <span aria-hidden className="reveal text-[13px] font-semibold text-accent">Use this goal <span className="nudge">→</span></span>
         </span>
       </button>
     </li>
