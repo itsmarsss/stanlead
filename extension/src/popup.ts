@@ -15,6 +15,12 @@ const status = $("status"), form = $<HTMLFormElement>("form");
 const name = $<HTMLInputElement>("name"), headline = $<HTMLInputElement>("headline"), org = $<HTMLInputElement>("org");
 const note = $<HTMLTextAreaElement>("note"), tags = $<HTMLInputElement>("tags");
 const save = $<HTMLButtonElement>("save"), blocker = $("blocker"), preview = $("preview");
+/** The status line: plain, or an empty / error state the user must see. */
+function say(text: string, kind: "" | "empty" | "error" = ""): void {
+  status.textContent = text;
+  status.className = kind ? `state state-${kind}` : "muted";
+}
+
 const choiceButtons = Array.from(document.querySelectorAll<HTMLButtonElement>("#closeness [data-choice]"));
 
 function currentForm(): SaveForm {
@@ -87,7 +93,7 @@ async function readActiveTab(): Promise<void> {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   windowId = tab?.windowId;
   if (!tab?.id || !tab.url || !/^https?:/.test(tab.url)) {
-    status.textContent = "StanLead can only read ordinary web pages. Open a profile or personal site and try again.";
+    say("StanLead can only read ordinary web pages. Open a profile or personal site and try again.", "empty");
     return;
   }
   try {
@@ -101,7 +107,7 @@ async function readActiveTab(): Promise<void> {
     if (read.kind === "mutuals-list") await fillMutuals(read);
     else fill(read);
   } catch {
-    status.textContent = "Couldn't read this page. Chrome blocks extensions on some pages (the Web Store, other extensions).";
+    say("Couldn't read this page. Chrome blocks extensions on some pages (the Web Store, other extensions).", "error");
   }
 }
 
@@ -157,13 +163,13 @@ function refreshMutuals(): void {
 
 async function fillMutuals(r: PageRead): Promise<void> {
   const cards = r.mutualCards ?? [];
-  if (!cards.length) { status.textContent = "No people visible on this list yet. Scroll it into view and try again."; return; }
+  if (!cards.length) { say("No people visible on this list yet. Scroll it into view and try again.", "empty"); return; }
   status.textContent = "Reading your saved people…";
   try {
     if (!settings.owner) throw new Error("Set your StanLead link in Options first.");
     saved = (await listPeople(settings.base, settings.owner)).sort((a, b) => Number(b.lastSeen) - Number(a.lastSeen)).slice(0, 30);
   } catch (err) {
-    status.textContent = `Couldn't load your saved people: ${(err as Error).message}`;
+    say(`Couldn't load your saved people: ${(err as Error).message}`, "error");
     return;
   }
   const match = matchSaved(saved, r.mutualsOf);
@@ -209,7 +215,8 @@ mform.addEventListener("submit", async e => {
 
 $("open-options").addEventListener("click", () => void chrome.runtime.openOptionsPage());
 $("open-scout").addEventListener("click", () => {
-  if (windowId !== undefined) void chrome.sidePanel.open({ windowId }).then(() => window.close());
+  if (windowId === undefined) { say("Couldn't open Scout: Chrome didn't say which window this is. Close this popup and try again.", "error"); return; }
+  chrome.sidePanel.open({ windowId }).then(() => window.close(), err => say(`Couldn't open Scout: ${(err as Error).message}`, "error"));
 });
 
 (async () => {
