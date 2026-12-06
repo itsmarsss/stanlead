@@ -2,17 +2,18 @@
 // The input screen's form (dev/docs/06-frontend.md § Screens → Input, § Components → GoalInput).
 // The profile is remembered in localStorage; every access is wrapped, because it throws in
 // some private modes.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Profile } from "@/lib/types";
 import { VoiceButton } from "./VoiceButton";
+import { ExampleCards, useTypingSuggestion } from "./Examples";
+import { reducedMotion } from "./motion";
+import { useCharLimit } from "./CharLimit";
+import { goalGhost, suggestGoal } from "@/lib/client/suggest";
+import { LIMITS } from "@/lib/client/limit";
+
+export { EXAMPLE_GOALS } from "./Examples";
 
 const PROFILE_KEY = "bridge.profile";
-
-export const EXAMPLE_GOALS = [
-  "Get my first paid brand deal with an indie skincare brand",
-  "Be a guest on a top podcast about small business",
-  "Meet a seed investor who backs consumer apps",
-];
 
 export function loadProfile(): Profile | null {
   try {
@@ -41,6 +42,50 @@ export function GoalInput({ onSubmit, initial, busy }: {
   const [showLinks, setShowLinks] = useState(false);
   const [voice, setVoice] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [focused, setFocused] = useState(false);
+  const [listening, setListening] = useState(false);
+  const typer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+
+  // The suggestion runs only while the field is empty, unfocused and the mic is idle.
+  const sugActive = !goal && !focused && !listening;
+  const sug = useTypingSuggestion(sugActive);
+  const { ghost, caret } = goalGhost({ goal, focused, active: sugActive, phase: sug.phase, text: sug.text, example: sug.goal });
+
+  const stopTyping = () => { if (typer.current) { clearInterval(typer.current); typer.current = null; } };
+  useEffect(() => stopTyping, []);
+
+  // Fills the goal as if typed (an example card was picked). Any keypress stops it.
+  const typeGoal = (g: string) => {
+    stopTyping();
+    setError(null);
+    if (reducedMotion()) { setGoal(g); field.current?.focus(); return; }
+    let n = 0;
+    setGoal("");
+    typer.current = setInterval(() => {
+      n = Math.min(g.length, n + 2);
+      setGoal(g.slice(0, n));
+      if (n >= g.length) { stopTyping(); field.current?.focus(); }
+    }, 16);
+  };
+  // Takes the example only while it is drawn; otherwise Tab moves focus as usual.
+  const accept = () => { if (!goal && ghost) { setGoal(sug.goal); return true; } return false; };
+
+  // Inline autocomplete once the user is writing: grey text after the caret that Tab or →
+  // takes, Esc dismisses (until the text changes), and more typing narrows.
+  const [atEnd, setAtEnd] = useState(true);
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  const completion = focused && goal && atEnd && dismissed !== goal && !typer.current ? suggestGoal(goal, LIMITS.goal) : "";
+  const trackCaret = (el: HTMLTextAreaElement) => setAtEnd(el.selectionStart === el.selectionEnd && el.selectionEnd === el.value.length);
+  const takeCompletion = () => {
+    const next = goal + completion;
+    setGoal(next);
+    requestAnimationFrame(() => field.current?.setSelectionRange(next.length, next.length));
+  };
+
+  const goalLimit = useCharLimit(LIMITS.goal, goal, v => { stopTyping(); setGoal(v); });
+  const nameLimit = useCharLimit(LIMITS.name, name, setName);
+  const aboutLimit = useCharLimit(LIMITS.about, about, setAbout);
 
   // The remembered profile fills in once on mount; a ?demo= prefill (initial) wins over it.
   useEffect(() => {
@@ -74,75 +119,99 @@ export function GoalInput({ onSubmit, initial, busy }: {
   return (
     <form className="rise flex w-full flex-col gap-8" onSubmit={e => { e.preventDefault(); submit(); }} noValidate>
       <div className="card-raised flex flex-col">
-        <div className="flex items-start gap-3 p-4 sm:gap-4 sm:p-6">
+        <div className={`flex items-start gap-3 rounded-t-card p-4 transition-colors duration-200 sm:gap-4 sm:p-6 ${goalLimit.areaClass || (focused && (ghost || completion) ? "bg-accent-soft/70" : "focus-within:bg-soft/60")}`}>
           <VoiceButton
             size="lg"
             label="Hold to say your goal"
             onAvailable={setVoice}
-            onInterim={setGoal}
-            onFinal={t => { if (t) setGoal(t); }}
+            onInterim={t => { stopTyping(); setListening(true); setGoal(t.slice(0, LIMITS.goal)); }}
+            onFinal={t => { setListening(false); if (t) setGoal(t.slice(0, LIMITS.goal)); }}
           />
           <label className="flex min-w-0 flex-1 flex-col gap-1">
-            <span className="label">{voice ? "Hold the mic, or type your goal" : "Your goal"}</span>
-            <textarea
-              name="goal"
-              value={goal}
-              rows={2}
-              maxLength={500}
-              placeholder="What do you want this year?"
-              onChange={e => setGoal(e.target.value)}
-              onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } }}
-              className="w-full resize-none bg-transparent py-1 text-[18px] leading-snug outline-none placeholder:text-muted"
-            />
+            <span className="flex items-baseline justify-between gap-3">
+              <span className="label">{voice ? "Hold the mic, or type your goal" : "Your goal"}</span>
+              {goalLimit.counter}
+            </span>
+            <span className="relative grid grid-cols-[minmax(0,1fr)]">
+              {/* The mirror sizes the field (it grows with the text) and draws the completion. */}
+              <span aria-hidden className="pointer-events-none min-h-[58px] whitespace-pre-wrap py-1 [overflow-wrap:anywhere] text-[18px] leading-snug [grid-area:1/1]">
+                <span className="text-transparent">{goal}</span>
+                {completion ? <span className="text-accent/70">{completion}</span> : "\u200b"}
+              </span>
+              <textarea
+                ref={field}
+                name="goal"
+                value={goal}
+                rows={2}
+                {...goalLimit.inputProps}
+                aria-describedby={completion ? "goal-hint" : undefined}
+                placeholder="What do you want this year?"
+                onChange={e => { stopTyping(); setGoal(e.target.value); trackCaret(e.currentTarget); }}
+                onSelect={e => trackCaret(e.currentTarget)}
+                onFocus={() => setFocused(true)}
+                onBlur={() => setFocused(false)}
+                onPointerDown={() => {
+                  // A click on the suggestion takes it, selected, so typing replaces it.
+                  if (!focused && ghost && accept()) requestAnimationFrame(() => field.current?.select());
+                }}
+                onKeyDown={e => {
+                  if (e.key === "Tab" && !e.shiftKey && accept()) { e.preventDefault(); return; }
+                  if (completion && ((e.key === "Tab" && !e.shiftKey) || e.key === "ArrowRight")) { e.preventDefault(); takeCompletion(); return; }
+                  if (completion && e.key === "Escape") { e.preventDefault(); setDismissed(goal); return; }
+                  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); }
+                }}
+                className={`h-full w-full resize-none overflow-hidden bg-transparent py-1 text-[18px] leading-snug outline-none [overflow-wrap:anywhere] field-bare [grid-area:1/1] placeholder:text-muted ${goalLimit.textClass} ${ghost || caret ? "placeholder:text-transparent" : ""}`}
+              />
+              {!goal && (
+                <span aria-hidden className={`pointer-events-none absolute inset-0 py-1 text-[18px] leading-snug transition-colors duration-200 ${focused && ghost ? "text-accent/70" : "text-muted"}`}>
+                  {ghost}{caret && <span className="caret" />}
+                </span>
+              )}
+            </span>
+            {completion && <span id="goal-hint" className="sr-only">Press Tab to accept the suggestion: {goal + completion}</span>}
           </label>
         </div>
 
         <div className="grid border-t border-line sm:grid-cols-2">
-          <label className="flex min-w-0 flex-col gap-1 px-4 py-3 sm:px-6">
-            <span className="label">Your name</span>
-            <input name="name" value={name} maxLength={100} onChange={e => setName(e.target.value)} autoComplete="name"
-              placeholder="Kay Brooks" className="w-full bg-transparent text-[16px] outline-none placeholder:text-muted" />
+          <label className={`flex min-w-0 flex-col gap-1 px-4 py-3 transition-colors duration-200 sm:px-6 ${nameLimit.areaClass || "focus-within:bg-soft/60"}`}>
+            <span className="flex items-baseline justify-between gap-3"><span className="label">Your name</span>{nameLimit.counter}</span>
+            <input name="name" value={name} {...nameLimit.inputProps} onChange={e => setName(e.target.value)} autoComplete="name"
+              placeholder="Kay Brooks" className={`w-full bg-transparent text-[16px] outline-none field-bare placeholder:text-muted ${nameLimit.textClass}`} />
           </label>
-          <label className="flex min-w-0 flex-col gap-1 border-t border-line px-4 py-3 sm:border-l sm:border-t-0 sm:px-6">
-            <span className="label">About you, in one line</span>
-            <input name="about" value={about} maxLength={200} onChange={e => setAbout(e.target.value)}
-              placeholder="Beauty creator, 40k on YouTube" className="w-full bg-transparent text-[16px] outline-none placeholder:text-muted" />
+          <label className={`flex min-w-0 flex-col gap-1 border-t border-line px-4 py-3 transition-colors duration-200 sm:border-l sm:border-t-0 sm:px-6 ${aboutLimit.areaClass || "focus-within:bg-soft/60"}`}>
+            <span className="flex items-baseline justify-between gap-3"><span className="label">About you, in one line</span>{aboutLimit.counter}</span>
+            <input name="about" value={about} {...aboutLimit.inputProps} onChange={e => setAbout(e.target.value)}
+              placeholder="Beauty creator, 40k on YouTube" className={`w-full bg-transparent text-[16px] outline-none field-bare placeholder:text-muted ${aboutLimit.textClass}`} />
           </label>
         </div>
 
         {showLinks && (
-          <label className="rise block border-t border-line px-4 py-3 sm:px-6">
+          <label className="rise block border-t border-line px-4 py-3 transition-colors focus-within:bg-soft/60 sm:px-6">
             <span className="label">Your links, one per line</span>
             <textarea id="profile-links" name="links" value={links} rows={3} onChange={e => setLinks(e.target.value)}
               placeholder={"https://your-site.example\nhttps://stan.store/you"}
-              className="mt-1 w-full resize-none bg-transparent font-mono text-sm outline-none placeholder:text-muted" />
+              className="field-bare mt-1 w-full resize-none bg-transparent font-mono text-sm outline-none placeholder:text-muted" />
           </label>
         )}
 
-        <div className="flex flex-col-reverse items-stretch gap-3 border-t border-line p-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <button type="button" onClick={() => setShowLinks(v => !v)} aria-expanded={showLinks} aria-controls="profile-links"
-            className="btn btn-ghost btn-sm self-start sm:-ml-3">
-            {showLinks ? "Hide links" : "Add your links (optional)"}
-          </button>
-          <button type="submit" disabled={busy} className="btn btn-primary btn-lg">Find who can say yes</button>
+        <div className="border-t border-line px-4 py-3 sm:px-6">
+          <div className="-ml-3 flex min-w-0 flex-col items-start">
+            <button type="button" onClick={() => setShowLinks(v => !v)} aria-expanded={showLinks} aria-controls="profile-links"
+              aria-describedby="links-why" className="btn btn-ghost btn-sm">
+              {showLinks ? "Hide links" : "Add your links (optional)"}
+            </button>
+            {/* What the links feed (step 1): handles and orgs, voice samples, people you may know, and your own colleagues kept out of the targets. */}
+            <p id="links-why" className="px-3 text-[13px] leading-snug text-muted">So we can write in your voice and spot people you've worked with</p>
+          </div>
         </div>
       </div>
 
       {error && <p role="alert" className="-mt-4 rounded-ctl bg-warn-soft px-4 py-3 text-[15px] font-medium text-warn">{error}</p>}
 
-      <section aria-label="Example goals">
-        <h2 className="text-[18px] font-semibold">Try an example</h2>
-        <ul className="mt-3 grid gap-3 sm:grid-cols-3">
-          {EXAMPLE_GOALS.map(g => (
-            <li key={g} className="flex">
-              <button type="button" onClick={() => setGoal(g)}
-                className="card hover-lift flex w-full items-start p-4 text-left text-[15px] leading-snug">
-                {g}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
+      {/* The one action sits on its own, centred under the form. */}
+      <button type="submit" disabled={busy} className="btn btn-primary btn-lg -mt-2 w-full self-center sm:w-auto sm:min-w-[320px]">Find who can say yes</button>
+
+      <ExampleCards onPick={typeGoal} />
     </form>
   );
 }
