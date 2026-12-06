@@ -38,7 +38,7 @@ export function ResultsScreen({ s, h, regen, cardError }: {
   const bName = b ? firstName(b.name) : undefined;
   const dName = firstName(d?.name);
   const list = useRef<HTMLOListElement>(null);
-  useStaggerIn(list, "li", [s.paths.length], { opacity: 0, y: 16 });
+  useStaggerIn(list, ":scope > li", [s.paths.length], { opacity: 0, y: 16 });
 
   return (
     <div className="min-h-dvh pb-16">

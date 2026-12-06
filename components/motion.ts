@@ -38,15 +38,17 @@ export function useStaggerIn<T extends HTMLElement>(scope: RefObject<T | null>, 
   }, { scope, dependencies: deps });
 }
 
-// A number that counts up to `value` (honesty counter, tapped count).
+// A number that counts up to `value` (honesty counter, tapped count). A new value arriving
+// mid-tween starts from the number on screen, so it never jumps back. Visual only: put the
+// result in an aria-hidden element and announce the final value separately.
 export function useCountUp(value: number, duration = 0.6): number {
   const [shown, setShown] = useState(value);
-  const from = useRef(value);
+  const current = useRef(value);
   useEffect(() => {
-    if (reducedMotion() || from.current === value) { from.current = value; setShown(value); return; }
-    const o = { n: from.current };
-    const tw = gsap.to(o, { n: value, duration, ease: "power2.out", onUpdate: () => setShown(Math.round(o.n)) });
-    from.current = value;
+    const show = (n: number) => { current.current = n; setShown(n); };
+    if (reducedMotion() || current.current === value) { show(value); return; }
+    const o = { n: current.current };
+    const tw = gsap.to(o, { n: value, duration, ease: "power2.out", onUpdate: () => show(Math.round(o.n)) });
     return () => { tw.kill(); };
   }, [value, duration]);
   return shown;
