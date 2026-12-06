@@ -7,6 +7,7 @@
 // Every tool checks its permissions first and fails in words; nothing here asks Chrome for more
 // (that needs a click: the chat shows an "Allow" button instead).
 import { importConnections, postMutuals } from "../api";
+import { LI_ORIGIN } from "../li-read";
 import { liTab } from "../li-worker";
 import { LinkedInRunner, type LiEvent } from "../li-runner";
 import { originPattern, readInTab, sleep } from "../tabs";
@@ -56,8 +57,8 @@ export async function runTool(tool: ClientTool, args: Record<string, unknown>, c
     const r = await readInTab(url, c.windowId, c.signal);
     return { url: r.url, title: r.title, text: r.text.slice(0, TEXT_MAX), links: r.links.slice(0, LINKS_MAX) };
   }
-  await need(["https://www.linkedin.com/*"]);
-  const tab = liTab(c.windowId);
+  await need([`${LI_ORIGIN}/*`]);
+  const tab = liTab(c.windowId, { note: text => { runner.note(text); c.progress(text); }, stop: why => { runner.note(why); runner.stop(); } });
   const runner = new LinkedInRunner({
     open: url => tab.open(url),
     page: cmd => tab.page(cmd),
