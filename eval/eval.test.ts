@@ -9,8 +9,7 @@ import { fakeNet, resetNet, stubKeys } from "../lib/testing/fakeNet";
 import type { RunSnapshot } from "../lib/types";
 import { OFFER_FAKE, URL as U } from "./fixtures/research/world";
 import {
-  blockingFailures, checkCards, checkEdges, checkFallback, checkFallbackFresh, checkMessageCourtesy, checkMessageFacts, checkOfferMentions, checkWhyPronouns, checkWhyDirection, checkTalkingPoints, checkTargetView, outputChecks,
-  blockingFailures, checkCards, checkEdges, checkFallback, checkFallbackFresh, checkFallbackTarget, checkMessageFacts, checkOfferMentions, checkWhyDirection, checkTalkingPoints, checkTargetView, outputChecks,
+  blockingFailures, checkCards, checkEdges, checkFallback, checkFallbackFresh, checkMessageCourtesy, checkMessageFacts, checkOfferMentions, checkWhyPronouns, checkWhyDirection, checkTalkingPoints, checkTargetView, outputChecks, checkFallbackTarget,
 } from "./checks";
 import { format, liveGoals, parseArgs, Refused } from "./cli";
 import { cachedPageText, evalOffline, OFFLINE_GOALS, recordingWorld, runGoal } from "./harness";
