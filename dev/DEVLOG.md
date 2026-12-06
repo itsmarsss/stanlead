@@ -15,6 +15,14 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: the Save extension (08 §4)
+**Did:** a Manifest V3 extension in `extension/`: Save popup (toolbar or Alt+Shift+S) reads the open tab once with `activeTab`, shows what it found and the exact JSON it will send, and posts one record to `/api/crm/save` on Save; a Scout side panel streams `/api/crm/scout` as a live log; Options for the base URL, the owner link and Forget everything. Built with the repo's own esbuild (`pnpm ext:build`), no new dependencies.
+**Numbers:** 4 permissions (`activeTab`, `storage`, `sidePanel`, `scripting`), host access to the StanLead origin only. 15 extension tests on LinkedIn-, Instagram- and personal-site-shaped fixtures. Bundle ~26 KB.
+**Broke / learned:** a content script injected from a file can't return a value, so it parks the read on a global in the extension's isolated world and a second `executeScript` picks it up.
+📸 Alt+Shift+S on a creator's site → popup filled in → "Saved · N in your network".
+
+---
+
 ## Sun Dec 6 — Mars + Claude: short quotes widened to the page's sentence
 **Did:** a model quote under 20 characters is widened in code to the shortest run of whole page sentences that contains it and names both people in full (`widenQuote`, `lib/verify.ts`, ≤ 320 chars), then checked by the unchanged `acceptEdge` / `orgEvidenceOk`. No run, same `quote_too_short` rejection as before. Linked runs never cross a line break, so a roster can't become a link. Accepted edges carry `quoteWidened: true`. The orbit prompt asks for the whole sentence, at least 8 words.
 **Numbers:** run r_c8761d1d3fe9 (MrBeast video goal), 9 of 12 rejections `quote_too_short`. Replayed offline against the cached LinkedIn snippet: 9 of 9 recover as org-ring entries, each widened quote naming Kyle Rohrmann and the person (e.g. "Sinan Deriş Kyle Rohrmann", "Kyle Rohrmann Casey Redmon"). Longest: 117 chars (Mike Williams).
