@@ -34,7 +34,7 @@ export function InputScreen({ onSubmit, initial, mock, onMock, fill }: {
               <span aria-hidden className="mini-mock-dot" />Mock data
             </button>
           : mock && <span className="mini-mock">Mock data</span>}
-        <AppNav />
+        <AppNav labels="sm" />
         <ThemeToggle />
       </div>
     </main>
