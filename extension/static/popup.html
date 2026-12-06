@@ -44,6 +44,25 @@
     </div>
   </form>
 
+  <form id="mform" hidden novalidate>
+    <div style="display:grid;gap:10px">
+      <div><label class="label" for="mutuals-of">Whose connections are these?</label>
+        <select class="field" id="mutuals-of" aria-describedby="mutuals-of-help"></select>
+        <p class="small muted" id="mutuals-of-help" style="margin-top:4px"></p></div>
+      <fieldset style="border:0;padding:0;margin:0">
+        <legend class="label" id="mcards-legend">People on this page</legend>
+        <div class="checks" id="mcards" style="max-height:220px"></div>
+      </fieldset>
+      <p id="mline" class="note note-soft" aria-live="polite"></p>
+      <details><summary>What will be sent</summary>
+        <p class="small muted" style="margin-top:4px">Only this, and only when you press Save.</p>
+        <pre id="mpreview" aria-live="off"></pre>
+      </details>
+      <p id="mblocker" class="small muted" aria-live="polite"></p>
+      <button class="btn btn-primary btn-block" id="msave" type="submit">Save mutuals</button>
+    </div>
+  </form>
+
   <div id="done" hidden class="note note-ok" role="status">
     <p><strong id="done-text">Saved</strong></p>
     <p><a id="people-link" href="#" target="_blank" rel="noopener">See your People in StanLead</a></p>

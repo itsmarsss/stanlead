@@ -19,6 +19,24 @@
     <div style="display:flex;gap:8px;align-items:center"><button class="btn btn-primary" type="submit">Save options</button>
       <p id="saved" class="small" role="status" aria-live="polite"></p></div>
   </form>
+  <section class="card" style="display:grid;gap:10px" aria-labelledby="social-h">
+    <h2 id="social-h" style="color:var(--ink);font-size:14px">LinkedIn and other social sites</h2>
+    <p class="small muted">Off by default. These sites' terms forbid automated browsing, including extensions acting in your own session. Turn one on only if you accept that risk; you can turn it off any time.</p>
+    <label class="toggle"><input type="checkbox" id="li-button"> <span><strong>Show a Save button on LinkedIn profiles</strong><br>
+      <span class="small muted">Adds one "Save to StanLead" button on linkedin.com/in/ pages. It reads the profile only when you click it. Chrome asks for access to linkedin.com; turning this off gives it back.</span></span></label>
+    <fieldset style="border:0;padding:0;margin:0;display:grid;gap:6px">
+      <legend class="label">Browser Scout</legend>
+      <div id="allow-list" style="display:grid;gap:6px"></div>
+    </fieldset>
+    <div id="warn" hidden class="note note-warn" role="alertdialog" aria-labelledby="warn-text">
+      <p id="warn-text"></p>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <button class="btn btn-primary" id="warn-yes" type="button">Turn it on</button>
+        <button class="btn btn-outline" id="warn-no" type="button">Cancel</button>
+      </div>
+    </div>
+    <p id="social-status" class="small" role="status" aria-live="polite"></p>
+  </section>
   <section class="card" style="display:grid;gap:8px" aria-labelledby="forget-h">
     <h2 id="forget-h" style="color:var(--ink);font-size:14px">Forget everything</h2>
     <p class="small muted">Deletes every person you saved under your StanLead link from the StanLead server. This can't be undone.</p>

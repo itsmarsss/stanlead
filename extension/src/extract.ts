@@ -18,7 +18,15 @@ export interface PageRead {
   mutualCount?: number;
   bio?: string;
   title: string;
+  /** LinkedIn's mutual-connections list (a people search filtered to someone's connections). */
+  kind?: "mutuals-list";
+  /** On that list: whose connections these are, from the filter pill or heading. */
+  mutualsOf?: string;
+  /** On that list: every visible result card. */
+  mutualCards?: MutualCard[];
 }
+
+export interface MutualCard { name: string; headline?: string; url?: string }
 
 const MAX = { name: 80, headline: 200, org: 80, bio: 300 };
 
@@ -190,9 +198,72 @@ function readGeneric(doc: Document, site: SiteKind, base: Partial<PageRead>): Pa
   return { ...base, name: clean(name, MAX.name), headline: clean(desc, MAX.headline), org: clean(org, MAX.org), bio: clean(desc, MAX.bio) };
 }
 
+/**
+ * LinkedIn's mutual-connections list: the people search reached from "N mutual connections"
+ * (`/search/results/people/?facetConnectionOf=…` or `?network=…&connectionOf=…`).
+ */
+export function isMutualsList(url: URL): boolean {
+  if (siteOf(url) !== "linkedin" || !url.pathname.startsWith("/search/results/people")) return false;
+  return url.searchParams.has("facetConnectionOf") || url.searchParams.has("connectionOf");
+}
+
+/** The person whose connections the list shows: "Connections of: Lorinda Chaney" on the filter pill, or a heading. */
+export function mutualsOwner(doc: Document): string {
+  const texts = Array.from(doc.querySelectorAll("button, h1, h2, h3, span, label, div"))
+    .filter(e => !e.querySelector("button, h1, h2, h3, div"))
+    .map(e => clean(e.textContent)).filter(t => t && t.length < 120);
+  for (const t of texts) {
+    const m = t.match(/^Connections of:?\s+(.+)$/i) ?? t.match(/^(.+?)['’]s\s+(?:mutual\s+)?connections$/i)
+      ?? t.match(/^Mutual connections (?:with|of)\s+(.+)$/i);
+    const name = m ? clean(m[1].replace(/\s*[✕×]\s*$/, ""), MAX.name) : "";
+    if (looksLikeName(name)) return name;
+  }
+  return "";
+}
+
+/** A LinkedIn profile URL without tracking: https://www.linkedin.com/in/slug/. */
+function profileUrl(href: string, base: string): string | undefined {
+  try {
+    const u = new URL(href, base);
+    const seg = u.pathname.split("/").filter(Boolean);
+    return siteOf(u) === "linkedin" && seg[0] === "in" && seg[1] ? `https://www.linkedin.com/in/${seg[1]}/` : undefined;
+  } catch { return undefined; }
+}
+
+/** Every visible result card on the list: name, headline, profile URL. Hidden "LinkedIn Member" cards are skipped. */
+export function readMutualCards(doc: Document, href: string): MutualCard[] {
+  const root = doc.querySelector("main") ?? doc.body;
+  const out: MutualCard[] = [];
+  const seen = new Set<string>();
+  for (const a of Array.from(root?.querySelectorAll<HTMLAnchorElement>('a[href*="/in/"]') ?? [])) {
+    const url = profileUrl(a.getAttribute("href") ?? "", href);
+    if (!url || seen.has(url)) continue;
+    const card = a.closest("li") ?? a.closest("[data-chameleon-result-urn], .entity-result") ?? a.parentElement;
+    if (!card) continue;
+    // The name: the visible span inside the title link, else the link text minus "View X's profile", else the photo's alt.
+    const link = Array.from(card.querySelectorAll<HTMLAnchorElement>('a[href*="/in/"]')).find(x => clean(x.textContent)) ?? a;
+    const name = clean(link.querySelector('[aria-hidden="true"]')?.textContent, MAX.name)
+      || clean(link.textContent?.replace(/View .+?[’']s\s+profile/i, ""), MAX.name)
+      || clean(card.querySelector("img[alt]")?.getAttribute("alt"), MAX.name);
+    if (!name || /^linkedin member$/i.test(name)) continue;
+    seen.add(url);
+    const headline = clean(card.querySelector(".entity-result__primary-subtitle, [class*='primary-subtitle']")?.textContent, MAX.headline);
+    out.push({ name, url, ...(headline ? { headline } : {}) });
+  }
+  return out;
+}
+
 export function extractPage(doc: Document, href: string): PageRead {
   const url = new URL(href);
   const site = siteOf(url);
+  if (isMutualsList(url)) {
+    const cards = readMutualCards(doc, href);
+    const owner = mutualsOwner(doc);
+    return {
+      site, kind: "mutuals-list", url: url.origin + url.pathname + url.search, title: clean(doc.title), name: owner, handles: [],
+      mutuals: cards.map(c => c.name), mutualCards: cards, ...(owner ? { mutualsOf: owner } : {}),
+    };
+  }
   const handle = handleFromUrl(url, site);
   const base: Partial<PageRead> = { site, url: url.origin + url.pathname, title: clean(doc.title), handles: handle ? [handle] : [], mutuals: [] };
   const read =
@@ -207,4 +278,64 @@ export function extractPage(doc: Document, href: string): PageRead {
   if (read.bio) out.bio = read.bio;
   if (read.mutualCount !== undefined) out.mutualCount = read.mutualCount;
   return out;
+}
+
+// ---- Browser Scout: what a page shows (D52) ----
+
+export interface VisibleRead {
+  url: string;
+  title: string;
+  ogTitle?: string;
+  ogDescription?: string;
+  text: string;
+  links: string[];
+}
+
+export const VISIBLE_TEXT_MAX = 12_000;
+const SKIP = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "SVG", "IFRAME", "CANVAS"]);
+const BLOCK = /^(P|DIV|LI|H[1-6]|SECTION|ARTICLE|HEADER|FOOTER|BR|TR|BLOCKQUOTE|PRE|DD|DT|FIGCAPTION|TD|TH|MAIN|ASIDE|NAV)$/;
+
+/** The text a reader sees: innerText where the browser has it, else the text nodes outside scripts and hidden elements. */
+export function visibleText(root: Element): string {
+  const inner = (root as HTMLElement).innerText;
+  if (typeof inner === "string" && inner.trim()) return inner;
+  const out: string[] = [];
+  const walk = (n: Node) => {
+    if (n.nodeType === 3) { out.push(n.textContent ?? ""); return; }
+    if (n.nodeType !== 1) return;
+    const el = n as Element;
+    if (SKIP.has(el.tagName.toUpperCase()) || el.hasAttribute("hidden") || el.classList.contains("visually-hidden") || el.classList.contains("sr-only")) return;
+    const block = BLOCK.test(el.tagName.toUpperCase());
+    if (block) out.push("\n");
+    el.childNodes.forEach(walk);
+    if (block) out.push("\n");
+  };
+  walk(root);
+  return out.join("");
+}
+
+/**
+ * One page for browser Scout: title, og tags, the main text (main/article/role=main, else body;
+ * whitespace collapsed per line, capped at VISIBLE_TEXT_MAX) and up to 100 absolute http(s) links.
+ * Reads only what the page already shows; no clicking or scrolling.
+ */
+export function readVisible(doc: Document, href: string): VisibleRead {
+  const root = doc.querySelector("main, article, [role=main]") ?? doc.body ?? doc.documentElement;
+  const lines = visibleText(root).split(/\n+/).map(l => l.replace(/\s+/g, " ").trim()).filter(Boolean);
+  const dedup = lines.filter((l, i) => l !== lines[i - 1]);
+  const ogTitle = meta(doc, "og:title"), ogDescription = meta(doc, "og:description") || meta(doc, "description");
+  let text = dedup.join("\n");
+  if (ogDescription && !text.includes(ogDescription)) text = `${ogDescription}\n${text}`;
+  if (text.length > VISIBLE_TEXT_MAX) text = text.slice(0, VISIBLE_TEXT_MAX);
+  const links: string[] = [];
+  for (const a of Array.from(doc.querySelectorAll<HTMLAnchorElement>("a[href]"))) {
+    try {
+      const u = new URL(a.getAttribute("href") ?? "", href);
+      if (!/^https?:$/.test(u.protocol)) continue;
+      u.hash = "";
+      if (!links.includes(u.href)) links.push(u.href);
+    } catch { /* not a URL */ }
+    if (links.length >= 100) break;
+  }
+  return { url: href, title: clean(doc.title, 500), ...(ogTitle ? { ogTitle } : {}), ...(ogDescription ? { ogDescription } : {}), text, links };
 }

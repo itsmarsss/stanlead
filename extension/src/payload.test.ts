@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSaveBody, parseTags, saveBlocker, type SaveForm } from "./payload";
+import { buildMutualsBody, buildSaveBody, matchSaved, mutualsBlocker, mutualsLine, parseTags, saveBlocker, type SaveForm } from "./payload";
 import { sseParser, type ScoutEvent } from "./api";
 import { scoutLine as line } from "./scout";
 
@@ -64,5 +64,33 @@ describe("Scout log lines", () => {
     expect(line({ event: "scout.update", data: { name: "Cole", field: "org", from: "Shopify", to: "Lightspeed" } }).text).toBe("Cole · org: Shopify → Lightspeed");
     expect(line({ event: "scout.nudge", data: { text: "Cole moved to Lightspeed" } })).toMatchObject({ kind: "Nudge", text: "Cole moved to Lightspeed" });
     expect(line({ event: "scout.done", data: { pages: 4, nudges: 1 } }).text).toBe("4 pages, 1 nudges");
+  });
+});
+
+describe("mutuals list save (D52)", () => {
+  const lorinda = { personKey: "lorinda chaney", name: "Lorinda Chaney", url: "https://www.linkedin.com/in/lorinda-chaney/" };
+  const cards = [{ name: "Paul Neuhart", headline: "Partnerships at Shopify", url: "https://www.linkedin.com/in/paul-neuhart/" }, { name: "Ana de la Cruz" }];
+
+  it("saves the cards as mutuals of the saved person, keeping her closeness (none sent)", () => {
+    expect(buildMutualsBody(" o ", lorinda, cards)).toEqual({
+      owner: "o",
+      person: { name: "Lorinda Chaney", url: "https://www.linkedin.com/in/lorinda-chaney/", mutuals: [
+        { name: "Paul Neuhart", headline: "Partnerships at Shopify", url: "https://www.linkedin.com/in/paul-neuhart/" }, { name: "Ana de la Cruz" },
+      ] },
+    });
+  });
+
+  it("says what it will do, and what's missing", () => {
+    expect(mutualsLine(10, "Lorinda Chaney")).toBe("Saving 10 mutuals of Lorinda Chaney · page through and save again for the rest");
+    expect(mutualsBlocker("o", null, cards)).toBe("Pick whose connections these are.");
+    expect(mutualsBlocker("o", lorinda, [])).toBe("Tick at least one person.");
+    expect(mutualsBlocker("o", lorinda, cards)).toBeNull();
+  });
+
+  it("finds the saved person the page names, by full name only", () => {
+    const people = [{ name: "Lorinda Chaney" }, { name: "Cole Ashworth" }];
+    expect(matchSaved(people, "Lórinda  Chaney")).toEqual({ name: "Lorinda Chaney" });
+    expect(matchSaved(people, "Chaney")).toBeUndefined();
+    expect(matchSaved(people, undefined)).toBeUndefined();
   });
 });

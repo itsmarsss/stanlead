@@ -4,7 +4,7 @@ import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SPEC_REPLY } from "../eval/fixtures/research/world";
 import { forgetPeople, listPeople, mergeSave, savedTargetsFrom, savePerson, type CrmSave } from "./crm";
-import { scout, scoutQueries, type ScoutEvent } from "./crm-scout";
+import { ingestPage, scout, scoutQueries, type ScoutEvent } from "./crm-scout";
 import { db, KNOWN_PEOPLE_COLUMNS, listCrmRows, listKnown, migrate } from "./db";
 import { resetEnvForTests } from "./env";
 import { resetLimitsForTests } from "./http";
@@ -79,6 +79,23 @@ describe("save, merge, forget", () => {
     expect(byName.get("Lorinda Chaney")).toMatchObject({ closeness: 1, source: "save", note: "mutual connection shown on Cole Ashworth's page" });
     expect(byName.get("Jordan Park")).toMatchObject({ closeness: 1, note: "mutual connection shown on Cole Ashworth's page" });
     expect(recall(OWNER).map(k => k.name)).toContain("Lorinda Chaney");
+  });
+
+  it("mutuals from LinkedIn's mutual-connections list arrive as cards: headline and profile url kept (D52)", () => {
+    savePerson(OWNER, save({ name: "Lorinda Chaney", url: "https://lorinda.example" }, { closeness: 3 }), 1);
+    savePerson(OWNER, save({ name: "Jordan Park", url: "https://www.linkedin.com/in/jordan-park-9" }), 1);
+    const r = savePerson(OWNER, save({ name: "Lorinda Chaney", url: "https://lorinda.example", mutuals: [
+      { name: "Paul Neuhart", headline: "Partnerships at Shopify", url: "https://www.linkedin.com/in/paul-neuhart" },
+      { name: "Jordan Park", url: "https://www.linkedin.com/in/jordan-park-9/" },
+      "Ana de la Cruz",
+    ] }), 2);
+    expect(r.merged).toBe(true);
+    const byName = new Map(listPeople(OWNER).map(p => [p.name, p]));
+    expect(byName.get("Lorinda Chaney")).toMatchObject({ closeness: 3 });   // closeness omitted keeps what was known
+    expect(byName.get("Paul Neuhart")).toMatchObject({ closeness: 1, headline: "Partnerships at Shopify", urls: ["https://www.linkedin.com/in/paul-neuhart"], note: "mutual connection shown on Lorinda Chaney's page" });
+    expect(byName.get("Jordan Park")).toMatchObject({ closeness: 1, urls: ["https://www.linkedin.com/in/jordan-park-9"] });   // matched by profile url, one row
+    expect(byName.get("Ana de la Cruz")).toMatchObject({ closeness: 1 });
+    expect(byName.size).toBe(4);
   });
 
   it("forgets one person with their receipts, or everyone", () => {
@@ -287,5 +304,68 @@ describe("routes", () => {
     expect(evs.map(e => e.type)).toContain("scout.nudge");
     expect(evs.at(-1)).toMatchObject({ type: "scout.done", nudges: 1 });
     expect((await POST(call("/api/crm/scout", { method: "POST", body: JSON.stringify({ owner: "github.com/itsmarsss", limit: 0 }) }))).status).toBe(400);
+  });
+});
+
+// ---- Browser Scout: ingest (D52) ----
+
+describe("ingest", () => {
+  beforeEach(() => stubKeys());
+  const PAGE_TEXT = `A new chapter. By Cole Ashworth. ${JOIN_QUOTE} I will miss the Shopify team and everyone I built with.`;
+  const bodyFor = (over: Record<string, unknown> = {}) => JSON.stringify({ owner: "https://github.com/itsmarsss", url: BLOG, title: "A new chapter · Cole Ashworth", text: PAGE_TEXT, ...over });
+
+  it("runs Scout's per-page step on the text sent: only verified quotes stored, a job_change nudge, nothing fetched", async () => {
+    const { personKey } = savePerson(OWNER, save({ name: "Cole Ashworth", org: "Shopify", url: "https://coleashworth.example" }, { closeness: 2 }));
+    const net = scoutWorld();
+    const { POST } = await import("../app/api/crm/ingest/route");
+    const body = (over: Record<string, unknown> = {}) => bodyFor({ personKey, ...over });
+    const ext = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
+    const res = await POST(call("/api/crm/ingest", { method: "POST", body: body(), origin: ext }));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("access-control-allow-origin")).toBe(ext);
+    const out = await res.json() as { updated: boolean; changes: string[]; nudges: { kind: string; url: string }[] };
+    expect(out).toMatchObject({ updated: true, changes: ["1 new receipt"] });
+    expect(out.nudges).toEqual([expect.objectContaining({ kind: "job_change", url: BLOG })]);
+    expect(net.pages).toEqual([]);     // the server never requests the page
+    expect(net.queries).toEqual([]);   // nor searches
+    expect(net.llm).toHaveLength(1);
+    const [p] = listPeople(OWNER);
+    expect(p.evidence.filter(e => e.via === "scout").map(e => e.quote)).toEqual([JOIN_QUOTE]);
+    expect(JSON.stringify(p)).not.toContain("CEO of a company");
+    // Same page again: nothing new.
+    expect(await (await POST(call("/api/crm/ingest", { method: "POST", body: body() }))).json()).toEqual({ updated: false, changes: [], nudges: [] });
+  });
+
+  it("a page that isn't about them stores nothing and calls no model", async () => {
+    const { personKey } = savePerson(OWNER, save({ name: "Cole Ashworth", org: "Acme Corp", url: "https://coleashworth.example" }, { closeness: 2 }));
+    const net = scoutWorld();
+    const r = await ingestPage(OWNER, personKey, { url: BLOG, title: "Someone else", text: "A post about gardening by Jane Roe." });
+    expect(r).toMatchObject({ updated: false, changes: [], nudges: [], skipped: expect.stringContaining("Cole Ashworth") });
+    expect(net.llm).toEqual([]);
+  });
+
+  it("their LinkedIn profile page (opt-in) is read like their own profile result: org and headline move", async () => {
+    const { personKey } = savePerson(OWNER, save({ name: "Cole Ashworth", org: "Shopify", url: COLE_LI }, { closeness: 2 }));
+    fakeNet({ llm: () => ({ hooks: [] }) });
+    const r = await ingestPage(OWNER, personKey, { url: COLE_LI, title: "(3) Cole Ashworth - Senior Product Manager - Lightspeed | LinkedIn", text: "Cole Ashworth\nSenior Product Manager at Lightspeed. Previously Shopify." }, { now: Date.parse("2026-12-06T12:00:00Z") });
+    expect(r?.changes).toEqual(expect.arrayContaining(["org: Shopify → Lightspeed"]));
+    expect(listPeople(OWNER)[0]).toMatchObject({ org: "Lightspeed", headline: "Senior Product Manager at Lightspeed" });
+  });
+
+  it("validates: body, private urls, unknown person, size cap", async () => {
+    const { personKey } = savePerson(OWNER, save({ name: "Cole Ashworth", org: "Shopify", url: "https://coleashworth.example" }, { closeness: 2 }));
+    fakeNet({});
+    const { POST, OPTIONS } = await import("../app/api/crm/ingest/route");
+    const body = (over: Record<string, unknown> = {}) => bodyFor({ personKey, ...over });
+    expect((await POST(call("/api/crm/ingest", { method: "POST", body: body({ text: "" }) }))).status).toBe(400);
+    expect((await POST(call("/api/crm/ingest", { method: "POST", body: body({ url: "file:///etc/passwd" }) }))).status).toBe(400);
+    const priv = await POST(call("/api/crm/ingest", { method: "POST", body: body({ url: "http://127.0.0.1/admin" }) }));
+    expect(priv.status).toBe(400);
+    expect((await priv.json() as { error: string }).error).toMatch(/Not a public page/);
+    expect((await POST(call("/api/crm/ingest", { method: "POST", body: body({ personKey: "nobody here" }) }))).status).toBe(404);
+    expect((await POST(call("/api/crm/ingest", { method: "POST", body: body({ owner: "nobody" }) }))).status).toBe(400);
+    const big = new Request("http://localhost:3000/api/crm/ingest", { method: "POST", body: body(), headers: { "content-type": "application/json", "content-length": String(200 * 1024) } });
+    expect((await POST(big)).status).toBe(413);
+    expect(OPTIONS(call("/api/crm/ingest", { method: "OPTIONS", origin: "chrome-extension://abc" })).status).toBe(204);
   });
 });
