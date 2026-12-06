@@ -50,7 +50,7 @@ Set them in the service's **Variables**. `lib/env.ts` validates lazily: the app 
 | `MEMORY` | optional | `1` (default) | `0` turns off "Bridge remembers" (D40), reads and writes |
 | `REPLAY_SPEED` | optional | `0.35` | Default is the tuned value |
 | `TARGETS`, `MAX_PAGES_PER_TARGET`, `MAX_PAGES_ASIDE` | optional | `3`, `10`, `8` | Defaults are the tuned values |
-| `BLOCK_DOMAINS`, `SNIPPET_ONLY_DOMAINS`, `JINA_DOMAINS` | optional | see `dev/env.example` | Defaults built in; `linkedin.com` stays snippet-only |
+| `BLOCK_DOMAINS`, `SNIPPET_ONLY_DOMAINS`, `JINA_DOMAINS` | optional | see `.env.example` | Defaults built in; `linkedin.com` stays snippet-only |
 | `LLM_REASONING_EFFORT` | optional | `low` (default) | Default is ~3x faster than the model's own default |
 | `LOG_LEVEL` | optional | `info` | |
 | `PORT`, `RAILWAY_GIT_COMMIT_SHA` | set by Railway | | Don't set them yourself |
