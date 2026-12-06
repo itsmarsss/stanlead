@@ -201,12 +201,13 @@ describe("step 3 is deterministic (D41)", () => {
   });
 
   it("reads 10+ pages before fit on a cold run whose searches are slow (extraction's clock starts at the first page)", async () => {
-    // One search takes 300 ms of a 500 ms extraction window: with one shared clock from the
-    // step's start, reading began at 300 ms and about half the pages missed the cut (live round 3).
-    Object.assign(budgets, { searchMs: 1_000, extractMs: 500, round1Ms: 2_000 });
+    // The last search takes 900 ms of a 1 s extraction window. With one clock from the round's
+    // start, reading began only when every search was in, and most pages missed the cut (live
+    // round 3). Now the other searches' 10 pages are read while it's still out.
+    Object.assign(budgets, { searchMs: 2_000, extractMs: 1_000, round1Ms: 3_000 });
     const { world: w, spec } = many(12);
     let searches = 0;
-    const latency = (url: string) => (url === "https://api.exa.ai/search" ? (searches++ === 0 ? 300 : 10) : /agency/.test(url) ? 100 : 5);
+    const latency = (url: string) => (url === "https://api.exa.ai/search" ? (++searches === 3 ? 900 : 10) : /agency/.test(url) ? 40 : 5);
     const { ctx, net } = await run(w, { spec }, latency);
     // People go in only when their page is applied, and every page is applied before the fit call.
     const orgs = new Set(Object.values(ctx.snap.people).flatMap(p => (p.org ? [p.org] : [])));
@@ -249,6 +250,40 @@ describe("step 3 is deterministic (D41)", () => {
     const ids = (xs: typeof cs) => choose(xs, scores, SPEC, 3).map(x => x.c.pid);
     expect(ids(cs)).toEqual(["n", "c", "a"]);
     expect(ids([...cs].reverse())).toEqual(["n", "c", "a"]);
+  });
+});
+
+describe("step 3 · when nobody reaches the pick line (D41 follow-up)", () => {
+  it("returns the best-scored candidates flagged weak instead of nothing", async () => {
+    const { world: w, spec } = many(4);
+    const low: FakeWorld = { ...w, llm: p => {
+      if (!p.includes("Score each person 0-1")) return w.llm!(p, "");
+      const ids = [...p.matchAll(/"id":"([^"]+)"/g)].map(m => m[1]);
+      return { scores: ids.map(id => ({ id, fit: id.startsWith("ben-") ? 0.3 : 0.2, reason: "Unclear fit" })) };
+    } };
+    const { events, ctx } = await run(low, { spec });
+    const ts = found(events);
+    expect(ts).toHaveLength(3);
+    expect(ts.every(t => t.weak === true)).toBe(true);
+    expect(ts.map(t => t.fit)).toEqual([0.3, 0.3, 0.3]);
+    expect(ts.map(t => t.person.name)).toEqual(["Ben Acmeson", "Ben Brightsideson", "Ben Corefieldson"]);   // search order breaks the tie
+    expect(ctx.snap.searchSources?.map(s => s.url)).toEqual([0, 1, 2, 3].map(i => `https://agency${i}.example/team`));
+  });
+
+  it("keeps the pages it read as sources when there is nobody at all", async () => {
+    const { world: w, spec } = many(3);
+    const empty: FakeWorld = { ...w, llm: p => (p.startsWith("From this page") ? { people: [] } : w.llm!(p, "")) };
+    const { events, ctx } = await run(empty, { spec });
+    expect(found(events)).toEqual([]);
+    expect(ctx.snap.searchSources).toEqual([0, 1, 2].map(i => ({ url: `https://agency${i}.example/team`, quote: "Team" })));
+  });
+
+  it("never weak-picks someone scored 0", () => {
+    const c = (pid: string, src: number) => ({ pid, name: pid, org: "Acme", url: "u", quote: "q", named: -1, src });
+    const scores = new Map([["a", { fit: 0, reason: "Not scored" }], ["b", { fit: 0.1, reason: "low" }]]);
+    expect(weakPicks([c("a", 0), c("b", 1)], scores, SPEC, 3).map(x => x.c.pid)).toEqual(["b"]);
+    expect(searchSources([{ url: "https://x.example/a", title: "", snippet: "  A   list of agencies ", publishedDate: "2025-03-01T00:00:00Z" }]))
+      .toEqual([{ url: "https://x.example/a", quote: "A list of agencies", date: "2025-03-01" }]);
   });
 });
 
