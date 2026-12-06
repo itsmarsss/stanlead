@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { RunHandle, getRun, registry, setEventSink, setRunLoader } from "./registry";
-import { sseFrom } from "./sse";
+import { PING_MS, sseFrom } from "./sse";
 import { emptySnapshot, makeTestCtx } from "./testing/ctx";
 import { RunEventSchema } from "./schemas";
 import type { RunEvent } from "./events";
@@ -73,5 +73,22 @@ describe("sseFrom", () => {
     const text = await sseFrom(h, -1, new AbortController().signal, "research.done").text();
     expect(text.match(/^data: /gm)).toHaveLength(1);
     expect(h.subs.size).toBe(0);
+  });
+
+  it("sends a comment at once and a heartbeat every PING_MS while the run is quiet", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const h = new RunHandle(snap());
+    const ac = new AbortController();
+    const reader = sseFrom(h, -1, ac.signal, "research.done").body!.pipeThrough(new TextDecoderStream()).getReader();
+    expect(PING_MS).toBeLessThanOrEqual(15_000);   // at least one line every 15 s (07 § Timeouts)
+    expect((await reader.read()).value).toBe(": open\n\n");
+    for (let i = 0; i < 3; i++) {
+      vi.advanceTimersByTime(PING_MS);
+      expect((await reader.read()).value).toBe(": ping\n\n");
+    }
+    ac.abort();                                     // the browser left: the stream ends, pings stop
+    expect((await reader.read()).done).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+    vi.useRealTimers();
   });
 });

@@ -227,7 +227,8 @@ export function sseFrom(h: RunHandle, after: number, signal: AbortSignal, endOn:
         send(`id: ${ev.seq}\ndata: ${JSON.stringify(ev)}\n\n`);
         if (ev.type === endOn || (ev.type === "error" && !ev.recoverable)) close();
       });
-      const ping = setInterval(() => send(`: ping\n\n`), 15_000);   // keeps proxies from cutting the connection
+      send(`: open\n\n`);                                           // flushes headers through buffering proxies
+      const ping = setInterval(() => send(`: ping\n\n`), PING_MS);   // 10 s: keeps proxies from cutting a quiet stream
       function close() { clearInterval(ping); unsub(); try { ctrl.close(); } catch {} }
       signal.addEventListener("abort", close);   // browser left; the run keeps going
     },
@@ -248,7 +249,7 @@ export function sseFrom(h: RunHandle, after: number, signal: AbortSignal, endOn:
 
 ## Client: reading SSE from a POST (`lib/client/sse.ts`)
 
-The client uses `fetch` and a `ReadableStream` reader, not `EventSource` (which only supports GET).
+The client uses `fetch` and a `ReadableStream` reader, not `EventSource` (which only supports GET). Each read races a watchdog: nothing at all (no event, no ping) for `IDLE_MS` (35 s, three missed pings) throws `StreamIdleError`, and the page re-attaches from the last seq like any other dropped stream. The sketch below leaves the watchdog out.
 
 ```ts
 export async function streamEvents(

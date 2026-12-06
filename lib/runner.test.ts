@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { events as storedEvents, loadSnapshot } from "./db";
 import type { RunEvent } from "./events";
 import { getRun, registry } from "./registry";
-import { applyKnow, canStartPhase2, createRun, isActive, makeCtx, phase2, runKey, sweepRegistry } from "./runner";
+import { applyKnow, canStartPhase2, createRun, isActive, makeCtx, phase2, runKey, STEP_GRACE_MS, sweepRegistry } from "./runner";
 import { PHASE1, PHASE2 } from "./steps";
 import type { Step } from "./steps/types";
 import { RunEventSchema } from "./schemas";
@@ -83,6 +83,44 @@ describe("phases", () => {
     const h = createRun(PROFILE, "get a brand deal", [{ id: "profile", label: "p", timeoutMs: 30, run: ctx => new Promise((_r, rej) => ctx.signal.addEventListener("abort", () => rej(new Error("t")))) }]);
     await h.phase1Done;
     expect(h.events.find(e => e.type === "step.completed")).toMatchObject({ partial: true });
+  });
+});
+
+describe("resilience", () => {
+  it("a step that ignores its signal is left behind after the grace, and the run goes on", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const deaf = quick("orbit", () => new Promise<void>(() => {}));   // never settles, never listens
+    deaf.timeoutMs = 1_000;
+    const h = createRun(PROFILE, "get a brand deal", [quick("profile"), deaf]);
+    await vi.advanceTimersByTimeAsync(1_000 + STEP_GRACE_MS + 10);
+    await h.phase1Done;
+    expect(h.events.find(e => e.type === "step.completed" && e.step === "orbit")).toMatchObject({ partial: true });
+    expect(h.events.some(e => e.type === "step.progress" && e.step === "orbit" && /Took too long/.test(e.message))).toBe(true);
+    expect(h.events.at(-1)?.type).toBe("research.done");
+  });
+
+  it("a step left behind that rejects later causes no unhandled rejection", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const late = quick("orbit", () => new Promise<void>((_r, rej) => setTimeout(() => rej(new Error("late")), 60_000)));
+    late.timeoutMs = 1_000;
+    const h = createRun(PROFILE, "get a brand deal", [late]);
+    await vi.advanceTimersByTimeAsync(70_000);
+    await h.phase1Done;
+    expect(h.snap.status).toBe("ready");
+  });
+
+  it("a subscriber that throws doesn't break the step or the other subscribers", async () => {
+    const h = createRun(PROFILE, "get a brand deal", P1);
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    h.subscribe(-1, e => { if (e.type === "step.progress" && e.step !== "profile") throw new Error("bad listener"); });
+    const seen: string[] = [];
+    h.subscribe(-1, e => seen.push(e.type));
+    await h.phase1Done;
+    await phase2(h, {}, P2);
+    expect(seen.at(-1)).toBe("run.completed");
+    expect(h.events.some(e => e.type === "error")).toBe(false);
+    expect(err).toHaveBeenCalled();
+    err.mockRestore();
   });
 });
 
