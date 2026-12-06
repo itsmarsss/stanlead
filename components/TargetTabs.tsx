@@ -43,7 +43,7 @@ export function TargetTabs({ targets, focusD, knowsByD, onFocus }: {
                 {t.named && <span className="rounded px-1.5 text-[12px] font-medium text-muted ring-1 ring-line">named</span>}
               </span>
               <span className="truncate text-[14px] text-muted">
-                <Meta parts={[t.person.org ?? t.person.headline, <span key="m" className="text-ink">{pct(t.fit)} match</span>]} />
+                {t.person.org ?? t.person.headline ?? ""}{(t.person.org ?? t.person.headline) ? ", " : ""}<span className="text-ink">{pct(t.fit)} match</span>
               </span>
             </span>
             {taps > 0 && <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-accent" role="img" aria-label={`${taps} tapped near ${t.person.name}`} />}
