@@ -4,6 +4,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import * as store from "./db";
 import { exactCounts } from "./graph";
+import { A_PLACEHOLDER, isPlaceholderName } from "./handles";
 import { isFatal } from "./llm";
 import { ownerKeyFor, rememberTap, watchMemory } from "./memory";
 import { onVoiceNote } from "./notes";
@@ -13,21 +14,25 @@ import type { KnowBody, RunRequest } from "./schemas";
 import { canonicalUrl } from "./search";
 import { PHASE1, PHASE2 } from "./steps";
 import type { Step, StepCtx } from "./steps/types";
-import type { Profile, RunSnapshot, RunStats, StepId } from "./types";
+import type { Profile, ProfileInput, RunSnapshot, RunStats, StepId } from "./types";
 import { timeoutSignal, anySignal } from "./http";
 
 // ---- Keys and creation ----
 
 // sha256 of the lowercased name, the sorted canonical links and the normalised goal (07 § Keys).
-// The about line isn't part of the key.
-export const runKey = (p: Profile, goal: string) =>
+// The about line isn't part of the key; no name keys like the "You" placeholder (D48).
+export const runKey = (p: ProfileInput, goal: string) =>
   createHash("sha256").update(JSON.stringify([
-    p.name.trim().toLowerCase(),
+    (p.name?.trim() || A_PLACEHOLDER).toLowerCase(),
     [...p.links].map(canonicalUrl).sort(),
     goal.trim().replace(/\s+/g, " ").toLowerCase(),
   ])).digest("hex");
 
-export function newSnapshot(id: string, profile: Profile, goal: string): RunSnapshot {
+// No name (D48): A is "You" until step 1 reads the name from A's pages.
+const withName = (p: ProfileInput): Profile => ({ ...p, name: p.name?.trim() || A_PLACEHOLDER });
+
+export function newSnapshot(id: string, input: ProfileInput, goal: string): RunSnapshot {
+  const profile = withName(input);
   return {
     id, runKey: runKey(profile, goal), status: "created", createdAt: Date.now(),
     profile, goal,
@@ -43,7 +48,7 @@ export function newSnapshot(id: string, profile: Profile, goal: string): RunSnap
 
 // Creates a run and starts phase 1 without awaiting it. Callers subscribe afterwards; the
 // handle's catch-up replays anything emitted before they did.
-export function createRun(profile: Profile, goal: string, steps: Step[] = PHASE1, ownerKey?: string): RunHandle {
+export function createRun(profile: ProfileInput, goal: string, steps: Step[] = PHASE1, ownerKey?: string): RunHandle {
   sweepRegistry();
   const h = new RunHandle(newSnapshot(`r_${randomBytes(6).toString("hex")}`, profile, goal));
   h.startedAt = h.snap.createdAt;
@@ -56,7 +61,7 @@ export function createRun(profile: Profile, goal: string, steps: Step[] = PHASE1
 
 // A replay of a completed run with the same key (07 § Replay): a new run id whose phase 1
 // re-emits the source's events. The source is never changed.
-export function createReplay(profile: Profile, goal: string, sourceId: string, ownerKey?: string): RunHandle {
+export function createReplay(profile: ProfileInput, goal: string, sourceId: string, ownerKey?: string): RunHandle {
   sweepRegistry();
   const snap: RunSnapshot = { ...newSnapshot(`r_${randomBytes(6).toString("hex")}`, profile, goal), sourceRunId: sourceId };
   const h = new RunHandle(snap);
@@ -64,7 +69,7 @@ export function createReplay(profile: Profile, goal: string, sourceId: string, o
   registry.set(snap.id, h);
   withMemory(h, ownerKey);
   store.saveSnapshot(snap);
-  h.phase1Done = replayPhase1(h, sourceId);
+  h.phase1Done = replayPhase1(h, sourceId).then(() => adoptReplayedName(snap));
   return h;
 }
 
@@ -79,6 +84,12 @@ export async function startOrReplay(body: RunRequest, ownerKey?: string): Promis
   }
   if (body.mode === "replay") return null;
   return createRun(body.profile, body.goal, PHASE1, ownerKey);
+}
+
+// A replay copies A's person from the source, with the name step 1 read there (D48).
+function adoptReplayedName(snap: RunSnapshot) {
+  const a = snap.people.a?.name;
+  if (a && isPlaceholderName(snap.profile.name) && !isPlaceholderName(a)) snap.profile.name = a;
 }
 
 // ---- Network memory hook (D40; lib/memory.ts) ----

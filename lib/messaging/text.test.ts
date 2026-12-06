@@ -75,6 +75,17 @@ describe("parseProfile", () => {
     expect(parseProfile("beauty creator in Toronto")).toEqual({ name: "You", about: "beauty creator in Toronto", links: [] });
     expect(parseProfile("https://stan.store/kay.")).toEqual({ name: "You", links: ["https://stan.store/kay"] });
   });
+
+  it("a link alone, or with a few words, is the profile with no name; a name alone is a name (D48)", () => {
+    expect(parseProfile("stan.store/erintreloar")).toEqual({ name: "You", links: ["https://stan.store/erintreloar"] });
+    expect(parseProfile("linktr.ee/kaybeauty.")).toEqual({ name: "You", links: ["https://linktr.ee/kaybeauty"] });
+    expect(parseProfile("kaybrooks.com")).toEqual({ name: "You", links: ["https://kaybrooks.com"] });
+    expect(parseProfile("here's mine: https://linktr.ee/kay beauty creator")).toEqual({ name: "You", about: "here's mine: beauty creator", links: ["https://linktr.ee/kay"] });
+    expect(parseProfile("Erin Treloar")).toEqual({ name: "Erin Treloar", links: [] });
+    expect(parseProfile("Erin Treloar stan.store/erintreloar")).toEqual({ name: "Erin Treloar", links: ["https://stan.store/erintreloar"] });
+    // An email address or "e.g." is not a link.
+    expect(parseProfile("beauty creator, kay@gmail.com").links).toEqual([]);
+  });
 });
 
 const person = (id: string, name: string, extra: Partial<Person> = {}): Person => ({ id, name, aliases: [], handles: [], urls: [], ...extra });
