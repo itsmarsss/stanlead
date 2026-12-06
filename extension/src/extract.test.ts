@@ -89,11 +89,18 @@ describe("LinkedIn's mutual-connections list (D52)", () => {
     const r = extractPage(fixture("linkedin-mutuals.html"), URL_A);
     expect(r).toMatchObject({ site: "linkedin", kind: "mutuals-list", mutualsOf: "Leonice Cheung", name: "Leonice Cheung", handles: [] });
     expect(r.mutualCards).toEqual([
-      { name: "Paul Nuschke", headline: "Partnerships at Shopify | Ecommerce automation", url: "https://www.linkedin.com/in/paul-nuschke/" },
-      { name: "Cole Atkinson", headline: "Product Manager III at Lightspeed Commerce", url: "https://www.linkedin.com/in/cole-atkinson-1a2b3c/" },
+      { name: "Paul Nuschke", headline: "Partnerships at Shopify | Ecommerce automation", location: "Ottawa, Ontario, Canada", url: "https://www.linkedin.com/in/paul-nuschke/" },
+      { name: "Cole Atkinson", headline: "Product Manager III at Lightspeed Commerce", location: "Toronto, Ontario, Canada", url: "https://www.linkedin.com/in/cole-atkinson-1a2b3c/" },
       { name: "Ana de la Cruz", headline: "Host, Small Rooms Podcast", url: "https://www.linkedin.com/in/ana-de-la-cruz-77/" },
     ]);   // the hidden "LinkedIn Member" card is skipped; the photo link doesn't double a card
     expect(r.mutuals).toEqual(["Paul Nuschke", "Cole Atkinson", "Ana de la Cruz"]);
+  });
+
+  it("one person per card: insight-line names and avatars are not mutuals (live, Dec 6)", () => {
+    const r = extractPage(fixture("linkedin-mutuals-insight.html"), URL_A);
+    expect(r.mutuals).toEqual(["Diederik van Liere"]);
+    expect(r.mutualsOf).toBe("Leonice Cheung");
+    expect(extractPage(fixture("linkedin-mutuals-insight-2.html"), URL_A).mutuals).toEqual(["Diederik van Liere", "Priya Raman"]);
   });
 
   it("knows the list by its URL, in both shapes", () => {

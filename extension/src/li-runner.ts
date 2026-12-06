@@ -39,7 +39,7 @@ export interface LiDeps {
 
 export type LiMode = "sync" | "mutuals";
 /** What one target's check found, for the chat's tool result (D55). */
-export interface TargetResult { dId: string; name: string; found: number; paths: number; note?: string }
+export interface TargetResult { dId: string; name: string; found: number; paths: number; note?: string; mutuals?: LiPerson[]; profileUrl?: string }
 export type LiEvent =
   | { type: "state"; state: RunState; mode: LiMode | null; status: string; read: number; saved: number; done: number; total: number }
   | { type: "log"; line: LogLine };
@@ -193,7 +193,8 @@ export class LinkedInRunner {
         try {
           const r = await this.mutualsFor(t);
           if (r) { found += r.found; paths += r.paths; }
-          this.results.push({ dId: t.dId, name: t.name, found: r?.found ?? 0, paths: r?.paths ?? 0, ...(r?.note ? { note: r.note } : {}) });
+          this.results.push({ dId: t.dId, name: t.name, found: r?.found ?? 0, paths: r?.paths ?? 0, ...(r?.note ? { note: r.note } : {}),
+            ...(r?.mutuals ? { mutuals: r.mutuals } : {}), ...(r?.profileUrl ? { profileUrl: r.profileUrl } : {}) });
         } catch (err) {
           if (err instanceof Stop) throw err;
           this.results.push({ dId: t.dId, name: t.name, found: 0, paths: 0, note: `StanLead couldn't take the mutuals: ${(err as Error).message}` });
@@ -208,7 +209,7 @@ export class LinkedInRunner {
     });
   }
 
-  private async mutualsFor(t: LiTarget): Promise<{ found: number; paths: number; note?: string }> {
+  private async mutualsFor(t: LiTarget): Promise<{ found: number; paths: number; note?: string; mutuals?: LiPerson[]; profileUrl?: string }> {
     const who = t.org ? `${t.name} (${t.org})` : t.name;
     let profile = t.linkedinUrl ? profileUrl(t.linkedinUrl) : undefined;
     if (!profile) {
@@ -241,9 +242,22 @@ export class LinkedInRunner {
       if (!(await this.act({ op: "click", control: "next" }))) break;
       await this.step();
     }
-    const mutuals = [...people.values()];
-    const r = await this.deps.postMutuals(t, mutuals, profile);
+    // The list is the cards read above, never the profile's mutuals line (a hint: "X, Y and 12
+    // other mutual connections"). A list longer than the profile's own count is a misread: keep
+    // only the people both agree on.
+    let mutuals = [...people.values()];
+    let note: string | undefined;
+    const count = page.profile?.mutualCount, hint = (page.profile?.mutualHint ?? []).map(normName);
+    if (count !== undefined && mutuals.length > count) {
+      const agreed = mutuals.filter(m => hint.includes(normName(m.name)));
+      note = `LinkedIn's list showed ${mutuals.length} people but ${t.name}'s profile says ${count}; kept ${agreed.length} the profile names`;
+      this.log({ kind: "Checked", cls: "", text: `${who} · ${note}`, url: link });
+      mutuals = agreed;
+    } else if (!mutuals.length && count) {
+      note = `LinkedIn says ${count} mutual connection${count === 1 ? "" : "s"}, but Scout couldn't read the list`;
+    }
+    const r = await this.deps.postMutuals(t, mutuals.map(m => ({ name: m.name, url: m.url, ...(m.headline ? { headline: m.headline } : {}) })), profile);
     this.log({ kind: "Changed", cls: "update", text: `${who} · ${mutuals.length} mutual${mutuals.length === 1 ? "" : "s"} (${r.added} new, ${r.matched} already in the orbit), ${r.paths} warm path${r.paths === 1 ? "" : "s"}`, url: link });
-    return { found: mutuals.length, paths: r.paths };
+    return { found: mutuals.length, paths: r.paths, mutuals, profileUrl: profile, ...(note ? { note } : {}) };
   }
 }
