@@ -370,7 +370,7 @@ async function pick(ctx: StepCtx, spec: TargetSpec, cands: Map<string, Cand>, sc
   const outs = ctx.signal.aborted || !fresh.length ? [] : await Promise.all(fitChunks(fresh.map(toFitPerson)).map(people =>
     llm({
       tier: "strong", tag: "fit", signal: ctx.signal, schema: fitPrompt.schema,
-      prompt: fitPrompt.build({ aboutA, intent: goal.intent, mustHave, year: new Date().getUTCFullYear(), people }),
+      prompt: fitPrompt.build({ aboutA, intent: goal.intent, mustHave, prefer: spec.prefer, year: new Date().getUTCFullYear(), people }),
     }, ctx.run).then(out => ({ people, out }))));
   const fitMs = fresh.length ? Date.now() - fit0 : null;
   for (const { people, out } of outs) {

@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { makeTestCtx } from "../testing/ctx";
-import { fakeNet, resetNet, stubKeys } from "../testing/fakeNet";
+import { fakeNet, htmlPage, resetNet, stubKeys } from "../testing/fakeNet";
 import type { Person, Target } from "../types";
-import { NO_SOURCES_NOTE, earnTarget, fallback, findSteps, targetSources } from "./8-fallback";
+import { NO_SOURCES_NOTE, earnTarget, fallback, findSteps, lateRefit, targetSources } from "./8-fallback";
 
 beforeEach(() => stubKeys());
 afterEach(() => resetNet());
@@ -144,5 +144,80 @@ describe("step 8 passes over a stale target (D47)", () => {
     expect(ctx.snap.fallback?.dId).toBe("e");
     expect(ctx.snap.fallback?.note).toBeUndefined();
     expect(prompts[0]).toContain("Eve Lin");
+  });
+});
+
+describe("step 8 re-checks a target whose hooks arrive only now (D47 follow-up)", () => {
+  // Live round 5, b1: rank finished in 1 ms with no hooks known; hooks came at 65.7 s, inside step 8.
+  const POST = "https://rachel.example/news";
+  const e: Person = { id: "e", name: "Eve Lin", headline: "Founder", org: "Pixel Co", aliases: [], handles: [], urls: [] };
+  const other: Target = { ...target, person: e, fit: 0.55, fitReason: "Builds SaaS sites", sourceUrl: "https://pixel.example/team", sourceQuote: "Eve Lin, Founder of Pixel Co, builds sites." };
+  const LEFT = "I left BYOMA last month to start my own studio, and I no longer run creator deals anywhere.";
+
+  function world(stillFits: boolean) {
+    const log = fakeNet({
+      search: q => (q.includes("Rachel Aaron") ? [{ url: POST, title: "Rachel Aaron news" }] : []),
+      pages: { [POST]: htmlPage("Rachel Aaron news", [`Rachel Aaron, formerly Creator Manager at BYOMA, posted an update. ${LEFT}`], [], "2026-11-20") },
+      llm: p => {
+        if (p.startsWith("From these pages")) return { hooks: [{ hook: "Left BYOMA last month to start her own studio", quote: LEFT, url: POST, date: "2026-11-20" }] };
+        if (p.startsWith("Re-check targets")) return { checks: [stillFits
+          ? { id: "d", stillFits: true, reason: "nothing contradicts the fit", kind: null, hookUrl: null }
+          : { id: "d", stillFits: false, reason: "left BYOMA last month", kind: "left_org", hookUrl: POST }] };
+        return { steps: [{ action: "Comment on Eve's team page", where: "pixel.example", url: other.sourceUrl, why: "She still decides" }] };
+      },
+    });
+    const { ctx } = makeTestCtx({
+      people: { a: { id: "a", name: "Ana Ruiz", aliases: [], handles: [], urls: [] }, d, e },
+      targets: [{ ...target }, { ...other }], hooks: {}, spec: { namedTargets: [], roles: [], orgTypes: [], exampleOrgs: [], queries: [], mustHave: ["runs creator deals"], why: "" },
+    }, { step: "fallback" });
+    return { ctx, log };
+  }
+
+  it("marks the target stale from hooks gathered in step 8 and plans for one that still fits", async () => {
+    const { ctx, log } = world(false);
+    expect(ctx.snap.hooks.d).toBeUndefined();
+    await fallback.run(ctx);
+    expect(ctx.snap.hooks.d).toHaveLength(1);
+    const refits = log.llm.filter(c => c.prompt.startsWith("Re-check targets"));
+    expect(refits).toHaveLength(1);
+    expect(refits[0].model).toBe("test/fast");
+    expect(refits[0].prompt).toContain('"runs creator deals"');
+    expect(ctx.snap.targets[0].stale).toEqual({ reason: "left BYOMA last month", kind: "left_org", hookUrl: POST });
+    expect(ctx.snap.fallback?.dId).toBe("e");
+    expect(ctx.snap.fallback?.note).toBeUndefined();
+  });
+
+  it("keeps the target when the late refit says it still fits", async () => {
+    const { ctx } = world(true);
+    await fallback.run(ctx);
+    expect(ctx.snap.targets[0].stale).toBeUndefined();
+    expect(ctx.snap.fallback?.dId).toBe("d");
+  });
+
+  it("remembers a verdict per run", async () => {
+    const { ctx, log } = world(false);
+    ctx.snap.hooks.d = [{ hook: "Left BYOMA last month", url: POST, date: "2026-11-20" }];
+    const t = ctx.snap.targets[0];
+    expect(await lateRefit(ctx, t)).toBe(true);
+    delete t.stale;
+    expect(await lateRefit(ctx, t)).toBe(true);
+    expect(log.llm.filter(c => c.prompt.startsWith("Re-check targets"))).toHaveLength(1);
+  });
+
+  it("changes nothing when the call fails", async () => {
+    const { ctx } = world(false);
+    fakeNet({ llm: () => undefined });
+    ctx.snap.hooks.d = [{ hook: "Left BYOMA last month", url: POST, date: "2026-11-20" }];
+    expect(await lateRefit(ctx, ctx.snap.targets[0])).toBe(false);
+    expect(ctx.snap.targets[0].stale).toBeUndefined();
+  });
+
+  it("asks nothing for a target already marked stale or without hooks", async () => {
+    const { ctx, log } = world(false);
+    ctx.snap.targets[0].stale = { reason: "already known", kind: "other", hookUrl: POST };
+    ctx.snap.hooks.e = [];
+    await fallback.run(ctx);
+    expect(log.llm.filter(c => c.prompt.startsWith("Re-check targets"))).toHaveLength(0);
+    expect(ctx.snap.fallback?.dId).toBe("e");
   });
 });
