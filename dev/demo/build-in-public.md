@@ -1,8 +1,10 @@
 # Build in Public post drafts
 
-Drafts for #34. Each one is drawn from a real DEVLOG or DECISIONS entry, and every number in it comes from that entry (the source is under each post). Edit freely, but don't add a number that isn't in the source. Post a link to each as a comment on #34. **The final post goes up by Sun 3:30 PM.**
+Drafts for #34, refreshed after the Sun Dec 6 build. Each one is drawn from a real DEVLOG or DECISIONS entry, and every number in it comes from that entry (the source is under each post). Edit freely, but don't add a number that isn't in the source. Post a link to each as a comment on #34. **The final post goes up by Sun 3:30 PM.**
 
-Rules: no names of real people found in runs, testers or judges without their OK. Screenshots marked *mock data* show the synthetic fixture (Maya Lee, Glow Recipe, etc.); say so in the post or crop the names.
+Posts 9–14 are tonight's arc (Sun Dec 6): the surname rule, the rejected count, shared places, memory, texting Bridge and the message linter. Suggested order: 9 → 10 → 14 → 11 → 12 → 13 → final.
+
+Rules: no names of real people found in runs, testers or judges without their OK (the live-run quotes below are anonymised on purpose; "Marcus Chen" and "Priya Raman" are our made-up test personas). Screenshots marked *mock data* show the synthetic fixture (Maya Lee, Glow Recipe, etc.); say so in the post or crop the names.
 
 Tag the event and Stan on each post.
 
@@ -108,15 +110,103 @@ Tag the event and Stan on each post.
 
 ---
 
+## 9 · The namesake bug, part two: the surname rule (D35)
+
+> Our test persona "Marcus Chen", a SaaS founder in Toronto, got linked by our own pipeline to a cardiologist. And to a famous radio host, from a quote that never named him at all.
+>
+> Why: the check "both names within 600 characters of the quote" accepted a bare surname. Any stray "Chen" on the page counted as Marcus.
+>
+> Now a surname or a first name alone never counts as naming someone, and a page about *you* only counts if it's one of your links or names your company or handle. On the next 9 live runs: 0 links on the user's side, and 14 pages correctly rejected as being about someone else with the same name.
+>
+> We'd rather show you nothing than show you a stranger.
+
+**Source:** DEVLOG Sun Dec 6, "A-side edges must name the user (D35)" and "A-side pages must name the user's org (D35 follow-up)"; DECISIONS D35; `/tmp/live2-report.md`, "Before and after" (0 A-side edges, 14 `not_about_a`). The real people in those quotes (the cardiologist, the radio host, a CEO) stay unnamed.
+**Image:** the honesty counter's **rejected** list open on a live run, showing a "not about you" reason. [SCREENSHOT TO TAKE: live run, crop names of real people].
+
+---
+
+## 10 · We throw out 4 of 5 links our own model proposes
+
+> Across four live runs tonight, Bridge read 189 public pages, verified 11 links and rejected 39 candidate links its own model had proposed.
+>
+> That's about 4 of every 5 thrown out. A link only survives if its quote is really on the page, both full names sit close to it, and the page names the person's company. The model proposes; code decides.
+>
+> And we show the rejects. The "rejected" number under the orbit opens the full list, with the reason for each.
+>
+> Bonus bug from the same night: our "verified" counter said 58 where there were 47 distinct links, because repeated evidence counted twice. The honesty counter can't be dishonest, so it now counts distinct facts.
+
+**Source:** `/tmp/live2-report.md`, "Three numbers for the pitch" (4 independent first attempts: pages 33+58+52+46, verified 1+3+5+2, rejected 7+16+14+2; 11 verified is 9 distinct pairs, those runs predate D43). DEVLOG "one person, one id; exact honesty counts (D43)" for 58 vs 47.
+**Image:** the honesty counter counting up during a live orbit, then the **rejected** list open. [SCREENSHOT TO TAKE]. Fallback: `dev/docs/images/restyle/after-desktop-orbit.jpg` (*mock data*, shows the counter).
+
+---
+
+## 11 · Things to talk about: places you've both been (D39)
+
+> A shared friend is the best intro. A shared place is the next best thing to talk about.
+>
+> Bridge now looks for events, schools, shows and orgs on both sides: yours, and the person you want to reach. Each one needs a quote that names the place and the person, checked against the page. Then plain code matches them, same name and same year. No model gets to decide that you "both" did something.
+>
+> On our test data: "You and Maya both took part in Creator Week 2025," with both quotes re-verified.
+>
+> It also steers research toward your world: "Following lead: Creator Week 2025 panel — mentions Toronto, like you."
+
+**Source:** DEVLOG "the orbit leans toward the user's world (D39)"; DECISIONS D39. **Mock data:** Maya and Creator Week 2025 are the synthetic fixture; no live run yet ("the weights are untuned guesses"), so don't claim it on real data unless the pinned run shows one.
+**Image:** the Things to talk about tab with the shared-place line (*mock data*), or the feed line "— mentions Toronto, like you" next to the orbit (*mock data*). [SCREENSHOT TO TAKE]
+
+---
+
+## 12 · Bridge remembers who you know (D40)
+
+> Every search used to start from zero. Tap "I know Jordan" once, and the next goal made you find Jordan again.
+>
+> Now Bridge remembers your taps. On your next goal, the moment Jordan shows up anywhere near the person you want to reach, the chip already glows: "You told Bridge you know Jordan Park (Sun Dec 6), know well."
+>
+> Two rules: it's labelled as yours, never as public evidence, and a memory never makes a path by itself. You still tap. Untap, or say "I don't know them", and it forgets.
+
+**Source:** DEVLOG "Bridge remembers who you know (D40)"; DECISIONS D40. Jordan Park is the synthetic fixture (*mock data*).
+**Image:** a second goal with the remembered chip glowing and its grey "You told Bridge" pill. [SCREENSHOT TO TAKE]. DEVLOG's idea: Text Bridge, second goal from the same phone, Jordan is number 1 before you reply.
+
+---
+
+## 13 · Text Bridge
+
+> No app, no login: text Bridge a goal.
+>
+> It asks who you are in one line, texts back a numbered list of people near the person who can say yes, you reply with the numbers of the ones you know, and the path, things to talk about, the ask and a Path Card link come back as texts.
+>
+> On our fake phone, first text to Path Card link: 43 seconds. [Real iMessage, from a real iPhone: TIME.]
+>
+> It only ever replies to you, and it never sends anything to anyone else.
+
+**Source:** DEVLOG "Text Bridge on a fake phone (#58)" and "Text Bridge over real iMessage, code half (#59)"; `/tmp/live2-report.md`, "Text Bridge" (43.3 s end to end on the sim, warm cache; a cold run is about +10 s). The real-iMessage number is a gap until #59's smoke test 3: delete the bracket rather than guess.
+**Image:** the fake phone thread at `/dev/phone`, goal to Path Card link in one screen. [SCREENSHOT TO TAKE]. Better: the 60 s screen recording from imessage-setup.md smoke test 3.
+
+---
+
+## 14 · Our linter caught the model inventing an endorsement (D38)
+
+> Our model wrote an opener that said "[Friend] thought we should connect." The friend hadn't agreed to anything yet. Another draft said "My card is here: [card link]". Another invited someone to a workshop that had happened ten days earlier.
+>
+> So messages now pass a founder's rubric, written into the prompt and checked again in code: the opener under 60 words, starting with something the person actually did; one ask; one easy out; no claimed endorsements; no placeholders; past events in the past tense.
+>
+> Before: 4 of 4 drafts failed, openers 91 to 114 words. After: 4 of 4 passed on the first try, 49 to 58 words.
+>
+> And "Your voice" now means something: a style card from your own writing. If you never open with "Hi" or sign off, neither does Bridge. Generic still does.
+
+**Source:** `/tmp/live2-report.md`, "Message quality" (the invented endorsement, "[card link]", the Nov 25 workshop on Dec 5; the friend's real name stays out); DEVLOG "messages pass a rubric; voice from a style card (D38)" (11 live calls on two fixtures); DECISIONS D38.
+**Image:** the same ask, Your voice vs Generic, side by side (DEVLOG 📸; *mock data* if taken on the fixture). [SCREENSHOT TO TAKE]
+
+---
+
 ## Final post (Sun by 3:30 PM)
 
-> 30 hours, one question: can you reach anyone through someone you already know?
+> 30 hours, one question: can a creator reach anyone through someone she already knows?
 >
-> Bridge: say a goal. It finds the person who can say yes, shows the people around them with a public source for every link, and you tap who you know. It writes the path, the things to talk about and the ask in your voice, and your friend vouches by voice on a Path Card.
+> Bridge: paste your Stan link and say a goal. It finds the person who can say yes, shows the people around them with a checked public source for every link (and the ones it threw out: across four live runs last night, 11 links verified and 39 rejected), and you tap who you know. It writes the path, something real to talk about and the ask in your voice, and your friend vouches by voice on a Path Card. The brand books a call on your Stan page. Or just text it.
 >
 > [N people at HackAI tried it; M recognised someone near their target.] [Our real intro: the ask, the vouch, the reply.]
 >
 > [60-second video]
 
-**Source:** fill the brackets from #26 and #24 only; delete a bracket rather than guess.
+**Source:** 11 verified, 39 rejected: `/tmp/live2-report.md`, "Three numbers for the pitch"; fill the other brackets from #26 and #24 only; delete a bracket rather than guess.
 **Video:** the 60-second cut in [pitch.md](pitch.md#60-second-cut).
