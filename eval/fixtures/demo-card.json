@@ -117,5 +117,37 @@
     "level": "intro",
     "hasAudio": false,
     "at": 1796484000000
+  },
+  "creator": {
+    "name": "Kay Brooks",
+    "handle": "@kaybeauty",
+    "bookingUrl": "https://stan.example/kaybeauty/call",
+    "storeUrl": "https://stan.example/kaybeauty",
+    "offers": [
+      {
+        "title": "Oily Skin Routine Course",
+        "kind": "course",
+        "price": "$49"
+      },
+      {
+        "title": "1:1 Routine Call",
+        "kind": "coaching",
+        "price": "$35"
+      }
+    ],
+    "audience": "people with oily, acne-prone skin who want a simple routine they can keep",
+    "platforms": [
+      "YouTube"
+    ],
+    "proof": [
+      {
+        "label": "Maya Lee and Jordan Park: collab (creatorweek.example)",
+        "url": "https://creatorweek.example/2025/panels"
+      },
+      {
+        "label": "Maya Lee and Jordan Park: sponsored (glowrecipe.example)",
+        "url": "https://glowrecipe.example/blog/dew-drops-creators"
+      }
+    ]
   }
 }

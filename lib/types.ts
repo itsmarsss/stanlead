@@ -134,6 +134,15 @@ export type Places = { found: Record<string, Place[]>; shared: SharedPlace[] }; 
 export type Rung = "found" | "confirmed" | "vouched" | "accepted";
 export type VouchLevel = "intro" | "mention" | "advice" | "not_now";
 
+// The media kit on a Path Card (D45): who A is and what they sell, frozen from the run at card
+// creation. Every proof item is a quote-checked edge on the path or a place A shares with D.
+export type CardCreator = {
+  name: string; handle?: string; bookingUrl?: string; storeUrl?: string;
+  offers?: Pick<Offer, "title" | "kind" | "price">[];   // at most 3, freebies last; absent with no offers
+  audience?: string; platforms?: string[];
+  proof: { label: string; url: string }[];
+};
+
 export type PublicCard = {
   id: string; rung: Rung; createdAt: number;
   a: { name: string; about: string; bookingUrl?: string };
@@ -145,6 +154,7 @@ export type PublicCard = {
   bridge: boolean;                     // true when the request had a valid token
   vouch?: { level: VouchLevel; hasAudio: boolean; at: number };
   acceptedAt?: number;
+  creator?: CardCreator;               // D45; cards made before it omit it
 };
 
 // One row of A's LinkedIn Connections.csv, parsed in the browser (#31). The email column never
