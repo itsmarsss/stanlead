@@ -67,6 +67,8 @@ pre { margin: 6px 0 0; font-family: var(--mono); font-size: 11px; white-space: p
 .log li.nudge { border-color: var(--accent); background: var(--accent-soft); border-radius: 0 8px 8px 0; }
 .log li.done, .log li.error { border-color: var(--warn); }
 .log .kind { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); display: block; }
+.toggle { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.toggle input { accent-color: var(--accent); width: 18px; height: 18px; margin-top: 2px; flex: none; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 [hidden] { display: none !important; }
 @media (prefers-reduced-motion: no-preference) { .btn, .seg button { transition: background-color .15s, border-color .15s; } }

@@ -1,8 +1,8 @@
 // The Save popup. Opening it (toolbar click or Alt+Shift+S) grants activeTab for this tab only;
 // it reads the page once and sends nothing until the user presses Save.
-import type { PageRead } from "./extract";
-import { listPeople, savePerson } from "./api";
-import { buildSaveBody, saveBlocker, type Choice, type SaveForm } from "./payload";
+import type { MutualCard, PageRead } from "./extract";
+import { listPeople, savePerson, type CrmPerson } from "./api";
+import { buildMutualsBody, buildSaveBody, matchSaved, mutualsBlocker, mutualsLine, saveBlocker, type Choice, type SaveForm, type SavedPick } from "./payload";
 import { ensureAccess, loadSettings, type Settings } from "./settings";
 import { $ } from "./dom";
 
@@ -98,7 +98,8 @@ async function readActiveTab(): Promise<void> {
     });
     if (!res?.result) throw new Error("no result");
     read = res.result;
-    fill(read);
+    if (read.kind === "mutuals-list") await fillMutuals(read);
+    else fill(read);
   } catch {
     status.textContent = "Couldn't read this page. Chrome blocks extensions on some pages (the Web Store, other extensions).";
   }
@@ -128,6 +129,81 @@ form.addEventListener("submit", async e => {
   } catch (err) {
     blocker.textContent = `Couldn't save: ${(err as Error).message}. Is StanLead running at ${settings.base}?`;
     save.disabled = false; save.textContent = "Save";
+  }
+});
+
+// ---- LinkedIn's mutual-connections list (D52): save every visible card as a mutual ----
+
+const mform = $<HTMLFormElement>("mform"), ofSelect = $<HTMLSelectElement>("mutuals-of"), msave = $<HTMLButtonElement>("msave");
+let saved: CrmPerson[] = [];
+
+function pickOf(): SavedPick | null {
+  const p = saved.find(x => x.personKey === ofSelect.value);
+  const url = p?.urls.find(u => /^https?:/.test(u));
+  return p && url ? { personKey: p.personKey, name: p.name, url } : null;
+}
+function checkedCards(): MutualCard[] {
+  const cards = read?.mutualCards ?? [];
+  return Array.from(document.querySelectorAll<HTMLInputElement>("#mcards input:checked")).map(i => cards[Number(i.value)]).filter(Boolean);
+}
+function refreshMutuals(): void {
+  const of = pickOf(), cards = checkedCards();
+  $("mpreview").textContent = of ? JSON.stringify(buildMutualsBody(settings.owner, of, cards), null, 2) : "";
+  $("mline").textContent = of ? mutualsLine(cards.length, of.name) : `${cards.length} people on this page`;
+  const why = mutualsBlocker(settings.owner, of, cards);
+  $("mblocker").textContent = why ?? "";
+  msave.disabled = !!why;
+}
+
+async function fillMutuals(r: PageRead): Promise<void> {
+  const cards = r.mutualCards ?? [];
+  if (!cards.length) { status.textContent = "No people visible on this list yet. Scroll it into view and try again."; return; }
+  status.textContent = "Reading your saved people…";
+  try {
+    if (!settings.owner) throw new Error("Set your StanLead link in Options first.");
+    saved = (await listPeople(settings.base, settings.owner)).sort((a, b) => Number(b.lastSeen) - Number(a.lastSeen)).slice(0, 30);
+  } catch (err) {
+    status.textContent = `Couldn't load your saved people: ${(err as Error).message}`;
+    return;
+  }
+  const match = matchSaved(saved, r.mutualsOf);
+  const placeholder = new Option("Pick from your recent saves", "");
+  ofSelect.replaceChildren(placeholder, ...saved.map(p => new Option(p.org ? `${p.name} · ${p.org}` : p.name, p.personKey)));
+  ofSelect.value = match?.personKey ?? "";
+  $("mutuals-of-help").textContent = !r.mutualsOf ? "The page doesn't say whose connections these are. Pick from your recent saves."
+    : match ? `From the page: ${r.mutualsOf}.`
+    : `The page says ${r.mutualsOf}, who isn't in your StanLead yet. Save their profile first, or pick someone.`;
+  $("mcards").replaceChildren(...cards.map((c, i) => {
+    const label = document.createElement("label");
+    const input = document.createElement("input");
+    input.type = "checkbox"; input.value = String(i); input.checked = true;
+    label.append(input, document.createTextNode(c.headline ? `${c.name} · ${c.headline}` : c.name));
+    return label;
+  }));
+  $("mcards-legend").textContent = `People on this page (${cards.length})`;
+  status.textContent = "Read from LinkedIn's mutual connections list. Only the people shown on this page.";
+  mform.hidden = false;
+  refreshMutuals();
+  ofSelect.focus();
+}
+
+mform.addEventListener("change", refreshMutuals);
+mform.addEventListener("submit", async e => {
+  e.preventDefault();
+  const of = pickOf(), cards = checkedCards();
+  if (mutualsBlocker(settings.owner, of, cards) || !of) return;
+  if (!(await ensureAccess(settings.base))) { $("mblocker").textContent = `Chrome needs access to ${settings.base} to save.`; return; }
+  msave.disabled = true; msave.textContent = "Saving…";
+  try {
+    const res = await savePerson(settings.base, buildMutualsBody(settings.owner, of, cards));
+    if (!res.ok) throw new Error("not saved");
+    $("done-text").textContent = `Saved ${cards.length} mutual${cards.length === 1 ? "" : "s"} of ${of.name}. Next page of the list, then Save again.`;
+    $<HTMLAnchorElement>("people-link").href = `${settings.base}/dev/lab#people`;
+    mform.hidden = true; status.hidden = true; $("done").hidden = false;
+    $("people-link").focus();
+  } catch (err) {
+    $("mblocker").textContent = `Couldn't save: ${(err as Error).message}. Is StanLead running at ${settings.base}?`;
+    msave.disabled = false; msave.textContent = "Save mutuals";
   }
 });
 

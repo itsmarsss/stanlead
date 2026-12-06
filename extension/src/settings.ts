@@ -1,3 +1,5 @@
+import type { SiteAllow } from "./scout-plan";
+
 // Two settings, kept in chrome.storage.sync: the StanLead base URL and the owner link.
 export const DEFAULT_BASE = "http://localhost:3000";
 
@@ -30,4 +32,45 @@ export async function ensureAccess(base: string): Promise<boolean> {
   const origins = [base + "/*"];
   if (await chrome.permissions.contains({ origins })) return true;
   return chrome.permissions.request({ origins });
+}
+
+// ---- Opt-in helpers (D52): Scout on blocked sites, the LinkedIn Save button ----
+
+export interface Helpers {
+  scoutAllow: SiteAllow;
+  liButton: boolean;
+  /** Which warnings the user has already confirmed (shown once each). */
+  warned: Record<string, boolean>;
+}
+
+const obj = (v: unknown) => (v && typeof v === "object" ? v as Record<string, boolean> : {});
+
+export async function loadHelpers(): Promise<Helpers> {
+  const s = await chrome.storage.sync.get(["scoutAllow", "liButton", "warned"]);
+  return { scoutAllow: obj(s.scoutAllow), liButton: s.liButton === true, warned: obj(s.warned) };
+}
+
+export async function saveHelpers(h: Helpers): Promise<void> {
+  await chrome.storage.sync.set({ scoutAllow: h.scoutAllow, liButton: h.liButton, warned: h.warned });
+}
+
+export const LI_SCRIPT_ID = "stanlead-linkedin-save";
+export const LI_ORIGIN = "https://www.linkedin.com/*";
+
+/** Asks for linkedin.com and registers the Save button on /in/ profiles. Call from a click. */
+export async function enableLiButton(): Promise<boolean> {
+  if (!(await chrome.permissions.request({ origins: [LI_ORIGIN] }))) return false;
+  const had = await chrome.scripting.getRegisteredContentScripts({ ids: [LI_SCRIPT_ID] });
+  if (!had.length) {
+    await chrome.scripting.registerContentScripts([{
+      id: LI_SCRIPT_ID, matches: ["https://www.linkedin.com/in/*"], js: ["li-button.js"], runAt: "document_idle", persistAcrossSessions: true,
+    }]);
+  }
+  return true;
+}
+
+/** Unregisters the button and gives linkedin.com access back. */
+export async function disableLiButton(): Promise<void> {
+  try { await chrome.scripting.unregisterContentScripts({ ids: [LI_SCRIPT_ID] }); } catch { /* wasn't registered */ }
+  try { await chrome.permissions.remove({ origins: [LI_ORIGIN] }); } catch { /* not granted */ }
 }

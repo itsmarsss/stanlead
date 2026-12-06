@@ -1,23 +1,54 @@
 {
   "manifest_version": 3,
   "name": "StanLead",
-  "version": "0.1.0",
-  "description": "Save the person on this page to your StanLead network. Reads the page only when you click.",
-  "permissions": ["activeTab", "storage", "sidePanel", "scripting"],
-  "host_permissions": ["http://localhost:3000/*"],
-  "optional_host_permissions": ["https://*/*"],
+  "version": "0.2.0",
+  "description": "Save the person on this page to your StanLead network, and refresh your saved people from their public pages. Reads a page only when you ask.",
+  "permissions": [
+    "activeTab",
+    "storage",
+    "sidePanel",
+    "scripting"
+  ],
+  "optional_permissions": [
+    "tabs",
+    "tabGroups"
+  ],
+  "host_permissions": [
+    "http://localhost:3000/*"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "action": {
     "default_title": "Save to StanLead (Alt+Shift+S)",
     "default_popup": "popup.html",
-    "default_icon": { "16": "icon-16.png", "32": "icon-32.png", "48": "icon-48.png", "128": "icon-128.png" }
+    "default_icon": {
+      "16": "icon-16.png",
+      "32": "icon-32.png",
+      "48": "icon-48.png",
+      "128": "icon-128.png"
+    }
   },
   "commands": {
     "_execute_action": {
-      "suggested_key": { "default": "Alt+Shift+S" },
+      "suggested_key": {
+        "default": "Alt+Shift+S"
+      },
       "description": "Save the person on this page to StanLead"
     }
   },
-  "side_panel": { "default_path": "sidepanel.html" },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
   "options_page": "options.html",
-  "icons": { "16": "icon-16.png", "32": "icon-32.png", "48": "icon-48.png", "128": "icon-128.png" }
+  "icons": {
+    "16": "icon-16.png",
+    "32": "icon-32.png",
+    "48": "icon-48.png",
+    "128": "icon-128.png"
+  }
 }

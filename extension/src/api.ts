@@ -3,9 +3,12 @@
 
 export type Closeness = 1 | 2 | 3 | null;
 
+/** A mutual: a name from a profile's mutuals line, or a card from LinkedIn's mutual-connections list. */
+export type MutualOut = string | { name: string; headline?: string; url?: string };
+
 export interface SaveBody {
   owner: string;
-  person: { name: string; headline?: string; org?: string; url: string; handles?: string[]; mutuals?: string[] };
+  person: { name: string; headline?: string; org?: string; url: string; handles?: string[]; mutuals?: MutualOut[] };
   closeness?: Closeness;
   wantToMeet?: boolean;
   note?: string;
@@ -17,10 +20,14 @@ export interface SaveResult { ok: boolean; personKey: string; merged: boolean }
 export interface CrmPerson {
   personKey: string; name: string; org?: string; headline?: string; closeness?: number | null;
   wantToMeet: boolean; note?: string; tags: string[]; source: string; urls: string[]; handles: string[];
-  lastSeen: string; evidence: unknown[]; nudges: unknown[];
+  lastSeen: number; evidence: unknown[]; nudges: unknown[];
 }
 
 export type ScoutEvent = { event: string; data: unknown };
+
+export class HttpError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
 
 async function errorText(res: Response): Promise<string> {
   try {
@@ -91,4 +98,16 @@ export async function runScout(base: string, owner: string, onEvent: (e: ScoutEv
     feed(dec.decode(value, { stream: true }));
   }
   feed("\n\n");
+}
+
+export interface IngestBody { owner: string; personKey: string; url: string; title: string; text: string; links?: string[] }
+export interface IngestReply { updated: boolean; changes: string[]; nudges: { kind: string; text: string; url: string }[]; skipped?: string }
+
+/** Browser Scout: one page's visible text, for StanLead's per-page Scout step (D52). */
+export async function ingestPage(base: string, body: IngestBody, signal?: AbortSignal): Promise<IngestReply> {
+  const res = await fetch(`${base}/api/crm/ingest`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal,
+  });
+  if (!res.ok) throw new HttpError(await errorText(res), res.status);
+  return res.json();
 }
