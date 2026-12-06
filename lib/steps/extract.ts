@@ -6,16 +6,16 @@ import { fetchPage } from "../fetchPage";
 import { linkedInEvidenceText, parseLinkedInTitle } from "../linkedin";
 import { llm } from "../llm";
 import { attachPhoto } from "../photos";
-import { normHandle, normName, normOrg } from "../people";
+import { normHandle, normName, normOrg, splitName } from "../people";
 import { placeIsTheirs, placeKey, placeOnPage, samePlace, sharedPlaces, toPlaceType } from "../places";
-import { orbitPrompt, toRelation, type OrbitOut } from "../prompts/orbit";
+import { DIRECTED, orbitPrompt, toDirection, toRelation, type OrbitOut } from "../prompts/orbit";
 import type { Queue } from "../queue";
 import type { RunHandle } from "../registry";
-import { canonicalEdge, edgeKey } from "../graph";
+import { canonicalEdge, edgeKey, edgeUrlKey, edgeUrls, mirrorKey } from "../graph";
 import { edgeConfidence } from "../score";
 import { canonicalUrl } from "../search";
-import type { AuthorMatch, Edge, Page, Person, Place, Ring } from "../types";
-import { acceptEdge, findName, isTeamPage, norm, orgEvidenceOk, pageAuthorMatch, pageNamesOrg, tok, verifyQuote, type NameRef } from "../verify";
+import type { AuthorMatch, Edge, Page, Person, Place, Relation, Ring } from "../types";
+import { acceptEdge, escapeRe, findName, isTeamPage, norm, orgEvidenceOk, pageAuthorMatch, pageNamesOrg, tok, verifyQuote, type NameRef } from "../verify";
 import { addMention, edgeId, hasFullName, isA, reject, soft } from "./shared";
 import type { StepCtx } from "./types";
 
@@ -286,8 +286,7 @@ function onLinked(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, foundVia
     // D42 follow-up: A's own post naming D ("I was on Maya Lee's show") is A speaking.
     const byA = ok.ok ? null : byOther(page, p.quote, a, fRef);
     if (!ok.ok && !byA) { reject(ctx, { url: page.url, from: focal.id, to: "a", quote: p.quote, reason: ok.reason }); return; }
-    const edge = byA ? storeEdge(ctx, "a", focal.id, p.relation, page, p.quote, foundVia, byA)
-      : storeEdge(ctx, focal.id, "a", p.relation, page, p.quote, foundVia, ok.ok ? ok.authorMatch : undefined);
+    const edge = storeLink(ctx, focal, "a", p, page, foundVia, byA, ok.ok ? ok.authorMatch : undefined);
     if (edge) { ctx.snap.aLinked[focal.id] ??= edge.id; suggestFor(ctx, focal.id); }
     return;
   }
@@ -312,8 +311,7 @@ function onLinked(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, foundVia
   // The eval re-derives the author from the stored person, so the stored person must reproduce it.
   const byP = tentative ? byOther(page, p.quote, ctx.snap.people[pid], fRef, name) : null;
   if (failed && !byP) { reject(ctx, { url: page.url, from: focal.id, to: name, quote: p.quote, reason: failed }); return; }
-  const edge = byP ? storeEdge(ctx, pid, focal.id, p.relation, page, p.quote, foundVia, byP)
-    : storeEdge(ctx, focal.id, pid, p.relation, page, p.quote, foundVia, ok.ok ? ok.authorMatch : undefined);
+  const edge = storeLink(ctx, focal, pid, p, page, foundVia, byP, ok.ok ? ok.authorMatch : undefined);
   if (!edge) return;
   // Before person.near goes out, so the chip arrives with its photo (#27).
   attachPhoto(ctx.snap.people[pid], page, name);
@@ -375,27 +373,75 @@ function refOfPerson(ctx: StepCtx, pid: string, mention: NameRef): NameRef {
   return p ? { name: mention.name, aliases: [...mention.aliases, p.name, ...p.aliases, ...p.handles] } : mention;
 }
 
+/**
+ * Which end an edge starts from. A directional relation (hosted, invested_in, …) follows the
+ * orbit model's `direction` when it gave one (05 § Step 4 → Direction); otherwise, and for every
+ * other relation, the author of the page comes first (D42), else the focal person.
+ */
+export function orient(focalId: string, pid: string, relation: string, direction: string | null | undefined, byOtherAuthor: boolean): [string, string] {
+  const d = DIRECTED.includes(toRelation(relation)) ? toDirection(direction) : undefined;
+  if (d) return d === "other_to_focal" ? [pid, focalId] : [focalId, pid];
+  return byOtherAuthor ? [pid, focalId] : [focalId, pid];
+}
+
+// One link from this page between the focal person and `pid`, oriented and stored.
+function storeLink(ctx: StepCtx, focal: Focal, pid: string, p: Extracted, page: Page, foundVia: string[], byOtherAuthor: AuthorMatch | null, focalAuthor?: AuthorMatch): Edge | undefined {
+  const [from, to] = orient(focal.id, pid, p.relation, p.direction, !!byOtherAuthor);
+  const speaker = byOtherAuthor ? pid : focalAuthor ? focal.id : undefined;
+  return storeEdge(ctx, from, to, p.relation, page, p.quote, foundVia, { authorMatch: byOtherAuthor ?? focalAuthor, focalId: focal.id, speaker });
+}
+
+const refById = (ctx: StepCtx, id: string): NameRef => {
+  const p = ctx.snap.people[id];
+  return p ? { name: p.name, aliases: [...p.aliases, ...p.handles] } : { name: id, aliases: [] };
+};
+
+/**
+ * hosted / guest_of as stored: hosted(host → guest). The quote decides when it says who hosts
+ * (hostOf); otherwise the oriented edge, with guest_of turned into hosted (canonicalEdge, D43).
+ */
+export function directedEdge(quote: string, e: { from: string; to: string; relation: Relation }, from: NameRef, to: NameRef, speaker?: "a" | "b") {
+  if (e.relation !== "hosted" && e.relation !== "guest_of") return canonicalEdge(e);
+  const h = hostOf(quote, from, to, speaker);
+  if (h === "unknown") return canonicalEdge(e);
+  return h === "a" ? { from: e.from, to: e.to, relation: "hosted" as const } : { from: e.to, to: e.from, relation: "hosted" as const };
+}
+
 // One record per link (05 § People index → Edge dedupe): the same quote under www. and not, or
 // as guest_of one way and hosted the other, is a repeat. A repeat with higher confidence
-// replaces the stored fields in place (the id other records point at stays); either way it
-// returns undefined, so no second person.near or edge.added goes out.
-function storeEdge(ctx: StepCtx, from: string, to: string, relation: string, page: Page, quote: string, foundVia: string[], authorMatch?: AuthorMatch): Edge | undefined {
-  const id = edgeId(from, to, page.url, quote);
-  if (ctx.snap.edges.some(e => e.id === id)) return undefined;
+// replaces the stored fields in place (the id other records point at stays); the same quote for
+// the same pair on a mirror host only adds that url to `alsoAt`. Either way it returns
+// undefined, so no second person.near or edge.added goes out.
+type StoreOpts = { authorMatch?: AuthorMatch; focalId: string; speaker?: string };
+
+function storeEdge(ctx: StepCtx, from: string, to: string, relation: string, page: Page, quote: string, foundVia: string[], o: StoreOpts): Edge | undefined {
   const rel = toRelation(relation);
+  const speaker = o.speaker === from ? "a" as const : o.speaker === to ? "b" as const : undefined;
+  const dir = directedEdge(quote, { from, to, relation: rel }, refById(ctx, from), refById(ctx, to), speaker);
+  const id = edgeId(dir.from, dir.to, page.url, quote);
+  if (ctx.snap.edges.some(e => e.id === id)) return undefined;
+  const other = from === o.focalId ? to : from;
+  const display = displayQuoteFor(quote, page.text, refById(ctx, other), refById(ctx, o.focalId));
   const edge: Edge = {
-    id, ...canonicalEdge({ from, to, relation: rel }),
+    id, ...dir,
     evidenceUrl: page.url, evidenceQuote: quote.trim(),
     evidenceVia: page.via === "snippet" ? "snippet" : "page",
     pageDate: page.date,
     confidence: Math.round(edgeConfidence(rel, page.date) * 1000) / 1000,
     foundVia: [...foundVia],
-    ...(authorMatch ? { authorMatch } : {}),
+    ...(o.authorMatch ? { authorMatch: o.authorMatch } : {}),
+    ...(display && display !== quote.trim() ? { displayQuote: display } : {}),
   };
   const key = edgeKey(edge);
   const have = ctx.snap.edges.find(e => edgeKey(e) === key);
   if (have) {
     if (edge.confidence > have.confidence) Object.assign(have, { ...edge, id: have.id, foundVia: [...new Set([...have.foundVia, ...foundVia])] });
+    return undefined;
+  }
+  const mirror = ctx.snap.edges.find(e => mirrorKey(e) === mirrorKey(edge));
+  if (mirror) {
+    if (!edgeUrls(mirror).some(u => edgeUrlKey(u) === edgeUrlKey(page.url))) mirror.alsoAt = [...(mirror.alsoAt ?? []), page.url];
+    mirror.foundVia = [...new Set([...mirror.foundVia, ...foundVia])];
     return undefined;
   }
   ctx.snap.edges.push(edge);
@@ -448,4 +494,158 @@ export function suggestFor(ctx: StepCtx, pid: string) {
     list.push({ dId, edgeId: edgeIdForA });
     ctx.run.emit({ type: "person.suggested", personId: pid, dId, edgeId: edgeIdForA, ...(edge ? { edge } : {}) });
   }
+}
+
+// ---- Direction and receipts (D43 follow-up 2) ----
+
+type Span = { at: number; end: number };
+
+// Where the quote names this person: a full form first (name, alias, first + last, honorific
+// and credentials stripped); only if none, a first or last name of 3+ letters ("Ale with Glen
+// Schofield"). Positions are in norm(quote). Direction only: verification never uses this.
+function nameSpan(q: string, who: NameRef): Span | null {
+  const parts = norm(splitName(who.name).name).split(" ").filter(Boolean);
+  const full = [who.name, splitName(who.name).name, ...who.aliases].map(n => norm(n)).filter(n => n.includes(" "));
+  if (parts.length > 2) full.push(`${parts[0]} ${parts.at(-1)}`);
+  const loose = parts.length >= 2 ? [parts[0], parts.at(-1)!].filter(w => w.length >= 3) : [];
+  for (const forms of [full, loose]) {
+    let best: Span | null = null;
+    for (const v of forms) {
+      const m = new RegExp(`(^|[^a-z0-9@])${escapeRe(v)}(?=[^a-z0-9]|$)`).exec(q);
+      if (m && (!best || m.index < best.at)) best = { at: m.index + m[1].length, end: m.index + m[0].length };
+    }
+    if (best) return best;
+  }
+  return null;
+}
+
+// The label right before or after a name: "your host, Eitan Koter", "hosted by X", "X, host of",
+// "on X's show", "X's guest"; or "my guest X", "X joins us".
+const HOST_BEFORE = /(?:\bhost(?:ed by)?|\b(?:interviewed|presented|moderated|welcomed) by)[\s,:-]*(?:is\s+)?$/;
+const HOST_AFTER = /^(?:,?\s*(?:the |your |our )?(?:co-?)?host\b|'s\s+(?:[\w-]+\s+){0,3}?(?:show|podcast|guest|channel|program|programme|livestream)\b)/;
+const GUEST_BEFORE = /\bguests?[\s,:-]*(?:is\s+|today\s+is\s+)?$/;
+const GUEST_AFTER = /^(?:,?\s*(?:my |our |the |a |this week's |today's )?(?:special )?guest\b|\s+(?:joins|joined|is joining) (?:us|me)\b|\s+(?:was|is) (?:a |our |my |the )?guest\b)/;
+// Between two names: "Y was interviewed by X", "Y, a guest on X's show", "Y joins X" (the second
+// hosts); "X sits down with Y", "X welcomes Y", "X dives deep into … Y", "X is joined by Y" (the first).
+const SECOND_HOSTS = /\b(?:hosted|interviewed|welcomed|invited|presented|moderated) by\b|\bguests? (?:of|on)\b|\b(?:appears?|appeared|was|is|comes?|came) on\b|\b(?:joins|joined)\s*$/;
+const FIRST_HOSTS = /\b(?:sits?|sat) down with\b|\b(?:talks?|talked|chats?|chatted|speaks?|spoke|catches up|caught up)\s+(?:with|to)\b|\b(?:welcomes?|welcomed|interviews?|interviewed|hosts?|hosted|invites?|invited|meets?|is joined by|was joined by|spends?|spent|dives? (?:deep )?into|digs? into)\b/;
+// A first-person quote: "Thank you to Jane Roe for having me on" (the named person hosts);
+// "I spent some time with … Davide Pinto", "my guest", "we meet Nina Freeman" (the speaker hosts).
+const FIRST_PERSON_WORD = /(?:^|[^a-z'])(?:i|me|my|we|i'm|i've|we're)(?=[^a-z']|$)/;
+const SPEAKER_GUEST = /\bhaving me\b|\bhad me\b|\binvited me\b|\bhosting me\b|\bguest (?:of|on)\b|\bi (?:was|am) (?:on|a guest)\b|\bmy (?:episode|interview|appearance) (?:on|with)\b/;
+const SPEAKER_HOSTS = /\b(?:i|we)\s+(?:[\w']+\s+){0,2}?(?:invited|welcomed?|interviewed|hosted|hosting|sat down with|sit down with|spent (?:some )?time with|spoke with|talked (?:with|to)|chatted with|meet|met)\b|\bto (?:welcome|host)\b|\bwelcom(?:e|ed|ing) (?:my|our)\b|\bmy (?:special )?guests?\b|\bjoined me\b|\bjoining (?:me|us)\b|\bon my (?:show|podcast|channel)\b/;
+const MAX_BETWEEN = 160;
+
+/**
+ * Who hosts, read from the quote alone (D43 follow-up 2): "a", "b", or "unknown". The orbit
+ * model's relation is about the focal person and was often turned around (live round 4: 6 of 8
+ * hosted edges backwards), so a quote that says who hosts settles it. `speaker` is whoever a
+ * first-person quote is by, when known (the page's author); otherwise the one of the two the
+ * quote doesn't name.
+ */
+export function hostOf(quote: string, a: NameRef, b: NameRef, speaker?: "a" | "b"): "a" | "b" | "unknown" {
+  const q = norm(quote).replace(/[“”"]/g, " ").replace(/\s+/g, " ");
+  const ma = nameSpan(q, a), mb = nameSpan(q, b);
+  const other = (x: "a" | "b") => (x === "a" ? "b" : "a");
+
+  // A label beside a name.
+  const host = new Set<"a" | "b">(), guest = new Set<"a" | "b">();
+  for (const [who, m] of [["a", ma], ["b", mb]] as const) {
+    if (!m) continue;
+    const before = q.slice(Math.max(0, m.at - 40), m.at), after = q.slice(m.end, m.end + 60);
+    if (HOST_BEFORE.test(before) || HOST_AFTER.test(after)) host.add(who);
+    if (GUEST_BEFORE.test(before) || GUEST_AFTER.test(after)) guest.add(who);
+  }
+  const hosts = new Set([...host, ...[...guest].map(other)].filter(x => !(host.has(x) && guest.has(x))));
+  if (hosts.size === 1) return [...hosts][0];
+
+  // A verb between the two names.
+  if (ma && mb) {
+    const [first, second]: ["a" | "b", "a" | "b"] = ma.at < mb.at ? ["a", "b"] : ["b", "a"];
+    const [s1, s2] = first === "a" ? [ma, mb] : [mb, ma];
+    const between = q.slice(s1.end, s2.at);
+    if (between.length <= MAX_BETWEEN) {
+      if (SECOND_HOSTS.test(between)) return second;
+      if (FIRST_HOSTS.test(between)) return first;
+      // A caption that opens the quote: "Ale with Glen Schofield, creator of Dead Space."
+      if (s1.at <= 1 && /^\s*with\s*$/.test(between)) return first;
+    }
+  }
+
+  // A first-person quote: the speaker is given, or is the one the quote doesn't name.
+  if (FIRST_PERSON_WORD.test(q)) {
+    const spk = speaker ?? (ma && !mb ? "b" : mb && !ma ? "a" : undefined);
+    if (spk) {
+      if (SPEAKER_GUEST.test(q)) return other(spk);
+      if (SPEAKER_HOSTS.test(q)) return spk;
+    }
+  }
+  return "unknown";
+}
+
+const DISPLAY_MAX = 320;
+// "Dr." / "St." / an initial is not a sentence end.
+const ABBREV = /(?:^|[^a-z])(?:dr|mr|mrs|ms|mx|prof|st|jr|sr|vs|etc|inc|ltd|co|no|fig|e\.g|i\.e|[a-z])\.$/i;
+
+// Sentence spans of the page text, original characters, split at . ! ? (plus closing quotes) or a newline.
+function sentenceSpans(text: string): Span[] {
+  const out: Span[] = [];
+  let start = 0;
+  const push = (end: number) => {
+    const raw = text.slice(start, end);
+    const lead = raw.length - raw.trimStart().length, trail = raw.length - raw.trimEnd().length;
+    if (raw.trim()) out.push({ at: start + lead, end: end - trail });
+    start = end;
+  };
+  for (const m of text.matchAll(/[.!?]+["'”’)\]]*(?=\s)|\n+/g)) {
+    if (m[0][0] !== "\n" && ABBREV.test(text.slice(Math.max(start, m.index! - 6), m.index! + 1))) continue;
+    push(m.index! + m[0].length);
+  }
+  push(text.length);
+  return out;
+}
+
+// The quote's place in the original text: exact, or ignoring case and runs of whitespace.
+function locate(quote: string, text: string): Span | null {
+  const q = quote.trim();
+  const at = text.indexOf(q);
+  if (at >= 0) return { at, end: at + q.length };
+  const m = new RegExp(q.split(/\s+/).map(escapeRe).join("\\s+"), "i").exec(text);
+  return m ? { at: m.index, end: m.index + m[0].length } : null;
+}
+
+/** The quote cut back to its last whole word, with "…", when the page shows it was cut mid-word; else null. */
+export function trimCut(quote: string, text: string): string | null {
+  const q = quote.trim();
+  const at = locate(q, text);
+  if (!at || !/[\p{L}\p{N}]$/u.test(q) || !/^[\p{L}\p{N}]/u.test(text.slice(at.end))) return null;
+  const cut = q.replace(/\s*\S+$/, "").replace(/[\s,;:–—-]+$/, "");
+  return cut ? `${cut}…` : null;
+}
+
+/**
+ * What a receipt shows for an edge whose quote doesn't name `other` in full or was cut mid-word
+ * (live round 4: "“HPV has the incredible ability to integrate itself into a human’s ch"). The
+ * shortest run of whole sentences on the page that starts or ends at the quote's sentence, holds
+ * both names, stays within 600 characters of the quote and is at most 320 characters; failing
+ * that, the quote trimmed to a word boundary. Null when the quote is fine as it is. Display
+ * only: evidenceQuote, the text verifyQuote checked, is never changed.
+ */
+export function displayQuoteFor(quote: string, text: string, other: NameRef, focal: NameRef): string | null {
+  const named = (s: string, who: NameRef) => findName(who.name, who.aliases, s) >= 0;
+  const cut = trimCut(quote, text);
+  if (named(quote, other)) return cut;
+  const at = locate(quote, text);
+  const spans = at ? sentenceSpans(text) : [];
+  const i = spans.findIndex(s => s.at <= at!.at && at!.at < Math.max(s.end, s.at + 1));
+  let best: string | null = null;
+  for (let j = i; i >= 0 && j >= Math.max(0, i - 3); j--) {
+    for (let k = i; k < Math.min(spans.length, i + 4); k++) {
+      if (at!.at - spans[j].at > NEAR || spans[k].end - at!.at > NEAR) continue;
+      const run = text.slice(spans[j].at, spans[k].end).replace(/\s+/g, " ").trim();
+      if (run.length > DISPLAY_MAX || (best && run.length >= best.length)) continue;
+      if (named(run, other) && named(run, focal)) best = run;
+    }
+  }
+  return best ?? cut;
 }
