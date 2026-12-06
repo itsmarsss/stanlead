@@ -15,6 +15,13 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: why places and author matches gave nothing live (D39, D42 follow-ups)
+**Did:** reproduced live3's zero `place.shared` and zero `authorMatch` on the real pages (4 fetched, 6 orbit calls). Author matches: Kit's "Name / date" byline is read, a Medium/Kit/Substack/Beehiiv subdomain or personal domain spelled from the full name is a handle, and either end of a link may be the page's author (edge stored from the author). Places: the prompt no longer demands one sentence naming both the place and the person, a first-person place under the person's own byline is theirs, and a year may sit just outside the quote.
+**Numbers:** A had 0 places in all 9 runs (64 of 65 A-side pages were namesakes, 1 a store front page). Old prompt: 0 places on 3 real pages. New prompt: 3 (newsletter), 3 (thepartyisfull.com), 1 (Wolf's Medium post); 6 of 7 pass `placeOnPage` (EA, two letters, is refused) and 5 have an owner. Mike Arnone's newsletter: 2 edges `names_far_from_quote` → 2 `byline` edges; Wolf's Medium post and site: 2 rejected → 2 `handle` edges.
+**Broke / learned:** two live misses are names, not D42: the target "Mike Arone" (his newsletter says Arnone) and "Alessandro Penno" vs `Ale "Gengis" Penno` on Zachary's post. Personas with no public pages will never share a place.
+
+---
+
 ## Sun Dec 6 — Mars + Claude: the outreach says what the creator sells (D44 follow-up)
 **Did:** the messages prompt now gets A's Stan Store offers (at most 3) and audience: the opener and the forward may introduce the creator with one offer and who it's for when it fits D's work; never a pitch, a link or a price; the ask to B skips it when B knows A well (closeness 3). The linter checks it in code (`offer_unknown`, `offer_count`, `offer_price`, `offer_to_b`) inside the same one-regeneration flow. The earn-a-link prompt gets the offers too. New blocking eval check `Offers named are A's offers`.
 **Numbers:** 6 live strong calls on Kay's fixture (routine course $49, routine call $35, "people with acne-prone skin"). Before: Kay is "I review skincare for oily skin on YouTube" everywhere. After: the opener and forward add "run a 4-week oily-skin routine course for people with acne-prone skin", no price, no second offer; Jordan's ask (closeness 3) leaves it out; Sam's ask (closeness 2) mentions it once; one earn-a-link step ties the course to Maya's creator fund. 0 offer lint issues on all three live drafts. 688 → 702 tests; offline eval PASS.
