@@ -3,7 +3,8 @@ import { SPEC_REPLY } from "../../eval/fixtures/research/world";
 import { isFatal } from "../llm";
 import { makeTestCtx } from "../testing/ctx";
 import { fakeNet, resetNet, stubKeys } from "../testing/fakeNet";
-import { cleanOrg, cleanSpec, cleanTies, spec, templateSpec } from "./2-spec";
+import { setFetchForTests, timeoutSignal } from "../http";
+import { cleanOrg, cleanSpec, cleanTies, spec, STRONG_MS, templateSpec } from "./2-spec";
 
 beforeEach(() => stubKeys());
 afterEach(() => resetNet());
@@ -82,6 +83,28 @@ describe("step 2 · spec", () => {
     await spec.run(ctx);
     expect(ctx.snap.spec).toEqual(templateSpec({ intent: "get on a cooking podcast", domain: "", constraints: [] }));
     expect(ctx.snap.spec!.queries).toEqual(["get on a cooking podcast partnerships manager", "get on a cooking podcast team"]);
+    expect(events.some(e => e.type === "spec.ready")).toBe(true);
+  });
+
+  it("caps a slow strong call so the fast retry still answers inside the step's 12 s", async () => {
+    // The strong model hangs until aborted; the fast one answers at once.
+    setFetchForTests(async (input, init) => {
+      const body = JSON.parse(String(init?.body)) as { model: string };
+      if (body.model === "test/strong") {
+        await new Promise((_r, rej) => init?.signal?.addEventListener("abort", () => rej(new DOMException("aborted", "AbortError"))));
+      }
+      return Response.json({ id: "g", object: "chat.completion", created: 1, model: body.model,
+        choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: JSON.stringify(SPEC_REPLY) } }],
+        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } });
+    });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const { ctx, events } = makeTestCtx({}, { step: "spec", signal: timeoutSignal(spec.timeoutMs) });
+    const p = spec.run(ctx);
+    await vi.advanceTimersByTimeAsync(STRONG_MS + 100);
+    await p;
+    vi.useRealTimers();
+    expect(STRONG_MS).toBeLessThan(spec.timeoutMs - 3_000);
+    expect(ctx.snap.spec!.roles).toEqual(SPEC_REPLY.roles);
     expect(events.some(e => e.type === "spec.ready")).toBe(true);
   });
 

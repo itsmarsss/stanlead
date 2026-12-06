@@ -253,6 +253,7 @@ export function reducer(s: UIState, a: Action): UIState {
                                           people: { ...n.people, [e.target.person.id]: e.target.person },
                                           focusD: n.focusD ?? e.target.person.id };
         case "person.near":      return addNear(n, e);
+        case "edge.added":       return { ...n, edges: { ...n.edges, [e.edge.id]: e.edge } };
         case "person.suggested": return { ...n, suggested: addSuggestion(n.suggested, e),
                                           edges: e.edge ? { ...n.edges, [e.edge.id]: e.edge } : n.edges };
         case "people.merged":    return applyMergeUI(n, e);

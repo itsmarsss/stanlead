@@ -3,7 +3,9 @@
 // runs from SQLite after a restart.
 import { createHash, randomBytes } from "node:crypto";
 import * as store from "./db";
+import { exactCounts } from "./graph";
 import { isFatal } from "./llm";
+import { ownerKeyFor, rememberTap, watchMemory } from "./memory";
 import { onVoiceNote } from "./notes";
 import { RunHandle, registry, setRunLoader } from "./registry";
 import { findSource, phase2Source, replayPhase1, replayPhase2 } from "./replay";
@@ -41,11 +43,12 @@ export function newSnapshot(id: string, profile: Profile, goal: string): RunSnap
 
 // Creates a run and starts phase 1 without awaiting it. Callers subscribe afterwards; the
 // handle's catch-up replays anything emitted before they did.
-export function createRun(profile: Profile, goal: string, steps: Step[] = PHASE1): RunHandle {
+export function createRun(profile: Profile, goal: string, steps: Step[] = PHASE1, ownerKey?: string): RunHandle {
   sweepRegistry();
   const h = new RunHandle(newSnapshot(`r_${randomBytes(6).toString("hex")}`, profile, goal));
   h.startedAt = h.snap.createdAt;
   registry.set(h.snap.id, h);
+  withMemory(h, ownerKey);
   store.saveSnapshot(h.snap);
   h.phase1Done = phase1(h, steps);
   return h;
@@ -53,12 +56,13 @@ export function createRun(profile: Profile, goal: string, steps: Step[] = PHASE1
 
 // A replay of a completed run with the same key (07 § Replay): a new run id whose phase 1
 // re-emits the source's events. The source is never changed.
-export function createReplay(profile: Profile, goal: string, sourceId: string): RunHandle {
+export function createReplay(profile: Profile, goal: string, sourceId: string, ownerKey?: string): RunHandle {
   sweepRegistry();
   const snap: RunSnapshot = { ...newSnapshot(`r_${randomBytes(6).toString("hex")}`, profile, goal), sourceRunId: sourceId };
   const h = new RunHandle(snap);
   h.startedAt = snap.createdAt;
   registry.set(snap.id, h);
+  withMemory(h, ownerKey);
   store.saveSnapshot(snap);
   h.phase1Done = replayPhase1(h, sourceId);
   return h;
@@ -66,13 +70,24 @@ export function createReplay(profile: Profile, goal: string, sourceId: string): 
 
 // `auto` (the default) replays the newest completed run for this (profile, goal), a pinned one
 // first, else runs live. `live` always runs live. `replay` returns null (404) if nothing is cached.
-export async function startOrReplay(body: RunRequest): Promise<RunHandle | null> {
+// `ownerKey` names whose network memory the run uses (Text Bridge: the sender's handle);
+// by default it comes from the profile (D40).
+export async function startOrReplay(body: RunRequest, ownerKey?: string): Promise<RunHandle | null> {
   if (body.mode !== "live") {
     const source = findSource(runKey(body.profile, body.goal));
-    if (source) return createReplay(body.profile, body.goal, source);
+    if (source) return createReplay(body.profile, body.goal, source, ownerKey);
   }
   if (body.mode === "replay") return null;
-  return createRun(body.profile, body.goal);
+  return createRun(body.profile, body.goal, PHASE1, ownerKey);
+}
+
+// ---- Network memory hook (D40; lib/memory.ts) ----
+
+// Sets the run's owner and glows remembered people as they arrive. Before phase 1 starts.
+function withMemory(h: RunHandle, ownerKey?: string) {
+  const key = ownerKey ?? ownerKeyFor(h.snap.profile);
+  if (key) h.snap.ownerKey = key;
+  watchMemory(h);
 }
 
 // ---- Phases ----
@@ -88,16 +103,17 @@ export async function phase1(h: RunHandle, steps: Step[] = PHASE1): Promise<void
     for (const step of steps) {
       if (h.research.signal.aborted) break;           // the user pressed Find my path early
       await runStep(h, step, h.research.signal);
-      store.saveSnapshot(h.snap);
+      save(h);
     }
-  } catch {
-    store.saveSnapshot(h.snap);                        // fatal: runStep already emitted the error
+  } catch (err) {
+    failRun(h, err);
     return;
   }
   h.snap.stats.ms = Date.now() - h.startedAt;
+  Object.assign(h.snap.stats, exactCounts(h.snap));
   h.snap.status = "ready";
   h.emit({ type: "research.done", stats: { ...h.snap.stats } });
-  store.saveSnapshot(h.snap);
+  save(h);
 }
 
 export async function phase2(h: RunHandle, opts: { focusD?: string } = {}, steps: Step[] = PHASE2): Promise<void> {
@@ -112,16 +128,37 @@ export async function phase2(h: RunHandle, opts: { focusD?: string } = {}, steps
     const source = phase2Source(h);
     if (source) return await replayPhase2(h, source);
     h.emit({ type: "run.started", runId: h.snap.id, replay: false, phase: 2 });
+    delete h.snap.partial;
     const never = new AbortController().signal;       // phase 2 isn't cancellable from the UI
-    for (const step of steps) { await runStep(h, step, never); store.saveSnapshot(h.snap); }
+    for (const step of steps) {
+      await runStep(h, step, never);
+      save(h);
+      if (h.snap.partial) break;                      // the model is gone: later steps would fail the same way
+    }
     h.snap.status = "completed";
     h.emit({ type: "run.completed" });
-  } catch {
-    // fatal: runStep already emitted the error and marked the run failed
+  } catch (err) {
+    failRun(h, err);
   } finally {
     ranking.delete(h);
-    store.saveSnapshot(h.snap);
+    save(h);
   }
+}
+
+// A failed write (disk full, locked file) must not stop a run: the events still stream and
+// the next save catches up.
+function save(h: RunHandle) {
+  try { store.saveSnapshot(h.snap); } catch (err) { console.error(`[runner] saving ${h.snap.id} failed:`, errorMessage(err)); }
+}
+
+// Anything that escapes a phase ends it with a terminal event, so a client never waits on a
+// stream that has nothing left to send. runStep has already reported a fatal step error.
+function failRun(h: RunHandle, err: unknown) {
+  if (h.snap.status !== "failed") {
+    h.snap.status = "failed";
+    h.emit({ type: "error", message: errorMessage(err), recoverable: false });
+  }
+  save(h);
 }
 
 // Phase 2 may start in researching (it stops research), ready or completed, once at a time.
@@ -138,6 +175,19 @@ export function endEventFor(h: RunHandle): "research.done" | "run.completed" {
   return ranking.has(h) || h.phase === 2 ? "run.completed" : "research.done";
 }
 
+// After its deadline, a step gets this long to unwind before the runner moves on without it.
+// The orbit drains in-flight work for 3 s, so this sits above that.
+export const STEP_GRACE_MS = 5_000;
+
+// Resolves STEP_GRACE_MS after `signal` aborts; never while the step is inside its budget.
+function overdue(signal: AbortSignal): Promise<"overdue"> {
+  return new Promise(resolve => {
+    const later = () => { const id = setTimeout(() => resolve("overdue"), STEP_GRACE_MS); id.unref?.(); };
+    if (signal.aborted) later();
+    else signal.addEventListener("abort", later, { once: true });
+  });
+}
+
 async function runStep(h: RunHandle, step: Step, phaseSignal: AbortSignal) {
   const t0 = Date.now();
   const signal = anySignal(phaseSignal, timeoutSignal(step.timeoutMs));
@@ -145,9 +195,17 @@ async function runStep(h: RunHandle, step: Step, phaseSignal: AbortSignal) {
   const { ctx, flush } = makeCtx(h, step, signal);
   let partial = false;
   try {
-    await step.run(ctx);
+    // A step that ignores its signal can't hold the run: past the grace it's left behind
+    // (its late rejection is swallowed) and the run continues with what's in the snapshot.
+    const work = step.run(ctx);
+    if (await Promise.race([work, overdue(signal)]) === "overdue") {
+      work.catch(() => {});
+      partial = true;
+      ctx.progress("Took too long, moving on with what we found");
+    }
   } catch (err) {
     if (signal.aborted) partial = true;                       // timeout or research stopped: keep what we have
+    else if (isFatal(err) && keepsResults(h)) { keepResults(h, step, err); partial = true; }
     else if (isFatal(err)) {
       flush();
       h.snap.status = "failed";
@@ -163,6 +221,27 @@ async function runStep(h: RunHandle, step: Step, phaseSignal: AbortSignal) {
 }
 
 const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+// A fatal model error in phase 2 after ranking (#79) doesn't fail the run: the paths (or the
+// fallback plan) are already on screen. The client turns a non-recoverable error into the error
+// screen (app/state.ts), so this one is recoverable; the snapshot's `partial` says why.
+function keepsResults(h: RunHandle): boolean {
+  if (h.phase !== 2 || !(h.snap.paths?.length || h.snap.fallback)) return false;
+  // Only results ranked in this phase 2: a re-rank that fails early mustn't keep stale paths.
+  for (let i = h.events.length - 1; i >= 0; i--) {
+    const e = h.events[i];
+    if (e.type === "path.ranked" || e.type === "fallback.ready") return true;
+    if (e.type === "run.started") return false;
+  }
+  return false;
+}
+
+function keepResults(h: RunHandle, step: Step, err: unknown) {
+  const message = `Messages unavailable: model access failed (${errorMessage(err)}). Your paths are kept.`;
+  h.snap.partial = { step: step.id, message };
+  h.emit({ type: "step.progress", step: step.id, message });
+  h.emit({ type: "error", step: step.id, message, recoverable: true });
+}
 
 // ---- Step context ----
 
@@ -192,6 +271,9 @@ export function makeCtx(h: RunHandle, step: Step, signal: AbortSignal): { ctx: S
     bumpStats: (d: Partial<RunStats>) => {
       const s = h.snap.stats;
       for (const k of Object.keys(d) as (keyof RunStats)[]) s[k] += d[k] ?? 0;
+      // The bumps only say "something changed": the counts themselves come from the snapshot,
+      // so a duplicate edge or a merge never inflates the honesty counter.
+      Object.assign(s, exactCounts(h.snap));
       if (state.timer) return;
       const wait = state.last + STATS_EVERY_MS - Date.now();
       if (wait <= 0) send();
@@ -241,6 +323,7 @@ export function applyKnow(h: RunHandle, body: KnowBody): KnowResult {
   else if ("dismiss" in body) { if (!h.snap.dismissed.includes(pid)) h.snap.dismissed.push(pid); }
   else h.snap.knows[pid] = { personId: pid, closeness: body.closeness, ...(body.voiceNote ? { voiceNote: body.voiceNote } : {}), at: Date.now() };
   store.saveSnapshot(h.snap);
+  rememberTap(h, pid, "closeness" in body);          // D40: memory hook
   if ("closeness" in body && body.voiceNote) onVoiceNote(h, pid);
   return { ok: true };
 }

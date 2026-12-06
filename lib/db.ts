@@ -61,9 +61,28 @@ CREATE TABLE IF NOT EXISTS conversations (
   picks TEXT,
   updated_at INTEGER
 );
+
+CREATE TABLE IF NOT EXISTS inbound_messages (
+  guid TEXT PRIMARY KEY,
+  received_at INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS known_people (
+  owner_key TEXT,
+  person_key TEXT,
+  name TEXT,
+  org TEXT,
+  closeness INTEGER,
+  note TEXT,
+  source TEXT,
+  first_seen INTEGER,
+  last_seen INTEGER,
+  PRIMARY KEY (owner_key, person_key)
+);
+CREATE INDEX IF NOT EXISTS known_people_seen ON known_people(owner_key, last_seen);
 `;
 
-export const TABLES = ["kv", "runs", "run_events", "cards", "vouches", "conversations"] as const;
+export const TABLES = ["kv", "runs", "run_events", "cards", "vouches", "conversations", "inbound_messages", "known_people"] as const;
 
 // Next dev hot reload re-evaluates modules; keeping the connection on globalThis avoids
 // opening a new one (and re-running migrations) on every edit.
@@ -182,6 +201,61 @@ export function saveConversation(c: Conversation): void {
     profile: c.profile ? JSON.stringify(c.profile) : null, goal: c.goal ?? null,
     picks: c.picks ? JSON.stringify(c.picks) : null, updatedAt: c.updatedAt,
   });
+}
+
+// ---- Inbound webhook dedupe (#59): BlueBubbles can deliver the same message twice ----
+
+// True the first time a message guid is seen, false on a repeat.
+export function markInbound(guid: string): boolean {
+  return db().prepare("INSERT OR IGNORE INTO inbound_messages (guid, received_at) VALUES (?, ?)").run(guid, Date.now()).changes === 1;
+}
+
+// ---- Network memory (D40): who each owner told Bridge they know ----
+
+export type KnownRow = {
+  ownerKey: string; personKey: string; name: string; org?: string;
+  closeness: 1 | 2 | 3; note?: string; source: "tap" | "text" | "import";
+  firstSeen: number; lastSeen: number;
+};
+
+type KnownDbRow = { owner_key: string; person_key: string; name: string; org: string | null; closeness: 1 | 2 | 3; note: string | null; source: KnownRow["source"]; first_seen: number; last_seen: number };
+
+// refresh: an existing row takes the new closeness, note and last_seen (first_seen is kept);
+// otherwise only new rows are added. Then the owner's oldest rows past `cap` are dropped.
+export function upsertKnown(rows: KnownRow[], opts: { refresh: boolean; cap: number }): void {
+  if (!rows.length) return;
+  const conn = db();
+  const insert = conn.prepare(`
+    INSERT INTO known_people (owner_key, person_key, name, org, closeness, note, source, first_seen, last_seen)
+    VALUES (@ownerKey, @personKey, @name, @org, @closeness, @note, @source, @firstSeen, @lastSeen)
+    ON CONFLICT(owner_key, person_key) DO ${opts.refresh ? `UPDATE SET name = excluded.name, closeness = excluded.closeness,
+      note = COALESCE(excluded.note, note), source = excluded.source, last_seen = excluded.last_seen` : "NOTHING"}
+  `);
+  const trim = conn.prepare(`
+    DELETE FROM known_people WHERE owner_key = ? AND person_key NOT IN
+      (SELECT person_key FROM known_people WHERE owner_key = ? ORDER BY last_seen DESC, person_key LIMIT ?)
+  `);
+  conn.transaction(() => {
+    for (const r of rows) insert.run({ ...r, org: r.org ?? null, note: r.note ?? null });
+    for (const owner of new Set(rows.map(r => r.ownerKey))) trim.run(owner, owner, opts.cap);
+  })();
+}
+
+export function listKnown(ownerKey: string): KnownRow[] {
+  const rows = db().prepare("SELECT * FROM known_people WHERE owner_key = ? ORDER BY last_seen DESC, person_key")
+    .all(ownerKey) as KnownDbRow[];
+  return rows.map(r => ({
+    ownerKey: r.owner_key, personKey: r.person_key, name: r.name, closeness: r.closeness, source: r.source,
+    firstSeen: r.first_seen, lastSeen: r.last_seen,
+    ...(r.org ? { org: r.org } : {}), ...(r.note ? { note: r.note } : {}),
+  }));
+}
+
+// One person, or everyone this owner told Bridge about. Returns the rows deleted.
+export function deleteKnown(ownerKey: string, personKey?: string): number {
+  return (personKey === undefined
+    ? db().prepare("DELETE FROM known_people WHERE owner_key = ?").run(ownerKey)
+    : db().prepare("DELETE FROM known_people WHERE owner_key = ? AND person_key = ?").run(ownerKey, personKey)).changes;
 }
 
 // Every emitted event is persisted to run_events. Wired here (not in registry.ts) so the

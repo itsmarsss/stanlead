@@ -25,6 +25,23 @@ export function normOrg(s: string): string {
   return words(s).filter(x => !ORG_STOP.has(x)).join(" ");
 }
 
+// Two org strings name the same org when they're equal after normOrg, equal ignoring spaces
+// ("TillerDigital" = "Tiller Digital"), or one's words start the other's ("Tiller" ⊂ "Tiller
+// Digital"). A shared word elsewhere ("Digital" vs "Tiller Digital") is not enough.
+export function sameOrg(a?: string, b?: string): boolean {
+  const x = words(normOrg(a ?? "")), y = words(normOrg(b ?? ""));
+  if (!x.length || !y.length) return false;
+  if (x.join("") === y.join("")) return true;
+  const [short, long] = x.length <= y.length ? [x, y] : [y, x];
+  return short.every((w, i) => long[i] === w);
+}
+
+// Does this headline name the org as a whole phrase ("Head of Growth at Tiller Digital")?
+const headlineNames = (headline?: string, org?: string) => {
+  const o = normOrg(org ?? "");
+  return !!o && !!headline && ` ${normOrg(headline)} `.includes(` ${o} `);
+};
+
 export function normHandle(s: string): string {
   return fold(s.trim()).replace(/^@/, "");
 }
@@ -64,6 +81,17 @@ export class PeopleIndex {
   }
 
   add(m: Mention): { id: string; isNew: boolean; merged?: Merge } {
+    const r = this.resolve(m);
+    if (r.isNew) return r;
+    // What the mention added (an org, a headline, a url) may show the person was already known
+    // under another id: fold every such namesake in (live run, Dec 5: "Tiller" and "Tiller Digital").
+    const more = this.dedupe(r.id);
+    if (!more) return r;
+    const from = [...new Set([...(r.merged?.from ?? []), ...more.from])].filter(id => id !== more.into);
+    return { id: more.into, isNew: false, merged: { into: more.into, from } };
+  }
+
+  private resolve(m: Mention): { id: string; isNew: boolean; merged?: Merge } {
     const handle = m.handle ? normHandle(m.handle) : undefined;
     const byHandle = handle ? this.byHandle.get(handle) : undefined;
     const byName = this.matchName(m);
@@ -120,6 +148,9 @@ export class PeopleIndex {
       if (hit) return hit;
     }
     const same = [...(this.byName.get(nn) ?? [])];
+    const probe: Person = { id: "", name: m.name, aliases: [], handles: [], urls: m.url ? [m.url] : [], ...(m.org ? { org: m.org } : {}), ...(m.role ? { headline: m.role } : {}) };
+    const fits = same.filter(id => this.snap.people[id] && samePerson(this.snap.people[id], probe));
+    if (fits.length) return fits.find(id => this.seeds.has(id)) ?? fits[0];
     if (same.length === 1) {
       const p = this.snap.people[same[0]];
       if (p && (!no || !p.org)) return p.id;
@@ -130,7 +161,7 @@ export class PeopleIndex {
       const names = [s.name, ...s.aliases].map(normName);
       const handles = s.handles.map(normHandle);
       const hit = names.includes(nn) || handles.includes(normHandle(m.name)) || (m.handle && handles.includes(normHandle(m.handle)));
-      if (hit && !(s.org && no && normOrg(s.org) !== no)) return id;
+      if (hit && !(s.org && no && !sameOrg(s.org, no))) return id;
     }
     return undefined;
   }
@@ -145,6 +176,24 @@ export class PeopleIndex {
     p.org ??= m.org;
     p.headline ??= m.role;
     this.register(p);
+  }
+
+  // Merges every other person with this one's full name who passes samePerson. Seeds never
+  // merge with each other. Returns undefined when nothing merged.
+  private dedupe(id: string): Merge | undefined {
+    let into = id;
+    const from: string[] = [];
+    for (;;) {
+      const p = this.snap.people[into];
+      const nn = p ? normName(p.name) : "";
+      const other = [...(this.byName.get(nn) ?? [])].find(q => q !== into && this.snap.people[q] &&
+        !(this.seeds.has(q) && this.seeds.has(into)) && samePerson(p, this.snap.people[q]));
+      if (!other) break;
+      const m = this.merge(into, other);
+      from.push(...m.from);
+      into = m.into;
+    }
+    return from.length ? { into, from: from.filter(x => x !== into) } : undefined;
   }
 
   // Keeps the seed, else `a` when preferred, else the person with more evidence; the caller remaps the rest of the
@@ -183,6 +232,21 @@ export class PeopleIndex {
     for (let i = 2; this.snap.people[id]; i++) id = `${base}-${i}`;
     return id;
   }
+}
+
+/**
+ * Same person under two ids (05 § People index, rule 2b): the same full name (two or more words
+ * after normName) and one more tie: the same org (sameOrg), a shared url or handle, or one's
+ * headline naming the other's org. A namesake at an unrelated org never matches.
+ */
+export function samePerson(p: Person, q: Person): boolean {
+  const nn = normName(p.name);
+  if (nn.split(" ").length < 2 || nn !== normName(q.name)) return false;
+  if (sameOrg(p.org, q.org)) return true;
+  if (p.urls.some(u => u && q.urls.includes(u))) return true;
+  const qh = q.handles.map(normHandle);
+  if (p.handles.some(h => qh.includes(normHandle(h)))) return true;
+  return headlineNames(p.headline, q.org) || headlineNames(q.headline, p.org);
 }
 
 function addAll(list: string[], items: (string | undefined)[]) {
@@ -259,6 +323,11 @@ export function applyMerge(snap: RunSnapshot, into: string, from: string[]): voi
   snap.parsedNotes = remapKeys(snap.parsedNotes, re, kept => kept);
   snap.hooks = remapKeys(snap.hooks, re, (kept, extra) => [...kept, ...extra]);
   snap.dismissed = [...new Set(snap.dismissed.map(re))];
+  if (snap.places) {
+    const found = remapKeys(snap.places.found, re, (kept, extra) => [...kept, ...extra]);
+    const shared = snap.places.shared.map(s => ({ ...s, personId: re(s.personId) }));
+    snap.places = { found, shared: shared.filter((s, i) => shared.findIndex(x => x.personId === s.personId && x.urls.join() === s.urls.join() && x.place.name === s.place.name) === i) };
+  }
 
   const seenTargets = new Set<string>();
   snap.targets = snap.targets

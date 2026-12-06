@@ -30,6 +30,10 @@ export const EnvSchema = z.object({
   DATA_DIR: z.preprocess(blankToUndef, z.string().default("./data")),
   CACHE_PATH: z.preprocess(blankToUndef, z.string().default("./data/bridge.db")),
   MESSAGING: z.preprocess(blankToUndef, z.enum(["sim", "bluebubbles"]).default("sim")),   // Text Bridge transport (#58, #59)
+  BLUEBUBBLES_URL: str(),        // MESSAGING=bluebubbles (#59): the server's public URL, no trailing path
+  BLUEBUBBLES_PASSWORD: str(),
+  SMS_WEBHOOK_SECRET: str(),     // the ?secret= on the BlueBubbles webhook to /api/sms/inbound
+  MEMORY: z.preprocess(blankToUndef, z.enum(["0", "1"]).default("1")).transform(v => v === "1"),   // D40: remember who each user taps
   ALLOW_MOCK: z.preprocess(blankToUndef, z.enum(["0", "1"]).default("0")).transform(v => v === "1"),
 
   REPLAY_SPEED: z.preprocess(blankToUndef, z.coerce.number().positive().default(0.35)),
@@ -57,7 +61,8 @@ export function getEnv(): Env {
   return cached;
 }
 
-type SecretKey = "OPENROUTER_API_KEY" | "MODEL_FAST" | "MODEL_STRONG" | "MODEL_VISION" | "SEARCH_API_KEY" | "SEARCH_FALLBACK_KEY" | "EXA_API_KEY" | "JINA_API_KEY";
+type SecretKey = "OPENROUTER_API_KEY" | "MODEL_FAST" | "MODEL_STRONG" | "MODEL_VISION" | "SEARCH_API_KEY" | "SEARCH_FALLBACK_KEY" | "EXA_API_KEY" | "JINA_API_KEY"
+  | "BLUEBUBBLES_URL" | "BLUEBUBBLES_PASSWORD" | "SMS_WEBHOOK_SECRET";
 
 // For live features: throws a clear error naming the missing variable.
 export function requireEnv(key: SecretKey): string {

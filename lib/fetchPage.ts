@@ -1,12 +1,13 @@
 // Page reading (dev/docs/05-pipeline.md § Page reading): snippet-only short-circuit (never
-// linkedin.com), direct fetch with a 2 MB cap, jsdom + Readability, Jina fallback, snippet
-// last resort, clean-up with a focal window, and the cache (failures for 1 hour only).
+// linkedin.com), blocked hosts never requested, direct fetch with a 2 MB cap, jsdom + Readability,
+// Jina hedged in parallel (D37), a per-page deadline, snippet last resort, clean-up with a focal
+// window, and the cache (failures for 1 hour only).
 import { cacheKey, get, put } from "./cache";
 import { getEnv } from "./env";
 import { anySignal, httpFetch, timeoutSignal } from "./http";
 import { pools } from "./limits";
 import type { RunHandle } from "./registry";
-import { canonicalUrl, domainOf, hostMatches, hostOf, isSnippetOnly, toIsoDate } from "./search";
+import { canonicalUrl, domainOf, hostMatches, hostOf, isBlocked, isSnippetOnly, toIsoDate } from "./search";
 import type { Page, PageImage } from "./types";
 
 export type FetchPageOpts = {
@@ -18,8 +19,13 @@ export type FetchPageOpts = {
 };
 
 const MAX_BYTES = 2 * 1024 * 1024;
-const DIRECT_TIMEOUT_MS = 8_000;
-const JINA_TIMEOUT_MS = 10_000;
+// Timing envelope (D37): direct gets 5 s to its final headers and 8 s in all; Jina joins after
+// 3 s (or as soon as direct fails) and the first good body wins; at 10 s the page gives up on
+// both and falls back to the snippet. Before D37 the slow path was 8 s direct + 10 s Jina = 18 s.
+export const DIRECT_HEADERS_MS = 5_000;
+export const DIRECT_TOTAL_MS = 8_000;
+export const HEDGE_MS = 3_000;
+export const PAGE_DEADLINE_MS = 10_000;
 const MIN_TEXT = 300;
 const MIN_SNIPPET = 200;
 const FAILURE_TTL_MS = 60 * 60 * 1000;
@@ -38,6 +44,12 @@ export async function fetchPage(url: string, fallbackSnippet?: string, opts: Fet
   // LinkedIn and other snippet-only domains are never requested (D17).
   if (isSnippetOnly(canon)) {
     return fallbackSnippet ? snippetPage(canon, domain, fallbackSnippet, opts) : null;
+  }
+
+  // Blocked hosts (BLOCK_DOMAINS, data brokers: D31) are never a source, so never worth a request.
+  if (isBlocked(canon)) {
+    debug("blocked", false);
+    return null;
   }
 
   const key = cacheKey("page", canon);
@@ -71,15 +83,56 @@ async function readPage(url: string, domain: string, fallbackSnippet: string | u
     text: cleanText(p.text, opts.focal),
   });
 
-  if (!jinaFirst) {
-    const direct = await fetchDirect(url, opts.signal).catch(rethrowGuard);
-    if (direct && direct.text.length >= MIN_TEXT) return make(direct, "direct");
-  }
+  const body = await raceBodies(url, jinaFirst, opts.signal);
   if (opts.signal?.aborted) return null;
-  const jina = await fetchJina(url, opts.signal).catch(rethrowGuard);
-  if (jina && jina.text.length >= MIN_TEXT) return make(jina, "jina");
+  if (body) return make(body.parsed, body.via);
   if (fallbackSnippet && fallbackSnippet.trim().length >= MIN_SNIPPET) return snippetPage(url, domain, fallbackSnippet, opts);
   return null;
+}
+
+type Body = { parsed: Parsed; via: "direct" | "jina" };
+
+// Direct first; Jina joins after HEDGE_MS, or at once when direct fails or comes back short. The
+// first good body wins and the other leg is aborted. At PAGE_DEADLINE_MS, or when the caller's
+// signal aborts, both legs are aborted and this resolves null, even if a fetch ignores its signal,
+// so one slow host never holds a page slot or the step.
+function raceBodies(url: string, jinaFirst: boolean, signal?: AbortSignal): Promise<Body | null> {
+  return new Promise((resolve, reject) => {
+    const stop = new AbortController();
+    const sig = anySignal(signal, stop.signal);
+    let pending = 0, jinaStarted = false, settled = false;
+    let hedge: ReturnType<typeof setTimeout> | undefined;
+    const finish = (value: Body | null, err?: unknown) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(hedge);
+      clearTimeout(deadline);
+      signal?.removeEventListener("abort", onAbort);
+      stop.abort(new DOMException("Page read settled.", "AbortError"));
+      if (err) reject(err); else resolve(value);
+    };
+    const onAbort = () => finish(null);
+    const leg = (via: Body["via"], run: () => Promise<Parsed | null>) => {
+      pending++;
+      run().catch(rethrowGuard).then(parsed => {
+        pending--;
+        if (parsed && parsed.text.length >= MIN_TEXT) return finish({ parsed, via });
+        if (via === "direct") startJina();
+        if (pending === 0) finish(null);
+      }, err => finish(null, err));
+    };
+    const startJina = () => {
+      if (jinaStarted || settled) return;
+      jinaStarted = true;
+      clearTimeout(hedge);
+      leg("jina", () => fetchJina(url, sig));
+    };
+    const deadline = setTimeout(() => finish(null), PAGE_DEADLINE_MS);
+    signal?.addEventListener("abort", onAbort, { once: true });
+    if (jinaFirst) { startJina(); return; }
+    leg("direct", () => fetchDirect(url, sig));
+    hedge = setTimeout(startJina, HEDGE_MS);
+  });
 }
 
 function snippetPage(url: string, domain: string, snippet: string, opts: FetchPageOpts): Page {
@@ -106,7 +159,18 @@ export function assertFetchable(url: string): void {
 // ---- Direct fetch ----
 
 async function fetchDirect(url: string, signal?: AbortSignal): Promise<Parsed | null> {
-  const sig = anySignal(signal, timeoutSignal(DIRECT_TIMEOUT_MS));
+  // A host that hasn't sent its final headers in 5 s rarely sends a useful body; once it has,
+  // the body may take until the 8 s total.
+  const headers = new AbortController();
+  const headersTimer = setTimeout(() => headers.abort(new DOMException("No headers in time.", "TimeoutError")), DIRECT_HEADERS_MS);
+  try {
+    return await readDirect(url, anySignal(signal, timeoutSignal(DIRECT_TOTAL_MS), headers.signal), () => clearTimeout(headersTimer));
+  } finally {
+    clearTimeout(headersTimer);
+  }
+}
+
+async function readDirect(url: string, sig: AbortSignal, gotHeaders: () => void): Promise<Parsed | null> {
   let current = url;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     // Redirects are followed by hand so a hop to linkedin.com is dropped, never requested.
@@ -123,6 +187,7 @@ async function fetchDirect(url: string, signal?: AbortSignal): Promise<Parsed | 
       current = new URL(loc, current).toString();
       continue;
     }
+    gotHeaders();
     if (!res.ok) { await res.body?.cancel(); return null; }
     const type = (res.headers.get("content-type") ?? "").toLowerCase();
     const isHtml = type.includes("text/html") || type.includes("application/xhtml");
@@ -281,7 +346,7 @@ async function fetchJina(url: string, signal?: AbortSignal): Promise<Parsed | nu
   const key = getEnv().JINA_API_KEY;
   const res = await httpFetch(`https://r.jina.ai/${url}`, {
     headers: { Accept: "text/plain", ...(key ? { Authorization: `Bearer ${key}` } : {}) },
-    signal: anySignal(signal, timeoutSignal(JINA_TIMEOUT_MS)),
+    signal,   // bounded by the page deadline (raceBodies)
   });
   if (!res.ok) { await res.body?.cancel(); return null; }
   return parseJina(await readCapped(res, MAX_BYTES));

@@ -4,6 +4,9 @@
 // rubric (lib/messages.lint.ts, D38): one regeneration with "Do not mention: …" and the broken
 // rules, then the better of the two drafts is kept. Unknown words come back as `flagged`; a lint
 // failure is only logged (a debug event), never blocks the run.
+// After writing, every proper noun must appear in the inputs: one regeneration with
+// "Do not mention: …", then whatever is still unknown is returned as `flagged`.
+import { hooksWithPlaces } from "./hooks";
 import { llm } from "./llm";
 import { lintLines, lintMessages, type LintResult } from "./messages.lint";
 import { messagesPrompt, VOICE_SAMPLES, type MessagesInput, type MessagesOut } from "./prompts/messages";
@@ -72,7 +75,7 @@ export function messagesInput(
     edges: [...linkEdges].sort((x, y) => y.confidence - x.confidence)
       .map(e => ({ relation: e.relation, quote: e.evidenceQuote, url: e.evidenceUrl })),
     org,
-    hooks: snap.hooks[dId] ?? [],
+    hooks: hooksWithPlaces(snap, dId),     // shared places too (D39), so talking points can cite them
     // With no samples, "Your voice" has nothing to copy: it is the generic prompt (and so the
     // same cache entry as the Generic tab), not a voice made up from nothing.
     styleSamples: mine ? samples.slice(0, VOICE_SAMPLES) : [],
