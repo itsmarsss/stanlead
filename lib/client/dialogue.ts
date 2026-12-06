@@ -137,15 +137,27 @@ export function transcript(steps: DialogueStep[], s: DialogueState) {
 export const restAnswered = (steps: DialogueStep[], s: DialogueState, index = s.index) =>
   steps.slice(index + 1).every(st => isAnswered(s, st.id) && validateStep(st, s.values) === null);
 
-// ---- The input screen's steps: who you are first (name, about), then the goal, then links ----
+// ---- The input screen's steps: who you are first (first and last name, about), then the goal, then links ----
 
 const isUrl = (s: string) => { try { return /^https?:$/.test(new URL(s).protocol); } catch { return false; } };
+// "Kay R. Brooks" ↔ { first: "Kay", last: "R. Brooks" }: a remembered one-word name has no last.
+export const joinName = (first: string, last: string) => [first.trim(), last.trim()].filter(Boolean).join(" ");
+export function splitName(name: string) {
+  const [first = "", ...rest] = name.trim().split(/\s+/);
+  return { first, last: rest.join(" ") };
+}
 export const linkList = (links: string) => links.split(/\s+/).map(l => l.trim()).filter(Boolean);
 
 export const INPUT_STEPS: DialogueStep[] = [
-  { id: "name", validate: v => {
-    if (!v.trim()) return "Add your name to go on.";
-    if (v.trim().length > LIMITS.name) return `Keep your name under ${LIMITS.name} characters.`;
+  // First and last name, asked apart so we know who you are; together they make Profile.name.
+  { id: "first", validate: (v, all) => {
+    if (!v.trim()) return "Add your first name to go on.";
+    if (joinName(v, all.last ?? "").length > LIMITS.name) return `Keep your name under ${LIMITS.name} characters.`;
+    return null;
+  } },
+  { id: "last", validate: (v, all) => {
+    if (!v.trim()) return "Add your last name to go on.";
+    if (joinName(all.first ?? "", v).length > LIMITS.name) return `Keep your name under ${LIMITS.name} characters.`;
     return null;
   } },
   { id: "about", optional: true, validate: v => v.length > LIMITS.about ? `Keep this under ${LIMITS.about} characters.` : null },
