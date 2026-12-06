@@ -168,7 +168,10 @@ describe("step 7", () => {
     await messagesStep.run(ctx);
     expect(net.llm.filter(x => x.prompt.startsWith("Describe how"))).toHaveLength(1);
     expect(events.some(e => e.type === "messages.ready")).toBe(true);
-    expect(events.some(e => e.type === "debug" && e.kind === "messages")).toBe(false);
+    // One 50-character sample: the voice is weak, and the messages say so (round seven).
+    expect(events.filter(e => e.type === "debug" && e.kind === "messages").map(e => e.type === "debug" && e.detail.note))
+      .toEqual(["Your voice is from 1 short sample (50 characters): weak"]);
+    expect(events.find(e => e.type === "messages.ready" && e.messages.voiceStrength === "weak")).toBeTruthy();
 
     const bare = snapshot();
     bare.normalized!.styleSamples = [];
@@ -203,7 +206,7 @@ describe("prompt variants", () => {
     const direct = messagesPrompt.build(messagesInput(snap, path("direct", JM, snap), "mine", undefined, "2026-12-05"));
     expect(direct).toContain('Maya Lee collaborated with Jordan Park: "Panel: Building brand-creator trust, with Maya Lee (Glow Recipe) and Jordan Park"');
     expect(direct).toContain("LINKS (the only way to describe how these people are connected; use these verbs, never stronger ones): Maya Lee collaborated with Jordan Park");
-    expect(direct).toContain(`HOOKS ABOUT D: Launched a creator fund (https://glowrecipe.example/blog/creator-fund, 2026-01-20, already happened: past tense; over 6 months ago: say the year with its month ("in January 2026"), NEWEST: lead with this one)`);
+    expect(direct).toContain(`HOOKS ABOUT D: Launched a creator fund (https://glowrecipe.example/blog/creator-fund, 2026-01-20, already happened: past tense; over 6 months ago: say the year with its month ("in January 2026"), LEAD: open with this one)`);
     expect(direct).toContain("TODAY: 2026-12-05");
     expect(direct).toContain("creator brand deals");
     expect(direct).not.toContain("card link below");
@@ -372,12 +375,12 @@ describe("message truth (round three)", () => {
     ];
     const p = messagesPrompt.build(messagesInput(snap, path("direct", JM, snap), "mine", undefined, "2026-12-05"));
     expect(p).toContain("(https://glowrecipe.example/2020, 2020, OLD (over 18 months ago): history only, never the lead or the thing to act on)");
-    expect(p).toContain("(https://glowrecipe.example/pod, 2026-10-02, already happened: past tense, RECENT, NEWEST: lead with this one)");
+    expect(p).toContain("(https://glowrecipe.example/pod, 2026-10-02, already happened: past tense, RECENT, LEAD: open with this one)");
     expect(p).toContain(`(https://glowrecipe.example/blog/creator-fund, 2026-01-20, already happened: past tense; over 6 months ago: say the year with its month ("in January 2026"))`);
     // An upcoming event beats a past one.
     snap.hooks["maya-lee@glow-recipe"].push({ hook: "Speaks at Indie Beauty Expo on January 20, 2027", url: "https://glowrecipe.example/expo", date: "2026-11-30" });
     const q = messagesPrompt.build(messagesInput(snap, path("direct", JM, snap), "mine", undefined, "2026-12-05"));
-    expect(q).toContain("2027-01-20, upcoming, NEWEST: lead with this one)");
+    expect(q).toContain("2027-01-20, upcoming, LEAD: open with this one)");
   });
 
   it("a company path at a university doesn't open on the shared employer", () => {
@@ -437,7 +440,7 @@ describe("message truth (round three)", () => {
     const p = messagesPrompt.build(messagesInput(snap, path("direct", JM, snap), "mine", undefined, "2026-12-05"));
     expect(p).toContain("(https://glowrecipe.example/jobs, 2026-11-20, already happened: past tense, RECENT, JOB AD: never the opener)");
     expect(p).toContain("TAGGED: someone else's post, not D's work");
-    expect(p).toContain("(https://glowrecipe.example/blog/creator-fund, 2026-10-02, already happened: past tense, RECENT, NEWEST: lead with this one)");
+    expect(p).toContain("(https://glowrecipe.example/blog/creator-fund, 2026-10-02, already happened: past tense, RECENT, LEAD: open with this one)");
     expect(p).toContain("Never upgrade a");
     expect(p).toContain("never a second request joined on");
     expect(p).toContain("never B's own name in it");
@@ -449,7 +452,7 @@ describe("message truth (round three)", () => {
   it("round five: a double ask and a bare sign-off still there after the regeneration are repaired", async () => {
     const net = fakeNet({ llm: replies(() => msgs("Maya, your creator fund is why I'm writing. Could I send a sample review, and would you share your creator brief in return?\n\nThanks,")) });
     const snap = snapshot();
-    const out = await writeMessages(undefined, snap, path("direct", JM, snap), { style: "mine" });
+    const out = await writeMessages(undefined, snap, path("direct", JM, snap), { style: "generic" });
     expect(writes(net)).toHaveLength(2);
     expect(writes(net)[1].prompt).toContain("toD: double_ask");
     expect(out?.messages.toD).toBe("Maya, your creator fund is why I'm writing. Could I send a sample review?\n\nThanks,\nKay");
