@@ -1,6 +1,7 @@
 "use client";
-// The Results screen (06 § Screens → Results, #20): the ranked paths on the left (40%), the
-// messages and the Path Card on the right (60%). With no paths, the earn-a-link plan.
+// The Results screen (06 § Screens → Results, #20): the ranked paths on the left (5/12), the
+// messages and the Path Card in a sticky panel on the right (7/12). With no paths, the
+// earn-a-link plan.
 import type { MessageField, UIState } from "@/app/state";
 import { msgKey } from "@/app/state";
 import { firstName } from "@/lib/client/labels";
@@ -9,6 +10,7 @@ import { MessagePanel } from "../MessagePanel";
 import type { RegenStatus } from "../MessagePanel";
 import { CardPanel } from "../CardPanel";
 import { FallbackPlan } from "../FallbackPlan";
+import { TopBar } from "../Brand";
 
 export type ResultsHandlers = {
   onSelect: (id: string) => void;
@@ -35,44 +37,42 @@ export function ResultsScreen({ s, h, regen, cardError }: {
   const dName = firstName(d?.name);
 
   return (
-    <div className="flex min-h-dvh flex-col lg:h-dvh lg:overflow-hidden">
-      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 pt-3 sm:px-6">
-        <span className="text-lg font-bold tracking-tight">Bridge</span>
-        <p className="order-last min-w-0 basis-full truncate text-[17px] sm:order-none sm:basis-0 sm:flex-1" title={s.goal}>
-          <span className="text-muted">Goal: </span><span className="font-medium">{s.goal}</span>
-        </p>
-        <div className="flex shrink-0 gap-2">
-          <button type="button" onClick={h.onBack} className="rounded-card border border-line bg-surface px-3 py-1.5 text-[15px] font-semibold hover:border-ink/40">
-            ← Tap more people
-          </button>
-          <button type="button" onClick={h.onNewGoal} className="rounded-card px-3 py-1.5 text-[15px] text-muted underline underline-offset-4 hover:text-ink">New goal</button>
-        </div>
-      </header>
+    <div className="min-h-dvh pb-16">
+      <h1 className="sr-only">Your intro paths</h1>
+      <TopBar goal={s.goal} onHome={h.onNewGoal}>
+        <button type="button" onClick={h.onBack} className="btn btn-outline btn-sm">Tap more people</button>
+        <button type="button" onClick={h.onNewGoal} className="btn btn-ghost btn-sm max-sm:hidden">New goal</button>
+      </TopBar>
 
       {!path ? (
-        <main className="flex-1 overflow-y-auto px-4 py-8 sm:px-6">
-          <FallbackPlan fallback={s.fallback} targets={s.targets} people={s.people} ranking={s.ranking} onTryTarget={h.onTryTarget} />
+        <main className="page pt-8 sm:pt-12">
+          <FallbackPlan fallback={s.fallback} targets={s.targets} people={s.people} ranking={s.ranking} onTryTarget={h.onTryTarget} onBack={h.onBack} />
         </main>
       ) : (
-        <main className="flex min-h-0 flex-1 flex-col gap-4 px-4 pb-4 pt-3 sm:px-6 lg:flex-row">
-          <section aria-label="Paths" className="flex min-h-0 flex-col gap-2 lg:w-2/5 lg:shrink-0">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">
-              Your best {s.paths.length === 1 ? "path" : `${s.paths.length} paths`} · through people you know
+        <main className="page pt-6 lg:pt-8">
+          <div className="mb-6">
+            <h2 className="text-[22px] font-semibold leading-tight">
+              Your best {s.paths.length === 1 ? "path" : `${s.paths.length} paths`}
             </h2>
-            <ol className="flex min-h-0 flex-col gap-3 overflow-y-auto pb-1 pr-1">
+            <p className="mt-1 text-[15px] text-muted">via people you know</p>
+          </div>
+          <div className="grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start">
+          <section aria-label="Paths" className="min-w-0">
+            <ol className="flex flex-col gap-4">
               {s.paths.map((p, i) => (
-                <li key={p.id}>
+                <li key={p.id} className="flex">
                   <PathItem path={p} people={s.people} knows={s.knows} rank={i + 1} selected={p.id === path.id} onSelect={() => h.onSelect(p.id)} />
                 </li>
               ))}
             </ol>
           </section>
 
-          <div className="flex min-h-[560px] min-w-0 flex-1 flex-col gap-3 lg:min-h-0">
+          <div className="flex min-w-0 flex-col gap-6 lg:sticky lg:top-[104px]">
             <MessagePanel key={path.id} messages={msgs} bName={bName} dName={dName} style={s.style} regen={regen[key]} ranking={s.ranking}
               onStyle={h.onStyle} onRegenerate={tone => h.onRegenerate(path.id, tone)} onEdit={(f, v) => h.onEdit(path.id, f, v)} />
             <CardPanel key={`card-${path.id}`} card={s.cards[path.id]} sendTo={bName ?? dName} statusError={cardError}
               onCreate={() => h.onCreateCard(path.id)} />
+          </div>
           </div>
         </main>
       )}

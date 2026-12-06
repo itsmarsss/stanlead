@@ -14,6 +14,7 @@ import { ResultsScreen } from "@/components/screens/ResultsScreen";
 import { ErrorScreen } from "@/components/screens/ErrorScreen";
 import { DebugOverlay } from "@/components/DebugOverlay";
 import type { RegenStatus } from "@/components/MessagePanel";
+import { Mark } from "@/components/Brand";
 
 type UrlOpts = { mock: boolean; live: boolean; run?: string; demo?: string; speed?: number };
 
@@ -139,7 +140,7 @@ export default function Home() {
       setLoading(false);
       runId.current = undefined;
       syncUrl();
-      setToast(`Couldn't reopen that run: ${errMessage(err)}`);
+      setToast(`Couldn't open that run (${errMessage(err)}).`);
     }
   }
 
@@ -148,7 +149,7 @@ export default function Home() {
       const d = await makeApi({ mock: o.mock }).demo(o.demo!);
       setPrefill({ profile: d.profile, goal: d.goal });
     } catch {
-      setToast(`No pinned demo called "${o.demo}"`);
+      setToast(`No demo called "${o.demo}".`);
     }
   }
 
@@ -194,7 +195,7 @@ export default function Home() {
 
   const sendKnow = (body: Parameters<Api["know"]>[1], rollback: () => void) => {
     if (!api || !runId.current) return;
-    api.know(runId.current, body).catch(err => { rollback(); setToast(`Couldn't save that: ${errMessage(err)}`); });
+    api.know(runId.current, body).catch(err => { rollback(); setToast(`Couldn't save that (${errMessage(err)}).`); });
   };
 
   // voiceNote: undefined keeps the saved note; "" clears it.
@@ -229,7 +230,7 @@ export default function Home() {
     if (!api || !runId.current) throw new Error("No run yet");
     const r = await api.connections(runId.current, list);
     dispatch({ type: "boost", events: r.events });
-    return `Read ${list.length} connections: ${r.matched} already around your targets, ${r.added} added at their companies.`;
+    return `${list.length} connections read. ${r.matched} already here, ${r.added} added.`;
   };
 
   // #30: the server reads the names off the screenshot and drops it.
@@ -238,8 +239,8 @@ export default function Home() {
     const r = await api.mutuals(runId.current, dId, image);
     dispatch({ type: "boost", events: r.events });
     return r.names
-      ? `Read ${r.names} names: ${r.matched} already found, ${r.added} added. Tap the ones you know.`
-      : "No names found in that screenshot.";
+      ? `${r.names} names read. ${r.matched} already here, ${r.added} added. Tap who you know.`
+      : "No names found. Try a clearer screenshot.";
   };
 
   const loadRejected = async () => {
@@ -325,7 +326,7 @@ export default function Home() {
   const useDemo = () => { window.location.href = opts?.mock ? "/?mock=1" : `/?demo=${DEMO_LABEL}`; };
 
   let screen: React.ReactNode = null;
-  if (!opts || loading) screen = <main className="p-6 text-muted">{loading ? "Reopening your run…" : null}</main>;
+  if (!opts || loading) screen = <Loading text={loading ? "Opening your run…" : undefined} />;
   else if (s.screen === "input") screen = <InputScreen onSubmit={submit} initial={prefill} mock={opts.mock} />;
   else if (s.screen === "orbit") screen = (
     <OrbitScreen s={s} h={{ onKnow, onUnknow, onDismiss, onFocus: dId => dispatch({ type: "focusTarget", dId }), onFindPaths: findPaths, onRetry: retry, onLoadRejected: loadRejected, onNewGoal: newGoal, onKnowName, onConnections, onMutuals }} />
@@ -341,10 +342,33 @@ export default function Home() {
       {screen}
       <DebugOverlay state={s} />
       {toast && (
-        <div role="status" className="fixed inset-x-4 bottom-4 mx-auto max-w-md rounded-card bg-ink px-4 py-3 text-sm text-white shadow-card">
+        <div role="status" className="rise fixed inset-x-4 bottom-24 z-50 mx-auto max-w-md rounded-ctl bg-ink px-5 py-3 text-center text-[15px] font-medium text-white shadow-lift lg:bottom-6">
           {toast}
         </div>
       )}
     </>
+  );
+}
+
+// Before the URL is read (one frame) and while a stored run loads: a skeleton of the app's
+// layout (top bar, tabs, the main card and the side panel), so nothing jumps when it arrives.
+function Loading({ text }: { text?: string }) {
+  return (
+    <div className={`min-h-dvh ${text ? "" : "opacity-0"}`} aria-busy="true">
+      <header className="border-b border-line">
+        <div className="page flex h-[73px] items-center gap-4 md:h-20">
+          <Mark className="h-8 w-8" />
+          <span className="skeleton mx-auto hidden h-12 w-full max-w-[560px] !rounded-full md:block" />
+        </div>
+      </header>
+      <main className="page grid gap-8 pt-8 lg:grid-cols-[minmax(0,1fr)_360px]">
+        {text && <p role="status" className="sr-only">{text}</p>}
+        <div className="flex flex-col gap-6">
+          <div className="flex gap-3">{[0, 1, 2].map(i => <span key={i} className="skeleton h-[70px] w-[240px] shrink-0 !rounded-card" />)}</div>
+          <span className="skeleton h-[420px] !rounded-card" />
+        </div>
+        <span className="skeleton hidden h-[320px] !rounded-card lg:block" />
+      </main>
+    </div>
   );
 }
