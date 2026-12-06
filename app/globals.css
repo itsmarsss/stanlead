@@ -940,3 +940,20 @@ button.reply:hover { transform: none; box-shadow: none; background: #C6F51F; }
 .dropzone-main { font-size: 15px; font-weight: 500; color: var(--ink); }
 .dropzone-sub { font-size: 13px; color: var(--muted); }
 [data-theme="light"] .dropzone { border-color: #D6D6DE; }
+
+/* ---- Outreach steps on Results: who sends what, and what comes back ---- */
+.outreach { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 32px; counter-reset: none; }
+.outreach-step { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; row-gap: 4px; align-content: start; padding: 14px 16px;
+  border: 1px solid var(--line); border-radius: 14px; background: var(--surface, rgb(24 25 38 / .55)); }
+.outreach-n { grid-row: span 3; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  color: var(--accent, #7C5CF0); background: rgb(124 92 240 / .12); }
+.outreach-who { font-size: 15px; font-weight: 600; color: var(--ink); }
+.outreach-does { font-size: 14px; line-height: 1.45; color: var(--ink); opacity: .85; }
+.outreach-gets { font-size: 13px; line-height: 1.4; color: var(--muted); }
+.outreach-gets::before { content: "→ "; }
+
+/* Example goals under the question's step bar: quiet label, pills left-aligned in the column. */
+.mini-examples { margin-top: 20px; text-align: left; animation: mini-fade .35s ease-out .15s both; }
+.mini-examples h2 { font-size: 11px !important; font-weight: 600 !important; letter-spacing: .08em; color: var(--g-dim, rgb(255 255 255 / .5)); }
+.mini-examples h2 .sup-count { display: none; }
+[data-theme="light"] .mini-examples h2 { color: #8A8A9A; }

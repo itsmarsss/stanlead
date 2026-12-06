@@ -155,8 +155,8 @@ export const INPUT_STEPS: DialogueStep[] = [
     if (joinName(v, all.last ?? "").length > LIMITS.name) return `Keep your name under ${LIMITS.name} characters.`;
     return null;
   } },
-  { id: "last", validate: (v, all) => {
-    if (!v.trim()) return "Add your last name to go on.";
+  // Optional, as on main: a first name alone signs your messages.
+  { id: "last", optional: true, validate: (v, all) => {
     if (joinName(all.first ?? "", v).length > LIMITS.name) return `Keep your name under ${LIMITS.name} characters.`;
     return null;
   } },

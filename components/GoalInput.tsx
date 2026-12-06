@@ -7,7 +7,9 @@
 // modes); a returning user can submit straight from the goal step.
 import { useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import type { Profile } from "@/lib/types";
-import { useTypingSuggestion } from "./Examples";
+import { useTypingSuggestion, ExamplePills } from "./Examples";
+import { VoiceButton } from "./VoiceButton";
+import { reducedMotion } from "./motion";
 import { MiniCounter, nearLimit, useCharLimit } from "./CharLimit";
 import { suggestGoal } from "@/lib/client/suggest";
 import { LIMITS } from "@/lib/client/limit";
@@ -107,19 +109,33 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
   const setGoal = set("goal");
 
   const [focused, setFocused] = useState(false);
+  const [listening, setListening] = useState(false);
   const typer = useRef<ReturnType<typeof setInterval> | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const stage = useRef<HTMLFormElement>(null);
   const moved = useRef(false);
 
   // The suggestion runs only while the goal field is empty, unfocused and the mic is idle.
-  const sug = useTypingSuggestion(step.id === "goal" && !goal && !focused);
+  const sug = useTypingSuggestion(step.id === "goal" && !goal && !focused && !listening);
   const shown = sug.phase === "hold" ? sug.goal : sug.phase === "pause" ? "" : sug.text;
   // Focused: freeze the example in full, so Tab accepts exactly what is shown.
   const ghost = goal ? "" : focused ? (shown ? sug.goal : "") : shown;
 
   const stopTyping = () => { if (typer.current) { clearInterval(typer.current); typer.current = null; } };
   useEffect(() => stopTyping, []);
+
+  // Fills the goal as if typed (an example was picked). Any keypress stops it.
+  const typeGoal = (g: string) => {
+    stopTyping();
+    if (reducedMotion()) { setGoal(g); field.current?.focus(); return; }
+    let n = 0;
+    setGoal("");
+    typer.current = setInterval(() => {
+      n = Math.min(g.length, n + 2);
+      setGoal(g.slice(0, n));
+      if (n >= g.length) { stopTyping(); field.current?.focus(); }
+    }, 16);
+  };
 
   const accept = () => { if (!goal && sug.goal) { setGoal(sug.goal); return true; } return false; };
 
@@ -263,6 +279,11 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
       <div className="mini-col">
         <SwapQuestion text={plain} id={lineId} dir={s.dir} />
         <div data-composer className={`mini-field ${errClass} ${counting ? "counting" : ""}`}>
+          {step.id === "goal" && (
+            <VoiceButton size="sm" label="Hold to say your goal"
+              onInterim={t => { stopTyping(); setListening(true); setGoal(t.slice(0, LIMITS.goal)); }}
+              onFinal={t => { setListening(false); if (t) setGoal(t.slice(0, LIMITS.goal)); }} />
+          )}
           {step.id === "goal" ? (
             <span className="relative grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)]">
               <span aria-hidden className="mini-mirror [grid-area:1/1]">
@@ -302,7 +323,7 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
                 {...(step.id === "first" ? firstLimit.inputProps : step.id === "last" ? lastLimit.inputProps : aboutLimit.inputProps)}
                 onChange={e => set(step.id)(e.target.value.replace(/\s*\n\s*/g, " "))} onKeyDown={enter} aria-label={plain} aria-describedby={lineId}
                 autoComplete={step.id === "first" ? "given-name" : step.id === "last" ? "family-name" : "off"}
-                placeholder={step.id === "first" ? "First name" : step.id === "last" ? "Last name" : "Optional: fitness, photography, personal finance…"}
+                placeholder={step.id === "first" ? "First name" : step.id === "last" ? "Optional: last name" : "Optional: fitness, photography, personal finance…"}
                 className="mini-input mini-area [grid-area:1/1]" />
             </span>
           )}
@@ -355,6 +376,8 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
         </p>
         </div>
         <p className="mini-err" role="alert">{s.error ?? ""}</p>
+        {/* Examples under the step bar on the goal step; picking one types it in. */}
+        {step.id === "goal" && !goal && <div className="mini-examples"><ExamplePills onPick={typeGoal} /></div>}
       </div>
     </form>
   );

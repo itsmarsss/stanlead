@@ -231,6 +231,12 @@ function BridgeView({ card, token, onCard }: { card: PublicCard; token: string; 
   );
   const context = (
     <div className="flex flex-col gap-4">
+      {card.a.about && (
+        <section className="talk-panel flex flex-col gap-1 p-4">
+          <h2 className="font-display text-[18px] font-extrabold">About {aFirst}</h2>
+          <p className="text-[15px] text-muted">{card.a.about}</p>
+        </section>
+      )}
       {card.toB && (
         <section className="talk-panel flex flex-col gap-2 p-4">
           <h2 className="font-display text-[18px] font-extrabold">{aFirst}&apos;s ask</h2>
