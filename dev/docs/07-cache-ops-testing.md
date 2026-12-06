@@ -143,9 +143,11 @@ A slow page or a failed call never stops a run. Steps write as they go and stop 
 | Resource | Concurrency | Timeout | Retries |
 |---|---|---|---|
 | Search API | 5 | 6 s | 2 (on 429 or 5xx; backoff 0.5 s, then 1.5 s) |
-| Page fetch | 6 | 8 s, 2 MB cap | 1 (then Jina, then the snippet) |
+| Page fetch | 6 | direct 5 s to headers, 8 s total, 2 MB cap; Jina from 3 s in parallel; 10 s per page, then the snippet (D37) | none (first good body of direct or Jina wins) |
 | Fast-model LLM call | 8 | 20 s | 2 |
 | Strong-model LLM call | 3 | 40 s | 2 |
+
+A page read's worst case is **10 s** (before D37 it was 18 s: an 8 s direct timeout, then Jina serially for up to 10 s). Pool wait in `pools.page` comes on top of that.
 
 ### Step timeouts
 
