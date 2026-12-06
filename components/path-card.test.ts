@@ -17,7 +17,7 @@ describe("PathCardView", () => {
     expect(html).toContain('aria-label="Path Card progress"');
     expect(html).toContain("Kay Brooks would like to talk with you");
     expect(html).toContain("How you&#x27;re connected");
-    expect(html).toContain("creatorweek.example: collab");
+    expect(html).toContain("creatorweek.example · collab");
     expect(html).toContain("Jordan&#x27;s voice");
     expect(html).toContain(`/api/cards/demo/audio`);
     expect(html).toContain("Jordan Park vouched for Kay on");

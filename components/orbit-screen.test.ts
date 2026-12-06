@@ -27,18 +27,18 @@ const noop = () => {};
 describe("SourceChip", () => {
   it("links to the page scrolled to the quote", () => {
     const s = sourceOf({ edge });
-    expect(s.label).toBe("creatorweek.example: collab");
+    expect(s.label).toBe("creatorweek.example · collab");
     expect(s.href).toBe("https://www.creatorweek.example/2025/panels#:~:text=Panel%3A%20brand%2Dcreator%20trust%2C%20with%20Maya%20Lee%20and%20Jordan");
     const html = renderToStaticMarkup(h(SourceChip, { edge }));
     expect(html).toContain('target="_blank"');
     expect(html).toContain("Panel: brand-creator trust");
   });
-  it("snippet evidence reads LinkedIn: search result and opens the URL as-is", () => {
-    expect(sourceOf({ edge: snippet })).toMatchObject({ label: "LinkedIn: search result", href: "https://www.linkedin.com/in/example-maya" });
+  it("snippet evidence reads LinkedIn · search result and opens the URL as-is", () => {
+    expect(sourceOf({ edge: snippet })).toMatchObject({ label: "LinkedIn · search result", href: "https://www.linkedin.com/in/example-maya" });
   });
   it("org evidence", () => {
     expect(sourceOf({ orgEvidence: { url: "https://glow.example/about", quote: "Chris Tan, Social" }, org: "Glow Recipe" }).label)
-      .toBe("glow.example: works at Glow Recipe");
+      .toBe("glow.example · works at Glow Recipe");
   });
 });
 
@@ -57,8 +57,8 @@ describe("OrbitChip", () => {
     expect(chipState("jordan", { knows: { jordan: { personId: "jordan", closeness: 2, at: 1 } }, suggested, dismissed: {} })).toBe("known");
   });
   it("sub-line: relation, domain, else role, else handle", () => {
-    expect(chipLabel(jordan, "maya", { e1: edge })).toBe("collab, creatorweek.example");
-    expect(chipLabel(jordan, "maya", { e2: snippet })).toBe("collab, LinkedIn");
+    expect(chipLabel(jordan, "maya", { e1: edge })).toBe("collab · creatorweek.example");
+    expect(chipLabel(jordan, "maya", { e2: snippet })).toBe("collab · LinkedIn");
     expect(chipLabel(jordan, "maya", {})).toBe("@jordanpark");
   });
 });
@@ -97,7 +97,7 @@ describe("KnowPopover", () => {
   it("offers the 0-5 scale from Strangers to Close friends, the note, evidence and Dismiss for a suggestion", () => {
     const html = renderToStaticMarkup(h(KnowPopover, { person: jordan, evidence: [edge], suggestion: { dismissed: false },
       onKnow: noop, onRemove: noop, onDismiss: noop, onClose: noop }));
-    for (const t of ["How well do you know Jordan?", "0: Strangers", "5: Close friends", "Voice note", "We think you know Jordan", "Not someone I know", "creatorweek.example: collab"]) expect(html).toContain(t);
+    for (const t of ["How well do you know Jordan?", "0: Strangers", "5: Close friends", "How you know Jordan", "We think you know Jordan", "Not someone I know", "creatorweek.example · collab"]) expect(html).toContain(t);
     expect(html).not.toContain("Remove");
   });
   it("a known person shows Remove and their saved note", () => {
@@ -114,7 +114,7 @@ describe("Find my path label", () => {
     expect(findLabel(s)).toBe("Find my path");
     expect(findLabel({ ...s, researchDone: true })).toBe("Show me how to earn a link");
     const tapped = { ...s, knows: { jordan: { personId: "jordan", closeness: 3 as const, at: 1 } } };
-    expect(findLabel(tapped)).toBe("Find my path, 1 tapped");
+    expect(findLabel(tapped)).toBe("Find my path");
     expect(knowsByTarget(tapped)).toEqual({ maya: 1 });
   });
 });
@@ -125,7 +125,7 @@ describe("Restyle (D32)", () => {
       near: [{ personId: "jordan", ring: "org" }, { personId: "jordan", ring: "linked" }, { personId: "jordan", ring: "linked" }],
       knows: {}, suggested: {}, dismissed: {}, onChip: noop, onCentre: noop }));
     expect(html.match(/data-person="jordan"/g)).toHaveLength(1);
-    expect(html).toContain('Linked to Maya <span class="font-normal text-muted">1</span>');
+    expect(html).toMatch(/Linked to Maya<span class="count"[^>]*>1<\/span>/);
     expect(html).not.toContain("At Glow Recipe");
     expect(html).toContain("94% match");
   });
