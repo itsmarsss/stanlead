@@ -1,0 +1,68 @@
+{
+ "model": "elevenlabs/eleven-v4",
+ "voice": "matilda",
+ "speed": 1.0,
+ "text": "Every link the AI proposes is checked against the page it cites.",
+ "words": [
+  {
+   "text": "Every",
+   "start": 0,
+   "end": 0.32
+  },
+  {
+   "text": "link",
+   "start": 0.4,
+   "end": 0.64
+  },
+  {
+   "text": "the",
+   "start": 0.72,
+   "end": 0.8
+  },
+  {
+   "text": "AI",
+   "start": 0.88,
+   "end": 1.2
+  },
+  {
+   "text": "proposes",
+   "start": 1.28,
+   "end": 1.92
+  },
+  {
+   "text": "is",
+   "start": 2,
+   "end": 2.16
+  },
+  {
+   "text": "checked",
+   "start": 2.24,
+   "end": 2.56
+  },
+  {
+   "text": "against",
+   "start": 2.64,
+   "end": 2.96
+  },
+  {
+   "text": "the",
+   "start": 3.04,
+   "end": 3.12
+  },
+  {
+   "text": "page",
+   "start": 3.24,
+   "end": 3.36
+  },
+  {
+   "text": "it",
+   "start": 3.44,
+   "end": 3.6
+  },
+  {
+   "text": "cites.",
+   "start": 3.64,
+   "end": 4.32
+  }
+ ]
+}

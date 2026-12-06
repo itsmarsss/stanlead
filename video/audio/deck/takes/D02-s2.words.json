@@ -1,0 +1,48 @@
+{
+ "model": "elevenlabs/eleven-v4",
+ "voice": "matilda",
+ "speed": 1.0,
+ "text": "But Kay knows Jordan, and Jordan knows Maya.",
+ "words": [
+  {
+   "text": "But",
+   "start": 0,
+   "end": 0.16
+  },
+  {
+   "text": "Kay",
+   "start": 0.24,
+   "end": 0.48
+  },
+  {
+   "text": "knows",
+   "start": 0.56,
+   "end": 0.8
+  },
+  {
+   "text": "Jordan,",
+   "start": 0.88,
+   "end": 1.68
+  },
+  {
+   "text": "and",
+   "start": 1.76,
+   "end": 2
+  },
+  {
+   "text": "Jordan",
+   "start": 2.24,
+   "end": 2.56
+  },
+  {
+   "text": "knows",
+   "start": 2.64,
+   "end": 2.88
+  },
+  {
+   "text": "Maya.",
+   "start": 2.96,
+   "end": 3.68
+  }
+ ]
+}

@@ -1,0 +1,98 @@
+{
+ "model": "elevenlabs/eleven-v4",
+ "voice": "matilda",
+ "speed": 1.0,
+ "text": "Then the path, with a source behind it, and the ask in your voice. You send it yourself.",
+ "words": [
+  {
+   "text": "Then",
+   "start": 0,
+   "end": 0.32
+  },
+  {
+   "text": "the",
+   "start": 0.4,
+   "end": 0.48
+  },
+  {
+   "text": "path,",
+   "start": 0.56,
+   "end": 1.16
+  },
+  {
+   "text": "with",
+   "start": 1.28,
+   "end": 1.36
+  },
+  {
+   "text": "a",
+   "start": 1.44,
+   "end": 1.52
+  },
+  {
+   "text": "source",
+   "start": 1.6,
+   "end": 1.84
+  },
+  {
+   "text": "behind",
+   "start": 1.92,
+   "end": 2.16
+  },
+  {
+   "text": "it,",
+   "start": 2.24,
+   "end": 2.48
+  },
+  {
+   "text": "and",
+   "start": 2.88,
+   "end": 2.96
+  },
+  {
+   "text": "the",
+   "start": 3.04,
+   "end": 3.12
+  },
+  {
+   "text": "ask",
+   "start": 3.28,
+   "end": 3.6
+  },
+  {
+   "text": "in",
+   "start": 3.68,
+   "end": 3.76
+  },
+  {
+   "text": "your",
+   "start": 3.8,
+   "end": 3.84
+  },
+  {
+   "text": "voice.",
+   "start": 3.92,
+   "end": 4.64
+  },
+  {
+   "text": "You",
+   "start": 4.88,
+   "end": 4.96
+  },
+  {
+   "text": "send",
+   "start": 5.04,
+   "end": 5.2
+  },
+  {
+   "text": "it",
+   "start": 5.24,
+   "end": 5.28
+  },
+  {
+   "text": "yourself.",
+   "start": 5.36,
+   "end": 6.16
+  }
+ ]
+}

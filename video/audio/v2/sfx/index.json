@@ -1,0 +1,128 @@
+[
+  {
+    "file": "node_ping.wav",
+    "duration": 0.927,
+    "description": "Soft glassy FM ping (A5) for a node lighting up; D-major pentatonic set with _2/_3.",
+    "sync": 0.003,
+    "suggested_gain_db": -16
+  },
+  {
+    "file": "node_ping_2.wav",
+    "duration": 0.836,
+    "description": "Node ping variant, F#5 (lower). Alternate with node_ping / node_ping_3 for runs of nodes.",
+    "sync": 0.003,
+    "suggested_gain_db": -16
+  },
+  {
+    "file": "node_ping_3.wav",
+    "duration": 0.901,
+    "description": "Node ping variant, B5 (higher).",
+    "sync": 0.003,
+    "suggested_gain_db": -17
+  },
+  {
+    "file": "thread_zip.wav",
+    "duration": 0.775,
+    "description": "Light thread drawing between nodes: rising filtered-noise zip with a faint tonal glide; sync = arrival.",
+    "sync": 0.479,
+    "suggested_gain_db": -15
+  },
+  {
+    "file": "glass_whoosh.wav",
+    "duration": 0.905,
+    "description": "Frosted glass card passing by: band-passed doppler whoosh, faint shimmer, L->R; sync = pass peak.",
+    "sync": 0.36,
+    "suggested_gain_db": -16
+  },
+  {
+    "file": "glass_whoosh_short.wav",
+    "duration": 0.646,
+    "description": "Shorter glass card whoosh for quick card moves; sync = pass peak.",
+    "sync": 0.205,
+    "suggested_gain_db": -14
+  },
+  {
+    "file": "stamp_thunk.wav",
+    "duration": 0.44,
+    "description": "Rubber stamp landing: low thud + paper slap; sync = contact frame.",
+    "sync": 0.02,
+    "suggested_gain_db": -7
+  },
+  {
+    "file": "shatter.wav",
+    "duration": 1.206,
+    "description": "Hero glass/thread shatter for a rejected link: low impact, granular crunch, glass particles + dark tail.",
+    "sync": 0.02,
+    "suggested_gain_db": -5
+  },
+  {
+    "file": "shatter_short.wav",
+    "duration": 0.755,
+    "description": "Tighter shatter with almost no tail, for fast cuts.",
+    "sync": 0.02,
+    "suggested_gain_db": -6
+  },
+  {
+    "file": "path_lock.wav",
+    "duration": 1.742,
+    "description": "Path complete: soft latch click then warm two-note D->F# major chime; chime notes at +0.045/+0.165 s after sync.",
+    "sync": 0.02,
+    "suggested_gain_db": -17
+  },
+  {
+    "file": "tap.wav",
+    "duration": 0.06,
+    "description": "Soft UI tap for on-screen button presses.",
+    "sync": 0.0,
+    "suggested_gain_db": -5
+  },
+  {
+    "file": "phone_rotate.wav",
+    "duration": 1.218,
+    "description": "Phone rotating in from depth: slow whoosh with low body swell; sync = settle/peak.",
+    "sync": 0.575,
+    "suggested_gain_db": -16
+  },
+  {
+    "file": "message_pop.wav",
+    "duration": 0.223,
+    "description": "Soft bubble pop for a message appearing.",
+    "sync": 0.003,
+    "suggested_gain_db": -12
+  },
+  {
+    "file": "number_tick.wav",
+    "duration": 0.025,
+    "description": "Single soft counter tick.",
+    "sync": 0.0,
+    "suggested_gain_db": -4
+  },
+  {
+    "file": "number_roll.wav",
+    "duration": 1.262,
+    "description": "Counter roll: ticks accelerate then decelerate, final tick lands at sync.",
+    "sync": 1.106,
+    "suggested_gain_db": -9
+  },
+  {
+    "file": "lockup_swell.wav",
+    "duration": 3.609,
+    "description": "Final logo lockup: swell into a warm low D-major chord bloom with soft sub; sync = landing.",
+    "sync": 1.5,
+    "suggested_gain_db": -8
+  },
+  {
+    "file": "impact_low.wav",
+    "duration": 1.411,
+    "description": "Sub boom for hard cuts (needs decent speakers/headphones).",
+    "sync": 0.01,
+    "suggested_gain_db": -10
+  },
+  {
+    "file": "riser.wav",
+    "duration": 1.337,
+    "description": "1.5 s riser ending clean; align the END (sync) with the cut.",
+    "sync": 1.337,
+    "suggested_gain_db": -13
+  }
+]

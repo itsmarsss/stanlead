@@ -1,0 +1,12 @@
+{
+  "name": "bridge-video-capture",
+  "private": true,
+  "type": "module",
+  "description": "Records the Bridge UI shots for the launch video. See capture.mjs.",
+  "scripts": {
+    "capture": "bash ./capture-all.sh"
+  },
+  "dependencies": {
+    "playwright": "1.65.2"
+  }
+}
