@@ -6,6 +6,7 @@ import { CUTS, FPS } from "./timeline";
 import { GraphCompositions } from "./v2/graph/register";
 import { V2UIPreviews } from "./v2/ui/Previews";
 import { V2Cuts } from "./v2/edit/register";
+import { DeckFilm, deckFrames } from "./deck/DeckFilm";
 
 const CutHero = () => <Cut cutId="Hero" />;
 const CutBIP60 = () => <Cut cutId="BIP60" />;
@@ -24,5 +25,6 @@ export const Root: React.FC = () => (
     <GraphCompositions />
     <V2UIPreviews />
     <V2Cuts />
+    <Composition id="DeckFilm" component={DeckFilm} durationInFrames={deckFrames()} fps={30} width={1920} height={1080} />
   </>
 );

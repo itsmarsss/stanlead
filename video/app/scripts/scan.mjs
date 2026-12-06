@@ -355,7 +355,31 @@ function normCues(j) {
 }
 const v2 = v2scan();
 
-const result = { generatedAt: new Date().toISOString(), clips, vo, music, sfx, v2 };
+// ---------- deck walkthrough: footage/deck + audio/deck ----------
+function deckScan() {
+  const FD = path.join(FOOTAGE, "deck"), AD = path.join(AUDIO, "deck");
+  const out = { video: null, schedule: [], steps: [] };
+  const vid = path.join(FD, "deck-walk.mp4");
+  if (fs.existsSync(vid)) { const i = probe(vid); out.video = { file: rel(vid), duration: i?.duration ?? null, width: i?.width ?? null, height: i?.height ?? null }; }
+  const sch = readJson(path.join(FD, "schedule.json"));
+  const schList = Array.isArray(sch) ? sch : sch?.steps ?? sch?.schedule ?? [];
+  out.schedule = schList.map((x) => ({ deck: num(x.deck, x.slide), step: num(x.step) ?? 0, t: num(x.t, x.time, x.start, x.at) })).filter((x) => x.deck != null && x.t != null);
+  const steps = readJson(path.join(AD, "steps.json"));
+  const tim = readJson(path.join(AD, "timing.json"));
+  const tList = tim ? (Array.isArray(tim) ? tim : tim.shots ?? tim.steps ?? []) : [];
+  for (const st of Array.isArray(steps) ? steps : steps?.steps ?? []) {
+    const f = st.file ? (path.isAbsolute(st.file) ? st.file : fs.existsSync(path.join(AD, st.file)) ? path.join(AD, st.file) : path.join(AD, "vo", path.basename(st.file))) : null;
+    if (!f || !fs.existsSync(f)) continue;
+    const key = path.basename(f).replace(/\.\w+$/, "");
+    const t = tList.find((x) => String(x.id ?? "") === key || path.basename(String(x.file ?? "")).replace(/\.\w+$/, "") === key) ?? {};
+    out.steps.push({ deck: num(st.deck), step: num(st.step) ?? 0, file: rel(f), text: st.text ?? t.text ?? "", duration: probe(f)?.duration ?? num(st.dur) ?? null, words: normWords(t) });
+  }
+  return out;
+}
+const deck = deckScan();
+console.log(`[scan deck] video: ${deck.video ? deck.video.duration?.toFixed(1) + "s" : "none"} | schedule: ${deck.schedule.length} | vo steps: ${deck.steps.length} (${deck.steps.filter((x) => x.words.length).length} timed)`);
+
+const result = { generatedAt: new Date().toISOString(), clips, vo, music, sfx, v2, deck };
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 const prev = fs.existsSync(OUT) ? fs.readFileSync(OUT, "utf8") : "";
 const next = JSON.stringify(result, null, 1) + "\n";

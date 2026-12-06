@@ -1,0 +1,53 @@
+{
+ "model": "elevenlabs/eleven-v4",
+ "voice": "matilda",
+ "speed": 1.0,
+ "text": "Across four real runs, the gate rejected twenty-nine links.",
+ "words": [
+  {
+   "text": "Across",
+   "start": 0,
+   "end": 0.48
+  },
+  {
+   "text": "four",
+   "start": 0.64,
+   "end": 0.88
+  },
+  {
+   "text": "real",
+   "start": 1.04,
+   "end": 1.28
+  },
+  {
+   "text": "runs,",
+   "start": 1.36,
+   "end": 2.08
+  },
+  {
+   "text": "the",
+   "start": 2.12,
+   "end": 2.16
+  },
+  {
+   "text": "gate",
+   "start": 2.24,
+   "end": 2.4
+  },
+  {
+   "text": "rejected",
+   "start": 2.48,
+   "end": 3.04
+  },
+  {
+   "text": "twenty-nine",
+   "start": 3.12,
+   "end": 3.92
+  },
+  {
+   "text": "links.",
+   "start": 4.08,
+   "end": 4.8
+  }
+ ]
+}

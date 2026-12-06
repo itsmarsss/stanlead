@@ -1,0 +1,48 @@
+{
+ "model": "elevenlabs/eleven-v4",
+ "voice": "matilda",
+ "speed": 1.0,
+ "text": "No app needed: she can just text it.",
+ "words": [
+  {
+   "text": "No",
+   "start": 0,
+   "end": 0.24
+  },
+  {
+   "text": "app",
+   "start": 0.32,
+   "end": 0.48
+  },
+  {
+   "text": "needed:",
+   "start": 0.56,
+   "end": 1.28
+  },
+  {
+   "text": "she",
+   "start": 1.36,
+   "end": 1.44
+  },
+  {
+   "text": "can",
+   "start": 1.52,
+   "end": 1.6
+  },
+  {
+   "text": "just",
+   "start": 1.68,
+   "end": 1.76
+  },
+  {
+   "text": "text",
+   "start": 1.84,
+   "end": 2.16
+  },
+  {
+   "text": "it.",
+   "start": 2.24,
+   "end": 2.64
+  }
+ ]
+}

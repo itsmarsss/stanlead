@@ -1,0 +1,43 @@
+{
+ "model": "elevenlabs/eleven-v4",
+ "voice": "matilda",
+ "speed": 1.0,
+ "text": "Only the nine verified links get drawn.",
+ "words": [
+  {
+   "text": "Only",
+   "start": 0,
+   "end": 0.32
+  },
+  {
+   "text": "the",
+   "start": 0.4,
+   "end": 0.48
+  },
+  {
+   "text": "nine",
+   "start": 0.56,
+   "end": 0.88
+  },
+  {
+   "text": "verified",
+   "start": 1.04,
+   "end": 1.6
+  },
+  {
+   "text": "links",
+   "start": 1.68,
+   "end": 2
+  },
+  {
+   "text": "get",
+   "start": 2.08,
+   "end": 2.24
+  },
+  {
+   "text": "drawn.",
+   "start": 2.4,
+   "end": 2.96
+  }
+ ]
+}
