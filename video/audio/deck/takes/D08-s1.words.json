@@ -1,0 +1,48 @@
+{
+ "model": "elevenlabs/eleven-v4",
+ "voice": "matilda",
+ "speed": 1.0,
+ "text": "His voice note lands with Maya, sources attached.",
+ "words": [
+  {
+   "text": "His",
+   "start": 0,
+   "end": 0.24
+  },
+  {
+   "text": "voice",
+   "start": 0.32,
+   "end": 0.56
+  },
+  {
+   "text": "note",
+   "start": 0.64,
+   "end": 0.88
+  },
+  {
+   "text": "lands",
+   "start": 0.96,
+   "end": 1.2
+  },
+  {
+   "text": "with",
+   "start": 1.28,
+   "end": 1.36
+  },
+  {
+   "text": "Maya,",
+   "start": 1.44,
+   "end": 2.24
+  },
+  {
+   "text": "sources",
+   "start": 2.32,
+   "end": 2.72
+  },
+  {
+   "text": "attached.",
+   "start": 3.04,
+   "end": 3.68
+  }
+ ]
+}

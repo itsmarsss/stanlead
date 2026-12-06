@@ -1,0 +1,2327 @@
+{
+ "engine": "ElevenLabs via OpenRouter /api/v1/audio/speech (elevenlabs/eleven-v3), one continuous take split per step",
+ "voice": "matup",
+ "sample_rate": 48000,
+ "channels": 1,
+ "format": "WAV PCM 24-bit",
+ "loudness_target_lufs": -16.0,
+ "head_tail_pad_s": 0.06,
+ "continuous": true,
+ "timestamps": "word-level from the TTS engine's alignment, relative to each step's segment start",
+ "total_vo_seconds": 94.341,
+ "srt_assumption": "none: paced per step by steps.json",
+ "overlap_warnings": [],
+ "shots": [
+  {
+   "id": "D01-s0",
+   "file": "vo/D01-s0.wav",
+   "script_in": "0:00",
+   "duration": 2.792,
+   "text": "Your first brand deal is usually one friend away.",
+   "words_per_minute": 193,
+   "source_take": "cont_matup",
+   "deck": 1,
+   "step": 0,
+   "speech_end": 2.754,
+   "sentences": [
+    {
+     "text": "Your first brand deal is usually one friend away.",
+     "start": 0.06,
+     "end": 2.754
+    }
+   ],
+   "captions": [
+    {
+     "text": "Your first brand deal is",
+     "start": 0.06,
+     "end": 1.056
+    },
+    {
+     "text": "usually one friend away.",
+     "start": 1.113,
+     "end": 2.754
+    }
+   ],
+   "words": [
+    {
+     "text": "Your",
+     "start": 0.06,
+     "end": 0.075
+    },
+    {
+     "text": "first",
+     "start": 0.125,
+     "end": 0.377
+    },
+    {
+     "text": "brand",
+     "start": 0.415,
+     "end": 0.603
+    },
+    {
+     "text": "deal",
+     "start": 0.664,
+     "end": 0.905
+    },
+    {
+     "text": "is",
+     "start": 0.955,
+     "end": 1.056
+    },
+    {
+     "text": "usually",
+     "start": 1.113,
+     "end": 1.509
+    },
+    {
+     "text": "one",
+     "start": 1.547,
+     "end": 1.66
+    },
+    {
+     "text": "friend",
+     "start": 1.692,
+     "end": 1.886
+    },
+    {
+     "text": "away.",
+     "start": 1.962,
+     "end": 2.754
+    }
+   ]
+  },
+  {
+   "id": "D01-s1",
+   "file": "vo/D01-s1.wav",
+   "script_in": "0:00",
+   "duration": 2.219,
+   "text": "StanLead helps you find that friend.",
+   "words_per_minute": 162,
+   "source_take": "cont_matup",
+   "deck": 1,
+   "step": 1,
+   "speech_end": 2.188,
+   "sentences": [
+    {
+     "text": "StanLead helps you find that friend.",
+     "start": 0.06,
+     "end": 2.188
+    }
+   ],
+   "captions": [
+    {
+     "text": "StanLead helps you find that friend.",
+     "start": 0.06,
+     "end": 2.188
+    }
+   ],
+   "words": [
+    {
+     "text": "StanLead",
+     "start": 0.06,
+     "end": 0.603
+    },
+    {
+     "text": "helps",
+     "start": 0.641,
+     "end": 0.83
+    },
+    {
+     "text": "you",
+     "start": 0.849,
+     "end": 0.905
+    },
+    {
+     "text": "find",
+     "start": 0.966,
+     "end": 1.207
+    },
+    {
+     "text": "that",
+     "start": 1.222,
+     "end": 1.283
+    },
+    {
+     "text": "friend.",
+     "start": 1.348,
+     "end": 2.188
+    }
+   ]
+  },
+  {
+   "id": "D02-s0",
+   "file": "vo/D02-s0.wav",
+   "script_in": "0:00",
+   "duration": 4.664,
+   "text": "Take Kay. She wants a brand deal, and Maya at Glow Recipe can say yes.",
+   "words_per_minute": 193,
+   "source_take": "cont_matup",
+   "deck": 2,
+   "step": 0,
+   "speech_end": 4.498,
+   "sentences": [
+    {
+     "text": "Take Kay.",
+     "start": 0.06,
+     "end": 0.875
+    },
+    {
+     "text": "She wants a brand deal, and Maya at Glow Recipe can say yes.",
+     "start": 0.988,
+     "end": 4.498
+    }
+   ],
+   "captions": [
+    {
+     "text": "Take Kay.",
+     "start": 0.06,
+     "end": 0.875
+    },
+    {
+     "text": "She wants a brand deal,",
+     "start": 0.988,
+     "end": 2.385
+    },
+    {
+     "text": "and Maya at Glow Recipe can say yes.",
+     "start": 2.422,
+     "end": 4.498
+    }
+   ],
+   "words": [
+    {
+     "text": "Take",
+     "start": 0.06,
+     "end": 0.422
+    },
+    {
+     "text": "Kay.",
+     "start": 0.498,
+     "end": 0.875
+    },
+    {
+     "text": "She",
+     "start": 0.988,
+     "end": 1.328
+    },
+    {
+     "text": "wants",
+     "start": 1.366,
+     "end": 1.554
+    },
+    {
+     "text": "a",
+     "start": 1.592,
+     "end": 1.63
+    },
+    {
+     "text": "brand",
+     "start": 1.668,
+     "end": 1.856
+    },
+    {
+     "text": "deal,",
+     "start": 1.917,
+     "end": 2.385
+    },
+    {
+     "text": "and",
+     "start": 2.422,
+     "end": 2.535
+    },
+    {
+     "text": "Maya",
+     "start": 2.596,
+     "end": 2.837
+    },
+    {
+     "text": "at",
+     "start": 2.887,
+     "end": 2.988
+    },
+    {
+     "text": "Glow",
+     "start": 3.034,
+     "end": 3.215
+    },
+    {
+     "text": "Recipe",
+     "start": 3.28,
+     "end": 3.668
+    },
+    {
+     "text": "can",
+     "start": 3.686,
+     "end": 3.743
+    },
+    {
+     "text": "say",
+     "start": 3.8,
+     "end": 3.969
+    },
+    {
+     "text": "yes.",
+     "start": 4.064,
+     "end": 4.498
+    }
+   ]
+  },
+  {
+   "id": "D02-s1",
+   "file": "vo/D02-s1.wav",
+   "script_in": "0:00",
+   "duration": 4.651,
+   "text": "So Kay sends a cold DM... it gets read, and that's it.",
+   "words_per_minute": 155,
+   "source_take": "cont_matup",
+   "deck": 2,
+   "step": 1,
+   "speech_end": 3.758,
+   "sentences": [
+    {
+     "text": "So Kay sends a cold DM...",
+     "start": 0.06,
+     "end": 2.173
+    },
+    {
+     "text": "it gets read, and that's it.",
+     "start": 2.199,
+     "end": 3.758
+    }
+   ],
+   "captions": [
+    {
+     "text": "So Kay sends a cold DM...",
+     "start": 0.06,
+     "end": 2.173
+    },
+    {
+     "text": "it gets read, and that's it.",
+     "start": 2.199,
+     "end": 3.758
+    }
+   ],
+   "words": [
+    {
+     "text": "So",
+     "start": 0.06,
+     "end": 0.513
+    },
+    {
+     "text": "Kay",
+     "start": 0.607,
+     "end": 0.89
+    },
+    {
+     "text": "sends",
+     "start": 0.928,
+     "end": 1.117
+    },
+    {
+     "text": "a",
+     "start": 1.154,
+     "end": 1.192
+    },
+    {
+     "text": "cold",
+     "start": 1.237,
+     "end": 1.418
+    },
+    {
+     "text": "DM...",
+     "start": 1.544,
+     "end": 2.173
+    },
+    {
+     "text": "it",
+     "start": 2.199,
+     "end": 2.249
+    },
+    {
+     "text": "gets",
+     "start": 2.294,
+     "end": 2.475
+    },
+    {
+     "text": "read,",
+     "start": 2.535,
+     "end": 3.079
+    },
+    {
+     "text": "and",
+     "start": 3.098,
+     "end": 3.154
+    },
+    {
+     "text": "that's",
+     "start": 3.2,
+     "end": 3.456
+    },
+    {
+     "text": "it.",
+     "start": 3.532,
+     "end": 3.758
+    }
+   ]
+  },
+  {
+   "id": "D02-s2",
+   "file": "vo/D02-s2.wav",
+   "script_in": "0:00",
+   "duration": 2.575,
+   "text": "But Kay knows Jordan. And Jordan knows Maya.",
+   "words_per_minute": 186,
+   "source_take": "cont_matup",
+   "deck": 2,
+   "step": 2,
+   "speech_end": 2.428,
+   "sentences": [
+    {
+     "text": "But Kay knows Jordan.",
+     "start": 0.06,
+     "end": 1.183
+    },
+    {
+     "text": "And Jordan knows Maya.",
+     "start": 1.23,
+     "end": 2.428
+    }
+   ],
+   "captions": [
+    {
+     "text": "But Kay knows Jordan.",
+     "start": 0.06,
+     "end": 1.183
+    },
+    {
+     "text": "And Jordan knows Maya.",
+     "start": 1.23,
+     "end": 2.428
+    }
+   ],
+   "words": [
+    {
+     "text": "But",
+     "start": 0.06,
+     "end": 0.088
+    },
+    {
+     "text": "Kay",
+     "start": 0.145,
+     "end": 0.315
+    },
+    {
+     "text": "knows",
+     "start": 0.365,
+     "end": 0.617
+    },
+    {
+     "text": "Jordan.",
+     "start": 0.67,
+     "end": 1.183
+    },
+    {
+     "text": "And",
+     "start": 1.23,
+     "end": 1.371
+    },
+    {
+     "text": "Jordan",
+     "start": 1.425,
+     "end": 1.749
+    },
+    {
+     "text": "knows",
+     "start": 1.786,
+     "end": 1.975
+    },
+    {
+     "text": "Maya.",
+     "start": 2.051,
+     "end": 2.428
+    }
+   ]
+  },
+  {
+   "id": "D03-s0",
+   "file": "vo/D03-s0.wav",
+   "script_in": "0:00",
+   "duration": 5.503,
+   "text": "Ask her who she knows, she'd blank. Show her a face? She'd know right away.",
+   "words_per_minute": 164,
+   "source_take": "cont_matup",
+   "deck": 3,
+   "step": 0,
+   "speech_end": 5.362,
+   "sentences": [
+    {
+     "text": "Ask her who she knows, she'd blank.",
+     "start": 0.06,
+     "end": 2.418
+    },
+    {
+     "text": "Show her a face?",
+     "start": 2.569,
+     "end": 3.852
+    },
+    {
+     "text": "She'd know right away.",
+     "start": 4.003,
+     "end": 5.362
+    }
+   ],
+   "captions": [
+    {
+     "text": "Ask her who she knows, she'd blank.",
+     "start": 0.06,
+     "end": 2.418
+    },
+    {
+     "text": "Show her a face?",
+     "start": 2.569,
+     "end": 3.852
+    },
+    {
+     "text": "She'd know right away.",
+     "start": 4.003,
+     "end": 5.362
+    }
+   ],
+   "words": [
+    {
+     "text": "Ask",
+     "start": 0.06,
+     "end": 0.683
+    },
+    {
+     "text": "her",
+     "start": 0.702,
+     "end": 0.758
+    },
+    {
+     "text": "who",
+     "start": 0.796,
+     "end": 0.909
+    },
+    {
+     "text": "she",
+     "start": 0.947,
+     "end": 1.06
+    },
+    {
+     "text": "knows,",
+     "start": 1.135,
+     "end": 1.664
+    },
+    {
+     "text": "she'd",
+     "start": 1.702,
+     "end": 1.89
+    },
+    {
+     "text": "blank.",
+     "start": 1.953,
+     "end": 2.418
+    },
+    {
+     "text": "Show",
+     "start": 2.569,
+     "end": 3.173
+    },
+    {
+     "text": "her",
+     "start": 3.192,
+     "end": 3.249
+    },
+    {
+     "text": "a",
+     "start": 3.286,
+     "end": 3.324
+    },
+    {
+     "text": "face?",
+     "start": 3.415,
+     "end": 3.852
+    },
+    {
+     "text": "She'd",
+     "start": 4.003,
+     "end": 4.532
+    },
+    {
+     "text": "know",
+     "start": 4.547,
+     "end": 4.607
+    },
+    {
+     "text": "right",
+     "start": 4.645,
+     "end": 4.834
+    },
+    {
+     "text": "away.",
+     "start": 4.909,
+     "end": 5.362
+    }
+   ]
+  },
+  {
+   "id": "D03-s1",
+   "file": "vo/D03-s1.wav",
+   "script_in": "0:00",
+   "duration": 4.388,
+   "text": "So StanLead finds who can actually say yes, and Maya comes out on top.",
+   "words_per_minute": 191,
+   "source_take": "cont_matup",
+   "deck": 3,
+   "step": 1,
+   "speech_end": 4.236,
+   "sentences": [
+    {
+     "text": "So StanLead finds who can actually say yes, and Maya comes out on top.",
+     "start": 0.06,
+     "end": 4.236
+    }
+   ],
+   "captions": [
+    {
+     "text": "So StanLead finds",
+     "start": 0.06,
+     "end": 1.293
+    },
+    {
+     "text": "who can actually say yes,",
+     "start": 1.312,
+     "end": 2.878
+    },
+    {
+     "text": "and Maya comes out on top.",
+     "start": 2.916,
+     "end": 4.236
+    }
+   ],
+   "words": [
+    {
+     "text": "So",
+     "start": 0.06,
+     "end": 0.463
+    },
+    {
+     "text": "StanLead",
+     "start": 0.538,
+     "end": 0.991
+    },
+    {
+     "text": "finds",
+     "start": 1.041,
+     "end": 1.293
+    },
+    {
+     "text": "who",
+     "start": 1.312,
+     "end": 1.368
+    },
+    {
+     "text": "can",
+     "start": 1.425,
+     "end": 1.595
+    },
+    {
+     "text": "actually",
+     "start": 1.629,
+     "end": 1.897
+    },
+    {
+     "text": "say",
+     "start": 1.953,
+     "end": 2.123
+    },
+    {
+     "text": "yes,",
+     "start": 2.218,
+     "end": 2.878
+    },
+    {
+     "text": "and",
+     "start": 2.916,
+     "end": 3.029
+    },
+    {
+     "text": "Maya",
+     "start": 3.089,
+     "end": 3.331
+    },
+    {
+     "text": "comes",
+     "start": 3.368,
+     "end": 3.557
+    },
+    {
+     "text": "out",
+     "start": 3.595,
+     "end": 3.708
+    },
+    {
+     "text": "on",
+     "start": 3.734,
+     "end": 3.784
+    },
+    {
+     "text": "top.",
+     "start": 3.878,
+     "end": 4.236
+    }
+   ]
+  },
+  {
+   "id": "D03-s2",
+   "file": "vo/D03-s2.wav",
+   "script_in": "0:00",
+   "duration": 4.034,
+   "text": "Then it maps the people around her, each one with a source.",
+   "words_per_minute": 178,
+   "source_take": "cont_matup",
+   "deck": 3,
+   "step": 2,
+   "speech_end": 3.924,
+   "sentences": [
+    {
+     "text": "Then it maps the people around her, each one with a source.",
+     "start": 0.06,
+     "end": 3.924
+    }
+   ],
+   "captions": [
+    {
+     "text": "Then it maps the people around her,",
+     "start": 0.06,
+     "end": 2.641
+    },
+    {
+     "text": "each one with a source.",
+     "start": 2.686,
+     "end": 3.924
+    }
+   ],
+   "words": [
+    {
+     "text": "Then",
+     "start": 0.06,
+     "end": 0.905
+    },
+    {
+     "text": "it",
+     "start": 1.006,
+     "end": 1.207
+    },
+    {
+     "text": "maps",
+     "start": 1.268,
+     "end": 1.509
+    },
+    {
+     "text": "the",
+     "start": 1.528,
+     "end": 1.585
+    },
+    {
+     "text": "people",
+     "start": 1.628,
+     "end": 1.886
+    },
+    {
+     "text": "around",
+     "start": 1.93,
+     "end": 2.188
+    },
+    {
+     "text": "her,",
+     "start": 2.226,
+     "end": 2.641
+    },
+    {
+     "text": "each",
+     "start": 2.686,
+     "end": 2.868
+    },
+    {
+     "text": "one",
+     "start": 2.924,
+     "end": 3.094
+    },
+    {
+     "text": "with",
+     "start": 3.124,
+     "end": 3.245
+    },
+    {
+     "text": "a",
+     "start": 3.283,
+     "end": 3.32
+    },
+    {
+     "text": "source.",
+     "start": 3.385,
+     "end": 3.924
+    }
+   ]
+  },
+  {
+   "id": "D03-s3",
+   "file": "vo/D03-s3.wav",
+   "script_in": "0:00",
+   "duration": 2.17,
+   "text": "Kay spots Jordan, and taps.",
+   "words_per_minute": 138,
+   "source_take": "cont_matup",
+   "deck": 3,
+   "step": 3,
+   "speech_end": 2.079,
+   "sentences": [
+    {
+     "text": "Kay spots Jordan, and taps.",
+     "start": 0.06,
+     "end": 2.079
+    }
+   ],
+   "captions": [
+    {
+     "text": "Kay spots Jordan, and taps.",
+     "start": 0.06,
+     "end": 2.079
+    }
+   ],
+   "words": [
+    {
+     "text": "Kay",
+     "start": 0.06,
+     "end": 0.569
+    },
+    {
+     "text": "spots",
+     "start": 0.619,
+     "end": 0.871
+    },
+    {
+     "text": "Jordan,",
+     "start": 0.925,
+     "end": 1.4
+    },
+    {
+     "text": "and",
+     "start": 1.418,
+     "end": 1.475
+    },
+    {
+     "text": "taps.",
+     "start": 1.581,
+     "end": 2.079
+    }
+   ]
+  },
+  {
+   "id": "D03-s4",
+   "file": "vo/D03-s4.wav",
+   "script_in": "0:00",
+   "duration": 4.166,
+   "text": "And now she's got real things to talk about, straight from the page.",
+   "words_per_minute": 187,
+   "source_take": "cont_matup",
+   "deck": 3,
+   "step": 4,
+   "speech_end": 4.06,
+   "sentences": [
+    {
+     "text": "And now she's got real things to talk about, straight from the page.",
+     "start": 0.06,
+     "end": 4.06
+    }
+   ],
+   "captions": [
+    {
+     "text": "And now she's got real",
+     "start": 0.06,
+     "end": 1.645
+    },
+    {
+     "text": "things to talk about,",
+     "start": 1.677,
+     "end": 2.852
+    },
+    {
+     "text": "straight from the page.",
+     "start": 2.894,
+     "end": 4.06
+    }
+   ],
+   "words": [
+    {
+     "text": "And",
+     "start": 0.06,
+     "end": 0.513
+    },
+    {
+     "text": "now",
+     "start": 0.588,
+     "end": 0.815
+    },
+    {
+     "text": "she's",
+     "start": 0.871,
+     "end": 1.117
+    },
+    {
+     "text": "got",
+     "start": 1.154,
+     "end": 1.268
+    },
+    {
+     "text": "real",
+     "start": 1.343,
+     "end": 1.645
+    },
+    {
+     "text": "things",
+     "start": 1.677,
+     "end": 1.871
+    },
+    {
+     "text": "to",
+     "start": 1.897,
+     "end": 1.947
+    },
+    {
+     "text": "talk",
+     "start": 2.007,
+     "end": 2.249
+    },
+    {
+     "text": "about,",
+     "start": 2.299,
+     "end": 2.852
+    },
+    {
+     "text": "straight",
+     "start": 2.894,
+     "end": 3.23
+    },
+    {
+     "text": "from",
+     "start": 3.26,
+     "end": 3.381
+    },
+    {
+     "text": "the",
+     "start": 3.447,
+     "end": 3.645
+    },
+    {
+     "text": "page.",
+     "start": 3.698,
+     "end": 4.06
+    }
+   ]
+  },
+  {
+   "id": "D04-s0",
+   "file": "vo/D04-s0.wav",
+   "script_in": "0:00",
+   "duration": 2.294,
+   "text": "Most tools hand her a template.",
+   "words_per_minute": 157,
+   "source_take": "cont_matup",
+   "deck": 4,
+   "step": 0,
+   "speech_end": 2.271,
+   "sentences": [
+    {
+     "text": "Most tools hand her a template.",
+     "start": 0.06,
+     "end": 2.271
+    }
+   ],
+   "captions": [
+    {
+     "text": "Most tools hand her a template.",
+     "start": 0.06,
+     "end": 2.271
+    }
+   ],
+   "words": [
+    {
+     "text": "Most",
+     "start": 0.06,
+     "end": 0.724
+    },
+    {
+     "text": "tools",
+     "start": 0.774,
+     "end": 1.026
+    },
+    {
+     "text": "hand",
+     "start": 1.071,
+     "end": 1.252
+    },
+    {
+     "text": "her",
+     "start": 1.271,
+     "end": 1.328
+    },
+    {
+     "text": "a",
+     "start": 1.366,
+     "end": 1.403
+    },
+    {
+     "text": "template.",
+     "start": 1.453,
+     "end": 2.271
+    }
+   ]
+  },
+  {
+   "id": "D04-s1",
+   "file": "vo/D04-s1.wav",
+   "script_in": "0:00",
+   "duration": 3.894,
+   "text": "StanLead writes the ask in Kay's own voice, and she sends it herself.",
+   "words_per_minute": 200,
+   "source_take": "cont_matup",
+   "deck": 4,
+   "step": 1,
+   "speech_end": 3.788,
+   "sentences": [
+    {
+     "text": "StanLead writes the ask in Kay's own voice, and she sends it herself.",
+     "start": 0.06,
+     "end": 3.788
+    }
+   ],
+   "captions": [
+    {
+     "text": "StanLead writes the ask",
+     "start": 0.06,
+     "end": 1.222
+    },
+    {
+     "text": "in Kay's own voice,",
+     "start": 1.248,
+     "end": 2.581
+    },
+    {
+     "text": "and she sends it herself.",
+     "start": 2.618,
+     "end": 3.788
+    }
+   ],
+   "words": [
+    {
+     "text": "StanLead",
+     "start": 0.06,
+     "end": 0.543
+    },
+    {
+     "text": "writes",
+     "start": 0.586,
+     "end": 0.845
+    },
+    {
+     "text": "the",
+     "start": 0.864,
+     "end": 0.92
+    },
+    {
+     "text": "ask",
+     "start": 0.996,
+     "end": 1.222
+    },
+    {
+     "text": "in",
+     "start": 1.248,
+     "end": 1.298
+    },
+    {
+     "text": "Kay's",
+     "start": 1.373,
+     "end": 1.675
+    },
+    {
+     "text": "own",
+     "start": 1.713,
+     "end": 1.826
+    },
+    {
+     "text": "voice,",
+     "start": 1.889,
+     "end": 2.581
+    },
+    {
+     "text": "and",
+     "start": 2.618,
+     "end": 2.732
+    },
+    {
+     "text": "she",
+     "start": 2.769,
+     "end": 2.883
+    },
+    {
+     "text": "sends",
+     "start": 2.92,
+     "end": 3.109
+    },
+    {
+     "text": "it",
+     "start": 3.135,
+     "end": 3.185
+    },
+    {
+     "text": "herself.",
+     "start": 3.251,
+     "end": 3.788
+    }
+   ]
+  },
+  {
+   "id": "D04-s2",
+   "file": "vo/D04-s2.wav",
+   "script_in": "0:00",
+   "duration": 2.4,
+   "text": "What it says about her gets checked,",
+   "words_per_minute": 175,
+   "source_take": "cont_matup",
+   "deck": 4,
+   "step": 2,
+   "speech_end": 2.385,
+   "sentences": [
+    {
+     "text": "What it says about her gets checked,",
+     "start": 0.06,
+     "end": 2.385
+    }
+   ],
+   "captions": [
+    {
+     "text": "What it says about her gets checked,",
+     "start": 0.06,
+     "end": 2.385
+    }
+   ],
+   "words": [
+    {
+     "text": "What",
+     "start": 0.06,
+     "end": 0.724
+    },
+    {
+     "text": "it",
+     "start": 0.75,
+     "end": 0.8
+    },
+    {
+     "text": "says",
+     "start": 0.845,
+     "end": 1.026
+    },
+    {
+     "text": "about",
+     "start": 1.076,
+     "end": 1.328
+    },
+    {
+     "text": "her",
+     "start": 1.347,
+     "end": 1.403
+    },
+    {
+     "text": "gets",
+     "start": 1.449,
+     "end": 1.63
+    },
+    {
+     "text": "checked,",
+     "start": 1.686,
+     "end": 2.385
+    }
+   ]
+  },
+  {
+   "id": "D04-s3",
+   "file": "vo/D04-s3.wav",
+   "script_in": "0:00",
+   "duration": 2.396,
+   "text": "so nothing made up slips through.",
+   "words_per_minute": 150,
+   "source_take": "cont_matup",
+   "deck": 4,
+   "step": 3,
+   "speech_end": 1.569,
+   "sentences": [
+    {
+     "text": "so nothing made up slips through.",
+     "start": 0.06,
+     "end": 1.569
+    }
+   ],
+   "captions": [
+    {
+     "text": "so nothing made up slips through.",
+     "start": 0.06,
+     "end": 1.569
+    }
+   ],
+   "words": [
+    {
+     "text": "so",
+     "start": 0.06,
+     "end": 0.211
+    },
+    {
+     "text": "nothing",
+     "start": 0.249,
+     "end": 0.513
+    },
+    {
+     "text": "made",
+     "start": 0.543,
+     "end": 0.664
+    },
+    {
+     "text": "up",
+     "start": 0.714,
+     "end": 0.815
+    },
+    {
+     "text": "slips",
+     "start": 0.865,
+     "end": 1.117
+    },
+    {
+     "text": "through.",
+     "start": 1.164,
+     "end": 1.569
+    }
+   ]
+  },
+  {
+   "id": "D05-s0",
+   "file": "vo/D05-s0.wav",
+   "script_in": "0:00",
+   "duration": 5.276,
+   "text": "And here's what we care about most: every link the AI suggests gets checked against its page.",
+   "words_per_minute": 193,
+   "source_take": "cont_matup",
+   "deck": 5,
+   "step": 0,
+   "speech_end": 5.211,
+   "sentences": [
+    {
+     "text": "And here's what we care about most: every link the AI suggests gets checked against its page.",
+     "start": 0.06,
+     "end": 5.211
+    }
+   ],
+   "captions": [
+    {
+     "text": "And here's what we care about most:",
+     "start": 0.06,
+     "end": 1.966
+    },
+    {
+     "text": "every link the AI suggests",
+     "start": 2.016,
+     "end": 3.626
+    },
+    {
+     "text": "gets checked against its page.",
+     "start": 3.671,
+     "end": 5.211
+    }
+   ],
+   "words": [
+    {
+     "text": "And",
+     "start": 0.06,
+     "end": 0.079
+    },
+    {
+     "text": "here's",
+     "start": 0.124,
+     "end": 0.381
+    },
+    {
+     "text": "what",
+     "start": 0.396,
+     "end": 0.456
+    },
+    {
+     "text": "we",
+     "start": 0.506,
+     "end": 0.607
+    },
+    {
+     "text": "care",
+     "start": 0.652,
+     "end": 0.834
+    },
+    {
+     "text": "about",
+     "start": 0.871,
+     "end": 1.06
+    },
+    {
+     "text": "most:",
+     "start": 1.135,
+     "end": 1.966
+    },
+    {
+     "text": "every",
+     "start": 2.016,
+     "end": 2.268
+    },
+    {
+     "text": "link",
+     "start": 2.328,
+     "end": 2.569
+    },
+    {
+     "text": "the",
+     "start": 2.607,
+     "end": 2.72
+    },
+    {
+     "text": "AI",
+     "start": 2.821,
+     "end": 3.022
+    },
+    {
+     "text": "suggests",
+     "start": 3.089,
+     "end": 3.626
+    },
+    {
+     "text": "gets",
+     "start": 3.671,
+     "end": 3.852
+    },
+    {
+     "text": "checked",
+     "start": 3.9,
+     "end": 4.23
+    },
+    {
+     "text": "against",
+     "start": 4.268,
+     "end": 4.532
+    },
+    {
+     "text": "its",
+     "start": 4.569,
+     "end": 4.683
+    },
+    {
+     "text": "page.",
+     "start": 4.773,
+     "end": 5.211
+    }
+   ]
+  },
+  {
+   "id": "D05-s1",
+   "file": "vo/D05-s1.wav",
+   "script_in": "0:00",
+   "duration": 4.297,
+   "text": "Quote on the page, both names right there? Verified.",
+   "words_per_minute": 126,
+   "source_take": "cont_matup",
+   "deck": 5,
+   "step": 1,
+   "speech_end": 4.274,
+   "sentences": [
+    {
+     "text": "Quote on the page, both names right there?",
+     "start": 0.06,
+     "end": 2.727
+    },
+    {
+     "text": "Verified.",
+     "start": 2.852,
+     "end": 4.274
+    }
+   ],
+   "captions": [
+    {
+     "text": "Quote on the page, both names right there?",
+     "start": 0.06,
+     "end": 2.727
+    },
+    {
+     "text": "Verified.",
+     "start": 2.852,
+     "end": 4.274
+    }
+   ],
+   "words": [
+    {
+     "text": "Quote",
+     "start": 0.06,
+     "end": 0.689
+    },
+    {
+     "text": "on",
+     "start": 0.715,
+     "end": 0.765
+    },
+    {
+     "text": "the",
+     "start": 0.784,
+     "end": 0.84
+    },
+    {
+     "text": "page,",
+     "start": 0.916,
+     "end": 1.557
+    },
+    {
+     "text": "both",
+     "start": 1.625,
+     "end": 1.897
+    },
+    {
+     "text": "names",
+     "start": 1.935,
+     "end": 2.123
+    },
+    {
+     "text": "right",
+     "start": 2.161,
+     "end": 2.35
+    },
+    {
+     "text": "there?",
+     "start": 2.387,
+     "end": 2.727
+    },
+    {
+     "text": "Verified.",
+     "start": 2.852,
+     "end": 4.274
+    }
+   ]
+  },
+  {
+   "id": "D05-s2",
+   "file": "vo/D05-s2.wav",
+   "script_in": "0:00",
+   "duration": 2.389,
+   "text": "Just a surname? That doesn't count.",
+   "words_per_minute": 151,
+   "source_take": "cont_matup",
+   "deck": 5,
+   "step": 2,
+   "speech_end": 2.279,
+   "sentences": [
+    {
+     "text": "Just a surname?",
+     "start": 0.06,
+     "end": 1.26
+    },
+    {
+     "text": "That doesn't count.",
+     "start": 1.313,
+     "end": 2.279
+    }
+   ],
+   "captions": [
+    {
+     "text": "Just a surname?",
+     "start": 0.06,
+     "end": 1.26
+    },
+    {
+     "text": "That doesn't count.",
+     "start": 1.313,
+     "end": 2.279
+    }
+   ],
+   "words": [
+    {
+     "text": "Just",
+     "start": 0.06,
+     "end": 0.392
+    },
+    {
+     "text": "a",
+     "start": 0.43,
+     "end": 0.468
+    },
+    {
+     "text": "surname?",
+     "start": 0.534,
+     "end": 1.26
+    },
+    {
+     "text": "That",
+     "start": 1.313,
+     "end": 1.524
+    },
+    {
+     "text": "doesn't",
+     "start": 1.55,
+     "end": 1.751
+    },
+    {
+     "text": "count.",
+     "start": 1.826,
+     "end": 2.279
+    }
+   ]
+  },
+  {
+   "id": "D05-s3",
+   "file": "vo/D05-s3.wav",
+   "script_in": "0:00",
+   "duration": 6.398,
+   "text": "And you see every rejection, with the reason. The AI suggests... the code decides.",
+   "words_per_minute": 131,
+   "source_take": "cont_matup",
+   "deck": 5,
+   "step": 3,
+   "speech_end": 6.232,
+   "sentences": [
+    {
+     "text": "And you see every rejection, with the reason.",
+     "start": 0.06,
+     "end": 2.834
+    },
+    {
+     "text": "The AI suggests...",
+     "start": 3.041,
+     "end": 5.173
+    },
+    {
+     "text": "the code decides.",
+     "start": 5.42,
+     "end": 6.232
+    }
+   ],
+   "captions": [
+    {
+     "text": "And you see every rejection,",
+     "start": 0.06,
+     "end": 1.928
+    },
+    {
+     "text": "with the reason.",
+     "start": 1.988,
+     "end": 2.834
+    },
+    {
+     "text": "The AI suggests...",
+     "start": 3.041,
+     "end": 5.173
+    },
+    {
+     "text": "the code decides.",
+     "start": 5.42,
+     "end": 6.232
+    }
+   ],
+   "words": [
+    {
+     "text": "And",
+     "start": 0.06,
+     "end": 0.569
+    },
+    {
+     "text": "you",
+     "start": 0.588,
+     "end": 0.645
+    },
+    {
+     "text": "see",
+     "start": 0.702,
+     "end": 0.871
+    },
+    {
+     "text": "every",
+     "start": 0.935,
+     "end": 1.249
+    },
+    {
+     "text": "rejection,",
+     "start": 1.309,
+     "end": 1.928
+    },
+    {
+     "text": "with",
+     "start": 1.988,
+     "end": 2.23
+    },
+    {
+     "text": "the",
+     "start": 2.249,
+     "end": 2.305
+    },
+    {
+     "text": "reason.",
+     "start": 2.37,
+     "end": 2.834
+    },
+    {
+     "text": "The",
+     "start": 3.041,
+     "end": 3.664
+    },
+    {
+     "text": "AI",
+     "start": 3.789,
+     "end": 4.041
+    },
+    {
+     "text": "suggests...",
+     "start": 4.117,
+     "end": 5.173
+    },
+    {
+     "text": "the",
+     "start": 5.42,
+     "end": 5.477
+    },
+    {
+     "text": "code",
+     "start": 5.492,
+     "end": 5.552
+    },
+    {
+     "text": "decides.",
+     "start": 5.628,
+     "end": 6.232
+    }
+   ]
+  },
+  {
+   "id": "D06-s0",
+   "file": "vo/D06-s0.wav",
+   "script_in": "0:00",
+   "duration": 3.132,
+   "text": "In our live runs, it threw out twenty-nine links,",
+   "words_per_minute": 172,
+   "source_take": "cont_matup",
+   "deck": 6,
+   "step": 0,
+   "speech_end": 3.154,
+   "sentences": [
+    {
+     "text": "In our live runs, it threw out twenty-nine links,",
+     "start": 0.06,
+     "end": 3.154
+    }
+   ],
+   "captions": [
+    {
+     "text": "In our live runs,",
+     "start": 0.06,
+     "end": 1.343
+    },
+    {
+     "text": "it threw out twenty-nine links,",
+     "start": 1.393,
+     "end": 3.154
+    }
+   ],
+   "words": [
+    {
+     "text": "In",
+     "start": 0.06,
+     "end": 0.513
+    },
+    {
+     "text": "our",
+     "start": 0.551,
+     "end": 0.664
+    },
+    {
+     "text": "live",
+     "start": 0.709,
+     "end": 0.89
+    },
+    {
+     "text": "runs,",
+     "start": 0.966,
+     "end": 1.343
+    },
+    {
+     "text": "it",
+     "start": 1.393,
+     "end": 1.494
+    },
+    {
+     "text": "threw",
+     "start": 1.532,
+     "end": 1.72
+    },
+    {
+     "text": "out",
+     "start": 1.758,
+     "end": 1.871
+    },
+    {
+     "text": "twenty-nine",
+     "start": 1.915,
+     "end": 2.4
+    },
+    {
+     "text": "links,",
+     "start": 2.475,
+     "end": 3.154
+    }
+   ]
+  },
+  {
+   "id": "D06-s1",
+   "file": "vo/D06-s1.wav",
+   "script_in": "0:00",
+   "duration": 2.796,
+   "text": "and only the nine it could prove got drawn.",
+   "words_per_minute": 193,
+   "source_take": "cont_matup",
+   "deck": 6,
+   "step": 1,
+   "speech_end": 2.06,
+   "sentences": [
+    {
+     "text": "and only the nine it could prove got drawn.",
+     "start": 0.06,
+     "end": 2.06
+    }
+   ],
+   "captions": [
+    {
+     "text": "and only the nine it",
+     "start": 0.06,
+     "end": 0.928
+    },
+    {
+     "text": "could prove got drawn.",
+     "start": 0.953,
+     "end": 2.06
+    }
+   ],
+   "words": [
+    {
+     "text": "and",
+     "start": 0.06,
+     "end": 0.173
+    },
+    {
+     "text": "only",
+     "start": 0.234,
+     "end": 0.475
+    },
+    {
+     "text": "the",
+     "start": 0.494,
+     "end": 0.551
+    },
+    {
+     "text": "nine",
+     "start": 0.611,
+     "end": 0.852
+    },
+    {
+     "text": "it",
+     "start": 0.878,
+     "end": 0.928
+    },
+    {
+     "text": "could",
+     "start": 0.953,
+     "end": 1.079
+    },
+    {
+     "text": "prove",
+     "start": 1.129,
+     "end": 1.381
+    },
+    {
+     "text": "got",
+     "start": 1.418,
+     "end": 1.532
+    },
+    {
+     "text": "drawn.",
+     "start": 1.607,
+     "end": 2.06
+    }
+   ]
+  },
+  {
+   "id": "D08-s0",
+   "file": "vo/D08-s0.wav",
+   "script_in": "0:00",
+   "duration": 3.204,
+   "text": "So Kay sends Jordan a Path Card. He taps Intro,",
+   "words_per_minute": 187,
+   "source_take": "cont_matup",
+   "deck": 8,
+   "step": 0,
+   "speech_end": 3.188,
+   "sentences": [
+    {
+     "text": "So Kay sends Jordan a Path Card.",
+     "start": 0.06,
+     "end": 1.83
+    },
+    {
+     "text": "He taps Intro,",
+     "start": 2.006,
+     "end": 3.188
+    }
+   ],
+   "captions": [
+    {
+     "text": "So Kay sends Jordan a Path Card.",
+     "start": 0.06,
+     "end": 1.83
+    },
+    {
+     "text": "He taps Intro,",
+     "start": 2.006,
+     "end": 3.188
+    }
+   ],
+   "words": [
+    {
+     "text": "So",
+     "start": 0.06,
+     "end": 0.094
+    },
+    {
+     "text": "Kay",
+     "start": 0.188,
+     "end": 0.471
+    },
+    {
+     "text": "sends",
+     "start": 0.521,
+     "end": 0.773
+    },
+    {
+     "text": "Jordan",
+     "start": 0.805,
+     "end": 1.0
+    },
+    {
+     "text": "a",
+     "start": 1.037,
+     "end": 1.075
+    },
+    {
+     "text": "Path",
+     "start": 1.135,
+     "end": 1.377
+    },
+    {
+     "text": "Card.",
+     "start": 1.452,
+     "end": 1.83
+    },
+    {
+     "text": "He",
+     "start": 2.006,
+     "end": 2.358
+    },
+    {
+     "text": "taps",
+     "start": 2.418,
+     "end": 2.66
+    },
+    {
+     "text": "Intro,",
+     "start": 2.735,
+     "end": 3.188
+    }
+   ]
+  },
+  {
+   "id": "D08-s1",
+   "file": "vo/D08-s1.wav",
+   "script_in": "0:00",
+   "duration": 4.585,
+   "text": "records a quick voice note, and it lands with Maya, sources and all.",
+   "words_per_minute": 170,
+   "source_take": "cont_matup",
+   "deck": 8,
+   "step": 1,
+   "speech_end": 3.834,
+   "sentences": [
+    {
+     "text": "records a quick voice note, and it lands with Maya, sources and all.",
+     "start": 0.06,
+     "end": 3.834
+    }
+   ],
+   "captions": [
+    {
+     "text": "records a quick voice note,",
+     "start": 0.06,
+     "end": 1.796
+    },
+    {
+     "text": "and it lands with Maya, sources and all.",
+     "start": 1.815,
+     "end": 3.834
+    }
+   ],
+   "words": [
+    {
+     "text": "records",
+     "start": 0.06,
+     "end": 0.588
+    },
+    {
+     "text": "a",
+     "start": 0.626,
+     "end": 0.664
+    },
+    {
+     "text": "quick",
+     "start": 0.702,
+     "end": 0.89
+    },
+    {
+     "text": "voice",
+     "start": 0.94,
+     "end": 1.192
+    },
+    {
+     "text": "note,",
+     "start": 1.237,
+     "end": 1.796
+    },
+    {
+     "text": "and",
+     "start": 1.815,
+     "end": 1.871
+    },
+    {
+     "text": "it",
+     "start": 1.897,
+     "end": 1.947
+    },
+    {
+     "text": "lands",
+     "start": 1.997,
+     "end": 2.249
+    },
+    {
+     "text": "with",
+     "start": 2.279,
+     "end": 2.4
+    },
+    {
+     "text": "Maya,",
+     "start": 2.475,
+     "end": 2.852
+    },
+    {
+     "text": "sources",
+     "start": 2.918,
+     "end": 3.381
+    },
+    {
+     "text": "and",
+     "start": 3.4,
+     "end": 3.456
+    },
+    {
+     "text": "all.",
+     "start": 3.532,
+     "end": 3.834
+    }
+   ]
+  },
+  {
+   "id": "D08-s2",
+   "file": "vo/D08-s2.wav",
+   "script_in": "0:00",
+   "duration": 2.906,
+   "text": "And Maya books a call, right from Kay's Stan page.",
+   "words_per_minute": 206,
+   "source_take": "cont_matup",
+   "deck": 8,
+   "step": 2,
+   "speech_end": 2.796,
+   "sentences": [
+    {
+     "text": "And Maya books a call, right from Kay's Stan page.",
+     "start": 0.06,
+     "end": 2.796
+    }
+   ],
+   "captions": [
+    {
+     "text": "And Maya books a call,",
+     "start": 0.06,
+     "end": 1.286
+    },
+    {
+     "text": "right from Kay's Stan page.",
+     "start": 1.324,
+     "end": 2.796
+    }
+   ],
+   "words": [
+    {
+     "text": "And",
+     "start": 0.06,
+     "end": 0.079
+    },
+    {
+     "text": "Maya",
+     "start": 0.139,
+     "end": 0.381
+    },
+    {
+     "text": "books",
+     "start": 0.418,
+     "end": 0.607
+    },
+    {
+     "text": "a",
+     "start": 0.645,
+     "end": 0.683
+    },
+    {
+     "text": "call,",
+     "start": 0.758,
+     "end": 1.286
+    },
+    {
+     "text": "right",
+     "start": 1.324,
+     "end": 1.513
+    },
+    {
+     "text": "from",
+     "start": 1.543,
+     "end": 1.664
+    },
+    {
+     "text": "Kay's",
+     "start": 1.739,
+     "end": 2.041
+    },
+    {
+     "text": "Stan",
+     "start": 2.086,
+     "end": 2.268
+    },
+    {
+     "text": "page.",
+     "start": 2.358,
+     "end": 2.796
+    }
+   ]
+  },
+  {
+   "id": "D09-s0",
+   "file": "vo/D09-s0.wav",
+   "script_in": "0:00",
+   "duration": 2.509,
+   "text": "Don't want an app? Just text it.",
+   "words_per_minute": 167,
+   "source_take": "cont_matup",
+   "deck": 9,
+   "step": 0,
+   "speech_end": 2.23,
+   "sentences": [
+    {
+     "text": "Don't want an app?",
+     "start": 0.06,
+     "end": 1.249
+    },
+    {
+     "text": "Just text it.",
+     "start": 1.339,
+     "end": 2.23
+    }
+   ],
+   "captions": [
+    {
+     "text": "Don't want an app?",
+     "start": 0.06,
+     "end": 1.249
+    },
+    {
+     "text": "Just text it.",
+     "start": 1.339,
+     "end": 2.23
+    }
+   ],
+   "words": [
+    {
+     "text": "Don't",
+     "start": 0.06,
+     "end": 0.645
+    },
+    {
+     "text": "want",
+     "start": 0.675,
+     "end": 0.796
+    },
+    {
+     "text": "an",
+     "start": 0.846,
+     "end": 0.947
+    },
+    {
+     "text": "app?",
+     "start": 1.003,
+     "end": 1.249
+    },
+    {
+     "text": "Just",
+     "start": 1.339,
+     "end": 1.702
+    },
+    {
+     "text": "text",
+     "start": 1.762,
+     "end": 2.003
+    },
+    {
+     "text": "it.",
+     "start": 2.053,
+     "end": 2.23
+    }
+   ]
+  },
+  {
+   "id": "D09-s1",
+   "file": "vo/D09-s1.wav",
+   "script_in": "0:00",
+   "duration": 2.276,
+   "text": "A minute later, your path is there.",
+   "words_per_minute": 185,
+   "source_take": "cont_matup",
+   "deck": 9,
+   "step": 1,
+   "speech_end": 2.135,
+   "sentences": [
+    {
+     "text": "A minute later, your path is there.",
+     "start": 0.06,
+     "end": 2.135
+    }
+   ],
+   "captions": [
+    {
+     "text": "A minute later, your path is there.",
+     "start": 0.06,
+     "end": 2.135
+    }
+   ],
+   "words": [
+    {
+     "text": "A",
+     "start": 0.06,
+     "end": 0.4
+    },
+    {
+     "text": "minute",
+     "start": 0.443,
+     "end": 0.702
+    },
+    {
+     "text": "later,",
+     "start": 0.752,
+     "end": 1.154
+    },
+    {
+     "text": "your",
+     "start": 1.185,
+     "end": 1.305
+    },
+    {
+     "text": "path",
+     "start": 1.351,
+     "end": 1.532
+    },
+    {
+     "text": "is",
+     "start": 1.582,
+     "end": 1.683
+    },
+    {
+     "text": "there.",
+     "start": 1.733,
+     "end": 2.135
+    }
+   ]
+  },
+  {
+   "id": "D14-s0",
+   "file": "vo/D14-s0.wav",
+   "script_in": "0:00",
+   "duration": 2.475,
+   "text": "It works for any ask.",
+   "words_per_minute": 121,
+   "source_take": "cont_matup",
+   "deck": 14,
+   "step": 0,
+   "speech_end": 1.746,
+   "sentences": [
+    {
+     "text": "It works for any ask.",
+     "start": 0.06,
+     "end": 1.746
+    }
+   ],
+   "captions": [
+    {
+     "text": "It works for any ask.",
+     "start": 0.06,
+     "end": 1.746
+    }
+   ],
+   "words": [
+    {
+     "text": "It",
+     "start": 0.06,
+     "end": 0.463
+    },
+    {
+     "text": "works",
+     "start": 0.513,
+     "end": 0.765
+    },
+    {
+     "text": "for",
+     "start": 0.802,
+     "end": 0.916
+    },
+    {
+     "text": "any",
+     "start": 0.991,
+     "end": 1.218
+    },
+    {
+     "text": "ask.",
+     "start": 1.331,
+     "end": 1.746
+    }
+   ]
+  },
+  {
+   "id": "D14-s2",
+   "file": "vo/D14-s2.wav",
+   "script_in": "0:00",
+   "duration": 3.952,
+   "text": "That's StanLead. Every link has a source, and a friend vouches for you.",
+   "words_per_minute": 197,
+   "source_take": "cont_matup",
+   "deck": 14,
+   "step": 2,
+   "speech_end": 3.95,
+   "sentences": [
+    {
+     "text": "That's StanLead.",
+     "start": 0.06,
+     "end": 0.855
+    },
+    {
+     "text": "Every link has a source, and a friend vouches for you.",
+     "start": 0.968,
+     "end": 3.95
+    }
+   ],
+   "captions": [
+    {
+     "text": "That's StanLead.",
+     "start": 0.06,
+     "end": 0.855
+    },
+    {
+     "text": "Every link has a source,",
+     "start": 0.968,
+     "end": 2.667
+    },
+    {
+     "text": "and a friend vouches for you.",
+     "start": 2.685,
+     "end": 3.95
+    }
+   ],
+   "words": [
+    {
+     "text": "That's",
+     "start": 0.06,
+     "end": 0.176
+    },
+    {
+     "text": "StanLead.",
+     "start": 0.236,
+     "end": 0.855
+    },
+    {
+     "text": "Every",
+     "start": 0.968,
+     "end": 1.535
+    },
+    {
+     "text": "link",
+     "start": 1.58,
+     "end": 1.761
+    },
+    {
+     "text": "has",
+     "start": 1.799,
+     "end": 1.912
+    },
+    {
+     "text": "a",
+     "start": 1.95,
+     "end": 1.987
+    },
+    {
+     "text": "source,",
+     "start": 2.052,
+     "end": 2.667
+    },
+    {
+     "text": "and",
+     "start": 2.685,
+     "end": 2.742
+    },
+    {
+     "text": "a",
+     "start": 2.818,
+     "end": 2.893
+    },
+    {
+     "text": "friend",
+     "start": 2.925,
+     "end": 3.119
+    },
+    {
+     "text": "vouches",
+     "start": 3.157,
+     "end": 3.497
+    },
+    {
+     "text": "for",
+     "start": 3.535,
+     "end": 3.648
+    },
+    {
+     "text": "you.",
+     "start": 3.704,
+     "end": 3.95
+    }
+   ]
+  }
+ ]
+}

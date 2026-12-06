@@ -1,0 +1,93 @@
+{
+ "model": "elevenlabs/eleven-v4",
+ "voice": "matilda",
+ "speed": 1.0,
+ "text": "Then the path, proof on every hop, and the ask in your voice. You send it yourself.",
+ "words": [
+  {
+   "text": "Then",
+   "start": 0,
+   "end": 0.28
+  },
+  {
+   "text": "the",
+   "start": 0.32,
+   "end": 0.613
+  },
+  {
+   "text": "path,",
+   "start": 0.64,
+   "end": 1.52
+  },
+  {
+   "text": "proof",
+   "start": 1.68,
+   "end": 2
+  },
+  {
+   "text": "on",
+   "start": 2.08,
+   "end": 2.24
+  },
+  {
+   "text": "every",
+   "start": 2.4,
+   "end": 2.64
+  },
+  {
+   "text": "hop,",
+   "start": 2.72,
+   "end": 3.44
+  },
+  {
+   "text": "and",
+   "start": 3.52,
+   "end": 3.6
+  },
+  {
+   "text": "the",
+   "start": 3.68,
+   "end": 3.76
+  },
+  {
+   "text": "ask",
+   "start": 3.92,
+   "end": 4.32
+  },
+  {
+   "text": "in",
+   "start": 4.36,
+   "end": 4.4
+  },
+  {
+   "text": "your",
+   "start": 4.48,
+   "end": 4.56
+  },
+  {
+   "text": "voice.",
+   "start": 4.64,
+   "end": 5.32
+  },
+  {
+   "text": "You",
+   "start": 5.52,
+   "end": 5.68
+  },
+  {
+   "text": "send",
+   "start": 5.76,
+   "end": 5.92
+  },
+  {
+   "text": "it",
+   "start": 6,
+   "end": 6.04
+  },
+  {
+   "text": "yourself.",
+   "start": 6.08,
+   "end": 6.96
+  }
+ ]
+}

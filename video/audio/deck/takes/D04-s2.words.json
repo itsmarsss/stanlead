@@ -1,0 +1,43 @@
+{
+ "model": "elevenlabs/eleven-v4",
+ "voice": "matilda",
+ "speed": 1.0,
+ "text": "Code checks what it says about her.",
+ "words": [
+  {
+   "text": "Code",
+   "start": 0,
+   "end": 0.32
+  },
+  {
+   "text": "checks",
+   "start": 0.4,
+   "end": 0.72
+  },
+  {
+   "text": "what",
+   "start": 0.8,
+   "end": 0.88
+  },
+  {
+   "text": "it",
+   "start": 0.96,
+   "end": 1.12
+  },
+  {
+   "text": "says",
+   "start": 1.24,
+   "end": 1.36
+  },
+  {
+   "text": "about",
+   "start": 1.48,
+   "end": 1.6
+  },
+  {
+   "text": "her.",
+   "start": 1.68,
+   "end": 2.24
+  }
+ ]
+}

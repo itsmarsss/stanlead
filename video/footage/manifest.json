@@ -1,0 +1,265 @@
+{
+  "shots": {
+    "S08b": {
+      "file": "footage/S08b.mp4",
+      "width": 2560,
+      "height": 1440,
+      "duration": 11.03,
+      "fps": 60,
+      "timestamps": {
+        "click-rejected": 2.77,
+        "list-open": 2.85,
+        "hover-rejected-item": 4.68
+      },
+      "source": "synthetic run (real pipeline over the fake world, replayed via /?demo=demo)",
+      "speed": "real time",
+      "description": "Part 2 of S08: orbit around Maya Lee (synthetic world, 2 targets) → tap '1 rejected' under the honesty counter → 'Links no page backed up. Thrown out.' with one entry: Maya Lee – Lena Ortiz · quote not on the page, “Lena Ortiz co-hosted the trust panel wit…”, creatorweek.example. Only one rejected link exists in this world; no Mock data badge (not ?mock=1) — add the badge in the edit."
+    },
+    "S05": {
+      "file": "footage/S05.mp4",
+      "width": 2560,
+      "height": 1440,
+      "duration": 25.1,
+      "fps": 60,
+      "timestamps": {
+        "start": 0,
+        "click-goal": 2.93,
+        "paste-stan-link": 13.07,
+        "click-find": 15.77,
+        "reading-your-page": 16.88,
+        "spec-line": 19.09,
+        "first-target": 23.44,
+        "targets-visible": 23.49
+      },
+      "source": "mock (?mock=1)",
+      "speed": "real time; typing is live",
+      "description": "Input screen with the Mock data badge: goal typed, name and one-line about typed, Stan Store link pasted (https://stan.store/kaybeauty; fixture copy edited from stan.example), Find who can say yes, progress line 'Reading about you…', the 'Looking for … at places like Dewline, Fable Skin, Lumen Skin' line, then three target tabs (Maya Lee · Dewline, Dev Rao · Fable Skin, Lena Ortiz · Lumen Skin)."
+    },
+    "S07": {
+      "file": "footage/S07.mp4",
+      "width": 2560,
+      "height": 1440,
+      "duration": 16.47,
+      "fps": 60,
+      "timestamps": {
+        "targets-visible": 0.8,
+        "first-orbit-chip": 2,
+        "glow-legend": 5,
+        "research-done": 14.67
+      },
+      "source": "mock (?mock=1)",
+      "speed": "app's own mock pace: the fixture timeline played at 0.35x its recorded gaps (the app default for ?mock=1). It is a recorded synthetic stream, not a live run, so no 'N× speed' badge applies; label it mock data.",
+      "description": "Orbit around Maya Lee fills chip by chip while the honesty counter counts up to 41 pages read · 18 links verified · 7 rejected; Jordan Park's chip glows ('We think you know them'); research ends and the button becomes 'Show me how to earn a link'."
+    },
+    "S08": {
+      "file": "footage/S08.mp4",
+      "width": 2560,
+      "height": 1440,
+      "duration": 14.57,
+      "fps": 60,
+      "timestamps": {
+        "click-chip": 3.16,
+        "hover-source-chip": 5.16,
+        "quote-visible": 5.46,
+        "second-quote-visible": 8.89,
+        "popover-closed": 11.71
+      },
+      "source": "mock (?mock=1)",
+      "speed": "real time",
+      "description": "Part 1 of S08. Tap Jordan Park's chip → the know popover. Hover the green receipt 'creatorweek.example · collab': the tooltip shows the exact quote, “Panel: Building brand-creator trust, with Maya Lee (Dewline) and Jordan Park”. Then the second receipt (dewline.example · sponsored: “Maya Lee brought Jordan Park on as one of the first creators for the Daily Dew Serum launch campaign”). The receipt links go to .example pages that don't exist, so the 'page opens at the highlighted sentence' beat isn't capturable: push in on the tooltip instead. Part 2 (the rejected list) is S08b."
+    },
+    "S10": {
+      "file": "footage/S10.mp4",
+      "width": 2560,
+      "height": 1440,
+      "duration": 21.17,
+      "fps": 60,
+      "timestamps": {
+        "chip-glow": 1.5,
+        "click-chip": 3.38,
+        "click-know-well": 5.52,
+        "click-done": 7.91,
+        "click-priya-know-well": 9.9,
+        "click-dev-tab": 12.45,
+        "click-sam-know-a-bit": 14.22,
+        "click-find-path": 18.09
+      },
+      "source": "mock (?mock=1)",
+      "speed": "real time",
+      "description": "Jordan Park's chip glowing in the orbit → tap → popover ('We think you know Jordan.' with its receipt) → Know well (fills in, dots) → Done; the chip turns solid pink with a check, 'You know 1 · Jordan Park · Know well'. Then, quickly, the other two taps the mock phase 2 was recorded with, so S12 matches: Priya Shah (Maya's orbit) Know well, then the Dev Rao tab → Sam Okafor Know a bit (number keys 1/2 in the popover, Esc to close). Button 'Find my path · 3 tapped' → tap → 'Finding your path…' with skeletons. No voice note recorded (the mic needs a real device)."
+    },
+    "S12": {
+      "file": "footage/S12.mp4",
+      "width": 2560,
+      "height": 1440,
+      "duration": 21.83,
+      "fps": 60,
+      "timestamps": {
+        "results-visible": 0.31,
+        "click-things-to-talk-about": 5.6,
+        "click-ask-jordan": 9.9,
+        "click-opener": 14.32
+      },
+      "source": "mock (?mock=1)",
+      "speed": "real time (mock phase 2 at the app's 0.35x mock pace)",
+      "description": "Results: 'Your best 3 paths'. Path 1 You → Jordan Park → Maya Lee with a receipt on each hop (not hovered: hovering a path card opens all its receipt tooltips at once, a UI bug; the quote beat is S08). Messages panel: Things to talk about (with Maya: 'Her Creator Week 2025 panel on brand-creator trust' and 'The Daily Dew Serum creator launch she ran', each with its source chip), Ask Jordan, Opener for Maya. The Your voice / Generic toggle is visible but not flipped here: mock mode can't regenerate, so the flip is S12b (synthetic run)."
+    },
+    "S01": {
+      "file": "footage/S01.mp4",
+      "width": 2560,
+      "height": 1440,
+      "duration": 8.72,
+      "fps": 60,
+      "timestamps": {
+        "start": 0,
+        "list-visible": 0
+      },
+      "source": "synthetic run (see S08b)",
+      "speed": "real time",
+      "description": "No cursor. The orbit with the rejected list already open in the side panel (1 entry: Maya Lee – Lena Ortiz · quote not on the page), the page drifting down slowly over 5 s. The list is one item long, so there is nothing to 'scroll' through: for the hook, blur it and let the card carry the line, or use S08b's frames."
+    },
+    "S12b": {
+      "file": "footage/S12b.mp4",
+      "width": 2560,
+      "height": 1440,
+      "duration": 23.17,
+      "fps": 60,
+      "timestamps": {
+        "click-generic": 3.06,
+        "click-your-voice": 7.72,
+        "click-opener": 12.28,
+        "click-generic-2": 16.45
+      },
+      "source": "synthetic run (/?run=<id>, hydrated; Generic written offline by the same writeMessages() against the fake model)",
+      "speed": "real time",
+      "description": "Results for the synthetic run, Ask Jordan tab: flip Your voice → Generic → Your voice, then the Opener for Maya in both styles. Your voice: 'Jordan, saw this: … Could you intro me to Maya? … I can shout out your channel in return.' Generic: 'Hi Jordan, you were part of this: … Would you be willing to introduce me to Maya? … Thanks, Kay'. The wording comes from the test world's canned model replies, so it reads a bit stiff; the difference is real but this is not a live model. Goal in the top bar is lowercase ('get a skincare brand deal') because that's the synthetic run's goal."
+    },
+    "S13a": {
+      "file": "footage/S13a.mp4",
+      "width": 1170,
+      "height": 2532,
+      "duration": 26.4,
+      "fps": 60,
+      "timestamps": {
+        "scroll": 1.5,
+        "tap-intro": 7.53,
+        "tap-record": 10.96,
+        "tap-stop": 16.78,
+        "tap-send": 19.33,
+        "vouch-sent": 21.08
+      },
+      "source": "synthetic Path Card (created by POST /api/cards on the synthetic run)",
+      "speed": "real time",
+      "description": "Phone, bridge view (Jordan's link): 'Kay Brooks is asking you for an intro to Maya Lee (Dewline).', Kay's ask, How you're connected with a receipt on each hop, Your answer → tap Intro → tap the mic, ~4 s recording with the countdown ring, stop → 'Send Intro + voice note' → 'Thanks! Now send Maya this link:'. The voice note is Chromium's fake microphone (a test tone), not a real person's voice.",
+      "bridgeUrl": "https://bridge.demo/c/3Sxo1IZURS?k=a15256fb8300ded709029a6a2051122d",
+      "targetUrl": "https://bridge.demo/c/3Sxo1IZURS"
+    },
+    "S13b": {
+      "file": "footage/S13b.mp4",
+      "width": 1170,
+      "height": 2532,
+      "duration": 12.12,
+      "fps": 60,
+      "timestamps": {
+        "scroll": 1.5,
+        "tap-book-a-call": 6.19,
+        "booked": 7.78
+      },
+      "source": "synthetic Path Card, target view",
+      "speed": "real time",
+      "description": "Phone, target view (Maya's link): progress Found → Confirmed → Vouched, 'Kay Brooks would like to talk with you', Jordan's vouch line with the voice-note player, How you're connected with receipts, then tap 'Book a call with Kay' (the booking page itself is not opened in the capture; the button flips to its booked state).",
+      "bookingUrl": "https://stan.store/kaybeauty"
+    },
+    "S14": {
+      "file": "footage/S14.mp4",
+      "width": 1170,
+      "height": 2532,
+      "duration": 33.88,
+      "fps": 60,
+      "timestamps": {
+        "text-goal": 4.56,
+        "asks-profile": 4.77,
+        "text-profile": 11.04,
+        "asks-knows": 11.22,
+        "text-skip": 14.31,
+        "list-arrived": 19.63,
+        "text-numbers": 26.09,
+        "path-arrived": 28.73,
+        "path-card-link": 28.73,
+        "thread-complete": 29.71
+      },
+      "source": "Text Bridge sim (/dev/phone, ALLOW_MOCK=1 MESSAGING=sim), replaying the cached synthetic run (same profile + goal key, same taps)",
+      "speed": "real time, unsped (the editor may speed it up with a badge)",
+      "elapsedFirstTextToCardLink": 24.2,
+      "yourLaunchedLine": "The awkward test-world line \"3. Your launched a creator fund for mid-size skincare creators\" is in the \"Things to talk about with Maya\" bubble, which arrives at path-arrived (28.73 s). 0 → 28.73 s never shows it. After that it stays on screen (final layout: bubble at y 79–260 of 844 CSS px, upper part of the thread), so after 28.73 s either cut away, crop/mask that bubble, or push in on the lower bubbles (the ask + Path Card link).",
+      "description": "Full-bleed iMessage-style thread (page chrome and the dev 'from' field hidden with capture CSS). You text the goal, Bridge asks for a Stan Store or link-in-bio, you send name + one line + https://stan.store/kaybeauty, skip the 'anyone you know' question, Bridge texts back the best person (Maya Lee) and a numbered list of people around her, you reply '1 know well, 3 know well, 4', Bridge texts the path You → Jordan Park → Maya Lee, things to talk about, the ask to forward, and a Path Card link (https://bridge.demo/c/…, the PUBLIC_BASE_URL set in the throwaway copy: not a real host). This is a cached replay, not a live run, so it is faster than the 43 s live/warm-cache figure in the script: use this file's measured time and label it sim.",
+      "thread": [
+        "get a skincare brand deal",
+        "On it. Send your Stan Store or link-in-bio, or tell me who you are in one line.",
+        "Kay Brooks, beauty creator, 40k on YouTube https://stan.store/kaybeauty",
+        "Anyone you already know in this world? Send names, or 'skip'.",
+        "skip",
+        "Looking for who can say yes…",
+        "Best person to say yes: Maya Lee, Creator Partnerships Manager.\n\nPeople around them:\n1. Jordan Park: collab (creatorweek.example)\n2. Chris Tan: worked together (creatorweek.example)\n3. Priya Shah: Brand Marketing Lead\n4. Sam Okafor: hosted Dev (podcast.example), near Dev\n\nReply with the numbers of anyone you know (e.g. 1, 4 or 1 we did two collabs). Add \"know well\" if you're close.",
+        "Prefer tapping? https://bridge.demo/?run=r_4a268e848592",
+        "1 know well, 3 know well, 4",
+        "Got it: Jordan Park (know well), Priya Shah (know well), Sam Okafor. Finding your best path…",
+        "You → Jordan Park → Maya Lee\n\nJordan Park and Maya Lee have 2 public collaborated records together.",
+        "Things to talk about with Maya:\n1. Honest long-term reviews for oily skin\n2. Panel: Building brand-creator trust, with Maya Lee (Dewline) and Jordan\n3. Your launched a creator fund for mid-size skincare creators",
+        "Your ask to Jordan (ready to forward):\n\nJordan, saw this: Panel: Building brand-creator trust, with Maya Lee (Dewline) and Jordan Park. Could you intro me to Maya? I want to pitch a paid review series, and I can shout out your channel in return. If it's not a fit, no worries. Blurb to forward and the card link are below.",
+        "Path Card (send it to Jordan to vouch for you): https://bridge.demo/c/3Sxo1IZURS?k=a15256fb8300ded709029a6a2051122d\nYour Path Card shows what you sell and who it's for.",
+        "I'll remember you know Jordan, Priya and Sam next time. Text me your next goal anytime."
+      ]
+    },
+    "S08c": {
+      "file": "footage/S08c.mp4",
+      "width": 550,
+      "height": 256,
+      "duration": 9.72,
+      "fps": 60,
+      "timestamps": {
+        "list-open": 1.12
+      },
+      "source": "synthetic run (as S08b)",
+      "speed": "real time",
+      "crop": {
+        "cssBox": {
+          "x": 1023,
+          "y": 493,
+          "w": 330,
+          "h": 154
+        },
+        "fromFrame": "2560x1440"
+      },
+      "description": "Tight crop of just the rejected-links panel (no honesty counters, goal bar or tabs): it rises in at list-open, then holds. 'Links no page backed up. Thrown out.' / Maya Lee – Lena Ortiz · quote not on the page / “Lena Ortiz co-hosted the trust panel wit…” (truncated by the UI) / creatorweek.example. The one real reject in the synthetic world; nothing added. No cursor. Small native size: scale it up in the edit (it was captured at 2x)."
+    },
+    "S16-live": {
+      "file": "footage/S16-live.mp4",
+      "width": 2560,
+      "height": 1440,
+      "fps": 60,
+      "duration": 61.28,
+      "timestamps": {
+        "submitted": 0.3,
+        "first-orbit-chip": 25.72,
+        "research-done": 57.83
+      },
+      "runId": "r_7a80e2e22689",
+      "elapsedSecondsSubmitToResearchDone": 57.9,
+      "finishedWithinCap": true,
+      "finalCounters": "44 pages read, 8 links verified, 7 rejected",
+      "source": "ONE real live run (?live=1, ALLOW_MOCK=0, real keys, fresh cache) in a throwaway copy of the app",
+      "speed": "real time, unsped (speed it up in the edit with an 'N× speed' badge; the clock overlay shows real wall time)",
+      "description": "Live run for \"Get booked as a guest on a beauty podcast\" as a fictional persona (Kay Brooks, no link). Orbit fills and the honesty counter ticks up. Every person name, initial/photo, company name, quote and source domain is blurred (7px CSS blur applied before recording); the goal, progress line, structure and counters stay readable. Top-right overlay: 'LIVE hh:mm:ss · +mm:ss' = wall clock and time since the first frame.",
+      "postProcess": "After capture, the target's photo (orbit centre and first tab) got an extra feathered circular blur (ffmpeg boxblur 28 through a circle mask, positions switched at research-done when the layout moves up), so faces are not recognisable. Names, orgs, quotes and domains carry the 7px CSS blur.",
+      "otherRun": {
+        "note": "Run 1 of 2 (budget: 2 runs, both used). Same persona, goal 'Land a paid brand deal with an indie skincare brand': finished in 60.2 s with 1 person in the orbit and 0 links verified (47 pages read, 8 rejected), so it reads empty on screen. Not shipped.",
+        "runId": "r_72d13130fa52",
+        "finalCounters": "47 pages read, 0 links verified, 8 rejected",
+        "elapsedSecondsSubmitToResearchDone": 60.2
+      }
+    }
+  },
+  "generated": "2026-12-06T10:16:15.169Z",
+  "note": "Timestamps are seconds from the start of each file. Desktop: 1536x864 CSS viewport at deviceScaleFactor 2, encoded at 2560x1440 (16:9; push in up to ~133% on a 1920x1080 timeline without upscaling). Phone: 390x844 at DPR 3, 1170x2532. All data is fictional (video world: Dewline, Fable Skin, Lumen Skin). The cursor/touch dot and click ripple are injected overlays, not part of the app."
+}

@@ -1,0 +1,33 @@
+{
+ "model": "elevenlabs/eleven-v4",
+ "voice": "matilda",
+ "speed": 1.0,
+ "text": "She recognises Jordan, and taps.",
+ "words": [
+  {
+   "text": "She",
+   "start": 0,
+   "end": 0.24
+  },
+  {
+   "text": "recognises",
+   "start": 0.32,
+   "end": 1.04
+  },
+  {
+   "text": "Jordan,",
+   "start": 1.12,
+   "end": 1.84
+  },
+  {
+   "text": "and",
+   "start": 1.92,
+   "end": 2
+  },
+  {
+   "text": "taps.",
+   "start": 2.04,
+   "end": 2.88
+  }
+ ]
+}
