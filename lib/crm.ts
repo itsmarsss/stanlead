@@ -9,6 +9,7 @@ import {
   addEvidence, deleteCrmExtras, deleteKnown, listCrmRows, listEvidence, listNudges, putCrmRows, trimLinkedIn,
   type CrmRow, type EvidenceRow, type EvidenceVia, type NudgeKind,
 } from "./db";
+import { forgetGraph, graphFromConnections } from "./li-store";
 import { MAX_KNOWN, memoryOn, personKeyFor, rowFor, sameIdentity } from "./memory";
 import { normName } from "./people";
 import { canonicalUrl } from "./search";
@@ -197,6 +198,7 @@ export function importConnections(ownerKey: string, people: CrmImport["people"],
     return p ? [{ ownerKey, personKey: row.personKey, url: p.url, quote: p.headline ? `${p.name} · ${p.headline} (${LINKEDIN_NOTE})` : `${p.name} (${LINKEDIN_NOTE})`, via: "linkedin" as const, at: now }] : [];
   });
   addEvidence(ev);
+  graphFromConnections(ownerKey, people, now);   // D56: her 1st degree in her LinkedIn graph too
   return { saved: r.rows.length, added: r.added, merged: r.merged };
 }
 
@@ -233,6 +235,7 @@ function group<T extends { personKey: string }>(xs: T[]): Map<string, T[]> {
 /** Forgets one person (row, receipts, nudges), or the owner's whole CRM. Returns the rows deleted. */
 export function forgetPeople(ownerKey: string, personKey?: string): number {
   deleteCrmExtras(ownerKey, personKey);
+  if (personKey === undefined) forgetGraph(ownerKey);   // "forget everyone" forgets her LinkedIn graph too (D56)
   return deleteKnown(ownerKey, personKey);
 }
 
