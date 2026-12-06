@@ -74,7 +74,10 @@ export function checkEdges(snap: RunSnapshot, pageText: PageText, pageTitle: Pag
       r.checked++; r.failures.push(`${from.name} – ${to.name}: page not in the cache (${e.evidenceUrl})`); continue;
     }
     r.checked++;
-    const ok = acceptEdge(e.evidenceQuote, refOf(from), refOf(to), text, authorOf(e, from, text, pageTitle));
+    // D42 author may be either end (direction follows the relation, so the host is `from` even
+    // when the guest wrote the page): try the stored direction, then the other way round.
+    let ok = acceptEdge(e.evidenceQuote, refOf(from), refOf(to), text, authorOf(e, from, text, pageTitle));
+    if (!ok.ok && e.authorMatch) ok = acceptEdge(e.evidenceQuote, refOf(to), refOf(from), text, authorOf(e, to, text, pageTitle));
     if (!ok.ok) r.failures.push(`${from.name} – ${to.name}: ${ok.reason} on ${e.evidenceUrl} ("${short(e.evidenceQuote)}")`);
   }
   return r;
