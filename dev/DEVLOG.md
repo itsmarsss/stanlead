@@ -22,6 +22,20 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: Text Bridge over real iMessage, code half (#59)
+**Did:** `MESSAGING=bluebubbles` now works end to end in code. `lib/messaging/bluebubbles.ts` posts to BlueBubbles' `/api/v1/message/text` (chat `iMessage;-;<handle>`, AppleScript), falls back once to `/api/v1/chat/new` when the chat doesn't exist, splits at 600 characters like the sim, and sends ~1 text per second per chat. `POST /api/sms/inbound?secret=` takes the new-message webhook, ignores Bridge's own texts, dedupes on the message guid (new `inbound_messages` table) and hands the text to the same conversation engine as the fake phone. Mac checklist in `dev/demo/imessage-setup.md`.
+**Numbers:** 508 → 527 tests; offline eval PASS. Nothing run against a real BlueBubbles server yet.
+**Broke / learned:** the password is BlueBubbles' query-string auth, so send errors are rebuilt from the status code alone and never carry the URL. The macOS 26 smoke test and the real-iPhone round trip are still open for a person at the Mac.
+
+---
+
+## Sun Dec 6 — Mars + Claude: page reads stop at 10 s, Jina hedged after 3 s (D37)
+**Did:** shortened the orbit's tail. `fetchPage` now gives the direct fetch 5 s to its headers (8 s total), starts Jina in parallel after 3 s, takes the first good body and aborts the other, and gives up at a 10 s per-page deadline in favour of the search snippet. It resolves at once on the step signal even if a request ignores it, and never requests a blocked host (`BLOCK_DOMAINS`, D31 brokers). Caching unchanged (failures and snippets 1 h, aborts never). New `lib/fetchPage.timing.test.ts` on a fake clock.
+**Numbers:** worst-case page read 18 s → 10 s; direct-slow/Jina-fast page ~3.5 s instead of 8 s + Jina. 508 → 516 tests; offline eval PASS. No live run yet: the next one should show the orbit ending nearer the ~25 s where its work was done.
+**Broke / learned:** a hedged Jina call costs a Jina request for every page whose direct fetch takes over 3 s; with the 6-slot page pool that's fine. The 5.6 s hooks call in the same tail is untouched.
+
+---
+
 ## Sun Dec 6 — Mars + Claude: Text Bridge on a fake phone (#58)
 **Did:** text Bridge a goal and it texts back. `lib/messaging/` has a `Transport` (`MESSAGING=sim`, BlueBubbles is #59), the in-memory sim behind `/dev/phone` (`POST /api/sms/sim`, `GET /api/sms/sim/stream?from=`), and a per-sender state machine (new → profile → researching → numbers → done, stored in a new `conversations` table) that drives the runner like `scripts/run-cli.ts`: startOrReplay, `1 know well …, 4` → applyKnow taps, phase2, then the path, 3 talking points, the ask to B and a Path Card link, each text ≤ 600 characters. It only ever replies to the sender.
 **Numbers:** offline on the pinned synthetic `demo` run: goal → profile → 4 numbered people in ~5 s → reply with the recorded taps → path, points, ask and card in ~1.5 s. 475 tests (+22).

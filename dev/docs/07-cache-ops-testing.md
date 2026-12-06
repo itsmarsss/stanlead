@@ -122,6 +122,18 @@ If Find my path is pressed mid-replay, stop re-emitting phase 1 and copy the sou
 - `PUBLIC_BASE_URL` builds the bridge and target links in `POST /api/cards`. It must be the hosted URL, even when a card is created from a local run.
 - **Local fallback:** the demo laptop runs `npm run build && npm start` with a fresh copy of the hosted `bridge.db`. It can replay pinned runs offline, but voice input, live runs and other people's phones need the internet.
 
+### Real iMessage (BlueBubbles, #59)
+
+Text Bridge texts go out as blue bubbles from a BlueBubbles server on the team Mac. Full checklist: `dev/demo/imessage-setup.md`.
+
+1. Install BlueBubbles Server from the GitHub releases (`BlueBubblesApp/bluebubbles-server`; the Homebrew cask is disabled). Right-click → Open the first time.
+2. Sign Messages into the dedicated Bridge Apple ID (not a personal one). Grant Full Disk Access, Accessibility and Automation (Messages). Sending uses AppleScript: no SIP changes, no Private API.
+3. In BlueBubbles: set a server password and turn on the Cloudflare (or ngrok) proxy for a public URL. Add a webhook for **new messages** → `https://<app>.up.railway.app/api/sms/inbound?secret=<SMS_WEBHOOK_SECRET>`.
+4. On Railway: `MESSAGING=bluebubbles`, `BLUEBUBBLES_URL=<the proxy URL>`, `BLUEBUBBLES_PASSWORD`, `SMS_WEBHOOK_SECRET`; redeploy.
+5. Keep the Mac awake through judging: power plugged in, auto-updates off, and `caffeinate -dimsu` in a Terminal left open. The Cloudflare URL changes when BlueBubbles restarts: update `BLUEBUBBLES_URL` if it does.
+
+`MESSAGING=sim` switches back to the `/dev/phone` fake phone with no code change. Keep volume demo-sized: Apple may flag a new Apple ID that sends a lot quickly.
+
 ## Concurrency, timeouts and errors
 
 A slow page or a failed call never stops a run. Steps write as they go and stop at their timeout.
@@ -131,9 +143,11 @@ A slow page or a failed call never stops a run. Steps write as they go and stop 
 | Resource | Concurrency | Timeout | Retries |
 |---|---|---|---|
 | Search API | 5 | 6 s | 2 (on 429 or 5xx; backoff 0.5 s, then 1.5 s) |
-| Page fetch | 6 | 8 s, 2 MB cap | 1 (then Jina, then the snippet) |
+| Page fetch | 6 | direct 5 s to headers, 8 s total, 2 MB cap; Jina from 3 s in parallel; 10 s per page, then the snippet (D37) | none (first good body of direct or Jina wins) |
 | Fast-model LLM call | 8 | 20 s | 2 |
 | Strong-model LLM call | 3 | 40 s | 2 |
+
+A page read's worst case is **10 s** (before D37 it was 18 s: an 8 s direct timeout, then Jina serially for up to 10 s). Pool wait in `pools.page` comes on top of that.
 
 ### Step timeouts
 
