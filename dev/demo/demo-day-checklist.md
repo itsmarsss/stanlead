@@ -59,7 +59,7 @@ Fallback order, best to worst: **live hosted run → pinned demo run (`/?demo=<l
 | 1:30 | Results: receipts, Things to talk about, Your voice / Generic | | |
 | 1:45 | Path Card: phone vouch, target view, **Book a call** | | No real vouch → a teammate records live |
 | 2:05 | What makes it honest | [SPEAKER 2] | |
-| 2:25 | Any goal | [SPEAKER 2] | Cut if PR #65 isn't merged |
+| 2:25 | Any goal | [SPEAKER 2] | Merged (PR #65) |
 | 2:40 | What's next | [SPEAKER 1] | |
 | 2:50 | Ask → hand over `?live=1` | [SPEAKER 1] | |
 | 3:00 | Judge's live run: they type, then tap names they know | both narrate | No first person by **3:20** → "here's one we ran this morning", switch to a backup tab |
