@@ -5,6 +5,16 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 **Template**
 
 ```
+## Sat Dec 5, 7:40 PM — <name>
+**Did:** what got done (link issues: #13)
+**Numbers:** timings, edge counts, rejection rate, token use — anything measured
+**Broke / learned:** surprises, bugs, things that didn't work
+**Next:** what you're doing next
+📸 (optional) clip or screenshot idea
+```
+
+---
+
 ## Sun Dec 6, 4:20 AM — Mars + Claude: judge panel on the Kenny run (school places, card proof, isCreator)
 **Did:** three fixes from the judges' read of run r_dbbaeb5f713f and card zcbf-LQGr0, no live calls. A school now matches any checked place of a target's whose quote names it, through a small alias table (Waterloo, UofT, McGill, UBC, Western; D39 follow-up 2), and step 1 keeps A's school from A's own words as a labelled place. The card's proof on a company path now carries the org evidence ("Nikolai works at Shopify (Paul Neuhart's post)") and A's own Devpost places (BorderHacks 2021 win); it was empty. `isCreator` is code's call: a store or content-platform handle plus audience words (D45 follow-up).
 **Numbers:** on the real card inputs proof goes 0 → 3 items. 1054 tests, eval offline 0 blocking failures.
@@ -23,16 +33,6 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 **Did:** a real teammate (Waterloo CS/BBA) ran his own goal, "Get a 20-minute chat with a product manager at Shopify about breaking into PM", with only his GitHub link. Run r_dbbaeb5f713f: 3 Shopify PM targets in 25 s (Cole Ashworth 0.85, Lorinda Chaney 0.75, Paul Neuhart 0.60), 10 people around them, 58 pages read, 7 links verified, 1 rejected.
 **Result:** he recognised people in the orbit. First real evidence that recognition works; issue #2 was never run before tonight.
 **Broke / learned:** the first attempt found nothing because search failed over to a fallback with no key (fixed: f9c8f11). Cole's own post says he's joining Lightspeed Golf, so the step-6 refit should flag him as stale when paths are ranked.
-
----
-
-## Sat Dec 5, 7:40 PM — <name>
-**Did:** what got done (link issues: #13)
-**Numbers:** timings, edge counts, rejection rate, token use — anything measured
-**Broke / learned:** surprises, bugs, things that didn't work
-**Next:** what you're doing next
-📸 (optional) clip or screenshot idea
-```
 
 ---
 
