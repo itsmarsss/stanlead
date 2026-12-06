@@ -42,6 +42,7 @@ export async function scout(ownerKey: string, o: ScoutOpts = {}): Promise<{ upda
   const emit = o.emit ?? (() => {});
   const signal = anySignal(o.signal, timeoutSignal(SCOUT_BUDGET_MS));
   const queue = listCrmRows(ownerKey)
+    .filter(r => !r.suggested)   // Smart Scout's unconfirmed finds (D53) wait for her Save
     .sort((a, b) => a.lastSeen - b.lastSeen || a.personKey.localeCompare(b.personKey))
     .slice(0, o.limit ?? SCOUT_DEFAULT_LIMIT);
   const total = { updated: 0, nudges: 0 };
