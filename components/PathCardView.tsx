@@ -24,6 +24,10 @@ const LEVELS: { id: VouchLevel; label: string; sub: string; voice: boolean }[] =
   { id: "not_now", label: "Not now", sub: "I'd rather not", voice: false },
 ];
 
+const MAX_OFFERS = 3;
+
+const isStanStore = (url: string) => domainOf(url) === "stan.store";
+
 const shortDate = (ms: number) => new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
 // The cast of a card: A, the bridge (absent on a 2-node path) and D.
@@ -258,6 +262,31 @@ function Sent({ card, dName, dFirst, aFirst, targetUrl, onChange }: {
   );
 }
 
+// What A sells and who it's for (D45's media kit), frozen on the card; KIT_LINE in a Text StanLead
+// result promises this block. Nothing shows when the run found no offers and no audience.
+function Sells({ card, aFirst }: { card: PublicCard; aFirst: string }) {
+  const offers = card.creator?.offers?.slice(0, MAX_OFFERS) ?? [];
+  const audience = card.creator?.audience;
+  if (!offers.length && !audience) return null;
+  return (
+    <Section title={`What ${aFirst} sells`}>
+      <Panel className="flex flex-col gap-3">
+        {offers.length > 0 && (
+          <ul className="flex flex-col gap-2">
+            {offers.map((o, i) => (
+              <li key={i} className="flex items-baseline justify-between gap-3 text-[16px]">
+                <span className="min-w-0">{o.title}</span>
+                {o.price && <span className="shrink-0 text-[14px] font-medium text-muted">{o.price}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+        {audience && <p className="text-[14px] text-muted">Who it&apos;s for: {audience}</p>}
+      </Panel>
+    </Section>
+  );
+}
+
 function CopyButtonLarge({ text }: { text: string }) {
   const [done, setDone] = useState(false);
   const copy = async () => {
@@ -304,6 +333,8 @@ function TargetView({ card, onCard }: { card: PublicCard; onCard: (c: PublicCard
   };
 
   const aFirst = firstName(a.name), bFirst = b ? firstName(b.name) : undefined;
+  // Accepting records the tap and opens A's page; nothing is booked until D books there.
+  const bookLabel = bookingUrl && isStanStore(bookingUrl) ? `Book on ${aFirst}'s Stan page` : `Book a call with ${aFirst}`;
   const vouchLine = card.vouch && b && (card.vouch.level === "intro" || card.vouch.level === "mention");
   return (
     <>
@@ -333,6 +364,8 @@ function TargetView({ card, onCard }: { card: PublicCard; onCard: (c: PublicCard
       <Section title={`${aFirst}'s note to you`}>
         <Quote text={card.toD} />
       </Section>
+
+      <Sells card={card} aFirst={aFirst} />
 
       {card.talkingPointsWithD.length > 0 && (
         <Section title="Things to talk about">
@@ -364,14 +397,14 @@ function TargetView({ card, onCard }: { card: PublicCard; onCard: (c: PublicCard
           ) : bookingUrl ? (
             <a href={bookingUrl} target="_blank" rel="noopener noreferrer" onClick={onBook}
               className={`btn btn-lg w-full ${accepted ? "btn-outline" : "btn-primary"}`}>
-              {accepted ? "Booked ✓ · Open booking page" : `Book a call with ${aFirst}`}
+              {accepted ? `Opened ✓ · Open ${aFirst}'s page again` : bookLabel}
             </a>
           ) : (
             <button type="button" onClick={onBook} className="btn btn-primary btn-lg w-full">
               Book a call with {aFirst}
             </button>
           )}
-          {booked === "done" && bookingUrl && <p className="text-center text-[13px] text-muted">{aFirst} knows. Booking opened in a new tab.</p>}
+          {booked === "done" && bookingUrl && <p className="text-center text-[13px] text-muted">{aFirst} knows. Their page opened in a new tab.</p>}
         </div>
       </div>
     </>
