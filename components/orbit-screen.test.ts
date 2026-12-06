@@ -88,10 +88,10 @@ describe("ResearchFeed", () => {
 });
 
 describe("KnowPopover", () => {
-  it("offers Know well / Know a bit, the note, evidence and Dismiss for a suggestion", () => {
+  it("offers the 0-5 scale from Strangers to Close friends, the note, evidence and Dismiss for a suggestion", () => {
     const html = renderToStaticMarkup(h(KnowPopover, { person: jordan, evidence: [edge], suggestion: { dismissed: false },
       onKnow: noop, onRemove: noop, onDismiss: noop, onClose: noop }));
-    for (const t of ["Know well", "Know a bit", "Voice note", "We think you know Jordan", "Not someone I know", "creatorweek.example: collab"]) expect(html).toContain(t);
+    for (const t of ["How well do you know Jordan?", "0: Strangers", "5: Close friends", "Voice note", "We think you know Jordan", "Not someone I know", "creatorweek.example: collab"]) expect(html).toContain(t);
     expect(html).not.toContain("Remove");
   });
   it("a known person shows Remove and their saved note", () => {
