@@ -15,6 +15,13 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: edges point the right way, mirrors count once (D43 follow-up 2)
+**Did:** fixed live round 4 defects 3, 4, 7 and 8. `hostOf` reads who hosts from the quote and the orbit prompt now returns a `direction` for directional relations, used when the quote doesn't say; the same quote for the same pair on a mirror host is one edge with `alsoAt`; a receipt quote that doesn't name the other person (or was cut mid-word) gets a `displayQuote` with the page's sentence naming both; honorifics and credentials leave names and ids (`Person.honorific` keeps "Dr.").
+**Numbers:** the 8 live hosted quotes: 6 stored backwards → all 8 right (unit tests, both argument orders). c2's 4 edges for 3 pairs → `edgesVerified` 3. The Hoffman – Bratman receipt: 68 characters cut mid-word → the 259-character sentence naming both. `dr-michael-hoffman` → `michael-hoffman`, `selin-jessa-phd` → `selin-jessa`. 792 → 813 tests; offline eval PASS. No live runs, no model calls.
+**Broke / learned:** the eval's `checkEdges` re-derives a D42 author only for `from`, so an author-matched edge with the guest as author fails there once it points host → guest (already true for guest_of flips); `checkAuthorMatches` tries both ends and `checkEdges` should too. The UI should show `displayQuote ?? evidenceQuote` (Tim).
+
+---
+
 ## Sun Dec 6 — Mars + Claude: why lint wired in, booster edges deduped
 **Did:** step 6 now runs `jargonIn` and `whyInverted` on every why; a failing path gets one regeneration naming the problem and the right `says` sentence, else the template, with a `why.lint` debug event. Booster edges (connections import, mutuals screenshot) go through `storeBoostEdge` (id or `edgeKey`, update in place, id kept), so a re-upload can't store a link twice.
 **Numbers:** 786 → 790 tests (2 rank, 2 boosters); offline eval PASS. No live runs.
