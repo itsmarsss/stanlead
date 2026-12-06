@@ -81,15 +81,19 @@ function Slide({ step }: SlideProps) {
         tl.to(p, { ...fits[i - 1], ...move }, at)
           .to(pq(".m-ic"), { x: 36 - PAD, y: (ROW_H - IC_SMALL) / 2 - PAD, scale: IC_SMALL / IC, ...move }, at)
           .to(pq(".m-ttl"), { x: ROW_X - PAD, y: rowTop[i - 1] - TTL_TOP, scale: 0.5, ...move }, at)
-          .to(pq(".m-body, .m-cap"), { opacity: 0, duration: 0.35, ease: "power2.in" }, at)
-          .fromTo(pq(".m-short"), { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.6, ease: "out" }, `${at}+=0.45`);
+          // Its content clears the hero slot first; title and icon reappear once they sit in the row.
+          .to(pq(".m-body, .m-cap, .m-ttl, .m-ic"), { opacity: 0, duration: 0.15, ease: "power2.in" }, at)
+          .to(pq(".m-ttl, .m-ic"), { opacity: 1, duration: 0.3, ease: "out" }, `${at}+=0.6`)
+          .fromTo(pq(".m-short"), { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.5, ease: "out" }, `${at}+=0.65`);
       }
 
-      // The new card: surface, icon, title and body all start at once, with different lengths.
+      // The new card: the surface rises at once; its content starts together once the outgoing
+      // card has cleared the slot, so only one card is ever readable there.
+      const inner = i === 0 ? at : `${at}+=0.3`;
       rise(tl, c, at, { duration: 0.9 });
-      tl.to(cq(".d"), { drawSVG: "100%", duration: 1.2, ease: "out" }, at);
-      lineRise(tl, cq(".m-ttl")[0], at, { duration: 1.0 });
-      rise(tl, cq(".m-body, .m-cap"), at, { duration: 1.0 });
+      tl.to(cq(".d"), { drawSVG: "100%", duration: 1.2, ease: "out" }, inner);
+      lineRise(tl, cq(".m-ttl")[0], inner, { duration: 1.0 });
+      rise(tl, cq(".m-body, .m-cap"), inner, { duration: 1.0 });
       tl.addLabel(`s${i + 1}`);
     }
   });
