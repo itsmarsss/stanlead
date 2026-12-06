@@ -1,45 +1,70 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><title>StanLead Scout</title><link rel="stylesheet" href="styles.css"></head>
+<head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>StanLead Scout</title><link rel="stylesheet" href="styles.css">
+<style>
+  .owner { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+  #status:empty { display: none; }
+  .log-card { padding: 8px 16px; }
+  .log-card .card-head { padding: 8px 0; }
+  .server .disclosure-body .btn { justify-self: start; }
+</style></head>
 <body>
+<header class="appbar">
+  <svg class="mark" viewBox="0 0 128 128" aria-hidden="true"><rect width="128" height="128" rx="30"/><path d="M74 100.66A38 38 0 1 0 54 100.66V66a10 10 0 0 1 20 0Z"/></svg>
+  <span class="wordmark">StanLead</span>
+  <h1 class="crumb">Scout</h1>
+  <div class="actions"><button class="btn btn-ghost" id="open-options" type="button">Options</button></div>
+</header>
 <main class="wrap">
-  <div class="top"><img src="icon-32.png" alt=""><h1 class="grow">Scout</h1>
-    <button class="btn btn-ghost small" id="open-options" type="button">Options</button></div>
-  <p class="note note-soft">Scout runs in this browser, only while this panel is open and only after you press Start. It never logs in, never types, and never runs on a timer.</p>
-  <p class="small muted">It opens each saved person's public pages one at a time in a background tab group named <strong>StanLead Scout</strong>, reads the visible text, closes the tab, and sends that text to your StanLead server, which keeps only quotes it finds on the page. One page every 6–10 seconds, at most 30 a session. It stops at any login wall, captcha or rate-limit page.</p>
-  <p id="policy" class="small muted"></p>
-  <p id="owner-line" class="small muted"></p>
-
-  <section class="card" aria-labelledby="plan-h" style="display:grid;gap:6px">
-    <div class="top"><h2 id="plan-h" class="grow" style="margin:0">This session</h2>
-      <button class="btn btn-ghost small" id="reload" type="button">Reload list</button></div>
-    <p id="plan" class="small" aria-live="polite">Loading your saved people…</p>
-    <details id="sites-wrap" hidden><summary>Sites Scout will open</summary><ul id="sites" class="small" style="margin:6px 0 0;padding-left:18px"></ul></details>
-  </section>
-
-  <p id="perm-note" class="note note-warn" hidden>The first time, Chrome asks to let StanLead manage tabs and tab groups, and to read the sites listed above. You can take that back any time in <code>chrome://extensions</code>.</p>
-
-  <div style="display:flex;gap:8px;flex-wrap:wrap">
-    <button class="btn btn-primary" id="start" type="button" style="flex:1" disabled>Run Scout in this browser</button>
-    <button class="btn btn-outline" id="pause" type="button" hidden>Pause</button>
-    <button class="btn btn-outline" id="resume" type="button" hidden>Resume</button>
-    <button class="btn btn-outline" id="stop" type="button" hidden>Stop</button>
+  <div class="stack-sm">
+    <p class="note note-soft">Scout runs in this browser, only while this panel is open and only after you press Start. It never logs in, never types, and never runs on a timer.</p>
+    <details class="disclosure"><summary>How Scout works</summary>
+      <div class="disclosure-body">
+        <p class="small muted">It opens each saved person's public pages one at a time in a background tab group named <strong>StanLead Scout</strong>, reads the visible text, closes the tab, and sends that text to your StanLead server, which keeps only quotes it finds on the page. One page every 6–10 seconds, at most 30 a session. It stops at any login wall, captcha or rate-limit page.</p>
+        <p id="policy" class="small muted"></p>
+      </div>
+    </details>
   </div>
-  <p id="progress" class="small" hidden></p>
-  <p id="status" class="small muted" role="status" aria-live="polite"></p>
 
-  <section aria-labelledby="log-h"><h2 id="log-h">Live log</h2>
-    <ol class="log" id="log" aria-live="polite" aria-relevant="additions"></ol>
-    <p id="empty" class="small muted">Nothing yet. Press Start to begin.</p>
+  <section class="card stack-sm" aria-labelledby="plan-h">
+    <div class="card-head"><h2 id="plan-h">This session</h2>
+      <button class="icon-btn ghost" id="reload" type="button" aria-label="Reload list" title="Reload list"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.7-3.98M13.5 2.5v3h-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+    <p id="plan" class="plan-line" aria-live="polite">Loading your saved people…</p>
+    <p id="owner-line" class="owner"></p>
+    <details id="sites-wrap" class="disclosure" hidden><summary>Sites Scout will open</summary>
+      <div class="disclosure-body"><ul id="sites" class="chips"></ul></div></details>
+    <p id="perm-note" class="note note-warn" hidden>The first time, Chrome asks to let StanLead manage tabs and tab groups, and to read the sites listed above. You can take that back any time in <code>chrome://extensions</code>.</p>
+    <div class="controls" id="controls">
+      <button class="btn btn-primary btn-block" id="start" type="button" disabled>Run Scout in this browser</button>
+      <div class="progress" id="progress" hidden>
+        <div class="progress-top"><span id="progress-text"></span></div>
+        <div class="bar" aria-hidden="true"><span id="progress-fill"></span></div>
+      </div>
+      <button class="icon-btn" id="pause" type="button" aria-label="Pause" title="Pause" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="3" width="2.6" height="10" rx="1" fill="currentColor"/><rect x="9.4" y="3" width="2.6" height="10" rx="1" fill="currentColor"/></svg></button>
+      <button class="icon-btn" id="resume" type="button" aria-label="Resume" title="Resume" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.2v9.6a.6.6 0 0 0 .9.5l7.6-4.8a.6.6 0 0 0 0-1L5.9 2.7a.6.6 0 0 0-.9.5Z" fill="currentColor"/></svg></button>
+      <button class="icon-btn" id="stop" type="button" aria-label="Stop" title="Stop" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" rx="2" fill="currentColor"/></svg></button>
+    </div>
+    <p id="status" class="small muted" role="status" aria-live="polite"></p>
   </section>
 
-  <a class="btn btn-outline btn-block" href="smart.html" target="_blank" rel="noopener">Smart Scout: find leads, connections and updates for a goal</a>
+  <section class="card log-card" aria-labelledby="log-h">
+    <div class="card-head"><h2 id="log-h">Live log</h2></div>
+    <ol class="log" id="log" aria-live="polite" aria-relevant="additions"></ol>
+    <div id="empty" class="empty">
+      <span class="empty-icon" aria-hidden="true"><svg viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M13.2 13.2 17 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+      <span>Nothing yet. Press Start to begin.</span>
+    </div>
+  </section>
 
-  <details>
+  <a class="btn btn-outline btn-block" href="smart.html" target="_blank" rel="noopener">Smart Scout: find leads, connections and updates</a>
+
+  <details class="disclosure server">
     <summary>Or let the StanLead server search the open web</summary>
-    <p class="small muted" style="margin:6px 0">The server searches for your most stale people and reads up to 2 public pages each (never social sites). Nothing opens in your browser.</p>
-    <button class="btn btn-outline" id="run" type="button">Refresh from the server</button>
-    <button class="btn btn-ghost small" id="run-stop" type="button" hidden>Stop</button>
+    <div class="disclosure-body">
+      <p class="small muted">The server searches for your most stale people and reads up to 2 public pages each (never social sites). Nothing opens in your browser.</p>
+      <div class="controls"><button class="btn btn-outline btn-sm" id="run" type="button">Refresh from the server</button>
+      <button class="btn btn-ghost" id="run-stop" type="button" hidden>Stop</button></div>
+    </div>
   </details>
 </main>
 <script src="sidepanel.js"></script>

@@ -70,11 +70,38 @@ export function buildQueue(people: Pick<CrmPerson, "personKey" | "name" | "urls"
 }
 
 /**
- * The host patterns Chrome must allow to read these pages: each site with its subdomains, http or
- * https ("*://*.cole.dev/*"), so the usual redirects (to www., to https) still read.
+ * The host patterns Chrome must allow to read these pages: each site with its subdomains, over
+ * https and http ("https://*.cole.dev/*", "http://*.cole.dev/*"), so the usual redirects (to www.,
+ * to https) still read. Explicit schemes, never "*://": chrome.permissions.request only grants
+ * patterns inside the manifest's optional_host_permissions ("https://*\/*", "http://*\/*"), and
+ * "*://" isn't one of them, so Chrome threw "Only permissions specified in the manifest may be
+ * requested" and Scout never started.
  */
 export function originsFor(queue: Pick<QueueItem, "url">[]): string[] {
-  return [...new Set(queue.map(q => hostOf(q.url)).filter(Boolean).map(h => `*://*.${h}/*`))];
+  const hosts = [...new Set(queue.map(q => hostOf(q.url)).filter(Boolean))];
+  return hosts.flatMap(h => [`https://*.${h}/*`, `http://*.${h}/*`]);
+}
+
+/**
+ * What the panel says about the plan. When there's nothing to scout it says why, plainly: no one
+ * saved under this link, or only social-site links (which Scout skips), or no public web page.
+ */
+export function planMessage(people: Pick<CrmPerson, "urls">[], queue: QueueItem[], ctx: { owner: string; base: string; allow?: SiteAllow }): string {
+  if (queue.length) {
+    const who = new Set(queue.map(q => q.personKey)).size;
+    const sites = new Set(queue.map(q => hostOf(q.url))).size;
+    return `${queue.length} page${queue.length === 1 ? "" : "s"} for ${who} of your ${people.length} saved ${people.length === 1 ? "person" : "people"}, on ${sites} site${sites === 1 ? "" : "s"}${queue.length >= MAX_PAGES ? ` (the ${MAX_PAGES}-page cap)` : ""}.`;
+  }
+  if (!people.length) return `Nothing to scout: no one is saved under ${ctx.owner} on ${ctx.base}. Save someone with the popup first, or check that Your StanLead link in Options is the one you save with.`;
+  const allow = ctx.allow ?? {};
+  const skipped = new Set<BlockedSite>();
+  for (const p of people) for (const u of p.urls ?? []) { const site = blockedSiteOf(u); if (site && !allow[site] && isPublicPage(u)) skipped.add(site); }
+  if (skipped.size) {
+    const labels = [...skipped].map(k => BLOCKED_SITES[k].label);
+    const list = labels.length === 1 ? labels[0] : `${labels.slice(0, -1).join(", ")} and ${labels.at(-1)}`;
+    return `Nothing to scout: your saved people only have ${list} links, which Scout skips. Add a personal site or GitHub, or allow ${labels.length === 1 ? labels[0] : "those sites"} in Options.`;
+  }
+  return "Nothing to scout: none of your saved people has a public web page Scout can open. Add a personal site or GitHub link to someone you saved.";
 }
 
 /** The wait before the next page: 6–10 s, randomised. */

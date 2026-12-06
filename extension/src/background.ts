@@ -74,10 +74,19 @@ const bareHost = (u: string) => { try { return new URL(u).hostname.replace(/^www
 
 type Start = { type: "start"; queue: QueueItem[]; base: string; owner: string; windowId?: number };
 
-function start(msg: Start) {
+/** A run that can't start says why in the panel: a stopped state and an Error line. */
+function refuse(text: string) {
+  broadcast({ type: "log", line: { kind: "Error", cls: "error", text } });
+  broadcast({ type: "state", state: "stopped", done: 0, total: 0, status: text });
+}
+
+async function start(msg: Start) {
   if (runner && (runner.state === "running" || runner.state === "paused")) return;
   const queue = (Array.isArray(msg.queue) ? msg.queue : []).filter(q => q && typeof q.url === "string" && isPublicPage(q.url));
   lines = [];
+  if (!queue.length) return refuse("Nothing to scout: none of the pages is a public web page.");
+  if (!chrome.tabs?.create || !chrome.tabGroups || !(await chrome.permissions.contains({ permissions: ["tabs", "tabGroups"] }).catch(() => false)))
+    return refuse("Scout can't open tabs: Chrome hasn't given StanLead the tabs and tab groups permissions. Press Run Scout in this browser and choose Allow.");
   const r = new ScoutRunner({
     read: url => readInTab(url, msg.windowId),
     ingest: (item, page) => ingestPage(msg.base, {
@@ -98,7 +107,8 @@ chrome.runtime.onConnect.addListener(port => {
   ports.add(port);
   port.postMessage({ type: "snapshot", state: lastState, lines });
   port.onMessage.addListener((msg: { type?: string }) => {
-    if (msg?.type === "start") start(msg as Start);
+    if (msg?.type === "start") void start(msg as Start).catch(err => refuse(`Scout couldn't start: ${(err as Error).message}`));
+    else if (msg?.type === "ping") { /* keeps this worker awake while a run is live */ }
     else if (msg?.type === "pause") runner?.pause();
     else if (msg?.type === "resume") runner?.resumeRun();
     else if (msg?.type === "stop") runner?.stop();

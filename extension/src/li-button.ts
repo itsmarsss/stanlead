@@ -13,37 +13,56 @@ const ACTIONS = [".pvs-profile-actions", ".pv-top-card-v2-ctas", ".pv-top-card__
 
 const CSS = `
 :host { all: initial; }
-* { box-sizing: border-box; font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
-.btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px; border-radius: 16px; border: 1px solid #D61F69;
-  background: #fff; color: #D61F69; font-size: 14px; font-weight: 600; cursor: pointer; }
-.btn:hover { background: #FDECF3; }
-.btn:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid #222; outline-offset: 2px; }
-.dot { width: 14px; height: 14px; border-radius: 4px; background: #D61F69; color: #fff; font-size: 10px; line-height: 14px; text-align: center; font-weight: 800; }
-.float { position: fixed; right: 20px; bottom: 20px; z-index: 2147483000; box-shadow: 0 2px 10px rgba(0,0,0,.15); }
+* { box-sizing: border-box; font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+.panel, .btn { --primary: #5443EE; --primary-hover: #4332D6; --tint: #EBEBFF; --ink: #14122B; --navy: #131F60; --muted: #5F5C7D;
+  --line: #E4E3F4; --field: #D3D1EA; --surface: #FFFFFF; --mint: #30FFB4; --danger: #C4203F; --on-primary: #FFFFFF; --ring: rgb(84 67 238 / .35); }
+.btn { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 16px 0 10px; border-radius: 999px; border: 0;
+  background: var(--primary); color: var(--on-primary); font-size: 14px; font-weight: 600; cursor: pointer;
+  box-shadow: 0 1px 2px rgb(84 67 238 / .25), 0 4px 12px rgb(84 67 238 / .2); transition: background-color .15s; }
+.btn:hover { background: var(--primary-hover); }
+.btn .mark rect { fill: #fff; } .btn .mark path { fill: var(--primary); }
+.btn:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.mark { width: 20px; height: 20px; display: block; flex: none; }
+.mark svg { width: 100%; height: 100%; display: block; }
+.mark rect { fill: var(--primary); } .mark path { fill: #fff; }
+.float { position: fixed; right: 24px; bottom: 24px; z-index: 2147483000; }
 .wrap { display: inline-block; margin: 8px 0 0; }
-.panel { position: fixed; top: 72px; right: 20px; width: 340px; max-height: calc(100vh - 96px); overflow: auto; z-index: 2147483001;
-  background: #fff; color: #222; border: 1px solid #222; border-radius: 16px; padding: 14px 16px; font-size: 14px; line-height: 1.45;
-  box-shadow: 0 8px 30px rgba(0,0,0,.2); display: grid; gap: 10px; }
-.top { display: flex; align-items: center; gap: 8px; } .top h2 { flex: 1; font-size: 15px; margin: 0; }
-.x { border: 0; background: none; font-size: 18px; cursor: pointer; color: #6A6A6A; }
-label, .label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; }
-input[type=text], textarea { width: 100%; font: inherit; color: #222; background: #fff; border: 1px solid #B0B0B0; border-radius: 12px; padding: 6px 10px; }
-textarea { min-height: 48px; resize: vertical; }
+.panel { position: fixed; top: 72px; right: 24px; width: 360px; max-height: calc(100vh - 96px); overflow: auto; z-index: 2147483001;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 16px; padding: 16px; font-size: 14px; line-height: 1.5;
+  box-shadow: 0 2px 4px rgb(20 18 43 / .06), 0 16px 48px rgb(84 67 238 / .18); display: grid; gap: 12px; }
+.top { display: flex; align-items: center; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.top h2 { flex: 1; font-size: 15px; font-weight: 800; letter-spacing: -0.03em; color: var(--navy); margin: 0; }
+.x { width: 28px; height: 28px; border-radius: 50%; border: 0; background: none; font-size: 18px; line-height: 1; cursor: pointer; color: var(--muted); }
+.x:hover { background: var(--tint); color: var(--primary); }
+label, .label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px; color: var(--ink); }
+input[type=text], textarea { width: 100%; font: inherit; font-size: 14px; color: var(--ink); background: var(--surface); border: 1px solid var(--field); border-radius: 12px; padding: 8px 12px; min-height: 38px; outline: none; }
+input[type=text]:focus, textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--ring); outline: none; }
+textarea { min-height: 56px; resize: vertical; }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-.seg button { min-height: 34px; border: 1px solid #222; border-radius: 12px; background: #fff; color: #222; font-weight: 600; font-size: 13px; cursor: pointer; }
-.seg button[aria-checked=true] { background: #D61F69; border-color: #D61F69; color: #fff; }
-.checks { display: grid; gap: 4px; max-height: 110px; overflow: auto; } .checks label { display: flex; gap: 8px; font-weight: 400; font-size: 13px; }
-.muted { color: #6A6A6A; font-size: 12px; } .ok { color: #15803D; font-weight: 600; } .err { color: #B45309; }
-.save { height: 36px; border-radius: 12px; border: 0; background: #D61F69; color: #fff; font-weight: 600; font-size: 14px; cursor: pointer; }
-.save:disabled { opacity: .5; cursor: not-allowed; }
-a { color: #D61F69; }
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; background: var(--tint); border-radius: 12px; }
+.seg button { min-height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-weight: 600; font-size: 13px; cursor: pointer; }
+.seg button[aria-checked=true] { background: var(--surface); color: var(--primary); box-shadow: 0 1px 2px rgb(20 18 43 / .1), 0 2px 8px rgb(84 67 238 / .12); }
+.checks { display: grid; gap: 2px; max-height: 120px; overflow: auto; padding: 4px; border: 1px solid var(--line); border-radius: 12px; }
+.checks label { display: flex; align-items: center; gap: 8px; font-weight: 400; font-size: 13px; padding: 4px 6px; margin: 0; }
+.checks input { accent-color: var(--primary); width: 16px; height: 16px; margin: 0; }
+.muted { color: var(--muted); font-size: 12px; margin: 0; } .muted:empty { display: none; }
+.ok { display: flex; align-items: center; gap: 8px; font-weight: 600; margin: 0; }
+.ok::before { content: "✓"; width: 24px; height: 24px; border-radius: 50%; background: var(--mint); color: #05402A; display: grid; place-content: center; font-size: 13px; }
+.err { color: var(--danger); font-size: 13px; margin: 0; }
+.save { height: 40px; border-radius: 999px; border: 0; background: var(--primary); color: var(--on-primary); font-weight: 600; font-size: 14px; cursor: pointer; }
+.save:hover:not(:disabled) { background: var(--primary-hover); }
+.save:disabled { opacity: .45; cursor: not-allowed; }
+a { color: var(--primary); font-weight: 600; }
 @media (prefers-color-scheme: dark) {
-  .panel { background: #1E1E1E; color: #F2F2F2; border-color: #5A5A5A; }
-  input[type=text], textarea { background: #1E1E1E; color: #F2F2F2; border-color: #5A5A5A; }
-  .seg button { background: #1E1E1E; color: #F2F2F2; border-color: #F2F2F2; }
-  .btn { background: #1E1E1E; }
+  .panel, .btn { --primary: #9A8CFF; --primary-hover: #B3A8FF; --tint: #1C1A3A; --ink: #F2F1FF; --navy: #F2F1FF; --muted: #A9A6C9;
+    --line: #2A2848; --field: #3A3760; --surface: #17162C; --danger: #FF8FA3; --on-primary: #0F0E1F; --ring: rgb(154 140 255 / .45); }
+  .btn .mark rect { fill: #0F0E1F; } .btn .mark path { fill: #9A8CFF; }
+  .mark rect { fill: #6A5BFF; }
 }`;
+
+const MARK_SVG = '<svg viewBox="0 0 128 128" aria-hidden="true"><rect width="128" height="128" rx="30"/><path d="M74 100.66A38 38 0 1 0 54 100.66V66a10 10 0 0 1 20 0Z"/></svg>';
+/** The open-door mark (a constant SVG, so innerHTML is safe here). */
+function mark(): HTMLElement { const m = el("span", { class: "mark", "aria-hidden": "true" }); m.innerHTML = MARK_SVG; return m; }
 
 const isProfile = () => /^\/in\/[^/]+/.test(location.pathname);
 
@@ -63,7 +82,7 @@ function mount() {
   host = el("div", { id: HOST_ID });
   root = host.attachShadow({ mode: "open" });
   root.append(el("style", {}, CSS));
-  const btn = el("button", { class: "btn", type: "button", "aria-label": "Save this profile to StanLead" }, el("span", { class: "dot", "aria-hidden": "true" }, "S"), "Save to StanLead");
+  const btn = el("button", { class: "btn", type: "button", "aria-label": "Save this profile to StanLead" }, mark(), "Save to StanLead");
   btn.addEventListener("click", open);
   const anchor = ACTIONS.map(s => document.querySelector(s)).find(Boolean);
   if (anchor?.parentElement) {
@@ -107,7 +126,7 @@ async function open() {
   const closeBtn = el("button", { class: "x", type: "button", "aria-label": "Close" }, "×");
   closeBtn.addEventListener("click", close);
   panel = el("div", { class: "panel", role: "dialog", "aria-label": "Save to StanLead" },
-    el("div", { class: "top" }, el("span", { class: "dot", "aria-hidden": "true" }, "S"), el("h2", {}, "Save to StanLead"), closeBtn),
+    el("div", { class: "top" }, mark(), el("h2", {}, "Save to StanLead"), closeBtn),
     el("p", { class: "muted" }, "Read from this profile just now. Nothing is sent until you press Save."),
     el("div", {}, el("label", { for: "n" }, "Name"), name),
     el("div", { class: "row" }, el("div", {}, el("label", { for: "h" }, "Role"), headline), el("div", {}, el("label", { for: "o" }, "Org"), org)),
@@ -129,7 +148,7 @@ async function open() {
     if (res?.ok) {
       const done = el("p", { class: "ok", role: "status" }, `${res.merged ? "Updated" : "Saved"}${res.count ? ` · ${res.count} in your network` : ""}`);
       const link = el("a", { href: res.peopleUrl ?? "#", target: "_blank", rel: "noopener" }, "See your People in StanLead");
-      panel?.replaceChildren(el("div", { class: "top" }, el("span", { class: "dot", "aria-hidden": "true" }, "S"), el("h2", {}, "Save to StanLead"), closeBtn), done, link);
+      panel?.replaceChildren(el("div", { class: "top" }, mark(), el("h2", {}, "Save to StanLead"), closeBtn), done, link);
       link.focus();
     } else {
       status.textContent = `Couldn't save: ${res?.error ?? "no answer from the extension"}.`;
