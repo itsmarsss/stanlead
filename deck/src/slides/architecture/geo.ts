@@ -13,7 +13,8 @@ export const PIPE_R = bx(3) + BLOCK.w;                   // 1420
 export const rowCY = (r: number) => ROW_Y[r] + BLOCK.h / 2;
 
 export const GATE = { x: 1446, w: 12, top: ROW_Y[0], bot: ROW_Y[1] + BLOCK.h };
-export const OUT = { x: 1490, w: 286, h: 90, ys: [446, 564, 682] };
+// Five outputs in a tight stack spanning both rows (446–772): 5 × 54 + 4 × 14.
+export const OUT = { x: 1490, w: 286, h: 54, ys: [446, 514, 582, 650, 718] };
 export const CACHE = { x: PIPE_X, y: 830, w: PIPE_R - PIPE_X, h: 72 };
 
 // s2's camera push, kept inside the content area (x 144–1776, below the headline, above y 1016).
@@ -39,7 +40,11 @@ export const STEPS: { name: string; does: string; check?: string }[] = [
   { name: "Fallback", does: "plans next steps", check: "links checked" },
 ];
 
-export const OUTPUTS = ["Web app", "Text StanLead", "Path Card"];
+// Surfaces main ships (D55 chat in the extension side panel and /chat; D57 the People page).
+export const OUTPUTS: { t: string; sub?: string }[] = [
+  { t: "Web app" }, { t: "Chat", sub: "side panel" }, { t: "Text StanLead" }, { t: "Path Card" }, { t: "People", sub: "her CRM" },
+];
+export const GATE_CAPTION = { x: PIPE_X, y: CACHE.y + CACHE.h + 26 };
 
 const LOOP_Y = 384, LOOP_X = 148, R = 18;
 const webX = OUT.x + OUT.w / 2;
