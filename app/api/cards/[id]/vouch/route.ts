@@ -2,6 +2,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 import { notFound } from "@/lib/apiUtil";
+import { guard } from "@/lib/http";
 import { DEMO_CARD_ID, demoCard, isCardError, vouch } from "@/lib/cards";
 import { VOUCH_AUDIO_MAX_BYTES, VOUCH_AUDIO_TYPES, VouchFields } from "@/lib/schemas";
 
@@ -15,6 +16,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const { id } = await params;
   const length = Number(req.headers.get("content-length") ?? 0);
   if (length > MAX_BODY) return err(413, "The voice note is over 2 MB. Keep it under 15 seconds.");
+  const limited = guard(req, "cards", MAX_BODY);
+  if (limited) return limited;
   let form: FormData;
   try { form = await req.formData(); } catch { return err(400, "Body must be multipart/form-data"); }
 

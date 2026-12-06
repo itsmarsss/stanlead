@@ -79,6 +79,7 @@ export function createReplay(profile: ProfileInput, goal: string, sourceId: stri
   h.phase1Done = replayPhase1(h, sourceId).then(() => {
     adoptReplayedName(snap);
     if (snap.knowsGiven?.length) snap.knowsUnmatched = unmatchedKnows(snap);
+    tapDeclared(h);
   });
   return h;
 }
@@ -131,6 +132,16 @@ function watchGivenKnows(h: RunHandle) {
       if (r.ok) h.emit({ type: "step.progress", step: "orbit", message: `Tapped ${p.name}: you said you know them` });
     });
   });
+}
+
+// A given name with no public link to a target was tapped in the source run as A's own
+// declaration (step 4), with no event to replay; the replay taps the same person again.
+function tapDeclared(h: RunHandle) {
+  for (const name of h.snap.knowsUnmatched ?? []) {
+    const k = h.snap.knowsGiven?.find(g => givenFor([g], { name, aliases: [] }));
+    const p = k && Object.values(h.snap.people).find(x => x.id !== "a" && givenFor([k], x));
+    if (k && p && !h.snap.knows[p.id]) applyKnow(h, { personId: p.id, closeness: k.closeness ?? 2, ...(k.note ? { voiceNote: k.note } : {}) });
+  }
 }
 
 // ---- Phases ----

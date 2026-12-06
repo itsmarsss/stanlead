@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bridge Room Deck</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<!--
+  Bridge: the 8-slide deck for the 4-minute room judging (HackAI 3.0, Sun Dec 6 2026).
+  The demo itself is live software; this deck frames it. Keys: right / space / PageDown / click = next,
+  left / PageUp = back, Home / End, F = full screen. Print: one slide per page.
+  Every number is sourced in a footnote; anything in [BRACKETS] is unmeasured or for a person to fill.
+-->
+<style>
+:root{
+  --paper:#FFD23F;      /* yellow ground */
+  --paper-soft:#FFE8A0;
+  --card:#FFFDF7;
+  --ink:#1D1A2B;
+  --muted:#4A4558;
+  --magenta:#D61F69;
+  --magenta-deep:#B5145A;
+  --dot:#E0B020;
+  --sans:"Bricolage Grotesque", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  --mono:"IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--paper);color:var(--ink);font-family:var(--sans);overflow:hidden}
+#stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+#deck{position:relative;width:1920px;height:1080px;flex:none;transform-origin:center center}
+.slide{position:absolute;inset:0;background:var(--paper);overflow:hidden;display:none;padding:96px 128px}
+.slide.on{display:block}
+.slide > *{position:relative;z-index:1}
+.halftone{position:absolute;z-index:0;pointer-events:none}
+.halftone.tr{top:0;right:0;width:900px;height:620px;-webkit-mask-image:radial-gradient(circle at 100% 0,#000 0,transparent 72%);mask-image:radial-gradient(circle at 100% 0,#000 0,transparent 72%)}
+.halftone.bl{left:0;bottom:0;width:760px;height:520px;-webkit-mask-image:radial-gradient(circle at 0 100%,#000 0,transparent 75%);mask-image:radial-gradient(circle at 0 100%,#000 0,transparent 75%)}
+
+.kicker{font-family:var(--mono);font-weight:600;font-size:28px;letter-spacing:.08em;text-transform:uppercase;color:var(--magenta-deep)}
+h1{font-weight:800;font-size:96px;line-height:1.02;letter-spacing:-.02em}
+h2{font-weight:800;font-size:84px;line-height:1.04;letter-spacing:-.02em;margin-top:12px}
+.lead{font-size:44px;line-height:1.25;font-weight:600;max-width:1500px}
+.m{color:var(--magenta)}
+.u{text-decoration:underline wavy var(--magenta);text-decoration-thickness:3px;text-underline-offset:10px}
+.card{background:var(--card);border:5px solid var(--ink);border-radius:28px;box-shadow:12px 12px 0 var(--ink)}
+.pill{display:inline-block;background:var(--card);border:4px solid var(--ink);border-radius:999px;padding:10px 28px;font-weight:700;font-size:32px;box-shadow:6px 6px 0 var(--ink)}
+.tag{display:inline-block;background:var(--ink);color:var(--paper);font-weight:800;font-size:26px;letter-spacing:.06em;padding:6px 18px;border-radius:8px;transform:rotate(-3deg)}
+.foot{position:absolute;left:128px;right:128px;bottom:40px;font-family:var(--mono);font-size:20px;line-height:1.4;color:var(--muted)}
+.foot sup,.n sup{font-family:var(--mono)}
+sup{font-size:.45em;vertical-align:super;font-weight:600;color:var(--magenta-deep)}
+.pageno{position:absolute;right:56px;top:40px;font-family:var(--mono);font-size:22px;color:var(--muted)}
+.brand{position:absolute;left:128px;top:44px;display:flex;align-items:center;gap:16px;font-weight:800;font-size:34px}
+.brand svg{width:52px;height:52px}
+.brand + *{margin-top:40px}
+
+/* 1. Title */
+#s1{display:none;padding:0}
+#s1.on{display:flex;flex-direction:column;justify-content:center;padding:0 160px}
+#s1 .big{font-weight:800;font-size:300px;line-height:.9;letter-spacing:-.04em;display:flex;align-items:center;gap:48px}
+#s1 .big svg{width:250px;height:250px;flex:none}
+#s1 .line{font-size:68px;font-weight:600;line-height:1.15;max-width:1300px;margin-top:44px}
+#s1 .meta{margin-top:56px;font-family:var(--mono);font-size:30px;color:var(--ink)}
+
+/* 2. Problem */
+.gap{display:grid;grid-template-columns:1fr 560px 1fr;align-items:center;margin-top:60px;height:520px}
+.who{display:flex;flex-direction:column;align-items:center;text-align:center;gap:20px}
+.who .face{width:200px;height:200px}
+.who b{font-size:48px;font-weight:800}
+.who span{font-size:32px;color:var(--muted);font-weight:600}
+.routes{position:relative;height:100%}
+.routes svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.route-label{position:absolute;left:0;right:0;text-align:center;font-weight:800;font-size:38px}
+.route-label small{display:block;font-family:var(--mono);font-weight:400;font-size:24px;color:var(--muted)}
+.problem-line{margin-top:28px;font-size:44px;font-weight:700;line-height:1.2;text-align:center}
+
+/* 3. How it works */
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:56px;margin-top:64px}
+.three .card{padding:52px 48px 56px;min-height:420px}
+.three .num{font-family:var(--mono);font-weight:600;font-size:30px;color:var(--magenta-deep)}
+.three h3{font-weight:800;font-size:112px;line-height:1;letter-spacing:-.03em;margin:18px 0 28px}
+.three p{font-size:38px;line-height:1.25;font-weight:600}
+.strip{margin-top:64px;display:flex;flex-wrap:wrap;gap:0;font-family:var(--mono);font-size:27px;font-weight:600;white-space:nowrap;border-top:4px solid var(--ink);border-bottom:4px solid var(--ink);padding:22px 0}
+.strip span{padding-right:16px}
+.strip span + span::before{content:"·";padding-right:16px;color:var(--magenta)}
+
+/* 4. Live */
+#s4{background:var(--ink);color:var(--paper)}
+#s4.on{display:flex;align-items:center;justify-content:center}
+#s4 .live{font-weight:800;font-size:420px;letter-spacing:-.05em;line-height:1;display:flex;align-items:center;gap:60px}
+#s4 .live i{display:block;width:120px;height:120px;border-radius:50%;background:var(--magenta);box-shadow:0 0 0 18px rgba(214,31,105,.25)}
+#s4 .cue{position:absolute;left:64px;right:64px;bottom:36px;font-family:var(--mono);font-size:18px;color:#8F889C;line-height:1.5}
+
+/* 5. Proof */
+.counter{display:grid;grid-template-columns:1.15fr 1fr 1fr;gap:48px;margin-top:56px}
+.counter .card{padding:40px 44px 44px}
+.counter .n{font-weight:800;font-size:220px;line-height:.9;letter-spacing:-.04em}
+.counter .l{font-size:44px;font-weight:700;margin-top:16px}
+.counter .rej{background:var(--magenta);color:var(--card)}
+.counter .n sup{font-size:.22em;vertical-align:top;margin-left:6px}
+.counter .rej .n sup{color:var(--paper)}
+.proof-line{margin-top:48px;font-size:50px;font-weight:700;line-height:1.2}
+.proof-more{margin-top:28px;display:flex;gap:28px;flex-wrap:wrap}
+
+/* 6. Why we win */
+.why{list-style:none;margin-top:40px;display:grid;gap:14px;counter-reset:w}
+.why li{counter-increment:w;display:grid;grid-template-columns:96px 1fr;align-items:baseline;font-size:40px;line-height:1.2;font-weight:600}
+.why li::before{content:counter(w);font-family:var(--mono);font-weight:600;font-size:44px;color:var(--magenta-deep)}
+.why b{font-weight:800}
+.tablestakes{position:absolute;left:128px;bottom:72px;font-family:var(--mono);font-size:34px;font-weight:600}
+.tablestakes s{text-decoration-color:var(--magenta);text-decoration-thickness:4px}
+
+/* 7. Text it */
+.textit{display:grid;grid-template-columns:640px 1fr;gap:96px;margin-top:20px;align-items:start}
+.phone{width:620px;height:860px;background:var(--card);border:6px solid var(--ink);border-radius:72px;box-shadow:14px 14px 0 var(--ink);padding:36px 30px;display:flex;flex-direction:column;gap:22px;margin-top:-40px}
+.phone .bar{text-align:center;font-family:var(--mono);font-size:22px;font-weight:600;padding-bottom:16px;border-bottom:3px solid #E6D9B4}
+.bubble{max-width:86%;font-size:27px;line-height:1.3;padding:18px 24px;border:4px solid var(--ink);border-radius:28px;font-weight:600}
+.bubble.me{align-self:flex-end;background:var(--magenta);color:var(--card);border-bottom-right-radius:8px}
+.bubble.bot{align-self:flex-start;background:var(--paper-soft);border-bottom-left-radius:8px}
+.bubble .t{display:block;font-family:var(--mono);font-size:19px;font-weight:400;opacity:.8;margin-top:6px}
+.phone .after{margin-top:auto;font-family:var(--mono);font-size:22px;text-align:center;color:var(--muted)}
+.qr{width:340px;height:340px;border:6px dashed var(--ink);border-radius:24px;display:flex;align-items:center;justify-content:center;text-align:center;font-family:var(--mono);font-size:28px;font-weight:600;background:rgba(255,253,247,.5)}
+.number{font-family:var(--mono);font-weight:600;font-size:64px;margin:24px 0 36px;background:var(--card);border:5px solid var(--ink);border-radius:20px;padding:14px 28px;display:inline-block;box-shadow:8px 8px 0 var(--ink)}
+
+/* 8. Next */
+.next{display:grid;grid-template-columns:repeat(3,1fr);gap:48px;margin-top:44px}
+.next .card{padding:44px;min-height:330px}
+.next h3{font-weight:800;font-size:52px;line-height:1.08;margin-bottom:20px}
+.next p{font-size:32px;line-height:1.3;font-weight:600;color:var(--muted)}
+.ask{margin-top:48px;font-weight:800;font-size:80px;letter-spacing:-.02em}
+
+#nav{display:none;position:fixed;right:18px;bottom:14px;font-family:var(--mono);font-size:13px;color:#8F889C;z-index:5;user-select:none}
+
+/* Print: one slide per page, at the canvas size */
+@media print{
+  @page{size:1920px 1080px;margin:0}
+  html,body{overflow:visible;height:auto;background:var(--paper)}
+  #stage{position:static;display:block}
+  #deck{transform:none!important;width:1920px;height:auto}
+  .slide,.slide.on,#s1,#s4{display:block!important;position:relative;width:1920px;height:1080px;page-break-after:always;break-after:page;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #s1{padding:250px 160px 0!important}
+  #s4{padding-top:300px!important;text-align:center}
+  #s4 .live{justify-content:center}
+  #nav{display:none}
+}
+</style>
+</head>
+<body>
+<!-- Shared SVG defs: halftone dot fields and the logo mark -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="11" cy="11" r="5" fill="#E0A800"/>
+    </pattern>
+    <pattern id="dotsM" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="11" cy="11" r="4" fill="#D61F69"/>
+    </pattern>
+    <symbol id="logo" viewBox="0 0 64 64">
+      <rect x="3" y="3" width="58" height="58" rx="16" fill="#D61F69" stroke="#1D1A2B" stroke-width="5"/>
+      <path d="M18 44 C18 20, 46 20, 46 44" fill="none" stroke="#FFFDF7" stroke-width="7" stroke-linecap="round"/>
+      <circle cx="18" cy="45" r="4.5" fill="#FFFDF7"/><circle cx="46" cy="45" r="4.5" fill="#FFFDF7"/>
+    </symbol>
+  </defs>
+</svg>
+
+<div id="stage"><div id="deck">
+
+<!-- 1. Title -->
+<section class="slide" id="s1" aria-label="Title">
+  <svg class="halftone tr" style="width:1300px;height:900px" viewBox="0 0 1300 900" preserveAspectRatio="none"><rect width="1300" height="900" fill="url(#dots)"/></svg>
+  <svg class="halftone bl" style="width:900px;height:600px" viewBox="0 0 900 600" preserveAspectRatio="none"><rect width="900" height="600" fill="url(#dotsM)" opacity=".55"/></svg>
+  <div class="big"><svg aria-hidden="true"><use href="#logo"/></svg>Bridge</div>
+  <p class="line">Your first brand deal, through <span class="m u">someone you already know.</span></p>
+  <p class="meta">HackAI 3.0 · Toronto · Dec 6 2026</p>
+</section>
+
+<!-- 2. Problem -->
+<section class="slide" id="s2" aria-label="The problem">
+  <svg class="halftone tr" viewBox="0 0 900 620" preserveAspectRatio="none"><rect width="900" height="620" fill="url(#dots)"/></svg>
+  <div class="pageno">2 / 8</div>
+  <p class="kicker">The problem</p>
+  <h2>She can't reach the person <span class="m">who can say yes.</span></h2>
+  <div class="gap">
+    <div class="who">
+      <svg class="face" viewBox="0 0 200 200" aria-hidden="true">
+        <circle cx="100" cy="100" r="92" fill="#FFFDF7" stroke="#1D1A2B" stroke-width="7"/>
+        <circle cx="100" cy="82" r="34" fill="#F6C9A0" stroke="#1D1A2B" stroke-width="6"/>
+        <path d="M42 170 C50 128, 150 128, 158 170" fill="#D61F69" stroke="#1D1A2B" stroke-width="6"/>
+      </svg>
+      <b>A creator</b><span>40k followers<sup>1</sup>, no brand contacts</span>
+    </div>
+    <div class="routes">
+      <svg viewBox="0 0 560 520" preserveAspectRatio="none" aria-hidden="true">
+        <!-- cold DM: dashed, breaks in the middle -->
+        <path d="M10 150 C150 60, 220 60, 250 110" fill="none" stroke="#1D1A2B" stroke-width="7" stroke-dasharray="18 16" stroke-linecap="round"/>
+        <path d="M310 110 C340 60, 410 60, 550 150" fill="none" stroke="#1D1A2B" stroke-width="7" stroke-dasharray="18 16" stroke-linecap="round" opacity=".35"/>
+        <g stroke="#D61F69" stroke-width="9" stroke-linecap="round"><line x1="262" y1="80" x2="298" y2="116"/><line x1="298" y1="80" x2="262" y2="116"/></g>
+        <!-- warm intro: solid, through a friend -->
+        <path d="M10 330 C120 450, 200 460, 280 440 C360 460, 440 450, 550 330" fill="none" stroke="#D61F69" stroke-width="10" stroke-linecap="round"/>
+        <circle cx="280" cy="440" r="34" fill="#FFFDF7" stroke="#1D1A2B" stroke-width="7"/>
+        <circle cx="280" cy="432" r="11" fill="#1D1A2B"/>
+        <path d="M262 458 C266 446, 294 446, 298 458" fill="#1D1A2B"/>
+      </svg>
+      <div class="route-label" style="top:150px">Cold DM<small>ignored</small></div>
+      <div class="route-label" style="top:255px;color:var(--magenta-deep)">Warm intro<small>through someone she knows</small></div>
+    </div>
+    <div class="who">
+      <svg class="face" viewBox="0 0 200 200" aria-hidden="true">
+        <circle cx="100" cy="100" r="92" fill="#FFFDF7" stroke="#1D1A2B" stroke-width="7"/>
+        <circle cx="100" cy="82" r="34" fill="#E8B48A" stroke="#1D1A2B" stroke-width="6"/>
+        <path d="M42 170 C50 128, 150 128, 158 170" fill="#1D1A2B" stroke="#1D1A2B" stroke-width="6"/>
+        <rect x="88" y="128" width="24" height="10" rx="3" fill="#FFD23F"/>
+      </svg>
+      <b>Partnerships lead</b><span>at the brand</span>
+    </div>
+  </div>
+  <p class="problem-line">She almost certainly knows someone who knows them. She just can't remember who.</p>
+  <p class="foot"><sup>1</sup> Illustrative: the synthetic fixture's "Beauty creator, 40k on YouTube" (pitch.md, 0:15). On stage, [CREATOR]'s real line.</p>
+</section>
+
+<!-- 3. How it works -->
+<section class="slide" id="s3" aria-label="How it works">
+  <svg class="halftone tr" viewBox="0 0 900 620" preserveAspectRatio="none"><rect width="900" height="620" fill="url(#dots)"/></svg>
+  <div class="pageno">3 / 8</div>
+  <p class="kicker">How it works · the prompt's three parts</p>
+  <div class="three">
+    <div class="card"><div class="num">01</div><h3>Target</h3><p>Paste your Stan link, say the goal. Bridge finds who at the brand can say yes.</p></div>
+    <div class="card"><div class="num">02</div><h3>Path</h3><p>The people around them, on screen. You tap the ones you know.</p></div>
+    <div class="card"><div class="num">03</div><h3 class="m">Talk about</h3><p>Shared places and checked hooks, and the ask written for you.</p></div>
+  </div>
+  <div class="strip"><span>every link quote-checked</span><span>rejects counted</span><span>you tap who you know</span><span>it writes the ask in your voice</span></div>
+</section>
+
+<!-- 4. Live -->
+<section class="slide" id="s4" aria-label="Live demo">
+  <div class="live"><i aria-hidden="true"></i>Live</div>
+  <p class="cue">Fallback, in order: pinned run Tab 1 (?demo=demo) · Tab 3 already at results · ?mock=1 and say "mock data" · Text Bridge on /dev/phone (demo-day-checklist.md, If things break)</p>
+</section>
+
+<!-- 5. Proof -->
+<section class="slide" id="s5" aria-label="Proof">
+  <svg class="halftone tr" viewBox="0 0 900 620" preserveAspectRatio="none"><rect width="900" height="620" fill="url(#dotsM)" opacity=".5"/></svg>
+  <div class="pageno">5 / 8</div>
+  <p class="kicker">Proof, not plausibility</p>
+  <div class="counter">
+    <div class="card"><div class="n">215<sup>1</sup></div><div class="l">pages read</div></div>
+    <div class="card"><div class="n">9<sup>1</sup></div><div class="l">links verified</div></div>
+    <div class="card rej"><div class="n">29<sup>1</sup></div><div class="l">rejected</div></div>
+  </div>
+  <p class="proof-line">About <span class="m">3 of every 4</span> proposed links thrown out, and we show you which.</p>
+  <div class="proof-more">
+    <span class="pill">Same inputs, same targets on a warm cache<sup>2</sup></span>
+    <span class="pill">Five live rounds overnight<sup>3</sup></span>
+  </div>
+  <p class="foot"><sup>1</sup> Four cold first runs, one per goal, Dec 6 (live round four, after all fixes): /tmp/live4-report.md "Pitch numbers"; 9 distinct pairs; 29 / (29 + 9) = 76%. pitch.md, Numbers we can say. <sup>2</sup> Agency goal, warm runs 2 and 3: identical targets and reasons (DEVLOG D41). <sup>3</sup> PRODUCT-NOTES.md §3, §8.</p>
+</section>
+
+<!-- 6. Why we win -->
+<section class="slide" id="s6" aria-label="Why we win the room">
+  <svg class="halftone tr" viewBox="0 0 900 620" preserveAspectRatio="none"><rect width="900" height="620" fill="url(#dots)"/></svg>
+  <div class="pageno">6 / 8</div>
+  <p class="kicker">Why this is different</p>
+  <h2>Why we win the room</h2>
+  <ol class="why">
+    <li><span><b>Proof, not plausibility.</b> Every link quote-checked; the rejected count is on screen.</span></li>
+    <li><span><b>It works live.</b> Live rounds, a preflight doctor, a fallback chain.</span></li>
+    <li><span><b>The judge participates.</b> Text Bridge from your own phone.</span></li>
+    <li><span><b>Built on Stan.</b> Her Stan Store is the input; the Path Card is her media kit.</span></li>
+    <li><span><b>Recognition, not import.</b> We never ask for contacts; she recognises people.</span></li>
+  </ol>
+  <p class="tablestakes">Voice input and written-for-you messages? <span class="m">Voice is table stakes.</span></p>
+</section>
+
+<!-- 7. Text it -->
+<section class="slide" id="s7" aria-label="Text it">
+  <svg class="halftone bl" viewBox="0 0 760 520" preserveAspectRatio="none"><rect width="760" height="520" fill="url(#dots)"/></svg>
+  <div class="pageno">7 / 8</div>
+  <div class="textit">
+    <div class="phone" aria-label="Text Bridge conversation mock">
+      <div class="bar">Bridge · [BRIDGE NUMBER]</div>
+      <div class="bubble me">Brand deal with an indie skincare brand. stan.store/[handle]. skip<span class="t">0 s</span></div>
+      <div class="bubble bot">People near [TARGET]: 1. [NAME] 2. [NAME] 3. [NAME]. Reply with the numbers of anyone you know.<span class="t">23.5 s<sup>1</sup></span></div>
+      <div class="bubble me">1<span class="t">~30 s</span></div>
+      <p class="after">43.3 s<sup>1</sup>: the path, things to talk about, the ask, the Path Card link</p>
+    </div>
+    <div>
+      <p class="kicker">Your turn</p>
+      <h2>Text it.</h2>
+      <p class="lead" style="margin-top:20px">No app, no login. Send a goal and your link.</p>
+      <div class="number">[BRIDGE NUMBER]</div>
+      <div class="qr">scan to text<br>[QR]</div>
+    </div>
+  </div>
+  <p class="foot" style="left:820px"><sup>1</sup> Simulated messaging, warm cache, run r_9fb6b0dfbcc0 (/tmp/live2-report.md "Text Bridge"); cold about +10 s. Measured before the "who do you know" question. Real iMessage: [TIME], not measured.</p>
+</section>
+
+<!-- 8. Next and ask -->
+<section class="slide" id="s8" aria-label="What's next and the ask">
+  <svg class="halftone tr" viewBox="0 0 900 620" preserveAspectRatio="none"><rect width="900" height="620" fill="url(#dots)"/></svg>
+  <div class="pageno">8 / 8</div>
+  <p class="kicker">What's next</p>
+  <h2>Next, and the ask</h2>
+  <div class="next">
+    <div class="card"><h3>Consented creator APIs</h3><p>With her permission, through the platforms' own creator APIs. Never logging in as you.</p></div>
+    <div class="card"><h3>Memory that compounds</h3><p>Every person she says she knows is remembered for the next goal, labelled as hers.</p></div>
+    <div class="card"><h3>The Path Card is her media kit</h3><p>A friend vouches, the brand books a call on her Stan page.</p></div>
+  </div>
+  <p class="ask">[ASK]</p>
+  <p class="foot">Next: PRODUCT-NOTES.md §9 (creator APIs, no login agent), DECISIONS D40 (memory), D45 (Path Card as media kit). pitch.md has no ask line yet.</p>
+</section>
+
+</div></div>
+<div id="nav" aria-live="polite"></div>
+
+<script>
+(function(){
+  var deck=document.getElementById('deck');
+  var slides=[].slice.call(document.querySelectorAll('.slide'));
+  var nav=document.getElementById('nav');
+  var i=0;
+  var m=/#(\d+)/.exec(location.hash); if(m) i=Math.min(slides.length-1,Math.max(0,+m[1]-1));
+  function fit(){
+    var s=Math.min(window.innerWidth/1920,window.innerHeight/1080);
+    deck.style.transform='scale('+s+')';
+  }
+  function show(n){
+    i=Math.max(0,Math.min(slides.length-1,n));
+    slides.forEach(function(el,k){el.classList.toggle('on',k===i)});
+    nav.textContent=(i+1)+' / '+slides.length;
+    history.replaceState(null,'','#'+(i+1));
+  }
+  document.addEventListener('keydown',function(e){
+    var k=e.key;
+    if(k==='ArrowRight'||k===' '||k==='PageDown'||k==='Enter'){e.preventDefault();show(i+1)}
+    else if(k==='ArrowLeft'||k==='PageUp'||k==='Backspace'){e.preventDefault();show(i-1)}
+    else if(k==='Home'){show(0)} else if(k==='End'){show(slides.length-1)}
+    else if(k==='f'||k==='F'){ if(!document.fullscreenElement){document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()} else {document.exitFullscreen()} }
+  });
+  document.addEventListener('click',function(e){ if(e.clientX<window.innerWidth*0.2) show(i-1); else show(i+1); });
+  window.addEventListener('resize',fit);
+  fit(); show(i);
+})();
+</script>
+</body>
+</html>
