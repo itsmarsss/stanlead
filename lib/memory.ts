@@ -2,7 +2,7 @@
 // public, never matched across owners, and a remembered person only glows as a suggestion
 // ("you told StanLead you know them"); a path still needs a tap in this run (rule 2).
 // Keys and matching are pure; remember / recall / forget go through lib/db.ts.
-import { deleteCrmExtras, deleteKnown, listKnown, upsertKnown, type KnownRow } from "./db";
+import { canonicalOwner, deleteCrmExtras, deleteKnown, listKnown, upsertKnown, type KnownRow } from "./db";
 import { getEnv } from "./env";
 import type { DistributiveOmit, RunEvent } from "./events";
 import { normHandle, normName, normOrg, profileKey as profileUrlKey } from "./people";
@@ -45,8 +45,10 @@ export function profileKey(p: Profile): string | undefined {
   return n.split(" ").length >= 2 ? `name:${n}` : undefined;
 }
 
+/** The owner key for a run's profile or a Text StanLead handle, resolved to her canonical key (D57). */
 export function ownerKeyFor(x: Profile | { handle: string }): string | undefined {
-  return "handle" in x ? handleKey(x.handle) : profileKey(x);
+  const k = "handle" in x ? handleKey(x.handle) : profileKey(x);
+  return k && canonicalOwner(k);
 }
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -55,9 +57,9 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  * The owner key for the CRM's `owner` claim (D51): the user's own link, keyed exactly as a run
  * keys its profile's first link ("https://github.com/itsmarsss" and "github.com/itsmarsss" are
  * both "web:github.com/itsmarsss"), or a Text StanLead handle (phone or iMessage email). A claim,
- * not a login (issue #119). Anything else is undefined.
+ * not a login (issue #119). Anything else is undefined. Pure: no alias lookup (ownerKeyForClaim).
  */
-export function ownerKeyForClaim(owner: string): string | undefined {
+export function claimKey(owner: string): string | undefined {
   const o = owner.trim();
   if (!o) return undefined;
   if (PHONE.test(o) || EMAIL.test(o)) return handleKey(o);
@@ -65,6 +67,15 @@ export function ownerKeyForClaim(owner: string): string | undefined {
   if (!link) return undefined;
   try { if (!new URL(link).hostname.includes(".")) return undefined; } catch { return undefined; }
   return profileKey({ name: "", links: [link] });
+}
+
+/**
+ * The owner key every route uses: the claim's key (claimKey), or the key it is linked to when she
+ * said that link is also her (D57), so her GitHub and her LinkedIn read and write one network.
+ */
+export function ownerKeyForClaim(owner: string): string | undefined {
+  const k = claimKey(owner);
+  return k && canonicalOwner(k);
 }
 
 // normName plus the org when known, so namesakes at different orgs stay apart. With the owner's
@@ -166,6 +177,7 @@ export const memoryQuote = (k: Known) =>
  */
 export function remember(ownerKey: string, taps: Remembered[], source: KnownSource, opts: { refresh?: boolean; now?: number } = {}): void {
   if (!memoryOn() || !ownerKey) return;
+  ownerKey = canonicalOwner(ownerKey);   // a run started before she linked this identity (D57)
   const now = opts.now ?? Date.now();
   const refresh = opts.refresh ?? true;
   let existing = listKnown(ownerKey);
@@ -192,7 +204,7 @@ export function remember(ownerKey: string, taps: Remembered[], source: KnownSour
 /** Everyone this owner told StanLead they know, newest first. Empty when memory is off. */
 export function recall(ownerKey: string | undefined): Known[] {
   if (!memoryOn() || !ownerKey) return [];
-  return listKnown(ownerKey);
+  return listKnown(canonicalOwner(ownerKey));
 }
 
 /**
@@ -200,6 +212,7 @@ export function recall(ownerKey: string | undefined): Known[] {
  * in one run and not another can't leave a row behind. Works even with MEMORY=0.
  */
 export function forget(ownerKey: string, person?: { name: string; org?: string }): number {
+  ownerKey = canonicalOwner(ownerKey);
   if (!person) { deleteCrmExtras(ownerKey); return deleteKnown(ownerKey); }
   const keys = new Set([personKeyFor(person), ...rowFor(person, listKnown(ownerKey)).map(r => r.personKey)]);
   let n = 0;

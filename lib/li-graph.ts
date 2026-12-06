@@ -10,7 +10,7 @@
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { applyLinkedInMutuals, linkedInEdge, type BoostEvent } from "./boosters";
-import { claimLiJobs, getLiJob, insertLiJob, liCounts, listLiJobs, requeueStaleLiJobs, saveSnapshot, updateLiJob, type LiJobRow, type LiJobState } from "./db";
+import { canonicalOwner, claimLiJobs, getLiJob, insertLiJob, liCounts, listLiJobs, requeueStaleLiJobs, saveSnapshot, updateLiJob, type LiJobRow, type LiJobState } from "./db";
 import { exactCounts } from "./graph";
 import { graphMatch, hasGraph, LINKEDIN_IN } from "./li-store";
 import { noteHash } from "./notes";
@@ -86,6 +86,9 @@ export type LiJobCreate = z.infer<typeof LiJobCreate>;
 
 export type GraphApplied = { dId: string; degree?: 1 | 2 | 3; bridges: number; tapped: number };
 
+// The run's owner as her graph is keyed: a run started under a link she later linked (D57) reads the canonical graph.
+const runOwner = (h: RunHandle): string | undefined => (h.snap.ownerKey ? canonicalOwner(h.snap.ownerKey) : undefined);
+
 /**
  * Applies her graph to one target: a 1st-degree target is tapped as hers (closeness 1, "Your
  * LinkedIn connection", a labelled A–D edge: a direct, known path); a 2nd-degree target's bridges
@@ -94,7 +97,7 @@ export type GraphApplied = { dId: string; degree?: 1 | 2 | 3; bridges: number; t
  * refreshes the stats (her own data: edgesVerified unchanged). Idempotent.
  */
 export function applyGraph(h: RunHandle, dId: string): GraphApplied {
-  const owner = h.snap.ownerKey;
+  const owner = runOwner(h);
   const d = h.snap.people[dId];
   const none = { dId, bridges: 0, tapped: 0 };
   if (!owner || !d || !tapsOpen(h) || !h.snap.targets.some(t => t.person.id === dId)) return none;
@@ -135,7 +138,7 @@ export function applyGraph(h: RunHandle, dId: string): GraphApplied {
  * queued for indexing (the extension reads them in her browser). Nothing happens without a graph.
  */
 export function watchGraph(h: RunHandle): void {
-  if (!hasGraph(h.snap.ownerKey)) return;
+  if (!hasGraph(runOwner(h))) return;
   const un = h.subscribe(h.lastSeq, e => {
     if (e.type === "research.done") { un(); queueMicrotask(() => { try { queueAfterRun(h); } catch (err) { console.error("[li-graph] queue:", (err as Error).message); } }); return; }
     if (e.type === "error" && !e.recoverable) { un(); return; }
@@ -147,7 +150,7 @@ export function watchGraph(h: RunHandle): void {
 
 /** After a run: index each target's org (2nd degree) and each target not yet 1st/2nd by name (then 3rd). */
 export function queueAfterRun(h: RunHandle, now = Date.now()): LiJobRow[] {
-  const owner = h.snap.ownerKey;
+  const owner = runOwner(h);
   if (!owner || !hasGraph(owner)) return [];
   const out: LiJobRow[] = [];
   const targets = h.snap.targets.slice(0, RUN_INDEX_TARGETS).map(t => t.person);
@@ -169,7 +172,7 @@ export function queueAfterRun(h: RunHandle, now = Date.now()): LiJobRow[] {
 /** After an ingest: her live runs' targets get whatever the new rows say (taps → re-rank a ranked run). */
 export function refreshRuns(ownerKey: string): GraphApplied[] {
   const out: GraphApplied[] = [];
-  const runs = [...registry.values()].filter(h => h.snap.ownerKey === ownerKey).sort((a, b) => b.snap.createdAt - a.snap.createdAt).slice(0, 3);
+  const runs = [...registry.values()].filter(h => runOwner(h) === ownerKey).sort((a, b) => b.snap.createdAt - a.snap.createdAt).slice(0, 3);
   for (const h of runs) {
     let tapped = 0;
     for (const t of h.snap.targets) {
