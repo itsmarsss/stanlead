@@ -74,7 +74,10 @@ export type StaleKind = "left_org" | "stopped_segment" | "role_changed" | "other
 export type TargetStale = { reason: string; kind: StaleKind; hookUrl: string };
 
 export type Ring = "linked" | "org";
-export type Near = { personId: string; ring: Ring };
+// D50: someone found one step further out, around `via` (a ring-1 person of this target) by the
+// go-deeper pass. Stored in the target's list so the orbit can show them; their verified link is
+// to `via`, never to the target. Additive; ring-1 entries omit both.
+export type Near = { personId: string; ring: Ring; via?: string; depth?: 2 };
 
 export type Know = { personId: string; closeness: 1 | 2 | 3; voiceNote?: string; at: number };
 
@@ -88,10 +91,11 @@ export type ParsedNote = {
 
 export type Path = {
   id: string;
-  kind: "known" | "direct" | "company";
-  nodes: string[];           // [A, D] | [A, B, D]
-  edges: Edge[];             // B–D edges (direct) or A–D edges (known); public A–B edges as receipts
-  orgEvidence?: { url: string; quote: string; via?: "import"; quoteWidened?: true };   // company paths
+  kind: "known" | "direct" | "company" | "chain";   // chain (D50): A → B → C → D, additive
+  nodes: string[];           // [A, D] | [A, B, D] | [A, B, C, D] (chain)
+  edges: Edge[];             // B–D edges (direct) or A–D edges (known); chain: B–C and C–D edges; public A–B edges as receipts
+  orgEvidence?: { url: string; quote: string; via?: "import"; quoteWidened?: true };   // company paths; a chain's shared-org hop
+  orgLink?: 1 | 2;           // chain only (D50): the hop that is a shared org (1 = B–C, 2 = C–D), whose person's evidence is orgEvidence
   fit: number; linkStrengths: number[]; score: number;
   weakest: { index: number; label: string };      // "Jordan → Maya: panel at Creator Week (creatorweek.com)"
   flags: ("unsure" | "dormant")[];
@@ -127,6 +131,7 @@ export type TalkingPoints = { withB: string[]; withD: { point: string; url: stri
 
 export type Messages = {
   toB?: string; forwardable?: string; toD: string; subjectLine?: string;
+  forwardableToD?: string;         // chain paths (D50): the short note C sends D; forwardable is B's note to C. Additive
   talkingPoints: TalkingPoints;
   style: "mine" | "generic";
   voiceStrength?: "weak" | "ok";   // style "mine" with samples: "weak" from 2 or fewer, or under 200 characters (D38 follow-up 6); additive
@@ -190,6 +195,7 @@ export type PublicCard = {
   people: Record<string, Person>;      // only the people on the path
   path: Path;
   forwardable?: string; toD: string; talkingPointsWithD: TalkingPoints["withD"];
+  forwardableToD?: string;             // chain paths (D50): C's note to D
   toB?: string;                        // only with a valid bridge token
   bridge: boolean;                     // true when the request had a valid token
   vouch?: { level: VouchLevel; hasAudio: boolean; at: number };
@@ -245,4 +251,8 @@ export type RunSnapshot = {
   places?: Places;                                     // shared places (D39); older runs omit it
   knowsGiven?: KnownName[];                            // names A said they know, from the request (D49)
   knowsUnmatched?: string[];                           // of those, the ones step 4 found near no target (D49)
+  deeper?: DeeperRecord;                               // the last go-deeper pass (D50); older runs omit it
 };
+
+// The last go-deeper pass on a run (D50): when it ran, who it added (ring 2), and how long it took.
+export type DeeperRecord = { at: number; added: string[]; queries: number; ms: number; partial?: true };

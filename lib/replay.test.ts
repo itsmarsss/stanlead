@@ -167,6 +167,7 @@ describe("replay", () => {
       normalized: "copy", spec: "copy", targets: "copy", people: "copy", edges: "copy", near: "copy", aLinked: "copy",
       suggested: "copy", hooks: "copy", stats: "copy", stepTimings: "copy", rejected: "copy", retriedTargets: "copy",
       searchSources: "copy", places: "copy",
+      deeper: "copy",                                     // the go-deeper pass is research (D50)
     };
     const mk = (side: string) => Object.fromEntries(Object.keys(FIELDS).map(k => [k, { [side]: k }])) as unknown as RunSnapshot;
     const src = mk("src"), dst = mk("dst");
