@@ -25,7 +25,7 @@ export function Phone() {
 
   useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs]);
 
-  // Bridge is working when the sender spoke last, or its last text trails off ("Looking…").
+  // StanLead is working when the sender spoke last, or its last text trails off ("Looking…").
   const last = msgs.at(-1);
   const typing = !!last && (last.dir === "in" || /…$/.test(last.text));
 
@@ -41,7 +41,7 @@ export function Phone() {
     <main className="flex min-h-screen items-center justify-center bg-soft p-4">
       <div className="card-raised flex h-[760px] max-h-[92vh] w-full max-w-[390px] flex-col overflow-hidden rounded-[40px]">
         <header className="border-b border-line px-4 pb-3 pt-5 text-center">
-          <div className="text-sm font-semibold">Bridge</div>
+          <div className="text-sm font-semibold">StanLead</div>
           <label className="mt-1 flex items-center justify-center gap-2 text-xs text-muted">
             from
             <input value={from} onChange={e => setFrom(e.target.value)} className="field w-32 rounded-md border border-line px-2 py-0.5 text-center text-xs" aria-label="From handle" />
@@ -56,7 +56,7 @@ export function Phone() {
             </div>
           ))}
           {typing && (
-            <div className="flex justify-start" aria-label="Bridge is typing">
+            <div className="flex justify-start" aria-label="StanLead is typing">
               <div className="flex gap-1 rounded-[18px] bg-[#E9E9EB] px-3 py-3">
                 {[0, 200, 400].map(d => <span key={d} className="shimmer h-2 w-2 rounded-full bg-muted" style={{ animationDelay: `${d}ms` }} />)}
               </div>

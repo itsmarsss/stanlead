@@ -24,10 +24,10 @@ export function ogSummary(card: PublicCard): OgSummary {
   const b = card.path.nodes.length === 3 ? chain[1] : undefined;
   const vouched = card.vouch && (card.vouch.level === "intro" || card.vouch.level === "mention");
   const vouchedBy = vouched && b ? b : undefined;
-  const title = target ? `${a} would like to talk with ${target} · Bridge` : `${a} would like to talk · Bridge`;
+  const title = target ? `${a} would like to talk with ${target} · StanLead` : `${a} would like to talk · StanLead`;
   const via = b ? ` through ${b}` : "";
   const description = target
     ? `A Path Card from ${a} to ${target}${via}, with a source for every link.${vouchedBy ? ` Vouched by ${vouchedBy}.` : ""}`
-    : "A Path Card on Bridge, with a source for every link.";
+    : "A Path Card on StanLead, with a source for every link.";
   return { chain, rung: card.rung, rungLabel: RUNG_LABEL[card.rung], vouchedBy, target, org, title, description };
 }

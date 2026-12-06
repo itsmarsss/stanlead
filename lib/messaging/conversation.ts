@@ -1,5 +1,5 @@
-// Text Bridge (#58): one conversation per sender, new → profile → knows → researching → numbers → done,
-// stored in the conversations table. The profile is kept across goals: once Bridge has it, a new
+// Text StanLead (#58): one conversation per sender, new → profile → knows → researching → numbers → done,
+// stored in the conversations table. The profile is kept across goals: once StanLead has it, a new
 // goal (texted after a result, or after "new") starts straight away; "profile" changes it. It drives the runner the way scripts/run-cli.ts does
 // (startOrReplay, applyKnow, phase2) and only ever texts the sender back: never B or D.
 import { cardLinks, createCard, isCardError } from "../cards";
@@ -39,7 +39,7 @@ const watches: Map<string, Watch> = (g.__bridgeWatches ??= new Map());
 const queues: Map<string, Promise<void>> = (g.__bridgeQueues ??= new Map());
 
 const fresh = (handle: string): Conversation => ({ handle, state: "new", updatedAt: Date.now() });
-// A fresh conversation that keeps the profile Bridge already has.
+// A fresh conversation that keeps the profile StanLead already has.
 const freshKeeping = (c: Conversation): Conversation => ({ ...fresh(c.handle), ...(c.profile ? { profile: c.profile } : {}) });
 const save = (c: Conversation) => saveConversation({ ...c, updatedAt: Date.now() });
 
@@ -253,7 +253,7 @@ async function sendResult(d: BridgeDeps, handle: string, h: RunHandle) {
 // Card id + level already texted, so a repeat vouch (or a flip back to a level) texts once.
 const vouched: Set<string> = (g.__bridgeVouched ??= new Set());
 
-// B vouched on a card: text the person who texted Bridge for that run (or for a run the card is
+// B vouched on a card: text the person who texted StanLead for that run (or for a run the card is
 // shared with, D25), never B or D. Web runs have no conversation, so nothing is sent. Never
 // throws: the vouch is already stored, and a failed text is only logged.
 export function textVouch(card: Pick<PublicCard, "id" | "path" | "people">, runId: string, level: VouchLevel, previous?: VouchLevel, t?: Transport) {

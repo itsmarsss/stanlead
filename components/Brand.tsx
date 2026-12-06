@@ -1,4 +1,4 @@
-// Bridge's mark and the app's top bar (D32). The mark is an arch between two dots: you, the
+// StanLead's mark and the app's top bar (D32). The mark is an arch between two dots: you, the
 // person who can say yes, and the friend in between.
 import type { ReactNode } from "react";
 
@@ -17,12 +17,12 @@ export function Logo({ sub, onClick }: { sub?: string; onClick?: () => void }) {
   const inner = (
     <>
       <Mark className="h-8 w-8 shrink-0" />
-      <span className="text-[20px] font-bold tracking-tight text-accent">Bridge</span>
+      <span className="text-[20px] font-bold tracking-tight text-accent">StanLead</span>
       {sub && <span className="hidden text-[14px] text-muted sm:inline">{sub}</span>}
     </>
   );
   return onClick
-    ? <button type="button" onClick={onClick} aria-label="Bridge: new goal" className="flex shrink-0 items-center gap-2 rounded-ctl">{inner}</button>
+    ? <button type="button" onClick={onClick} aria-label="StanLead: new goal" className="flex shrink-0 items-center gap-2 rounded-ctl">{inner}</button>
     : <span className="flex shrink-0 items-center gap-2">{inner}</span>;
 }
 

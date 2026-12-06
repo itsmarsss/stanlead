@@ -12,7 +12,7 @@ export default function NotFound() {
         <p className="text-[15px] font-medium text-muted">404</p>
         <h1 className="text-[28px] font-semibold">This link doesn&apos;t work</h1>
         <p className="text-muted">It may be mistyped, or the card was removed.</p>
-        <Link href="/" className="btn btn-primary mt-2">Go to Bridge</Link>
+        <Link href="/" className="btn btn-primary mt-2">Go to StanLead</Link>
       </main>
     </div>
   );

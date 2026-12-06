@@ -321,7 +321,7 @@ const MAX_DETAIL_WORDS = 20;
 
 /**
  * A plain-English reason for one rejection, at most ~20 words, for the honesty counter and the
- * Text Bridge reply. Pure and deterministic (no model calls). `pageText` is the page's text (the
+ * Text StanLead reply. Pure and deterministic (no model calls). `pageText` is the page's text (the
  * whole page, so a far name can be measured); `a` and `b` are the two ends as the check saw them,
  * either may be missing (the org ring checks one person). Falls back to `REJECT_LABEL`.
  */

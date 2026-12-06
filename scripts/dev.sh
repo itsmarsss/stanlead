@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One command to run Bridge locally.
+# One command to run StanLead locally.
 #   ./scripts/dev.sh           install if needed, start the dev server, open the test front end
 #   ./scripts/dev.sh mock      same, but open a recorded run (no keys or credits)
 #   ./scripts/dev.sh app       same, but open the real app instead of the lab
@@ -17,7 +17,7 @@ die() { printf '\033[31m%s\033[0m\n' "$*" >&2; exit 1; }
 # Node 22+ (better-sqlite3 needs it).
 command -v node >/dev/null || die "Node is not installed. Install Node 22 or newer."
 node_major="$(node -p 'process.versions.node.split(".")[0]')"
-[ "$node_major" -ge 22 ] || die "Node $node_major found; Bridge needs Node 22 or newer."
+[ "$node_major" -ge 22 ] || die "Node $node_major found; StanLead needs Node 22 or newer."
 
 # pnpm, through corepack when possible.
 if ! command -v pnpm >/dev/null || [ "$(pnpm --version | cut -d. -f1)" -lt 10 ]; then
@@ -57,8 +57,8 @@ case "$mode" in
 esac
 
 url="http://localhost:$port$path"
-say "Starting Bridge on $url"
-say "Also: /dev/phone (Text Bridge fake phone), / (real app). Ctrl+C to stop."
+say "Starting StanLead on $url"
+say "Also: /dev/phone (Text StanLead fake phone), / (real app). Ctrl+C to stop."
 
 # Open the browser once the server answers.
 (

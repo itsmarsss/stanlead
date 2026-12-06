@@ -1,4 +1,4 @@
-// Text Bridge transports (#58): how texts reach Bridge and how its replies go out. Bridge only
+// Text StanLead transports (#58): how texts reach StanLead and how its replies go out. StanLead only
 // ever replies to the handle that texted it (AGENTS rule 3: it never messages B or D).
 import { getEnv } from "../env";
 import { blueBubblesTransport } from "./bluebubbles";

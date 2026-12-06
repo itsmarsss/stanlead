@@ -1,4 +1,4 @@
-# Bridge on Railway (or Fly): one instance, a volume at /data (dev/docs/07 § Hosting, D18).
+# StanLead on Railway (or Fly): one instance, a volume at /data (dev/docs/07 § Hosting, D18).
 # Node 22, because better-sqlite3 13 needs Node >= 22 (package.json engines says so too).
 
 # ---- build: compilers for better-sqlite3's node-gyp step, then next build ----
