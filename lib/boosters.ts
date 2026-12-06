@@ -6,7 +6,7 @@
 import { saveSnapshot } from "./db";
 import { requireEnv } from "./env";
 import type { DistributiveOmit, RunEvent } from "./events";
-import { linkedInEvidenceText, parseLinkedInTitle } from "./linkedin";
+import { linkedInEvidenceText, parseLinkedInTitle, snippetHeadline } from "./linkedin";
 import { edgeKey } from "./graph";
 import { isFatal, llm } from "./llm";
 import { applyMerge, indexFor, normHandle, normName, normOrg } from "./people";
@@ -14,10 +14,11 @@ import { mutualsPrompt, type MutualsOut } from "./prompts/mutuals";
 import type { RunHandle } from "./registry";
 import { applyKnow, tapsClosedReason, tapsOpen } from "./runner";
 import type { ConnectionsBody, KnowNameBody, MutualsBody } from "./schemas";
-import { search, toIsoDate, type SearchResult } from "./search";
+import { canonicalUrl, search, toIsoDate, type SearchResult } from "./search";
+import { headlineOrgs, linkedInColleague } from "./steps/extract";
 import { edgeId, hasFullName, newMid } from "./steps/shared";
-import type { Connection, Edge, Near, Person } from "./types";
-import { norm, orgEvidenceOk } from "./verify";
+import type { Connection, Edge, KnownName, Near, Person } from "./types";
+import { escapeRe, norm, orgEvidenceOk } from "./verify";
 import { knowNameObjective } from "./objectives";
 import { timeoutSignal, anySignal } from "./http";
 
@@ -46,12 +47,16 @@ const sentences = (text: string) => text.split(/(?<=[.!?])\s+|\n/).map(s => s.tr
  * The first search result that proves `name` works at `org`: a LinkedIn profile title whose
  * name and org match (the quote is the title, checked against title + snippet), or a sentence of
  * a snippet that names them in full, passing orgEvidenceOk. Pure, so it's unit-tested directly.
+ * A garbled title (several pages' titles run together) proves nothing, and when the person's own
+ * profile names a different current org, nothing about `org` counts (D49 follow-up).
  */
 export function proveAtOrg(name: string, org: string, results: SearchResult[]): OrgProof | null {
   const want = normName(name);
   if (!want) return null;
+  if (!ownOrgAllows(ownProfile(name, results).profile, org)) return null;
   const ref = { name, aliases: [] };
   for (const r of results) {
+    if (garbledTitle(r.title, name)) continue;
     const li = parseLinkedInTitle(r.title, r.url);
     if (!li) continue;
     if (normName(li.name) !== want || !li.org || !orgMatches(li.org, org)) continue;
@@ -64,6 +69,110 @@ export function proveAtOrg(name: string, org: string, results: SearchResult[]): 
       if (s.length > 300 || !norm(s).includes(norm(name)) || !orgMatchesIn(s, org) || !WORKS.test(s)) continue;
       if (orgEvidenceOk(s, ref, org, r.snippet)) return { name: name.trim(), url: r.url, quote: s };
     }
+  }
+  return null;
+}
+
+// ---- Names the user said they know (D49), checked on search results only ----
+
+// Live round six: Exa returned Arina Hemati's profile titled "Arina Hemati - Creative Director &
+// Conten…Province Apothecary | Organic Canadian …All Products — Province ApothecaryHome | Arina
+// Hemati…": several pages' titles run together. The org in it came from another page, not her
+// headline (she is Founder of Barclay Media). A cut title glued to the next word, three or more
+// " | " (after the "| LinkedIn" suffix), or the name again after a "|" or "…" marks one.
+const GLUED_CUT = /…(?=[\p{L}\p{N}])/u;
+
+export function garbledTitle(title: string, name?: string): boolean {
+  const t = title.replace(/\s*[|·\-–—]\s*LinkedIn\b.*$/i, "");
+  if (GLUED_CUT.test(t) || (t.match(/\s\|\s/g) ?? []).length >= 3) return true;
+  return !!name?.trim() && new RegExp(`[|…]\\s*${escapeRe(name.trim())}`, "i").test(t);
+}
+
+// The first title of a garbled run: up to the first cut ("…"), else the first " | ".
+export function cleanTitle(title: string): string {
+  const cut = title.search(GLUED_CUT);
+  if (cut >= 0) return title.slice(0, cut + 1);
+  const pipe = title.search(/\s\|\s/);
+  return pipe >= 0 ? title.slice(0, pipe) : title;
+}
+
+// "### Founder & Creative Director - [Barclay Media](https://…) (Current)" in a profile snippet.
+const CURRENT = /^#{2,4}\s+(.+?)\s+-\s+\[?([^\]\n]+?)\]?(?:\([^)\n]*\))?\s*\(Current\)\s*$/gim;
+
+export function currentRoles(snippet: string): { role: string; org: string; line: string }[] {
+  return [...snippet.matchAll(CURRENT)].map(m => ({ role: m[1].trim(), org: m[2].trim(), line: `${m[1].trim()} - ${m[2].trim()} (Current)` }));
+}
+
+/** The named person's own LinkedIn profile, as their search results show it (titles and snippets only). */
+export type KnownProfile = { name: string; url: string; quote: string; headline?: string; org?: string; orgs: string[] };
+
+/**
+ * The person's own profile among the results: LinkedIn /in/ results whose (clean) title names
+ * them. Their current orgs come from a clean title, the snippet's "(Current)" roles and its
+ * headline. `urls` are those results, which are checked here and never read as pages.
+ */
+export function ownProfile(name: string, results: Pick<SearchResult, "url" | "title" | "snippet">[]): { profile?: KnownProfile; urls: string[] } {
+  const want = normName(name);
+  const mine = results.flatMap(r => {
+    if (!want || !/linkedin\.com\/in\//i.test(r.url)) return [];
+    const garbled = garbledTitle(r.title, name);
+    const li = parseLinkedInTitle(garbled ? cleanTitle(r.title) : r.title, r.url);
+    return li && normName(li.name) === want ? [{ r, li, garbled, roles: currentRoles(r.snippet ?? "") }] : [];
+  });
+  if (!mine.length) return { urls: [] };
+  const urls = [...new Set(mine.map(m => canonicalUrl(m.r.url)))];
+  const orgs = [...new Set(mine.flatMap(m => [
+    ...(m.li.org ? [m.li.org] : []), ...m.roles.map(x => x.org),
+    ...headlineOrgs(snippetHeadline(m.r.snippet ?? "").split("\n")[0]),
+  ]))];
+  const titled = mine.find(m => !m.garbled && m.li.org);
+  const role = mine.flatMap(m => m.roles.map(x => ({ ...x, url: m.r.url })))[0];
+  const first = titled ?? mine.find(m => !m.garbled) ?? mine[0];
+  const base = { name: first.li.name, orgs };
+  if (titled) return { urls, profile: { ...base, url: titled.r.url, quote: titled.r.title.trim(), org: titled.li.org, ...(titled.li.headline ? { headline: titled.li.headline } : {}) } };
+  if (role) return { urls, profile: { ...base, url: role.url, quote: role.line, org: role.org, headline: role.role } };
+  const headline = first.li.headline ?? (snippetHeadline(first.r.snippet ?? "").split("\n")[0] || undefined);
+  return { urls, profile: { ...base, url: first.r.url, quote: (first.garbled ? cleanTitle(first.r.title) : first.r.title).trim(), ...(orgs[0] ? { org: orgs[0] } : {}), ...(headline ? { headline } : {}) } };
+}
+
+// Their own profile naming only other current orgs rules the target's org out.
+const ownOrgAllows = (p: KnownProfile | undefined, org: string) => !p?.orgs.length || p.orgs.some(o => orgMatches(o, org));
+
+export type KnownMatch = { atOrg: { dId: string; proof: OrgProof }[]; profile?: KnownProfile; own: string[]; checked: number };
+
+/**
+ * Where a name the user gave is publicly linked to a target's org (D49 follow-up), as a pure
+ * function of the search results: `slots[i][j]` are the results of target i's j-th name query.
+ * Every target is checked against every result's title and snippet, in search order then rank,
+ * so the answer never depends on which search returned first or on any page cap. A target is
+ * matched when proveAtOrg passes, or when the person's own clean LinkedIn title passes the
+ * colleague check; never when their own profile names a different current org.
+ */
+export function matchKnown(name: string, targets: { id: string; org?: string }[], slots: Pick<SearchResult, "url" | "title" | "snippet">[][][]): KnownMatch {
+  const seen = new Set<string>();
+  const all: SearchResult[] = [];
+  for (const r of slots.flat(2)) {
+    const u = canonicalUrl(r.url);
+    if (seen.has(u)) continue;
+    seen.add(u);
+    all.push({ provider: "", snippetOnly: false, ...r, snippet: r.snippet ?? "" });
+  }
+  const { profile, urls } = ownProfile(name, all);
+  const atOrg: KnownMatch["atOrg"] = [];
+  for (const t of targets) {
+    if (!t.org || !ownOrgAllows(profile, t.org)) continue;
+    const proof = proveAtOrg(name, t.org, all) ?? colleagueProof(name, t.org, all);
+    if (proof) atOrg.push({ dId: t.id, proof });
+  }
+  return { atOrg, ...(profile ? { profile } : {}), own: urls, checked: targets.length };
+}
+
+// The step-4 colleague check (extract.ts linkedInColleague) on the person's own clean titles.
+function colleagueProof(name: string, org: string, results: SearchResult[]): OrgProof | null {
+  for (const r of results) {
+    if (garbledTitle(r.title, name)) continue;
+    const c = linkedInColleague(r.title, r.url, r.snippet, org);
+    if (c && normName(c.name) === normName(name)) return { name: c.name, ...(c.headline ? { headline: c.headline } : {}), url: r.url, quote: c.quote };
   }
   return null;
 }
@@ -93,17 +202,41 @@ export async function knowName(h: RunHandle, dId: string, name: string, signal?:
 }
 
 /**
- * D49: the same proof for a name the user gave with the goal, on results step 4 already fetched
- * for `"{name}" "{org}"`. On proof the person joins D's org ring (the runner taps them as the
- * person.near arrives); the events are returned for the caller to emit. No proof, no events.
+ * D49: a proof matchKnown found for a name the user gave with the goal. The person joins D's org
+ * ring with it (the runner taps them as the person.near arrives); the events are returned for
+ * the caller to emit.
  */
-export function knownToOrgRing(h: RunHandle, dId: string, name: string, results: Pick<SearchResult, "url" | "title" | "snippet">[]): BoostEvent[] {
+export function knownToOrgRing(h: RunHandle, dId: string, proof: OrgProof): BoostEvent[] {
   const org = h.snap.people[dId]?.org;
   if (!org) return [];
-  const proof = proveAtOrg(name, org, results.map(r => ({ provider: "", snippetOnly: false, ...r })));
-  if (!proof) return [];
   const r = addToOrgRing(h, dId, org, proof);
   return r.ok ? r.events : [];
+}
+
+/**
+ * D49 follow-up: a given name with no public link to any target is still tapped, as A's own
+ * declaration: the person (with their own org and headline when their profile was found) joins
+ * the index but no ring and gets no edge, so no path can go through them (rules 1 and 2).
+ * Returns the person tapped, or null when taps are closed.
+ */
+export function declareKnown(h: RunHandle, k: KnownName, profile?: KnownProfile): Person | null {
+  const want = normName(k.name);
+  let pid = Object.values(h.snap.people).find(p => p.id !== "a" && [p.name, ...p.aliases].some(n => normName(n) === want))?.id;
+  if (!pid) {
+    const r = indexFor(h).add({ mid: newMid(), name: profile?.name ?? k.name.trim(), url: profile?.url ?? "", quote: profile?.quote ?? "",
+      ...(profile?.org ? { org: profile.org } : {}), ...(profile?.headline ? { role: profile.headline } : {}) });
+    if (r.merged) {
+      applyMerge(h.snap, r.merged.into, r.merged.from);
+      h.emit({ type: "people.merged", into: r.merged.into, from: r.merged.from });
+    }
+    pid = r.id;
+  }
+  if (pid === "a" || h.snap.targets.some(t => t.person.id === pid)) return null;
+  const p = h.snap.people[pid];
+  if (profile?.org && p.org && orgMatches(p.org, profile.org)) p.orgEvidence ??= { url: profile.url, quote: profile.quote };
+  if (h.snap.knows[pid]) return p;
+  const tap = applyKnow(h, { personId: pid, closeness: k.closeness ?? 2, ...(k.note ? { voiceNote: k.note } : {}) });
+  return tap.ok ? p : null;
 }
 
 export type RouteResult = { status: number; body: unknown };
