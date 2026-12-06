@@ -15,7 +15,7 @@ import { canonicalEdge, edgeKey, edgeUrlKey, edgeUrls, mirrorKey } from "../grap
 import { edgeConfidence } from "../score";
 import { canonicalUrl } from "../search";
 import type { AuthorMatch, Edge, Page, Person, Place, Relation, Ring } from "../types";
-import { acceptEdge, escapeRe, findName, firstPersonByAuthor, isTeamPage, norm, orgEvidenceOk, pageAuthorMatch, pageNamesOrg, tok, verifyQuote, type NameRef } from "../verify";
+import { MIN_QUOTE, WIDEN_MAX, acceptEdge, escapeRe, findName, firstPersonByAuthor, isTeamPage, norm, orgEvidenceOk, pageAuthorMatch, pageNamesOrg, sentenceSpans, tok, verifyQuote, widenQuote, type NameRef, type Span } from "../verify";
 import { addMention, edgeId, hasFullName, isA, reject, soft } from "./shared";
 import type { StepCtx } from "./types";
 
@@ -243,7 +243,19 @@ function shareWith(ctx: StepCtx, pid: string) {
   }
 }
 
-type Extracted = OrbitOut["people"][number];
+type Extracted = OrbitOut["people"][number] & { widened?: true };
+
+/**
+ * A quote under MIN_QUOTE (live, MrBeast run: nine bare names) widened to the page's own
+ * sentence(s) that hold it and name both ends (widenQuote). The unchanged acceptEdge or
+ * orgEvidenceOk then checks the widened text; when nothing fits, the quote stays as given and
+ * is rejected as quote_too_short as before.
+ */
+function widen(p: Extracted, page: Page, ends: NameRef[], acrossLines = false): Extracted {
+  if (norm(p.quote).length >= MIN_QUOTE) return p;
+  const quote = widenQuote(p.quote, page.text, ends, { acrossLines });
+  return quote ? { ...p, quote, widened: true } : p;
+}
 
 const HONORIFIC = /^(?:(?:dr|prof|mr|mrs|ms|mx)\.?\s+)+/;
 
@@ -297,17 +309,19 @@ function onLinked(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, foundVia
   // A on a target's page: an A–D link, shown as "We think you know them" on D itself.
   if (focal.id !== "a" && isA(ctx, name, handle)) {
     const a = ctx.snap.people.a;
-    const ok = acceptEdge(p.quote, fRef, refOf(a), page.text, author);
+    const pa = widen(p, page, [fRef, refOf(a)]);
+    const ok = acceptEdge(pa.quote, fRef, refOf(a), page.text, author);
     // D42 follow-up: A's own post naming D ("I was on Maya Lee's show") is A speaking.
-    const byA = ok.ok ? null : byOther(page, p.quote, a, fRef);
-    if (!ok.ok && !byA) { reject(ctx, { url: page.url, from: focal.id, to: "a", quote: p.quote, reason: ok.reason }, page.text, fRef, refOf(a)); return; }
-    const edge = storeLink(ctx, focal, "a", p, page, foundVia, byA, ok.ok ? ok.authorMatch : undefined);
+    const byA = ok.ok ? null : byOther(page, pa.quote, a, fRef);
+    if (!ok.ok && !byA) { reject(ctx, { url: page.url, from: focal.id, to: "a", quote: pa.quote, reason: ok.reason }, page.text, fRef, refOf(a)); return; }
+    const edge = storeLink(ctx, focal, "a", pa, page, foundVia, byA, ok.ok ? ok.authorMatch : undefined);
     if (edge) { ctx.snap.aLinked[focal.id] ??= edge.id; suggestFor(ctx, focal.id); }
     return;
   }
   if (focal.id === "a" && isA(ctx, name, handle)) return;
 
   const pRef: NameRef = { name, aliases: handle ? [handle] : [] };
+  p = widen(p, page, [fRef, pRef]);
   const ok = acceptEdge(p.quote, fRef, pRef, page.text, author);
   // D42 follow-up: the other person wrote the page ("I just sat down with Ale Penno …" on their
   // own post). Tried only with what the mention itself would store; re-derived below once stored.
@@ -360,6 +374,9 @@ function onOrg(ctx: StepCtx, focal: Focal, page: Page, foundVia: string[], p: Ex
   const org = focal.org!;
   if (isFocal(focal, name) || isA(ctx, name, handle) || dropNotAName(ctx, page, name, handle) || (!hasFullName(name) && !handle)) return;
   const pRef: NameRef = { name, aliases: handle ? [handle] : [] };
+  // A roster prints one name per line, so the widened run may span lines; it must still name
+  // the target too, and orgEvidenceOk (unchanged) still wants the org within 600 characters.
+  p = widen(p, page, [refOf(focal), pRef], true);
   if (!orgEvidenceOk(p.quote, pRef, org, page.text)) {
     reject(ctx, { url: page.url, from: focal.id, to: name, quote: p.quote, reason: orgRejectReason(p.quote, pRef, page.text) }, page.text, null, pRef);
     return;
@@ -370,12 +387,12 @@ function onOrg(ctx: StepCtx, focal: Focal, page: Page, foundVia: string[], p: Ex
   if (pid === focal.id || pid === "a") return;
   const person = ctx.snap.people[pid];
   attachPhoto(person, page, name);
-  const evidence = { url: page.url, quote: p.quote };
+  const evidence = { url: page.url, quote: p.quote, ...(p.widened ? { quoteWidened: true as const } : {}) };
   person.orgEvidence ??= evidence;
   person.org ??= org;
   // The target's own words naming them: an edge as well, so the person.near goes out once, linked.
   const author = teammateOnOwnPage(p.quote, focal, refOfPerson(ctx, pid, pRef), page);
-  const edge = author ? storeEdge(ctx, focal.id, pid, "worked_with", page, p.quote, foundVia, { authorMatch: author, focalId: focal.id, speaker: focal.id }) : undefined;
+  const edge = author ? storeEdge(ctx, focal.id, pid, "worked_with", page, p.quote, foundVia, { authorMatch: author, focalId: focal.id, speaker: focal.id, widened: p.widened }) : undefined;
   if (edge) addNear(ctx, focal.id, pid, "linked", { edge, check: () => acceptEdge(edge.evidenceQuote, refOf(focal), refOfPerson(ctx, pid, pRef), page.text, edge.authorMatch).ok });
   else addNear(ctx, focal.id, pid, "org", { orgEvidence: evidence, check: () => orgEvidenceOk(evidence.quote, refOfPerson(ctx, pid, pRef), org, page.text) });
 }
@@ -428,7 +445,7 @@ export function orient(focalId: string, pid: string, relation: string, direction
 function storeLink(ctx: StepCtx, focal: Focal, pid: string, p: Extracted, page: Page, foundVia: string[], byOtherAuthor: AuthorMatch | null, focalAuthor?: AuthorMatch): Edge | undefined {
   const [from, to] = orient(focal.id, pid, p.relation, p.direction, !!byOtherAuthor);
   const speaker = byOtherAuthor ? pid : focalAuthor ? focal.id : undefined;
-  return storeEdge(ctx, from, to, p.relation, page, p.quote, foundVia, { authorMatch: byOtherAuthor ?? focalAuthor, focalId: focal.id, speaker });
+  return storeEdge(ctx, from, to, p.relation, page, p.quote, foundVia, { authorMatch: byOtherAuthor ?? focalAuthor, focalId: focal.id, speaker, widened: p.widened });
 }
 
 const refById = (ctx: StepCtx, id: string): NameRef => {
@@ -452,7 +469,7 @@ export function directedEdge(quote: string, e: { from: string; to: string; relat
 // replaces the stored fields in place (the id other records point at stays); the same quote for
 // the same pair on a mirror host only adds that url to `alsoAt`. Either way it returns
 // undefined, so no second person.near or edge.added goes out.
-type StoreOpts = { authorMatch?: AuthorMatch; focalId: string; speaker?: string };
+type StoreOpts = { authorMatch?: AuthorMatch; focalId: string; speaker?: string; widened?: true };
 
 function storeEdge(ctx: StepCtx, from: string, to: string, relation: string, page: Page, quote: string, foundVia: string[], o: StoreOpts): Edge | undefined {
   const rel = toRelation(relation);
@@ -471,6 +488,7 @@ function storeEdge(ctx: StepCtx, from: string, to: string, relation: string, pag
     foundVia: [...foundVia],
     ...(o.authorMatch ? { authorMatch: o.authorMatch } : {}),
     ...(display && display !== quote.trim() ? { displayQuote: display } : {}),
+    ...(o.widened ? { quoteWidened: true as const } : {}),
   };
   const key = edgeKey(edge);
   const have = ctx.snap.edges.find(e => edgeKey(e) === key);
@@ -538,7 +556,6 @@ export function suggestFor(ctx: StepCtx, pid: string) {
 
 // ---- Direction and receipts (D43 follow-up 2) ----
 
-type Span = { at: number; end: number };
 
 // Where the quote names this person: a full form first (name, alias, first + last, honorific
 // and credentials stripped); only if none, a first or last name of 3+ letters ("Ale with Glen
@@ -623,28 +640,6 @@ export function hostOf(quote: string, a: NameRef, b: NameRef, speaker?: "a" | "b
   return "unknown";
 }
 
-const DISPLAY_MAX = 320;
-// "Dr." / "St." / an initial is not a sentence end.
-const ABBREV = /(?:^|[^a-z])(?:dr|mr|mrs|ms|mx|prof|st|jr|sr|vs|etc|inc|ltd|co|no|fig|e\.g|i\.e|[a-z])\.$/i;
-
-// Sentence spans of the page text, original characters, split at . ! ? (plus closing quotes) or a newline.
-function sentenceSpans(text: string): Span[] {
-  const out: Span[] = [];
-  let start = 0;
-  const push = (end: number) => {
-    const raw = text.slice(start, end);
-    const lead = raw.length - raw.trimStart().length, trail = raw.length - raw.trimEnd().length;
-    if (raw.trim()) out.push({ at: start + lead, end: end - trail });
-    start = end;
-  };
-  for (const m of text.matchAll(/[.!?]+["'”’)\]]*(?=\s)|\n+/g)) {
-    if (m[0][0] !== "\n" && ABBREV.test(text.slice(Math.max(start, m.index! - 6), m.index! + 1))) continue;
-    push(m.index! + m[0].length);
-  }
-  push(text.length);
-  return out;
-}
-
 // The quote's place in the original text: exact, or ignoring case and runs of whitespace.
 function locate(quote: string, text: string): Span | null {
   const q = quote.trim();
@@ -683,7 +678,7 @@ export function displayQuoteFor(quote: string, text: string, other: NameRef, foc
     for (let k = i; k < Math.min(spans.length, i + 4); k++) {
       if (at!.at - spans[j].at > NEAR || spans[k].end - at!.at > NEAR) continue;
       const run = text.slice(spans[j].at, spans[k].end).replace(/\s+/g, " ").trim();
-      if (run.length > DISPLAY_MAX || (best && run.length >= best.length)) continue;
+      if (run.length > WIDEN_MAX || (best && run.length >= best.length)) continue;
       if (named(run, other) && named(run, focal)) best = run;
     }
   }
