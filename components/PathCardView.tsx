@@ -42,9 +42,11 @@ function cast(card: PublicCard) {
 
 export function PathCardView({ initial, token }: { initial: PublicCard; token?: string }) {
   const [card, setCard] = useState(initial);
+  // Both views sit in the app's .run palette (our Stan colours), not the root theme's.
   // The bridge is asked in the guide's talk scene (D34), full screen.
-  if (card.bridge && token) return <main className="min-h-dvh"><BridgeView card={card} token={token} onCard={setCard} /></main>;
+  if (card.bridge && token) return <div className="run min-h-dvh"><main className="min-h-dvh"><BridgeView card={card} token={token} onCard={setCard} /></main></div>;
   return (
+    <div className="run min-h-dvh">
     <main className="mx-auto flex min-h-dvh w-full max-w-[520px] flex-col gap-8 px-4 pb-36 pt-4 sm:px-6">
       <header className="flex h-12 items-center justify-between border-b-[3px] border-ink pb-4 -mx-4 px-4 sm:-mx-6 sm:px-6 box-content">
         <Logo />
@@ -52,6 +54,7 @@ export function PathCardView({ initial, token }: { initial: PublicCard; token?: 
       </header>
       <TargetView card={card} onCard={setCard} />
     </main>
+    </div>
   );
 }
 
