@@ -296,16 +296,25 @@ describe("names the user said they know (D49)", () => {
     expect(progress).toContain("Tapped Nora Fields: you said you know them");
     expect(recall("owner:d49").map(k => [k.name, k.closeness])).toContainEqual(["Nora Fields", 3]);   // D40
 
-    // Not found, and found only with an invented quote: recorded as unmatched, never stored or tapped.
+    // Not found, and found only with an invented quote: recorded as unmatched, with what was
+    // checked. They are tapped on A's word alone: no ring, no edge, so no path (rules 1 and 2).
+    const n = h.snap.targets.length;
     expect(h.snap.knowsUnmatched).toEqual(["Zed Quill", "Ivy Liar"]);
-    expect(progress).toContain("Couldn't find Zed Quill near any target (yet)");
-    expect(progress).toContain("Couldn't find Ivy Liar near any target (yet)");
-    expect(Object.values(h.snap.people).some(p => p.name === "Ivy Liar")).toBe(false);
+    expect(progress).toContain(`Checked Zed Quill against ${n} targets: no public link found`);
+    expect(progress).toContain(`Checked Ivy Liar against ${n} targets: no public link found`);
     expect(h.snap.rejected.some(r => r.url === LIAR && r.to === "Ivy Liar")).toBe(true);
-    expect(Object.keys(h.snap.knows)).toEqual([nora.id]);
+    const declared = ["Zed Quill", "Ivy Liar"].map(name => Object.values(h.snap.people).find(p => p.name === name)!);
+    for (const p of declared) {
+      expect(h.snap.knows[p.id]).toMatchObject({ closeness: 2 });
+      expect(Object.values(h.snap.near).flat().some(x => x.personId === p.id)).toBe(false);
+      expect(h.snap.edges.some(e => [e.from, e.to].includes(p.id))).toBe(false);
+    }
+    expect(progress).toContain("Tapped Zed Quill: you said you know them, no public link to a target");
+    expect(Object.keys(h.snap.knows).sort()).toEqual([nora.id, ...declared.map(p => p.id)].sort());
 
     await phase2(h);
     expect(h.snap.paths?.some(p => p.nodes.join(">") === `a>${nora.id}>${maya}`)).toBe(true);
+    expect(h.snap.paths?.some(p => declared.some(d => p.nodes.includes(d.id)))).toBe(false);
   });
 
   it("builds the name queries from the target's org, name and a different headline company", () => {
@@ -321,4 +330,87 @@ describe("names the user said they know (D49)", () => {
     expect(givenFor(given, { name: "Cher", aliases: [] })).toBeUndefined();          // one word is too weak
     expect(givenFor(given, { name: "Nora Fieldstone", aliases: [] })).toBeUndefined();
   });
+});
+
+// Live round six: cold, Arina Hemati joined Province Apothecary's org ring; warm, on the same
+// cache, she was "near no target". With every cached search resolving at once, the name query's
+// pages used up the known-name page cap before the org query's LinkedIn result was checked.
+describe("known names, whatever search returns first (D49 follow-up)", () => {
+  const EXA = "https://api.exa.ai/search";
+  const LIA = "https://www.linkedin.com/in/lia-moreno";
+  const RAE = "https://ca.linkedin.com/in/rae-kim";
+  const fill = (n: number) => `https://glownews.example/${n}`;
+  const news = (ns: number[]) => ns.map(n => ({ url: fill(n), title: "Glow Recipe news" }));
+  const w: FakeWorld = {
+    ...world,
+    search: (q, d) => {
+      // Proof only the colleague check accepts (no org parsed from the title), after 3 pages.
+      if (/^"Lia Moreno" "Glow Recipe"$/.test(q)) return [...news([1, 2, 3]), { url: LIA, title: "Lia Moreno - Creator Partnerships Glow Recipe | LinkedIn", text: "Lia Moreno. Creator Partnerships at Glow Recipe. New York." }];
+      if (/^"Lia Moreno" "Maya Lee"$/.test(q)) return news([4, 5, 6]);
+      // Several titles run together, naming the target's org; her own profile says Kim Studio.
+      if (/^"Rae Kim" "Glow Recipe"$/.test(q)) return [{ url: RAE, title: "Rae Kim - Content Lead & Creat…Glow Recipe | Skincare …All Products — Glow RecipeHome | Rae Kim…",
+        text: "# Rae Kim\n\nContent Strategist | Photographer\n\n## Experience\n\n### Founder & Creative Director - [Kim Studio](https://www.linkedin.com/company/kim-studio) (Current)\n\nNov 2018 - Present" }];
+      if (/"(Lia Moreno|Rae Kim)"/.test(q)) return [];
+      return world.search!(q, d);
+    },
+    pages: { ...PAGES, ...Object.fromEntries([1, 2, 3, 4, 5, 6].map(n => [fill(n), htmlPage("Glow Recipe news", [`Glow Recipe launched toner number ${n} this spring.`], [], "2025-05-20")])) },
+  };
+  const KNOWS = [{ name: "Lia Moreno", closeness: 3 as const }, { name: "Rae Kim" }];
+
+  // Delays (ms) for the known-name searches, by the order they are issued; every other call is instant.
+  async function runWith(delays: number[], knownAt: number[]) {
+    let call = 0;
+    const net = fakeNet(w, url => {
+      if (url !== EXA) return 0;
+      const i = knownAt.indexOf(call++);
+      return i < 0 ? 0 : delays[i % delays.length];
+    });
+    const h = createRun(PROFILE, GOAL, undefined, undefined, KNOWS);
+    await h.phase1Done;
+    await phase2(h);
+    const person = (name: string) => Object.values(h.snap.people).find(p => p.name === name);
+    const lia = person("Lia Moreno"), rae = person("Rae Kim");
+    const progress = h.events.flatMap(e => (e.type === "step.progress" ? [e.message] : []));
+    const sig = JSON.stringify({
+      near: Object.fromEntries(Object.entries(h.snap.near).map(([d, l]) => [d, l.map(n => `${n.personId}:${n.ring}`).sort()]).sort()),
+      knows: Object.values(h.snap.knows).map(k => `${k.personId}:${k.closeness}`).sort(),
+      lia: lia && { org: lia.org, orgEvidence: lia.orgEvidence }, rae: rae && { org: rae.org, headline: rae.headline, orgEvidence: rae.orgEvidence },
+      paths: (h.snap.paths ?? []).map(p => p.nodes.join(">")).sort(),
+    });
+    return { h, net, lia, rae, progress, sig };
+  }
+
+  it("taps the same people with the same evidence and paths in every arrival order", async () => {
+    // First run, no delays: where the known-name searches fall among all search calls.
+    const dry = await runWith([0], []);
+    const known = dry.net.queries.flatMap((q, i) => (/"(Lia Moreno|Rae Kim)"/.test(q) ? [i] : []));
+    expect(known.length).toBeGreaterThanOrEqual(4);
+    resetNet(); stubKeys();
+    const n = known.length;
+    const orders = [
+      known.map((_, i) => i * 15), known.map((_, i) => (n - i) * 15),       // in order, reversed
+      known.map((_, i) => ((i * 3) % n) * 15), known.map((_, i) => (i % 2 ? 0 : 40)),   // interleaved, name queries first
+    ];
+    const sigs: string[] = [dry.sig];
+    for (const delays of orders) {
+      const r = await runWith(delays, known);
+      resetNet(); stubKeys();
+      const maya = Object.values(r.h.snap.people).find(p => p.name === "Maya Lee")!.id;
+      // Lia: in Maya's org ring from her own LinkedIn title, tapped at 3, a company path through her.
+      expect(r.h.snap.near[maya]).toContainEqual({ personId: r.lia!.id, ring: "org" });
+      expect(r.lia!.orgEvidence).toEqual({ url: LIA, quote: "Lia Moreno - Creator Partnerships Glow Recipe | LinkedIn" });
+      expect(r.h.snap.knows[r.lia!.id]).toMatchObject({ closeness: 3 });
+      expect(r.h.snap.paths?.some(p => p.nodes.join(">") === `a>${r.lia!.id}>${maya}`)).toBe(true);
+      // Rae: the garbled title is not proof and her own profile is at Kim Studio, so she joins no
+      // ring; she is tapped on A's word, with her own org, and no path goes through her.
+      expect(Object.values(r.h.snap.near).flat().some(x => x.personId === r.rae!.id)).toBe(false);
+      expect(r.rae).toMatchObject({ org: "Kim Studio", headline: "Founder & Creative Director" });
+      expect(r.h.snap.knows[r.rae!.id]).toMatchObject({ closeness: 2 });
+      expect(r.h.snap.paths?.some(p => p.nodes.includes(r.rae!.id))).toBe(false);
+      expect(r.progress).toContain(`Checked Rae Kim against ${r.h.snap.targets.length} targets: no public link found`);
+      expect(r.progress).toContain("Tapped Rae Kim: you said you know them (Founder & Creative Director at Kim Studio), no public link to a target");
+      sigs.push(r.sig);
+    }
+    expect(new Set(sigs).size).toBe(1);
+  }, 30_000);
 });
