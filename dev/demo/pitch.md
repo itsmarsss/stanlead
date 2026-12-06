@@ -156,6 +156,8 @@ Source: D38 and DEVLOG "messages pass a rubric" (PR #89): after the change, 4 of
 
 > "This is what travels. [BRIDGE] opened it, tapped Intro and recorded this. [play 5 s] The brand sees a real person vouching for her, with the proof, and books a call straight on her Stan page. Her audience turns into income through someone she already knows."
 
+If the pinned run came from Text Bridge (the presenter's phone texted it), the vouch also texts that phone at once: "[BRIDGE] just vouched for you (intro). Send [TARGET] this: …/c/{id}". The presenter's phone buzzes on stage: rehearse it, and keep the phone unmuted. A web-started run sends nothing. Each level texts once per card, so a rehearsal vouch on the pinned card uses up that text: rehearse on a copy, or vouch at a different level first and flip to Intro live.
+
 If the real vouch isn't recorded: a teammate plays the bridge, taps **Intro**, records 10 s live, and the laptop's ladder moves to Vouched on its next poll. Say that it's a teammate.
 
 ### 2:15 · Bridge remembers (15 s)
