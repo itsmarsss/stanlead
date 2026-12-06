@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { acceptEdge, findName, isTeamPage, norm, orgEvidenceOk, pageAuthorMatch, pageNamesOrg, urlHandle, verifyQuote } from "./verify";
+import { acceptEdge, findName, isTeamPage, norm, orgEvidenceOk, pageAuthorMatch, pageNamesOrg, textByline, urlHandle, verifyQuote } from "./verify";
 
 const MAYA = { name: "Maya Lee", aliases: [] };
 const JORDAN = { name: "Jordan Park", aliases: ["@jordanpark"] };
@@ -230,5 +231,74 @@ describe("D42: a first-person quote on the author's own page", () => {
     const marcus = { name: "Marcus Chen", aliases: [] }, dave = { name: "Dave Ramsey", aliases: [] };
     expect(acceptEdge("Dave Ramsey joined us this week to talk about getting out of debt", marcus, dave, page)).toEqual({ ok: false, reason: "names_far_from_quote" });
     expect(acceptEdge("Dave Ramsey joined us this week to talk about getting out of debt", marcus, dave, page, null).ok).toBe(false);
+  });
+});
+
+// D42 follow-up, from live3 (Dec 6): 0 authorMatch edges in 9 runs. A Kit newsletter prints its
+// byline as "Name" then a date line, a Medium blog lives on a subdomain spelled from the full
+// name, a personal site's domain is the name, and a LinkedIn post's slug is the author's name.
+describe("D42 follow-up: the bylines and handles real pages use", () => {
+  const read = (f: string) => readFileSync(join(__dirname, "../eval/fixtures/pages", f), "utf8");
+  const KIT = read("newsletter-byline-first-person.txt");
+  const MEDIUM = read("blog-subdomain-first-person.txt");
+  const ROSA = { name: "Rosa Delgado", aliases: [], handles: [], urls: [] };
+  const IVAN = { name: "Ivan R. Kask", aliases: [], handles: [], urls: [] };
+  const kit = { url: "https://pixelpals.kit.com/posts/welcome-theo-b", title: "Theo B Teaches Indie Devs to Build an Audience", text: KIT };
+  const welcome = "So my friends, please join me in welcoming the one and only Theo Barlow from Market Your Game to Pixel Pals Podcast!";
+
+  it("a name line followed by a date line opens the post: a byline", () => {
+    expect(acceptEdge(welcome, ROSA, { name: "Theo Barlow", aliases: [] }, KIT)).toEqual({ ok: false, reason: "names_far_from_quote" });
+    expect(pageAuthorMatch(kit, ROSA)).toBe("byline");
+    expect(acceptEdge(welcome, ROSA, { name: "Theo Barlow", aliases: [] }, KIT, pageAuthorMatch(kit, ROSA))).toMatchObject({ ok: true, authorMatch: "byline" });
+  });
+
+  it("the name line needs the full name and a date under it", () => {
+    expect(pageAuthorMatch(kit, { ...ROSA, name: "Rosa Delgada" })).toBeNull();        // live: the target was spelled "Mike Arone"
+    expect(pageAuthorMatch(kit, { ...ROSA, name: "Rosa" })).toBeNull();
+    expect(pageAuthorMatch({ ...kit, text: KIT.replace("June 2, 2026", "Host of Pixel Pals") }, ROSA)).toBeNull();
+    expect(pageAuthorMatch({ ...kit, text: `one\ntwo\nthree\nfour\nfive\nsix\n${KIT}` }, ROSA)).toBeNull();   // not among the opening lines
+    expect(textByline(ROSA, "Rosa Delgado\n2026-06-02\nHello")).toBe(true);
+    expect(textByline(ROSA, "Rosa Delgado\n5 min read\nHello")).toBe(true);
+  });
+
+  it("a blog or newsletter subdomain spelled from the full name is the author's handle", () => {
+    const med = { url: "https://ivanrkask.medium.com/interview-nadia-brooks-ac7a2fa34a38", title: "Poetry & Good Games with Nadia Brooks", text: MEDIUM };
+    const q = "For this very special occasion, we meet Nadia Brooks, creator of Night Bus, Paper Moon and Small Hours, to learn more about her as a game developer and what drives her forward.";
+    expect(pageAuthorMatch(med, IVAN)).toBe("handle");
+    expect(acceptEdge(q, IVAN, { name: "Nadia Brooks", aliases: [] }, MEDIUM, "handle")).toMatchObject({ ok: true, authorMatch: "handle" });
+    for (const url of ["https://ikask.medium.com/p", "https://kask.medium.com/p", "https://ivan.substack.com/p/x", "https://medium.com/@someoneelse/p", "https://blog.ivankask.com/p"]) {
+      expect(pageAuthorMatch({ ...med, url }, IVAN), url).toBeNull();
+    }
+    expect(pageAuthorMatch({ ...med, url: "https://ivankask.substack.com/p/x" }, IVAN)).toBe("handle");
+    expect(pageAuthorMatch({ ...med, url: "https://ivankask.beehiiv.com/p/x" }, IVAN)).toBe("handle");
+    expect(pageAuthorMatch({ ...med, url: "https://www.youtube.com/@ivankask/community" }, IVAN)).toBe("handle");
+    expect(pageAuthorMatch({ ...med, url: "https://bsky.app/profile/ivankask.bsky.social" }, IVAN)).toBe("handle");
+  });
+
+  it("subdomain handles are read for Kit, Beehiiv and Substack", () => {
+    expect(urlHandle("https://pixelpals.kit.com/posts/x")).toBe("pixelpals");
+    expect(urlHandle("https://pixelpals.beehiiv.com/p/x")).toBe("pixelpals");
+    expect(urlHandle("https://pixelpals.substack.com/p/x")).toBe("pixelpals");
+    expect(urlHandle("https://www.substack.com/p/x")).toBeNull();
+  });
+
+  it("a personal domain spelled from the full name is the author's; someone else's site is not", () => {
+    const page = { url: "https://ivankaskwriter.com/the-quiet-arcade-podcast", title: "The Quiet Arcade - Ivan R. Kask", text: MEDIUM };
+    expect(pageAuthorMatch(page, IVAN)).toBe("handle");
+    expect(pageAuthorMatch({ ...page, url: "https://quietarcade.com/ivan-kask" }, IVAN)).toBeNull();
+    expect(pageAuthorMatch({ ...page, url: "https://kaskivan.co.uk/p" }, IVAN)).toBe("handle");
+    expect(pageAuthorMatch({ ...page, url: "https://ivan.com/p" }, IVAN)).toBeNull();
+  });
+
+  it("a LinkedIn post's slug spelled from the author's name: the other person wrote it", () => {
+    const url = "https://www.linkedin.com/posts/zara-lund-0769b893_from-youtuber-to-studio-head-activity-1";
+    const text = "I just sat down with Omar Penn on The Full Table Podcast for one of my favorite conversations in a while.";
+    const zara = { name: "Zara Lund", aliases: [], handles: [], urls: [url] };
+    const author = pageAuthorMatch({ url, title: "", text }, zara);
+    expect(author).toBe("handle");
+    // With the author as `a`, the focal person (Omar) must be named in the quote itself.
+    expect(acceptEdge(text, zara, { name: "Omar Penn", aliases: [] }, text, author)).toMatchObject({ ok: true, authorMatch: "handle" });
+    expect(acceptEdge(text, zara, { name: 'Omar "Big O" Pennington', aliases: [] }, text, author).ok).toBe(false);
+    expect(pageAuthorMatch({ url, title: "", text }, { ...zara, name: "Zara Lundgren", urls: [] })).toBeNull();
   });
 });
