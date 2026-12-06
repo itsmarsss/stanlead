@@ -60,7 +60,7 @@ export function knowsByTarget(s: UIState): Record<string, number> {
 export function findLabel(s: UIState): string {
   const taps = Object.keys(s.knows).length;
   if (s.ranking) return taps ? "Finding your path…" : "Planning a way in…";
-  if (!taps) return s.researchDone ? "Show me how to earn a link" : "Find my path";
+  if (!taps) return s.researchDone ? "Show me my path" : "Find my path";
   return "Find my path";
 }
 
