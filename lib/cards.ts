@@ -84,6 +84,7 @@ export function creatorOf(snap: RunSnapshot, p: Path): CardCreator {
   for (const e of p.edges) {
     const v = verified.get(e.id);
     if (!v || v.evidenceUrl !== e.evidenceUrl) continue;
+    if (v.evidenceVia === "linkedin") continue;   // D54: her own LinkedIn, never shown as public proof
     const where = domainOf(v.evidenceUrl);
     add(`${nameOf(v.from)} and ${nameOf(v.to)}: ${RELATION_LABEL[v.relation]}${where ? ` (${where})` : ""}`, v.evidenceUrl);
   }

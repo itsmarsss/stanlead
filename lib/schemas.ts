@@ -63,6 +63,20 @@ export const MutualsBody = z.object({
     .max(Math.ceil(MUTUALS_IMAGE_MAX_BYTES / 3) * 4 + 40, "image is over 4 MB"),
 }).strict();
 
+// D54: the mutuals LinkedIn showed for one target, read in the user's own browser. Each is one of
+// A's 1st-degree connections: name, headline and their /in/ profile url only.
+export const LinkedInPersonSchema = z.object({
+  name: z.string().trim().min(2).max(100),
+  headline: z.string().trim().max(300).optional(),
+  url: z.string().trim().max(2000).url().refine(u => /^https:\/\/([a-z]+\.)?linkedin\.com\/in\/[^/?#]+/i.test(u), "must be a linkedin.com/in/ profile url"),
+}).strict();
+export const LinkedInMutualsBody = z.object({
+  owner: z.string().trim().min(1).max(300),
+  dId: z.string().min(1),
+  profileUrl: z.string().trim().max(2000).url().optional(),   // D's own LinkedIn profile, where the mutuals link was
+  mutuals: z.array(LinkedInPersonSchema).max(1000),
+}).strict();
+
 export const PathsBody = z.object({ focusD: z.string().min(1).optional() }).strict();
 
 // The go-deeper pass (D50): {} for every target, or one target.
@@ -96,6 +110,8 @@ export type DeeperBody = z.infer<typeof DeeperBody>;
 export type KnowNameBody = z.infer<typeof KnowNameBody>;
 export type ConnectionsBody = z.infer<typeof ConnectionsBody>;
 export type MutualsBody = z.infer<typeof MutualsBody>;
+export type LinkedInMutualsBody = z.infer<typeof LinkedInMutualsBody>;
+export type LinkedInPerson = z.infer<typeof LinkedInPersonSchema>;
 export type MessagesBody = z.infer<typeof MessagesBody>;
 export type CardCreateBody = z.infer<typeof CardCreateBody>;
 export type PinBody = z.infer<typeof PinBody>;
@@ -125,7 +141,7 @@ export const EdgeSchema = z.object({
   id: z.string().min(1), from: z.string().min(1), to: z.string().min(1),
   relation: RelationSchema,
   evidenceUrl: z.string(), evidenceQuote: z.string(),
-  evidenceVia: z.enum(["page", "snippet", "import", "screenshot", "memory"]),
+  evidenceVia: z.enum(["page", "snippet", "import", "screenshot", "memory", "linkedin"]),
   pageDate: z.string(),
   confidence: z.number().min(0).max(1),
   foundVia: z.array(z.string()),

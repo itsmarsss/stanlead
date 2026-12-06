@@ -440,6 +440,18 @@ async function rerank(h: RunHandle, steps: Step[]) {
   }
 }
 
+/**
+ * A booster changed who A knows after the run was ranked (D54: LinkedIn mutuals): steps 6 and 7
+ * again, in place, when the top paths changed. Nothing while ranking, deepening or before phase 2.
+ */
+export async function rerankIfRanked(h: RunHandle, steps: Step[] = [rank, messages]): Promise<void> {
+  if (h.snap.status !== "completed" || ranking.has(h) || deepening.has(h)) return;
+  if (pathIds(rankPaths(h.snap)) === pathIds(h.snap.paths ?? [])) return;
+  try { await rerank(h, steps); } catch (err) {
+    h.emit({ type: "error", step: "rank", message: `Re-ranking failed: ${errorMessage(err)}`, recoverable: true });
+  } finally { save(h); }
+}
+
 // ---- Taps ----
 
 export type KnowResult = { ok: true } | { ok: false; status: 404 | 409; error: string };

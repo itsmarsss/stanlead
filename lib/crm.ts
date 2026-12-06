@@ -6,8 +6,8 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import {
-  addEvidence, deleteCrmExtras, deleteKnown, listCrmRows, listEvidence, listNudges, putCrmRows,
-  type CrmRow, type EvidenceVia, type NudgeKind,
+  addEvidence, deleteCrmExtras, deleteKnown, listCrmRows, listEvidence, listNudges, putCrmRows, trimLinkedIn,
+  type CrmRow, type EvidenceRow, type EvidenceVia, type NudgeKind,
 } from "./db";
 import { MAX_KNOWN, memoryOn, personKeyFor, rowFor, sameIdentity } from "./memory";
 import { normName } from "./people";
@@ -48,6 +48,20 @@ export const CrmIngestBody = z.object({
   text: z.string().trim().min(1).max(INGEST_TEXT_MAX),
   links: z.array(z.string().trim().max(2000)).max(200).optional(),
 });
+
+// D54: her own LinkedIn connections, read in her own browser (Sync my connections), ≤ 200 a call.
+export const IMPORT_BATCH_MAX = 200;
+const linkedInProfile = httpUrl.refine(u => /^https:\/\/([a-z]+\.)?linkedin\.com\/in\/[^/?#]+/i.test(u), "must be a linkedin.com/in/ profile url");
+export const CrmImportBody = z.object({
+  owner: CrmOwner,
+  people: z.array(z.object({
+    name: z.string().trim().min(2).max(100),
+    headline: z.string().trim().max(300).optional(),
+    url: linkedInProfile,
+  }).strict()).min(1).max(IMPORT_BATCH_MAX),
+  source: z.literal("linkedin"),
+}).strict();
+export type CrmImport = z.infer<typeof CrmImportBody>;
 
 export const CrmScoutBody = z.object({ owner: CrmOwner, limit: z.number().int().min(1).max(25).optional() });
 
@@ -138,6 +152,53 @@ export function mergeSave(ownerKey: string, rows: CrmRow[], s: CrmSave, now: num
 }
 
 export const mutualNote = (name: string) => `mutual connection shown on ${name}'s page`;
+
+// ---- Her LinkedIn connections (D54) ----
+
+export const LINKEDIN_NOTE = "your LinkedIn connection";
+/** Connection rows are capped on their own (lib/db.ts TRIM_LINKEDIN), well above a 500-connection session. */
+export const MAX_LINKEDIN = 5_000;
+
+/**
+ * The rows an import writes: each connection merged into the row that is them (profile url first,
+ * then the full-name rule; never surname-only, findRow), closeness 1 unless she already said more,
+ * labelled "your LinkedIn connection". A row Smart Scout only suggested becomes hers. New rows
+ * are source "linkedin". Pure.
+ */
+export function mergeImport(ownerKey: string, rows: CrmRow[], people: { name: string; headline?: string; url: string }[], now: number):
+  { rows: CrmRow[]; added: number; merged: number } {
+  let all = [...rows];
+  const out = new Map<string, CrmRow>();
+  let added = 0, merged = 0;
+  for (const p of people) {
+    const name = p.name.trim();
+    const prev = findRow(all, { name, urls: [p.url], handles: [] });
+    const urls = union(prev?.urls, [p.url], canonicalUrl);
+    const headline = prev?.headline ?? p.headline;
+    const row: CrmRow = prev
+      ? { ...prev, suggested: undefined, closeness: prev.closeness ?? 1, note: prev.note ?? LINKEDIN_NOTE, lastSeen: now, urls, ...(headline ? { headline } : {}) }
+      : { ownerKey, personKey: freshKey(all, name, undefined, p.url), name, closeness: 1, note: LINKEDIN_NOTE, source: "linkedin",
+          firstSeen: now, lastSeen: now, urls, ...(p.headline ? { headline: p.headline } : {}) };
+    if (prev) { if (!out.has(prev.personKey)) merged++; all = all.map(r => (r === prev ? row : r)); }
+    else { added++; all.push(row); }
+    out.set(row.personKey, row);
+  }
+  return { rows: [...out.values()], added, merged };
+}
+
+/** POST /api/crm/import: writes the merged rows, one receipt each labelled "linkedin" (her own data, D29). */
+export function importConnections(ownerKey: string, people: CrmImport["people"], now = Date.now()): { saved: number; added: number; merged: number } {
+  const r = mergeImport(ownerKey, listCrmRows(ownerKey), people, now);
+  putCrmRows(r.rows, MAX_KNOWN);
+  trimLinkedIn(ownerKey, MAX_LINKEDIN);
+  const byUrl = new Map(people.map(p => [canonicalUrl(p.url), p]));
+  const ev: EvidenceRow[] = r.rows.flatMap(row => {
+    const p = (row.urls ?? []).map(u => byUrl.get(canonicalUrl(u))).find(Boolean);
+    return p ? [{ ownerKey, personKey: row.personKey, url: p.url, quote: p.headline ? `${p.name} · ${p.headline} (${LINKEDIN_NOTE})` : `${p.name} (${LINKEDIN_NOTE})`, via: "linkedin" as const, at: now }] : [];
+  });
+  addEvidence(ev);
+  return { saved: r.rows.length, added: r.added, merged: r.merged };
+}
 
 // ---- Storage ----
 

@@ -13,7 +13,7 @@
   --ring: rgb(84 67 238 / .35);
   --shadow: 0 1px 2px rgb(20 18 43 / .05), 0 4px 16px rgb(84 67 238 / .07);
   --r-lg: 16px; --r: 12px; --r-sm: 8px;
-  --font: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font: -apple-system, BlinkMacSystemFont, system-ui, ui-sans-serif, "Segoe UI", Roboto, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   color-scheme: light;
 }

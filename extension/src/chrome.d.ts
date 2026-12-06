@@ -21,12 +21,14 @@ declare namespace chrome {
     interface Area {
       get(keys: string[]): Promise<Record<string, unknown>>;
       set(items: Record<string, unknown>): Promise<void>;
+      remove(keys: string | string[]): Promise<void>;
     }
     const sync: Area;
+    const local: Area;
   }
   namespace tabs {
     interface Tab { id?: number; url?: string; windowId: number; title?: string; status?: string; groupId?: number }
-    function query(q: { active: boolean; currentWindow: boolean }): Promise<Tab[]>;
+    function query(q: { active?: boolean; currentWindow?: boolean; groupId?: number }): Promise<Tab[]>;
     function create(p: { url: string; active?: boolean; windowId?: number }): Promise<Tab>;
     function get(id: number): Promise<Tab>;
     function update(id: number, p: { url?: string; active?: boolean }): Promise<Tab>;

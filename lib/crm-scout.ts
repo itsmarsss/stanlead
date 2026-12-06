@@ -5,7 +5,7 @@
 // page stores nothing. A person is skipped cleanly on any failure. Nudges: job_change from the
 // person's own words (departureIn, D47) or their own profile title naming a new org; new_post
 // for a checked hook dated in the last 30 days.
-import { putCrmRows, addEvidence, addNudge, listCrmRows, type CrmRow, type EvidenceRow } from "./db";
+import { putCrmRows, addEvidence, addNudge, listCrmRows, type CrmRow, type EvidenceRow, type EvidenceVia } from "./db";
 import type { CrmNudge } from "./crm";
 import { fetchPage } from "./fetchPage";
 import { anySignal, timeoutSignal } from "./http";
@@ -113,7 +113,7 @@ export type Learned = { changed: boolean; changes: string[]; nudges: CrmNudge[] 
  */
 export async function learnFromPages(
   row: CrmRow, pages: Page[], profileResults: Pick<SearchResult, "url" | "title" | "snippet">[],
-  o: { signal: AbortSignal; emit?: (e: ScoutEvent) => void; now: number; pageChars?: number },
+  o: { signal: AbortSignal; emit?: (e: ScoutEvent) => void; now: number; pageChars?: number; via?: EvidenceVia },
 ): Promise<Learned> {
   const { signal, now } = o;
   const emit = o.emit ?? (() => {});
@@ -122,7 +122,7 @@ export async function learnFromPages(
   const nudges: CrmNudge[] = [];
   const changes: string[] = [];
   const next: CrmRow = { ...row };
-  const ev = (url: string, quote: string) => evidence.push({ ownerKey: row.ownerKey, personKey: row.personKey, url, quote, via: "scout", at: now });
+  const ev = (url: string, quote: string) => evidence.push({ ownerKey: row.ownerKey, personKey: row.personKey, url, quote, via: o.via ?? "scout", at: now });
 
   // Their own LinkedIn profile among the results (title and snippet only, never requested): the
   // current org and headline, through the same reader as the known-name check (D49, ownProfile).
@@ -209,10 +209,21 @@ export async function ingestPage(ownerKey: string, personKey: string, p: IngestP
   const page: Page = { url: p.url, title, text, date: "unknown", domain, via: "direct", links: (p.links ?? []).slice(0, 200) };
   const own = identityKeys(row).has(profileUrlKey(p.url) ?? "") || (row.urls ?? []).some(u => canonicalUrl(u) === canonicalUrl(p.url));
   if (!isAbout(row, page, own)) return { updated: false, changes: [], nudges: [], skipped: `This page doesn't read as ${row.name}'s` };
-  const profile = profileUrlKey(p.url)?.includes("linkedin.com/in/") ? [{ url: p.url, title, snippet: text.slice(0, 1_500) }] : [];
+  // Her own browser showed her this LinkedIn profile (D54): its receipts are labelled "linkedin".
+  const linkedIn = !!profileUrlKey(p.url)?.includes("linkedin.com/in/");
+  const profile = linkedIn ? [{ url: p.url, title, snippet: profileSnippet(row.name, text) }] : [];
   const signal = anySignal(o.signal, timeoutSignal(SCOUT_BUDGET_MS));
-  const r = await learnFromPages(row, [page], profile, { signal, now: o.now ?? Date.now(), pageChars: INGEST_PAGE_CHARS });
+  const r = await learnFromPages(row, [page], profile, { signal, now: o.now ?? Date.now(), pageChars: INGEST_PAGE_CHARS, ...(linkedIn ? { via: "linkedin" as const } : {}) });
   return { updated: r.changed, changes: r.changes, nudges: r.nudges };
+}
+
+// The top card of a LinkedIn profile as the page shows it, read like a search snippet: the name,
+// pronouns, degree badge, "Contact info", follower / connection counts, the mutuals line and the
+// action buttons are dropped, so the first line is their headline, never their name.
+const PROFILE_NOISE = /^(?:·\s*)?(?:1st|2nd|3rd\+?)$|^[·•]$|^\(?(?:he|she|they|ze|xe)\s*\/\s*\w+\)?$|^contact info$|\b(?:connections?|followers?)$|^(?:message|more|follow|connect|pending|open to|add profile section)$/i;
+export function profileSnippet(name: string, text: string): string {
+  const me = normName(name);
+  return text.split("\n").map(l => l.trim()).filter(l => l && normName(l) !== me && !PROFILE_NOISE.test(l)).join("\n").slice(0, 1_500);
 }
 
 // A page is about this person: it names them, and it is one of their own pages or names their org

@@ -32,7 +32,7 @@ describe("buildSaveBody", () => {
   });
 
   it("blocks Save without an owner, a name or a choice", () => {
-    expect(saveBlocker("", form())).toMatch(/Options/);
+    expect(saveBlocker("", form())).toMatch(/Set up StanLead first/);
     expect(saveBlocker("o", form({ name: " " }))).toMatch(/name/);
     expect(saveBlocker("o", form({ choice: null }))).toMatch(/how you know/);
     expect(saveBlocker("o", form())).toBeNull();
