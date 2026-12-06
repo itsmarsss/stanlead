@@ -23,6 +23,18 @@ describe("request schemas", () => {
     expect(RunRequest.safeParse({ profile: { name: "Kay", about: "x".repeat(201), links: [] }, goal: "a brand deal" }).success).toBe(false);
   });
 
+  it("RunRequest takes up to 10 known names (D49), each 3-80 characters", () => {
+    const base = { profile: { name: "Kay", links: [] }, goal: "a brand deal" };
+    const ok = RunRequest.parse({ ...base, knows: [{ name: " Arina Hemati ", closeness: 3, note: "we did a collab" }, { name: "Sam Okafor" }] });
+    expect(ok.knows).toEqual([{ name: "Arina Hemati", closeness: 3, note: "we did a collab" }, { name: "Sam Okafor" }]);
+    expect(RunRequest.parse(base).knows).toBeUndefined();
+    expect(RunRequest.safeParse({ ...base, knows: [{ name: "Al" }] }).success).toBe(false);
+    expect(RunRequest.safeParse({ ...base, knows: [{ name: "x".repeat(81) }] }).success).toBe(false);
+    expect(RunRequest.safeParse({ ...base, knows: [{ name: "Sam Okafor", closeness: 4 }] }).success).toBe(false);
+    expect(RunRequest.safeParse({ ...base, knows: [{ name: "Sam Okafor", org: "x" }] }).success).toBe(false);
+    expect(RunRequest.safeParse({ ...base, knows: Array(11).fill({ name: "Sam Okafor" }) }).success).toBe(false);
+  });
+
   it("KnowBody accepts tap, untap and dismiss only", () => {
     expect(KnowBody.safeParse({ personId: "p", closeness: 2 }).success).toBe(true);
     expect(KnowBody.safeParse({ personId: "p", remove: true }).success).toBe(true);

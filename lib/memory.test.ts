@@ -268,6 +268,7 @@ describe("Text Bridge", () => {
     };
     await handleText(d, "+1 555 0100", "get booked on a skincare podcast");
     await handleText(d, "+1 555 0100", "Kay Brooks, beauty creator");
+    await handleText(d, "+1 555 0100", "skip");                      // the knows question (D49)
     expect(keys).toEqual(["sms:+15550100"]);
     await runs[0].phase1Done;
     const until = async (ok: () => boolean) => { for (let i = 0; i < 200 && !ok(); i++) await new Promise(r => setTimeout(r, 5)); };

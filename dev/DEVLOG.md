@@ -15,6 +15,13 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: ask who they know (D49)
+**Did:** `RunRequest.knows` (≤ 10 names, optional closeness and note). Step 4 searches each name against every target first (`"{name}" "{org}"`, `"{name}" "{target}"`, the headline company), priority 110, "Checking {name}, who you said you know"; pages go through the normal extraction and `acceptEdge`, and the org query also gets the "Know anyone at {org}?" proof. The runner taps a matching person through `applyKnow` as they arrive (any search), so paths can go through them and memory keeps them. Unfound names go to `snap.knowsUnmatched` with "Couldn't find {name} near any target (yet)". Text Bridge asks "Anyone you already know in this world? Send names, or 'skip'." after a new profile. `--know` fills `knows`.
+**Numbers:** live goal c with `--know "Arina Hemati:3"`, cold: the first orbit query was Arina's, she was in Dina Lipton's org ring and tapped 3.6 s into the orbit step, 2 company paths both through her (0.28, 0.25), 71 s total. Warm: full replay of both phases in 23 s. 877 → 889 tests; offline eval PASS.
+**Broke / learned:** a step can't import the runner (runner → steps → step 4 is a load-order cycle), so the tap lives in the runner as an event watcher, like memory's, and step 4 loads the booster proof lazily. `ConvState` is fixed in `lib/db.ts`, so the knows question is "profile with a profile saved".
+
+---
+
 ## Sun Dec 6 — Mars + Claude: the creator's audience is a preference; late hooks get a refit (D44 follow-up 2, D47 follow-up)
 **Did:** fixed live round 5 defects 2 and 4. The spec puts A's audience in a new `spec.prefer` (soft signals the fit prompt reads as +0.1 to +0.2, never a cap) and never in `mustHave`; `cleanSpec` moves any must-have sharing a word with A's audience or offer titles (minus goal and location words) into `prefer`. Step 8 re-checks its earn-a-link pick with step 6's refit when the pick's hooks arrive only in step 8, and moves to a target that still fits on a "no".
 **Numbers:** 1 live strong call on Erin's stored c' inputs: before `mustHave: ["customers include women founders and entrepreneurs", "indie skincare brand"]`, after `mustHave: []`, `prefer` holds the audience line. 861 → 874 tests; offline eval PASS.

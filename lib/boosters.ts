@@ -92,6 +92,20 @@ export async function knowName(h: RunHandle, dId: string, name: string, signal?:
   return addToOrgRing(h, dId, org, proof);
 }
 
+/**
+ * D49: the same proof for a name the user gave with the goal, on results step 4 already fetched
+ * for `"{name}" "{org}"`. On proof the person joins D's org ring (the runner taps them as the
+ * person.near arrives); the events are returned for the caller to emit. No proof, no events.
+ */
+export function knownToOrgRing(h: RunHandle, dId: string, name: string, results: Pick<SearchResult, "url" | "title" | "snippet">[]): BoostEvent[] {
+  const org = h.snap.people[dId]?.org;
+  if (!org) return [];
+  const proof = proveAtOrg(name, org, results.map(r => ({ provider: "", snippetOnly: false, ...r })));
+  if (!proof) return [];
+  const r = addToOrgRing(h, dId, org, proof);
+  return r.ok ? r.events : [];
+}
+
 export type RouteResult = { status: number; body: unknown };
 
 const isTarget = (h: RunHandle, dId: string) => h.snap.targets.some(t => t.person.id === dId);
