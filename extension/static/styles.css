@@ -1,11 +1,10 @@
 /* StanLead extension styles: the web app's look (tokens.css, from app/globals.css). Near-white
-   ground, white panels with one hairline and a soft shadow, a violet accent, ink pill actions in
-   light and mint pill actions in dark. One sheet for the popup, the Scout pages and Options.
-   8 px grid; type 14 / 13 / 12. Inter when installed, else the system face (no remote fonts). */
+   ground, white panels with one 1.5px line, the #594DE5 accent, accent pill actions (palette.md).
+   One sheet for the popup, the Scout pages and Options. 8 px grid; type 14 / 13 / 12. Inter when installed, else the system face (no remote fonts). */
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
-:focus-visible { outline: 2px solid var(--g-indigo); outline-offset: 2px; border-radius: 6px; }
-a { color: var(--accent-strong); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+a { color: var(--accent-text); text-underline-offset: 3px; text-decoration-thickness: 1px; }
 a:hover { color: var(--ink); }
 h1, h2, h3 { margin: 0; color: var(--ink); letter-spacing: -0.01em; }
 h1 { font-size: 16px; font-weight: 600; }
@@ -31,22 +30,22 @@ code { font-family: var(--mono); font-size: 12px; background: var(--soft); paddi
 .wrap { padding: 16px; display: grid; gap: 16px; }
 
 /* ---- Cards: the app's panels ---- */
-.card { background: var(--panel); border: 1px solid var(--panel-line); border-radius: var(--r-lg); padding: 16px; box-shadow: var(--panel-shadow); }
+.card { background: var(--panel); border: var(--bw) solid var(--panel-line); border-radius: var(--r-lg); padding: 16px; box-shadow: var(--panel-shadow); }
 .card-head { display: flex; align-items: center; gap: 8px; }
 .card-head h2 { flex: 1; }
 .card-sub { color: var(--muted); font-size: 13px; }
 .card.danger { border-color: var(--err-line); }
 
-/* ---- Fields: the app's question field (hairline, violet focus ring) ---- */
+/* ---- Fields: the app's question field (1.5px line, accent focus ring) ---- */
 .label { display: block; font-size: 12px; font-weight: 500; color: var(--ink); margin-bottom: 6px; }
 .help { color: var(--muted); font-size: 12px; margin-top: 6px; }
-.field { width: 100%; font: inherit; font-size: 14px; color: var(--ink); background: var(--field-bg); border: 1px solid var(--field-line); border-radius: var(--r); padding: 8px 12px; min-height: 40px; outline: none; transition: border-color .15s, box-shadow .15s; }
+.field { width: 100%; font: inherit; font-size: 14px; color: var(--ink); background: var(--field-bg); border: var(--bw) solid var(--field-line); border-radius: var(--r); padding: 8px 12px; min-height: 40px; outline: none; transition: border-color .15s, box-shadow .15s; }
 .field::placeholder { color: var(--placeholder); }
 .field:hover { border-color: var(--field-hover); }
 .field:focus { border-color: var(--field-focus); box-shadow: 0 0 0 4px var(--field-ring); }
 textarea.field { resize: vertical; min-height: 64px; line-height: 1.45; }
 select.field { appearance: none; padding-right: 36px; cursor: pointer;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%238C8C9C' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-image: var(--chevron);
   background-repeat: no-repeat; background-position: right 12px center; }
 select.field option { background: var(--panel); color: var(--ink); }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -59,23 +58,23 @@ input[type=checkbox]:hover { border-color: var(--accent); }
 input[type=checkbox]:checked { background: var(--accent); border-color: var(--accent);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2l2.3 2.3 4.7-5' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: center; }
-.checks { display: grid; gap: 2px; max-height: 136px; overflow: auto; padding: 4px; border: 1px solid var(--line); border-radius: var(--r); background: var(--soft); }
+.checks { display: grid; gap: 2px; max-height: 136px; overflow: auto; padding: 4px; border: var(--bw) solid var(--line); border-radius: var(--r); background: var(--soft); }
 .checks label { display: flex; gap: 8px; align-items: center; font-size: 13px; padding: 6px 8px; border-radius: var(--r-sm); cursor: pointer; }
 .checks label:hover { background: var(--hover); }
 
 /* Switches (Options): the checkbox drawn as a toggle on the right of its label. */
 .toggle { display: flex; gap: 16px; align-items: center; cursor: pointer; padding: 12px 0; border-top: 1px solid var(--line); font-size: 14px; }
 .toggle:first-child { border-top: 0; }
-.toggle > input[type=checkbox] { order: 2; margin-left: auto; width: 36px; height: 20px; border-radius: 999px; border: 0; background: var(--field-line); position: relative; display: block; transition: background-color .2s; }
+.toggle > input[type=checkbox] { order: 2; margin-left: auto; width: 36px; height: 20px; border-radius: 999px; border: 0; background: var(--field-hover); position: relative; display: block; transition: background-color .2s; }
 .toggle > input[type=checkbox]::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--knob); box-shadow: var(--knob-shadow); transition: transform .2s; }
 .toggle > input[type=checkbox]:checked { background: var(--accent); background-image: none; }
 .toggle > input[type=checkbox]:checked::after { transform: translateX(16px); }
 .toggle .toggle-text { display: grid; gap: 2px; }
 .toggle .toggle-text strong { font-weight: 600; }
 
-/* ---- Buttons: the app's run-screen buttons. Primary: an ink pill (mint in dark); outline: a
-   hairline on the panel; ghost: muted text with a faint tint on hover. ---- */
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 8px 18px; border-radius: 8px; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; border: 1px solid transparent; background: none; color: var(--ink); white-space: nowrap; transition: background-color .15s, border-color .15s, color .15s, box-shadow .15s, transform .1s; }
+/* ---- Buttons: the app's run-screen buttons. Primary: an accent pill; outline: a
+   1.5px line on the panel; ghost: muted text with a faint tint on hover. ---- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 8px 18px; border-radius: 8px; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; border: var(--bw) solid transparent; background: none; color: var(--ink); white-space: nowrap; transition: background-color .15s, border-color .15s, color .15s, box-shadow .15s, transform .1s; }
 .btn { text-decoration: none; }
 .btn:active:not(:disabled) { transform: scale(.98); }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
@@ -90,20 +89,20 @@ input[type=checkbox]:checked { background: var(--accent); border-color: var(--ac
 .btn-danger-fill { background: var(--err); color: var(--on-accent); border-radius: 999px; }
 .btn-block { width: 100%; }
 .btn-sm { min-height: 32px; padding: 4px 14px; font-size: 13px; }
-.icon-btn { width: 36px; height: 36px; padding: 0; min-height: 0; border-radius: 50%; border: 1px solid var(--outline-line); background: var(--outline-bg); color: var(--ink); flex: none; }
+.icon-btn { width: 36px; height: 36px; padding: 0; min-height: 0; border-radius: 50%; border: var(--bw) solid var(--outline-line); background: var(--outline-bg); color: var(--ink); flex: none; }
 .icon-btn:hover:not(:disabled) { border-color: var(--outline-hover-line); background: var(--outline-hover-bg); }
 .icon-btn svg { width: 16px; height: 16px; }
 .icon-btn.ghost { border-color: transparent; background: none; color: var(--muted); width: 32px; height: 32px; }
 .icon-btn.ghost:hover { background: var(--hover); color: var(--ink); }
 
 /* Segmented control: Know well / Know a bit / Want to meet (the app's .seg). */
-.seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; background: var(--soft); border: 1px solid var(--line); border-radius: var(--r); }
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; background: var(--soft); border: var(--bw) solid var(--line); border-radius: var(--r); }
 .seg button { min-height: 34px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--muted); font: inherit; font-weight: 500; font-size: 13px; cursor: pointer; padding: 4px 6px; transition: background-color .15s, color .15s; }
 .seg button:hover { color: var(--ink); }
-.seg button[aria-checked="true"] { background: var(--ink); color: var(--on-ink); }
+.seg button[aria-checked="true"] { background: var(--accent); color: var(--on-accent); }
 
 /* ---- Notes and states ---- */
-.note { border-radius: var(--r); padding: 12px; font-size: 13px; border: 1px solid transparent; }
+.note { border-radius: var(--r); padding: 12px; font-size: 13px; border: var(--bw) solid transparent; }
 .note-ok { background: var(--ok-soft); color: var(--ok); }
 .note-warn { background: var(--warn-soft); color: var(--warn); border-color: var(--warn-line); }
 .note-soft { background: var(--soft); color: var(--ink); }
@@ -111,11 +110,11 @@ input[type=checkbox]:checked { background: var(--accent); border-color: var(--ac
 .state { display: flex; gap: 8px; align-items: flex-start; border-radius: var(--r); padding: 12px; font-size: 13px; line-height: 1.45; }
 .state::before { flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-content: center; font-size: 12px; font-weight: 700; margin-top: -1px; }
 .state-empty { background: var(--soft); color: var(--ink); }
-.state-empty::before { content: "i"; background: var(--accent-soft); color: var(--accent); }
-.state-error { background: var(--err-soft); color: var(--err); border: 1px solid var(--err-line); }
+.state-empty::before { content: "i"; background: var(--accent-soft); color: var(--accent-text); }
+.state-error { background: var(--err-soft); color: var(--err); border: var(--bw) solid var(--err-line); }
 .state-error::before { content: "!"; background: var(--err); color: var(--on-accent); }
 .empty { display: grid; justify-items: center; text-align: center; gap: 8px; padding: 24px 16px; color: var(--muted); font-size: 13px; }
-.empty-icon { width: 40px; height: 40px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); display: grid; place-content: center; }
+.empty-icon { width: 40px; height: 40px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-text); display: grid; place-content: center; }
 .empty-icon svg { width: 20px; height: 20px; }
 .empty strong { color: var(--ink); font-size: 14px; }
 .success { display: grid; gap: 12px; justify-items: start; }
@@ -123,18 +122,18 @@ input[type=checkbox]:checked { background: var(--accent); border-color: var(--ac
 .tick svg { width: 20px; height: 20px; }
 
 /* Disclosures: "What will be sent", "How Scout works", the sites list (the app's .fold). */
-details.disclosure { border: 1px solid var(--panel-line); border-radius: var(--r); background: var(--panel); }
+details.disclosure { border: var(--bw) solid var(--panel-line); border-radius: var(--r); background: var(--panel); }
 details.disclosure > summary { list-style: none; cursor: pointer; padding: 10px 12px; font-size: 13px; font-weight: 500; color: var(--ink); display: flex; align-items: center; gap: 8px; border-radius: var(--r); }
 details.disclosure > summary::-webkit-details-marker { display: none; }
 details.disclosure > summary::after { content: ""; margin-left: auto; width: 7px; height: 7px; border-right: 1.6px solid var(--muted); border-bottom: 1.6px solid var(--muted); transform: translateY(-2px) rotate(45deg); transition: transform .15s; }
 details.disclosure[open] > summary::after { transform: translateY(2px) rotate(225deg); }
 details.disclosure > summary:hover { background: var(--hover); }
 details.disclosure > .disclosure-body { padding: 0 12px 12px; display: grid; gap: 8px; }
-pre { margin: 0; font-family: var(--mono); font-size: 11px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; background: var(--soft); border: 1px solid var(--line); color: var(--ink); padding: 8px 12px; border-radius: var(--r-sm); max-height: 180px; overflow: auto; }
+pre { margin: 0; font-family: var(--mono); font-size: 11px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; background: var(--soft); border: var(--bw) solid var(--line); color: var(--ink); padding: 8px 12px; border-radius: var(--r-sm); max-height: 180px; overflow: auto; }
 /* Chips: the app's pills (.pl-badge, .pl-filter). */
-.chip { display: inline-flex; align-items: center; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-strong); }
+.chip { display: inline-flex; align-items: center; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
-.chips li { font-size: 12px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.chips li { font-size: 12px; padding: 2px 10px; border-radius: 999px; border: var(--bw) solid var(--line); color: var(--muted); }
 
 /* ---- Scout: plan, controls, progress, log ---- */
 .plan-line { font-size: 14px; color: var(--ink); font-weight: 500; }
@@ -150,7 +149,7 @@ pre { margin: 0; font-family: var(--mono); font-size: 11px; line-height: 1.5; wh
 .entry-body { min-width: 0; display: grid; }
 .entry .meta { font-size: 11px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .entry .line { font-size: 13px; color: var(--ink); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; text-decoration: none; overflow-wrap: anywhere; }
-.entry a.line:hover { color: var(--accent); text-decoration: underline; }
+.entry a.line:hover { color: var(--accent-text); text-decoration: underline; }
 .entry .sdot { width: 8px; height: 8px; border-radius: 50%; background: var(--field-line); }
 .entry.page .sdot { background: var(--accent); }
 .entry.update .sdot, .entry.done .sdot { background: var(--ok); }
