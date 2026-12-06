@@ -594,10 +594,11 @@ PAGE ({url}, published {date or "unknown"}):
 - **`ring: "linked"`:** `acceptEdge(quote, {D.name, D.aliases}, {p.name, [p.handle]}, page.text)`.
   - On success: `pid = index.add(mention)`. Build the `Edge { from: D.id, to: pid, relation, evidenceUrl, evidenceQuote, pageDate, confidence: edgeConfidence(relation, date), foundVia }`. Push it to `snap.edges`, add `{ personId: pid, ring: "linked" }` to `snap.near[D.id]`, and emit `person.near { dId, ring: "linked", person, edge }`.
   - If `pid` was already in D's org ring, upgrade it to linked and emit `person.near` again. The UI moves the chip inward.
+  - **Once per (person, D) (D43):** `person.near` goes out once per (person, D), and once more when an org-ring person turns linked. A further verified edge for someone already shown goes out as the lighter `edge.added { dId, personId, edge }` (the reducer adds the edge, so the chip's label and receipts update); a repeat with nothing new is dropped. `RunHandle.emit` applies this gate for every emitter and follows `people.merged`.
 - **`ring: "org"`:** require `verifyQuote(quote, text)`, the person's name within 600 characters of the quote, **and** an org-name token (from `normOrg(D.org)`) within 600 characters. On success, set `person.orgEvidence ??= { url, quote }`, set `person.org ??= D.org`, add `{ personId: pid, ring: "org" }`, and emit `person.near { dId, ring: "org", person, orgEvidence }`.
 - **The person is A:** that's an A–D link. Store the edge and emit `person.suggested { personId: D.id, dId: D.id, edgeId }` ("We think you know Maya directly").
 - **The person is in A's linked set** (see A-side below): emit `person.suggested { personId: pid, dId, edgeId: aLinked[pid] }`.
-- **Rejected:** push to `snap.rejected` and bump `stats.edgesRejected`. Accepted edges bump `stats.edgesVerified`; new orbit people bump `stats.people`.
+- **Rejected:** push to `snap.rejected` and call `bumpStats`. Accepted edges and new orbit people call `bumpStats` too; the counts themselves come from the snapshot (Stats and research.done).
 - **Merges:** if `index.add` merged two existing people, call `applyMerge(snap, into, from)` and emit `people.merged`.
 
 ### Lead-following round
@@ -670,7 +671,10 @@ Bridge remembers who each user taps, so a later run (any goal) starts from what 
 
 ### Stats and research.done
 
-- `ctx.bumpStats` keeps `{ pagesRead, edgesVerified, edgesRejected, people, ms }` and emits `stats` at most every 500 ms. These drive the honesty counter.
+- `ctx.bumpStats` keeps `{ pagesRead, edgesVerified, edgesRejected, people, ms }` and emits `stats` at most every 500 ms. These drive the honesty counter, so they must be exact (D43). `pagesRead` and `ms` are counters; the other three are **recomputed from the snapshot** on every bump and before `research.done` (`exactCounts` in `lib/graph.ts`), so a duplicate edge or a merge can never inflate them:
+  - **`edgesVerified`** = distinct (unordered pair of person ids, relation, evidence url) over `snap.edges` whose `evidenceVia` is `page` or `snippet`, after merges. Two quotes for one link on one page are one link; the same pair on another page, or with another relation, is another. Imported and screenshot edges are A's own data, not quote-checked, so they don't count. A-side edges do.
+  - **`edgesRejected`** = distinct (focal id, `normName` of the candidate, url) in `snap.rejected`: one candidate rejected twice on one page is one rejection.
+  - **`people`** = distinct person ids in any `snap.near[dId]` (either ring), excluding A and every target.
 - **End:** when the queue is empty and nothing is in flight (often well inside the budget), or at the drain 3 s before the 40 s timeout: stop scheduling, let in-flight work finish, abort it at 40 s (Step 4 → When the step ends). The runner then emits `research.done`.
 
 ---
@@ -690,7 +694,9 @@ export class PeopleIndex {
   finalPass(): { into: string; from: string[] }[];   // initials merges, run in step 6
 }
 export function indexFor(h: RunHandle): PeopleIndex;   // one index per run (WeakMap), rebuilt from the snapshot after a restart
-export function applyMerge(snap: RunSnapshot, into: string, from: string[]): void;   // remaps edges, near, aLinked, suggested, knows, targets, focusD
+export function applyMerge(snap: RunSnapshot, into: string, from: string[]): void;   // remaps edges, near, aLinked, suggested, knows, notes, hooks, places, targets, focusD
+export function samePerson(p: Person, q: Person): boolean;   // rule 2b (D43)
+export function sameOrg(a?: string, b?: string): boolean;   // "Tiller" = "Tiller Digital" = "TillerDigital"
 ```
 
 **A's person id is always `"a"`** (stored in `snap.people.a` with A's name, aliases and handles), and each D is in `snap.targets`, so `indexFor` can rebuild every seed from the snapshot.
@@ -702,11 +708,12 @@ export function applyMerge(snap: RunSnapshot, into: string, from: string[]): voi
 **`add(mention)` rules, in order:**
 1. **Handle** equals a known person's handle → that person.
 2. **`normName` and `normOrg`** both known and equal → that person.
+2b. **Same person, other spelling of the org (D43):** `samePerson` — the same `normName` with at least two words, plus one tie: the orgs match by `sameOrg` (equal after `normOrg`, equal ignoring spaces, or one's words start the other's: "Tiller" ⊂ "Tiller Digital", but not "Digital" vs "Tiller Digital" or "Meta" vs "Metabase"), a shared url or handle, or one's headline naming the other's org as a phrase ("Partner, Tiller Digital"). A seed wins when several fit. **A namesake at an unrelated org with none of these ties never matches.**
 3. **`normName` equal**, the org unknown on at least one side, and exactly one existing person with that name → that person.
-4. **Seeds** (A and each D): any alias or handle match → the seed, unless the seed has a known org and the mention has a different known org.
+4. **Seeds** (A and each D): any alias or handle match → the seed, unless the seed has a known org and the mention has a known org that isn't `sameOrg`.
 5. Otherwise a **new person**: `id = slug(name) + "@" + slug(org || "x")`, with `-2`, `-3` on collisions.
 
-When a mention adds a handle that links two existing people, merge them. The one with more evidence is kept, and the caller emits `people.merged`.
+When a mention adds a handle that links two existing people, merge them. After every mention that resolves to an existing person, what it added (an org, a headline, a url) is checked against every other person with the same full name: each that passes `samePerson` is merged in too (two seeds never merge). The one with more evidence (or the seed) is kept, `add` returns `merged: { into, from }` with every id that went away, and the caller (`addMention`) runs `applyMerge` (edges, near, aLinked, suggested, knows, notes, hooks, places, targets, focusD) and emits `people.merged`. Live run, Dec 5: "Brandon Nickerson" at Tiller and at Tiller Digital stayed two people because both orgs were known and different; rule 2b fixes that.
 
 **`finalPass()`** (step 6): "Maya L." merges into "Maya Lee" when the first name matches, the initial matches the last name, the org matches, and there's exactly one such person.
 

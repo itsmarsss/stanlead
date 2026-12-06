@@ -189,6 +189,7 @@ export const RunEventSchema = z.discriminatedUnion("type", [
   ev({ type: z.literal("spec.ready"), spec: TargetSpecSchema }),
   ev({ type: z.literal("target.found"), target: TargetSchema }),
   ev({ type: z.literal("person.near"), dId: z.string(), ring: RingSchema, person: PersonSchema, edge: EdgeSchema.optional(), orgEvidence: evidence.optional() }),
+  ev({ type: z.literal("edge.added"), dId: z.string(), personId: z.string(), edge: EdgeSchema }),
   ev({ type: z.literal("person.suggested"), personId: z.string(), dId: z.string(), edgeId: z.string(), edge: EdgeSchema.optional() }),
   ev({ type: z.literal("people.merged"), into: z.string(), from: z.array(z.string()) }),
   ev({ type: z.literal("place.shared"), personId: z.string(), place: z.object({ name: z.string(), type: PlaceTypeSchema }).strict(),

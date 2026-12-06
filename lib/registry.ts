@@ -1,6 +1,6 @@
 // Run registry and event bus (dev/docs/03-architecture.md § Run registry).
 // Event persistence is injected: no-op by default; lib/db.ts wires it to the run_events table.
-import type { RunSnapshot } from "./types";
+import type { Ring, RunSnapshot } from "./types";
 import type { DistributiveOmit, RunEvent } from "./events";
 
 type Subscriber = (e: RunEvent) => void;
@@ -24,7 +24,11 @@ export class RunHandle {
 
   get lastSeq() { return this.events.length - 1; }
 
-  emit(e: DistributiveOmit<RunEvent, "seq" | "t">) {
+  private nearSent = new Map<string, Ring>();      // `${dId}|${personId}` -> ring last sent
+
+  emit(input: DistributiveOmit<RunEvent, "seq" | "t">) {
+    const e = this.gateNear(input);
+    if (!e) return undefined;
     const ev = { ...e, seq: this.events.length, t: Date.now() - this.startedAt } as RunEvent;
     this.events.push(ev);
     // A failed event write or a throwing subscriber is logged, never thrown into the step that
@@ -34,6 +38,30 @@ export class RunHandle {
       try { s(ev); } catch (err) { logEmitError("subscriber", err); }
     }
     return ev;
+  }
+
+  // person.near goes out once per (person, target), and once more when an org-ring person turns
+  // linked (the chip moves inward). A further edge for someone already shown becomes the lighter
+  // edge.added; a repeat with nothing new is dropped (05 § Per extracted person, live run Dec 5).
+  private gateNear(e: DistributiveOmit<RunEvent, "seq" | "t">): DistributiveOmit<RunEvent, "seq" | "t"> | undefined {
+    if (e.type === "people.merged") { this.remapNear(e.into, e.from); return e; }
+    if (e.type !== "person.near") return e;
+    const key = `${e.dId}|${e.person.id}`;
+    const prev = this.nearSent.get(key);
+    if (!prev || (prev === "org" && e.ring === "linked")) { this.nearSent.set(key, e.ring); return e; }
+    return e.edge ? { type: "edge.added", dId: e.dId, personId: e.person.id, edge: e.edge } : undefined;
+  }
+
+  private remapNear(into: string, from: string[]) {
+    const drop = new Set(from.filter(id => id !== into));
+    const re = (id: string) => (drop.has(id) ? into : id);
+    const next = new Map<string, Ring>();
+    for (const [key, ring] of this.nearSent) {
+      const [d, p] = key.split("|").map(re);
+      const k = `${d}|${p}`;
+      if (d !== p) next.set(k, next.get(k) === "linked" ? "linked" : ring);
+    }
+    this.nearSent = next;
   }
 
   subscribe(after: number, fn: Subscriber) {
