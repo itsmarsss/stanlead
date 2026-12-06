@@ -6,7 +6,7 @@
 - Tests: `corepack pnpm exec vitest run extension` (also part of `pnpm test`). Pure parts run in Node on saved HTML in `test/fixtures/`; nothing ever loads linkedin.com.
 - Headless smoke: `extension/test/smoke-chat.mjs` (usage in its header comment): screenshots the setup and the chat at 400×800, light and dark, against a running StanLead or `--mock`.
 - Real-Chrome LinkedIn test (D59): `extension/test/e2e-li-sync.mjs` (usage in its header comment) builds nothing itself; build the test copy with `STANLEAD_TEST_LI_ORIGIN=http://localhost:47123 node extension/build.mjs` (into `extension/dist-test/`, never `dist/` or the zip), and it runs the sync (or `--index`) in a headed Chrome for Testing against `extension/test/li-fixture.mjs`, a local copy of the connections list and people search. It never loads linkedin.com.
-- Look: `static/tokens.css` holds the web app's colour tokens (same names and values as `app/globals.css`'s run screens; dark follows the browser's `prefers-color-scheme`). Every page loads it first; `styles.css` and `chat.css` use only those tokens, and `src/li-button.ts` repeats the values in its shadow root. Change a colour in the app, change it there too.
+- Look: `static/tokens.css` holds the web app's colour tokens (same names and values as `app/globals.css`'s run screens). **Options → Theme** (System / Light / Dark, `chrome.storage.local` key `theme`) is applied by `src/theme.ts`, loaded in every page's `<head>` before the stylesheets, as `data-theme` on `<html>`; System follows the browser's `prefers-color-scheme`, live. Every page loads it first; `styles.css` and `chat.css` use only those tokens, and `src/li-button.ts` repeats the values in its shadow root. Change a colour in the app, change it there too.
 
 ## Load it
 

@@ -1,8 +1,9 @@
 /* StanLead extension tokens: the web app's look, lifted from app/globals.css so the extension and
    the app read as one product. Same token names and values as the app's run screens
-   ([data-theme="light"] .run for light, .run for dark). The app switches with data-theme; the
-   extension has no toggle, so dark follows the browser (prefers-color-scheme). Import this first
-   on every extension page. The in-page LinkedIn button (src/li-button.ts) lives in a shadow root
+   ([data-theme="light"] .run for light, .run for dark). Like the app, data-theme on <html> wins:
+   theme.js sets it from Options' Theme (System / Light / Dark) before first paint; with no
+   data-theme, dark follows the browser (prefers-color-scheme). The dark values are written twice
+   below (forced dark, and system dark): change both. Import this first on every extension page. The in-page LinkedIn button (src/li-button.ts) lives in a shadow root
    and repeats these values inline. */
 :root {
   /* App tokens ([data-theme="light"] .run, globals.css). */
@@ -38,7 +39,7 @@
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     /* App tokens (.run, globals.css). */
     --bg: #101118; --surface: rgb(24 25 38 / .78); --ink: #F2F4F8; --muted: #9A9CB0; --line: rgb(242 244 248 / .1);
     --soft: rgb(242 244 248 / .06); --accent: #6B5CFF; --accent-strong: #8577FF; --accent-soft: rgb(107 92 255 / .18);
@@ -64,4 +65,28 @@
     --err-soft: rgb(255 107 107 / .1); --err-line: rgb(255 107 107 / .3);
     color-scheme: dark;
   }
+}
+/* Forced dark (Options → Theme → Dark): the same values as the block above. */
+:root[data-theme="dark"] {
+  --bg: #101118; --surface: rgb(24 25 38 / .78); --ink: #F2F4F8; --muted: #9A9CB0; --line: rgb(242 244 248 / .1);
+  --soft: rgb(242 244 248 / .06); --accent: #6B5CFF; --accent-strong: #8577FF; --accent-soft: rgb(107 92 255 / .18);
+  --ok: #4BE3A4; --ok-soft: rgb(48 255 180 / .1); --warn: #F5B25C; --warn-soft: rgb(245 178 92 / .12); --err: #FF6B6B;
+  --shadow-lift: 0 12px 40px rgb(0 0 0 / .45);
+  --g-indigo: #6B5CFF; --g-mint: #30FFB4; --g-dim: rgb(242 244 248 / .5);
+  --panel: #13162E;
+  --panel-line: rgb(242 244 248 / .08);
+  --panel-shadow: 0 28px 56px -28px rgb(0 0 0 / .7);
+  --topbar-bg: #0C0E1E;
+  --field-bg: rgb(255 255 255 / .04); --field-line: rgb(242 244 248 / .12); --field-hover: rgb(242 244 248 / .22);
+  --field-focus: rgb(107 92 255 / .7); --field-ring: rgb(107 92 255 / .18);
+  --placeholder: rgb(242 244 248 / .35);
+  --primary-bg: #30FFB4; --primary-ink: #0B1033; --primary-hover: #6BFFCB;
+  --outline-bg: transparent; --outline-line: rgb(242 244 248 / .18); --outline-hover-line: rgb(242 244 248 / .4); --outline-hover-bg: rgb(242 244 248 / .04);
+  --hover: rgb(242 244 248 / .06);
+  --on-ink: #101118;
+  --field-shadow: 0 0 0 transparent; --row-shadow: none;
+  --tick-ink: #0B1033;
+  --warn-line: rgb(251 191 36 / .3);
+  --err-soft: rgb(255 107 107 / .1); --err-line: rgb(255 107 107 / .3);
+  color-scheme: dark;
 }

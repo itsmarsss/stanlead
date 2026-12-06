@@ -31,7 +31,7 @@ execFileSync(process.execPath, [path.join(root, "node_modules/typescript/bin/tsc
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(dist, { recursive: true });
 await esbuild.build({
-  entryPoints: ["popup", "sidepanel", "options", "content", "background", "scout-read", "li-button", "li-page", "app-mark", "smart/page"].map(n => path.join(here, "src", `${n}.ts`)),
+  entryPoints: ["popup", "sidepanel", "options", "theme", "content", "background", "scout-read", "li-button", "li-page", "app-mark", "smart/page"].map(n => path.join(here, "src", `${n}.ts`)),
   outdir: dist,
   bundle: true,
   format: "iife",
