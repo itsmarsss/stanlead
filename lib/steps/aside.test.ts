@@ -114,6 +114,7 @@ describe("A-side suggestions", () => {
     expect(ctx.snap.rejected).toContainEqual({
       url: URL.collab, from: "a", to: "Jordan Park", reason: "not_about_a",
       quote: "Kay Brooks and Jordan Park filmed a nighttime skincare routine together for both channels.",
+      detail: "the page doesn't mention your org, handle or links",
     });
     expect(ctx.snap.aLinked[jordan]).toBeUndefined();
     expect(ctx.snap.edges.some(e => e.from === "a" && e.to === jordan)).toBe(false);

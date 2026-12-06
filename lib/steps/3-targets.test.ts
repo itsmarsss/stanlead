@@ -124,7 +124,8 @@ describe("step 3 · targets", () => {
     const nina = Object.values(ctx.snap.people).find(p => p.name === "Nina Volkova")!;
     expect(nina).toBeDefined();
     expect(ctx.snap.rejected.filter(r => r.to === nina.id)).toEqual([
-      { url: URL.team, from: "targets", to: nina.id, quote: "Nina Volkova leads global partnerships for the brand.", reason: "target_no_org" },
+      { url: URL.team, from: "targets", to: nina.id, quote: "Nina Volkova leads global partnerships for the brand.", reason: "target_no_org",
+        detail: "no org on the page to tell Nina Volkova from namesakes" },
     ]);
     const fit = net.llm.filter(c => c.prompt.includes("Score each person 0-1"));
     expect(fit.length).toBeGreaterThan(0);
@@ -232,10 +233,12 @@ describe("step 3 is deterministic (D41)", () => {
     // The last search takes 900 ms of a 1 s extraction window. With one clock from the round's
     // start, reading began only when every search was in, and most pages missed the cut (live
     // round 3). Now the other searches' 10 pages are read while it's still out.
-    Object.assign(budgets, { searchMs: 2_000, extractMs: 1_000, round1Ms: 3_000 });
+    // Every duration is 4x the original 2 s / 1 s / 3 s, 900 ms: same ratios, so the same property,
+    // with room for event-loop lag when the machine is loaded (it flaked under parallel suites).
+    Object.assign(budgets, { searchMs: 8_000, extractMs: 4_000, round1Ms: 12_000 });
     const { world: w, spec } = many(12);
     let searches = 0;
-    const latency = (url: string) => (url === "https://api.exa.ai/search" ? (++searches === 3 ? 900 : 10) : /agency/.test(url) ? 40 : 5);
+    const latency = (url: string) => (url === "https://api.exa.ai/search" ? (++searches === 3 ? 3_600 : 40) : /agency/.test(url) ? 160 : 20);
     const { ctx, net } = await run(w, { spec }, latency);
     // People go in only when their page is applied, and every page is applied before the fit call.
     const orgs = new Set(Object.values(ctx.snap.people).flatMap(p => (p.org ? [p.org] : [])));

@@ -15,7 +15,7 @@ import { canonicalEdge, edgeKey, edgeUrlKey, edgeUrls, mirrorKey } from "../grap
 import { edgeConfidence } from "../score";
 import { canonicalUrl } from "../search";
 import type { AuthorMatch, Edge, Page, Person, Place, Relation, Ring } from "../types";
-import { acceptEdge, escapeRe, findName, isTeamPage, norm, orgEvidenceOk, pageAuthorMatch, pageNamesOrg, tok, verifyQuote, type NameRef } from "../verify";
+import { acceptEdge, escapeRe, findName, firstPersonByAuthor, isTeamPage, norm, orgEvidenceOk, pageAuthorMatch, pageNamesOrg, tok, verifyQuote, type NameRef } from "../verify";
 import { addMention, edgeId, hasFullName, isA, reject, soft } from "./shared";
 import type { StepCtx } from "./types";
 
@@ -96,7 +96,7 @@ export async function processResult(ctx: StepCtx, st: OrbitState, focal: Focal, 
     const c = linkedInColleague(title, page.url, r.snippet ?? "", focal.org);
     if (c && !isFocal(focal, c.name)) {
       const evidencePage = { ...page, text: linkedInEvidenceText(title, r.snippet ?? "") };
-      onOrg(ctx, focal, evidencePage, { name: c.name, handle: null, role: c.headline ?? null, org: focal.org, ring: "org", relation: "other", quote: c.quote });
+      onOrg(ctx, focal, evidencePage, o.foundVia, { name: c.name, handle: null, role: c.headline ?? null, org: focal.org, ring: "org", relation: "other", quote: c.quote });
       return true;
     }
   }
@@ -183,12 +183,12 @@ export async function extractPage(ctx: StepCtx, focal: Focal, page: Page, o: Pag
   // colleague, not a link: it goes to the org-ring check, or is rejected where there's no org ring.
   const linked: Extracted[] = [], listed: Extracted[] = [];
   for (const p of people.filter(p => p.ring === "linked")) (rosterNotLink(p.quote, p.name, focal, page) ? listed : linked).push(p);
-  for (const p of orgRing ? [] : listed) reject(ctx, { url: page.url, from: focal.id, to: p.name.trim(), quote: p.quote, reason: "name_missing" });
+  for (const p of orgRing ? [] : listed) reject(ctx, { url: page.url, from: focal.id, to: p.name.trim(), quote: p.quote, reason: "name_missing" }, page.text, refOf(focal), { name: p.name.trim(), aliases: p.handle?.trim() ? [p.handle.trim()] : [] });
   const routed = listed.map(p => ({ ...p, ring: "org" as const, relation: "other" }));
   const org = orgRing ? capOrg([...people.filter(p => p.ring === "org"), ...routed], ctx.snap.spec?.roles) : [];
-  const author = pageAuthorMatch(page, { ...refOf(focal), handles: focal.handles, urls: focal.urls ?? [] });
+  const author = ownVoice(page) ? pageAuthorMatch(page, { ...refOf(focal), handles: focal.handles, urls: focal.urls ?? [] }) : null;
   for (const p of linked) onLinked(ctx, focal, page, p, o.foundVia, about, author);
-  for (const p of org) onOrg(ctx, focal, page, p);
+  for (const p of org) onOrg(ctx, focal, page, o.foundVia, p);
   if (about) onPlaces(ctx, focal, page, out.places ?? []);
 }
 
@@ -300,7 +300,7 @@ function onLinked(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, foundVia
     const ok = acceptEdge(p.quote, fRef, refOf(a), page.text, author);
     // D42 follow-up: A's own post naming D ("I was on Maya Lee's show") is A speaking.
     const byA = ok.ok ? null : byOther(page, p.quote, a, fRef);
-    if (!ok.ok && !byA) { reject(ctx, { url: page.url, from: focal.id, to: "a", quote: p.quote, reason: ok.reason }); return; }
+    if (!ok.ok && !byA) { reject(ctx, { url: page.url, from: focal.id, to: "a", quote: p.quote, reason: ok.reason }, page.text, fRef, refOf(a)); return; }
     const edge = storeLink(ctx, focal, "a", p, page, foundVia, byA, ok.ok ? ok.authorMatch : undefined);
     if (edge) { ctx.snap.aLinked[focal.id] ??= edge.id; suggestFor(ctx, focal.id); }
     return;
@@ -314,7 +314,7 @@ function onLinked(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, foundVia
   const mention = { name, aliases: pRef.aliases, handles: handle ? [handle] : [], urls: [page.url] };
   const failed = ok.ok ? null : ok.reason;
   const tentative = failed ? byOther(page, p.quote, mention, fRef) : null;
-  if (failed && !tentative) { reject(ctx, { url: page.url, from: focal.id, to: name, quote: p.quote, reason: failed }); return; }
+  if (failed && !tentative) { reject(ctx, { url: page.url, from: focal.id, to: name, quote: p.quote, reason: failed }, page.text, fRef, pRef); return; }
   // The quote names A in full, but the page may be about a namesake (D35 follow-up).
   if (!about) { reject(ctx, { url: page.url, from: focal.id, to: name, quote: p.quote, reason: "not_about_a" }); return; }
   const { id: pid } = addMention(ctx, {
@@ -325,7 +325,7 @@ function onLinked(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, foundVia
   if (pid === "a") { if (focal.id !== "a") onLinked(ctx, focal, page, { ...p, name: ctx.snap.people.a.name }, foundVia, about, author); return; }
   // The eval re-derives the author from the stored person, so the stored person must reproduce it.
   const byP = tentative ? byOther(page, p.quote, ctx.snap.people[pid], fRef, name) : null;
-  if (failed && !byP) { reject(ctx, { url: page.url, from: focal.id, to: name, quote: p.quote, reason: failed }); return; }
+  if (failed && !byP) { reject(ctx, { url: page.url, from: focal.id, to: name, quote: p.quote, reason: failed }, page.text, fRef, pRef); return; }
   const edge = storeLink(ctx, focal, pid, p, page, foundVia, byP, ok.ok ? ok.authorMatch : undefined);
   if (!edge) return;
   // Before person.near goes out, so the chip arrives with its photo (#27).
@@ -347,21 +347,21 @@ function onLinked(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, foundVia
  * the author when a merge stored them under another spelling.
  */
 function byOther(page: Page, quote: string, who: { name: string; aliases: string[]; handles: string[]; urls?: string[] }, focalRef: NameRef, mentionName?: string): AuthorMatch | null {
-  const author = pageAuthorMatch(page, { name: who.name, aliases: who.aliases, handles: who.handles, urls: who.urls ?? [] });
+  const author = ownVoice(page) ? pageAuthorMatch(page, { name: who.name, aliases: who.aliases, handles: who.handles, urls: who.urls ?? [] }) : null;
   if (!author) return null;
   const ref: NameRef = { name: mentionName ?? who.name, aliases: [...who.aliases, ...who.handles, who.name] };
   const ok = acceptEdge(quote, ref, focalRef, page.text, author);
   return ok.ok && ok.authorMatch ? author : null;
 }
 
-function onOrg(ctx: StepCtx, focal: Focal, page: Page, p: Extracted) {
+function onOrg(ctx: StepCtx, focal: Focal, page: Page, foundVia: string[], p: Extracted) {
   const name = p.name.trim();
   const handle = p.handle?.trim() || undefined;
   const org = focal.org!;
   if (isFocal(focal, name) || isA(ctx, name, handle) || dropNotAName(ctx, page, name, handle) || (!hasFullName(name) && !handle)) return;
   const pRef: NameRef = { name, aliases: handle ? [handle] : [] };
   if (!orgEvidenceOk(p.quote, pRef, org, page.text)) {
-    reject(ctx, { url: page.url, from: focal.id, to: name, quote: p.quote, reason: orgRejectReason(p.quote, pRef, page.text) });
+    reject(ctx, { url: page.url, from: focal.id, to: name, quote: p.quote, reason: orgRejectReason(p.quote, pRef, page.text) }, page.text, null, pRef);
     return;
   }
   const { id: pid } = addMention(ctx, {
@@ -373,7 +373,32 @@ function onOrg(ctx: StepCtx, focal: Focal, page: Page, p: Extracted) {
   const evidence = { url: page.url, quote: p.quote };
   person.orgEvidence ??= evidence;
   person.org ??= org;
-  addNear(ctx, focal.id, pid, "org", { orgEvidence: evidence, check: () => orgEvidenceOk(evidence.quote, refOfPerson(ctx, pid, pRef), org, page.text) });
+  // The target's own words naming them: an edge as well, so the person.near goes out once, linked.
+  const author = teammateOnOwnPage(p.quote, focal, refOfPerson(ctx, pid, pRef), page);
+  const edge = author ? storeEdge(ctx, focal.id, pid, "worked_with", page, p.quote, foundVia, { authorMatch: author, focalId: focal.id, speaker: focal.id }) : undefined;
+  if (edge) addNear(ctx, focal.id, pid, "linked", { edge, check: () => acceptEdge(edge.evidenceQuote, refOf(focal), refOfPerson(ctx, pid, pRef), page.text, edge.authorMatch).ok });
+  else addNear(ctx, focal.id, pid, "org", { orgEvidence: evidence, check: () => orgEvidenceOk(evidence.quote, refOfPerson(ctx, pid, pRef), org, page.text) });
+}
+
+// A reshare or repost carries someone else's post under the sharer's name and URL, so its "I"
+// and "we" may be the original author's (live: Paul Nuschke's reshare of Eytan Seidman's hiring
+// post). Such a page is nobody's own voice: no D42 author match, either end.
+const RESHARE = /\b(?:reshared|reposted) from\b|\breposted this\b/i;
+export const ownVoice = (page: Pick<Page, "text">) => !RESHARE.test(page.text);
+
+/**
+ * D42 follow-up 2: an org-ring quote on the target's own page, in the target's own voice, that
+ * names the colleague ("I work with Nicolas Grasset on analytics", "my teammate Jo Roe") is a
+ * direct link, not only a shared employer. Returns the author match when the quote passes
+ * acceptEdge exactly as D42 defines it (pageAuthorMatch on the target, first person, no other
+ * voice, the colleague named inside the quote); never on a team page (pageAuthorMatch), a roster
+ * line (no first person) or a reshare. The person keeps their orgEvidence as well.
+ */
+export function teammateOnOwnPage(quote: string, focal: Focal, mention: NameRef, page: Pick<Page, "url" | "title" | "text">): AuthorMatch | null {
+  if (!ownVoice(page)) return null;
+  const author = pageAuthorMatch(page, { ...refOf(focal), handles: focal.handles, urls: focal.urls ?? [] });
+  if (!author || !firstPersonByAuthor(quote) || findName(mention.name, mention.aliases, quote) < 0) return null;
+  return acceptEdge(quote, refOf(focal), mention, page.text, author).ok ? author : null;
 }
 
 function orgRejectReason(quote: string, who: NameRef, text: string) {

@@ -150,13 +150,17 @@ export type RejectedEdge = {
     | "target_no_org"
     // A link found on an A-side search page that names none of A's orgs, handles or own links (D35 follow-up).
     | "not_about_a";
+  // Plain-English reason, at most ~20 words (explainReject in lib/verify.ts); older runs omit it.
+  detail?: string;
 };
 
 // Shared places (D39): an event, org, school, show or campaign a page says someone took part in.
 // The quote passed verifyQuote on url, names the place, and the person is named within 600
 // characters of it. A match between A's places and someone else's is decided in code (lib/places.ts).
 export type PlaceType = "event" | "org" | "school" | "show" | "campaign";
-export type Place = { name: string; type: PlaceType; quote: string; url: string };
+// fromProfile (D39 follow-up 2): A's own words (the about line or A's linked page), not a public
+// quote; url is "" then. Only A has such places, and only schools.
+export type Place = { name: string; type: PlaceType; quote: string; url: string; fromProfile?: true };
 export type SharedPlace = {
   personId: string; place: { name: string; type: PlaceType };
   aQuote: string; theirQuote: string; urls: string[];     // [A's page, their page]
