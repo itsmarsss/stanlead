@@ -42,14 +42,32 @@ export function useStepTimeline(scope: RefObject<HTMLElement | null>, step: numb
   }, [step]);
 }
 
+// The playhead tween currently driving each timeline. A new step always kills it first: two
+// tweenTo()s at once fight over the playhead and the build stutters or lands in between.
+const driving = new WeakMap<gsap.core.Timeline, gsap.core.Tween>();
+
+const labelAt = (t: gsap.core.Timeline, step: number) => t.labels[`s${step}`] ?? (step < 0 ? 0 : t.duration());
+
 function go(t: gsap.core.Timeline, step: number, from: number) {
-  const label = `s${step}`;
-  const at = t.labels[label] ?? t.duration();
+  driving.get(t)?.kill();
+  const at = labelAt(t, step);
   if (reducedMotion()) { t.pause(at); return; }
-  if (from >= 0 && step < from) { t.tweenTo(at, { duration: Math.min(0.45, Math.abs(t.time() - at)), ease: "power2.inOut" }); return; }
-  // Arriving several steps in at once (stepping back onto a slide): play it, but briskly.
-  const span = at - t.time();
-  const jumps = from < 0 ? step : step - from;
-  if (jumps > 1 && span > 1.6) t.tweenTo(at, { duration: 1.6, ease: "power2.inOut" });
-  else t.tweenTo(at);
+  const span = Math.abs(at - t.time());
+  let tw: gsap.core.Tween;
+  if (from >= 0 && step < from) {
+    // Back: a quick rewind.
+    tw = t.tweenTo(at, { duration: Math.min(0.45, span), ease: "power2.inOut" });
+  } else if (from < 0 && step > 0) {
+    // Arriving partway in (reload, a jump, or ← onto a slide's last step): catch up in under a
+    // second instead of replaying every build at full length.
+    tw = t.tweenTo(at, { duration: Math.min(0.9, span), ease: "power2.out" });
+  } else if (from >= 0) {
+    // One step forward: take the step's own length, so a click during the previous build
+    // finishes it and starts this one without stacking up the leftovers.
+    const natural = at - labelAt(t, step - 1);
+    tw = t.tweenTo(at, { duration: Math.max(0.25, Math.min(span, natural)), ease: "none" });
+  } else {
+    tw = t.tweenTo(at, { ease: "none" });   // the entrance, as authored
+  }
+  driving.set(t, tw);
 }
