@@ -30,13 +30,13 @@ export function PathItem({ path, people, knows, rank, selected, onSelect }: {
   const d = people[path.nodes.at(-1)!];
   return (
     <article data-path={path.id} onClick={onSelect}
-      className={`lift group w-full cursor-pointer rounded-card border-[2.5px] border-ink bg-cream p-5 ${selected
-        ? "shadow-[5px_6px_0_var(--accent)]" : "shadow-[3px_4px_0_var(--ink)] hover:shadow-[4px_6px_0_var(--ink)]"}`}>
+      className={`lift group w-full cursor-pointer rounded-card border bg-surface p-5 ${selected
+        ? "border-accent shadow-[0_0_0_2px_var(--accent)]" : "border-line hover:border-ink hover:shadow-lift"}`}>
       <div className="flex items-start justify-between gap-4">
         <h3 className="min-w-0 flex-1">
           <span className="mb-1 block text-[13px] font-medium text-muted">Path {rank}</span>
           <button type="button" aria-pressed={selected} onClick={e => { e.stopPropagation(); onSelect(); }}
-            className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded text-left font-display text-[22px] font-extrabold leading-snug">
+            className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded text-left font-display text-[26px] leading-[1.05]">
             {path.nodes.map((id, i) => (
               <span key={id} className="flex items-center gap-2">
                 {i > 0 && <span aria-label="to" className={`nudge ${selected ? "text-accent" : "text-muted"}`}>→</span>}
@@ -49,7 +49,7 @@ export function PathItem({ path, people, knows, rank, selected, onSelect }: {
         <span className={`shrink-0 text-[15px] font-semibold ${selected ? "text-accent" : ""}`}>{pct(path.fit)} match</span>
       </div>
 
-      <ul className="mt-4 flex flex-col gap-2 border-t-[2.5px] border-dashed border-ink/25 pt-4">
+      <ul className="mt-4 flex flex-col gap-2 border-t border-line pt-4">
         {hops(path, people, knows).map(h => (
           <li key={h.to} className="flex flex-wrap items-center gap-2 text-[15px]">
             <span className="font-medium">{h.label}</span>

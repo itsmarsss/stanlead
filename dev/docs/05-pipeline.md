@@ -728,7 +728,7 @@ const sameOrg = (b: Person, d: Person) => !!b.org && !!d.org && normOrg(b.org) =
 - `makePath` fills `edges` with every B–D edge (direct), every A–D edge (known), or none (company, which carries `orgEvidence`). Any public A–B edges are attached as receipts for the first link.
 - A B may be another target (the user knows D2, and D2 is linked to D1). That's a valid path.
 - A company link is labelled "works at {org}" in the UI and is **never shown as a personal relationship**.
-- Boosters (D29): a B whose `orgEvidence.via` is `"import"` came from A's LinkedIn connections (#31) and makes a company path the same way; its receipt reads "your LinkedIn connections", never a public source. A B–D edge with `evidenceVia: "screenshot"` (#30) makes a direct path whose B → D link reads "mutual connection (your screenshot)". "Know anyone at {org}?" (#29) adds a B only with public org evidence (a LinkedIn title whose name and org match, or a snippet sentence passing `orgEvidenceOk`).
+- Boosters (D29): a B whose `orgEvidence.via` is `"import"` came from A's LinkedIn connections (#31) and makes a company path the same way; its receipt reads "your LinkedIn connections", never a public source. Only rows with a company can do this: the post-Dec-20-2026 export has no Company column, and such rows only glow orbit people on an exact full-name match (04 § connections). A B–D edge with `evidenceVia: "screenshot"` (#30) makes a direct path whose B → D link reads "mutual connection (your screenshot)". "Know anyone at {org}?" (#29) adds a B only with public org evidence (a LinkedIn title whose name and org match, or a snippet sentence passing `orgEvidenceOk`).
 - Two-hop paths are cut (D21).
 
 ---

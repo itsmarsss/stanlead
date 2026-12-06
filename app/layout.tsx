@@ -1,13 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { Baloo_2, Inter, Nunito } from "next/font/google";
+import { Archivo, Inter, Instrument_Serif } from "next/font/google";
 import "./globals.css";
 
 // Self-hosted at build time by next/font: no request to Google from the browser.
 const body = Inter({ subsets: ["latin"], variable: "--font-body", display: "swap" });
-// The rounded face for the guide's speech bubbles, name plates and quick replies (D34).
-const round = Nunito({ subsets: ["latin"], weight: ["700", "800", "900"], variable: "--font-round", display: "swap" });
-// The display face for the shout word, the name tag and the choices.
-const shout = Baloo_2({ subsets: ["latin"], weight: ["700", "800"], variable: "--font-shout", display: "swap" });
+// Headlines and questions: Archivo, condensed through its width axis (D34).
+const display = Archivo({ subsets: ["latin"], axes: ["wdth"], variable: "--font-display-face", display: "swap" });
+// The stressed words in a question and the step numbers: a serif italic.
+const serif = Instrument_Serif({ subsets: ["latin"], weight: "400", style: ["normal", "italic"], variable: "--font-serif-face", display: "swap" });
 
 const DESCRIPTION = "Say a goal. Bridge finds who can say yes, shows who you know near them, and writes the warm intro.";
 
@@ -20,12 +20,12 @@ export const metadata: Metadata = {
   formatDetection: { telephone: false, email: false, address: false },
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#FFD23F", colorScheme: "light" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#F3EFE8", colorScheme: "light" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${body.variable} ${round.variable} ${shout.variable}`}>
-      <body className="min-h-screen antialiased"><div aria-hidden className="page-ht" />{children}</body>
+    <html lang="en" className={`${body.variable} ${display.variable} ${serif.variable}`}>
+      <body className="min-h-screen antialiased">{children}</body>
     </html>
   );
 }

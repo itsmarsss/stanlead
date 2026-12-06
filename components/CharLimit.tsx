@@ -10,7 +10,15 @@ type Field = HTMLInputElement | HTMLTextAreaElement;
 
 export function useCharLimit(max: number, value: string, setValue: (v: string) => void) {
   const [tick, setTick] = useState(0);
+  const [hot, setHot] = useState(false);
   const reject = () => setTick(t => t + 1);
+  // The field itself turns red for a moment on a rejected insert, as well as the counter.
+  useEffect(() => {
+    if (!tick) return;
+    setHot(true);
+    const t = setTimeout(() => setHot(false), 1400);
+    return () => clearTimeout(t);
+  }, [tick]);
 
   const onPaste = (e: React.ClipboardEvent<Field>) => {
     const el = e.currentTarget;
@@ -38,7 +46,14 @@ export function useCharLimit(max: number, value: string, setValue: (v: string) =
     requestAnimationFrame(() => el.setSelectionRange(r.caret, r.caret));
   };
 
-  return { inputProps: { maxLength: max, onPaste, onBeforeInput }, counter: <CharCounter length={value.length} max={max} tick={tick} /> };
+  const full = value.length >= max;
+  return {
+    inputProps: { maxLength: max, onPaste, onBeforeInput },
+    counter: <CharCounter length={value.length} max={max} tick={tick} />,
+    /** Classes for the field's area and text: red while an insert is refused, a red tint at the limit. */
+    areaClass: hot ? "bg-red-50" : full ? "bg-red-50/50" : "",
+    textClass: hot || full ? "text-red-700" : "",
+  };
 }
 
 export function CharCounter({ length, max, tick }: { length: number; max: number; tick: number }) {

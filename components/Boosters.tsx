@@ -9,9 +9,8 @@ import { firstName } from "@/lib/client/labels";
 import { VoiceButton } from "./VoiceButton";
 import { useCharLimit } from "./CharLimit";
 import { LIMITS } from "@/lib/client/limit";
-import { Transcript } from "./Dialogue";
-import { Bubble } from "./talk/TalkScene";
-import { Npc } from "./talk/Npc";
+import { Question, Transcript } from "./Dialogue";
+import { gsap, reducedMotion, useGSAP, EASE } from "./motion";
 
 type Msg = { ok: boolean; text: string } | null;
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -169,8 +168,8 @@ export function MutualsPaste({ targetName, onSubmit }: { targetName: string; onS
 
 // #29: "Know anyone at {org}? Type or say a name." The server only adds the person when a
 // search result shows they work there. onSubmit resolves to an error message, or null. Asked as
-// a small talk scene (D34): the guide asks, each name tried stays as a reply bubble (click one
-// to put it back in the field and try again), and the guide answers with the result.
+// one question (D34): a big line that changes with the result, each name tried as a quiet line
+// above it (click one to put it back in the field), and the answer field under it.
 export function KnowAnyone({ org, onSubmit }: { org: string; onSubmit: (name: string) => Promise<string | null> }) {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -189,10 +188,17 @@ export function KnowAnyone({ org, onSubmit }: { org: string; onSubmit: (name: st
   };
 
   const last = tries.at(-1);
-  const line = busy ? `Checking **${name.trim()}** at ${org}…`
-    : !last ? `Know anyone at **${org}?** Say or type a name. I check public results first.`
-    : last.ok ? `Got it! I added **${last.name}** and tapped them. Anyone else at ${org}?`
-    : `Hmm, I couldn't add **${last.name}.** ${last.text}`;
+  const line = busy ? `Checking **${name.trim()}**…`
+    : !last ? `Know anyone at **${org}?**`
+    : last.ok ? `Added **${last.name}.** Anyone else?`
+    : `Couldn't add **${last.name}.**`;
+  const sub = busy ? `At ${org}.` : !last ? "Say or type a name. We check public results first." : last.ok ? `Tapped them in the orbit.` : last.text;
+  const box = useRef<HTMLDivElement>(null);
+  const key = `${tries.length}:${busy}`;
+  useGSAP(() => {
+    if (!box.current || reducedMotion()) return;
+    gsap.fromTo(box.current.querySelectorAll("[data-w]"), { opacity: 0, y: "0.5em" }, { opacity: 1, y: 0, duration: 0.45, ease: EASE, stagger: 0.03, clearProps: "opacity,transform" });
+  }, { scope: box, dependencies: [key] });
 
   return (
     <div data-know-name className="flex flex-col gap-3">
@@ -202,17 +208,15 @@ export function KnowAnyone({ org, onSubmit }: { org: string; onSubmit: (name: st
           onJump: () => { setName(t.name); field.current?.focus(); },
         }))} />
       )}
-      <div className="flex items-start gap-2">
-        <Npc talking={false} emote={tries.length} className="mt-6 w-14 shrink-0" />
-        <div className="min-w-0 flex-1 [&_.talk-text]:!text-[17px] [&_.talk-bubble]:!px-5 [&_.talk-bubble]:!pb-5 [&_.talk-bubble]:!pt-6 [&_.talk-name]:!text-[14px]">
-          <Bubble speaker="Bridge" line={line} stepKey={`${tries.length}:${busy}`} lineId="know-name-line" />
-        </div>
+      <div ref={box} className="flex flex-col gap-1 [&_.flow-q]:!text-[30px]">
+        <Question text={line} id="know-name-line" small as="p" />
+        <p className="text-[15px] text-muted">{sub}</p>
       </div>
-      <form className="composer flex items-center gap-2 p-2" onSubmit={e => { e.preventDefault(); void submit(); }}>
+      <form className={`flow-field flex items-center gap-2 ${limit.areaClass}`} onSubmit={e => { e.preventDefault(); void submit(); }}>
         <VoiceButton size="sm" label="Hold to say a name" onInterim={setName} onFinal={t => { if (t) { setName(t); void submit(t); } }} />
         <label htmlFor="know-name" className="sr-only">A name at {org}</label>
         <input ref={field} id="know-name" value={name} onChange={e => setName(e.target.value)} placeholder="First and last name" {...limit.inputProps}
-          aria-describedby="know-name-line" className="min-w-0 flex-1 bg-transparent py-2 text-[16px] font-semibold outline-none focus-visible:outline-none placeholder:text-muted" />
+          aria-describedby="know-name-line" className={`flow-input min-w-0 flex-1 !text-[19px] ${limit.textClass}`} />
         <button type="submit" disabled={busy || name.trim().length < 3} className="btn btn-ink btn-sm shrink-0">
           {busy ? "Checking…" : "Check"}
         </button>

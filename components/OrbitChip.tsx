@@ -32,12 +32,12 @@ export const OrbitChip = forwardRef<HTMLButtonElement, Props>(function OrbitChip
   const known = state === "known";
   const suggested = state === "suggested";
   const tone = known
-    ? "border-ink bg-accent text-white shadow-[3px_4px_0_var(--ink)]"
+    ? "border-accent bg-accent text-white"
     : suggested
-      ? "border-accent bg-cream text-ink shadow-[0_0_0_4px_var(--butter),3px_4px_0_4px_var(--accent)]"
+      ? "border-accent bg-accent-soft text-ink"
       : ring === "org"
-        ? "border-ink/45 bg-cream text-ink/85 hover:text-ink"
-        : "border-ink bg-cream text-ink shadow-[2px_3px_0_var(--ink)]";
+        ? "border-line bg-surface text-ink/85 hover:text-ink"
+        : "border-ink bg-surface text-ink";
   const sub = suggested ? "We think you know them" : label;
   const status = known ? `, you know them ${closeness === 3 ? "well" : "a bit"}` : suggested ? ", we think you know them" : "";
   return (
@@ -47,12 +47,12 @@ export const OrbitChip = forwardRef<HTMLButtonElement, Props>(function OrbitChip
       onClick={onClick}
       data-person={person.id}
       aria-label={`${person.name}${label ? `, ${label}` : ""}${status}`}
-      className={`group flex h-11 ${wide ? "w-full" : "w-[168px]"} items-center gap-2 rounded-full border-[2.5px] pl-1 pr-3 text-left transition duration-200 hover:-translate-y-0.5 hover:-rotate-1 hover:border-ink active:scale-[.98] ${tone}`}
+      className={`group flex h-11 ${wide ? "w-full" : "w-[168px]"} items-center gap-2 rounded-full border-[1.5px] pl-1 pr-3 text-left transition duration-200 hover:-translate-y-0.5 hover:border-ink active:scale-[.98] ${tone}`}
     >
       {/* A known chip keeps its check: the tap is the information there, not the face. */}
       <Avatar name={person.name} photoUrl={person.photoUrl} showPhoto={!known}
-        className={`h-8 w-8 rounded-full border-2 border-ink text-[13px] font-bold ${known
-          ? "bg-white text-accent" : suggested ? "bg-accent-soft text-accent-strong" : "bg-paper text-ink"}`}>
+        className={`h-8 w-8 rounded-full text-[13px] font-bold ${known
+          ? "bg-white text-accent" : suggested ? "bg-white text-accent-strong" : "bg-soft text-ink"}`}>
         {known ? (
           <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="M3.5 8.5l3 3 6-7" strokeLinecap="round" strokeLinejoin="round" /></svg>
         ) : undefined}

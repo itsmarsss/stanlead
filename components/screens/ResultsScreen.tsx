@@ -12,8 +12,6 @@ import { CardPanel } from "../CardPanel";
 import { FallbackPlan } from "../FallbackPlan";
 import { useRef } from "react";
 import { TopBar } from "../Brand";
-import { Bubble } from "../talk/TalkScene";
-import { Npc } from "../talk/Npc";
 import { useStaggerIn } from "../motion";
 
 export type ResultsHandlers = {
@@ -40,7 +38,7 @@ export function ResultsScreen({ s, h, regen, cardError }: {
   const bName = b ? firstName(b.name) : undefined;
   const dName = firstName(d?.name);
   const list = useRef<HTMLOListElement>(null);
-  useStaggerIn(list, "li", [s.paths.length], { opacity: 0, y: 16 });
+  useStaggerIn(list, ":scope > li", [s.paths.length], { opacity: 0, y: 16 });
 
   return (
     <div className="min-h-dvh pb-16">
@@ -56,18 +54,13 @@ export function ResultsScreen({ s, h, regen, cardError }: {
         </main>
       ) : (
         <main className="page pt-6 lg:pt-8">
-          <div className="mb-6 flex flex-wrap items-end gap-x-6 gap-y-2">
-            <h2 className="font-display text-[28px] font-extrabold leading-tight">
-              Your best {s.paths.length === 1 ? "path" : `${s.paths.length} paths`}
-            </h2>
-            {/* The guide sums it up (D34). */}
-            <div className="flex min-w-0 max-w-[560px] flex-1 basis-[300px] items-start gap-1 [&_.talk-bubble]:!px-5 [&_.talk-bubble]:!pb-4 [&_.talk-bubble]:!pt-5 [&_.talk-name]:!text-[13px] [&_.talk-text]:!min-h-0 [&_.talk-text]:!text-[17px]">
-              <Npc talking={false} emote={s.paths.length} className="mt-3 w-11 shrink-0" />
-              <div className="min-w-0 flex-1">
-                <Bubble speaker="Bridge" lineId="results-line" stepKey={`${s.paths.length}:${path.id}`}
-                  line={b ? `Start with **${firstName(b.name)}.** I wrote what to say, and a Path Card they can vouch on.` : `You can reach **${dName}** directly. I wrote the opener.`} />
-              </div>
-            </div>
+          {/* A colour block sums it up (D34). */}
+          <div className="block-accent mb-8 flex flex-col gap-3 rounded-card px-6 py-7 sm:px-10 sm:py-9">
+            <h2 className="eyebrow !text-white/85">Your best {s.paths.length === 1 ? "path" : `${s.paths.length} paths`}</h2>
+            <p id="results-line" className="max-w-[24ch] font-display text-[38px] leading-[.98] sm:text-[56px]">
+              {b ? <>Start with <span className="font-serif font-normal italic">{firstName(b.name)}.</span></> : <>Reach <span className="font-serif font-normal italic">{dName}</span> directly.</>}
+            </p>
+            <p className="max-w-[56ch] text-[17px] text-white/90">{b ? "We wrote what to say, and a Path Card they can vouch on." : "We wrote the opener."}</p>
           </div>
           <div className="grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start">
           <section aria-label="Paths" className="min-w-0">

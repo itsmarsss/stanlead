@@ -13,8 +13,7 @@ import { TargetTabs } from "../TargetTabs";
 import { HonestyCounter } from "../HonestyCounter";
 import { ResearchFeed } from "../ResearchFeed";
 import { KnowPopover } from "../KnowPopover";
-import { Bubble } from "../talk/TalkScene";
-import { Npc } from "../talk/Npc";
+import { Question } from "../Dialogue";
 import { Boosters } from "../Boosters";
 import { TopBar } from "../Brand";
 import { gsap, reducedMotion, useCountUp, useGSAP, useStaggerIn, EASE } from "../motion";
@@ -125,7 +124,7 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
           <div className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <h2 className="font-display text-[24px] font-extrabold">Tap anyone you know</h2>
+            <h2 className="font-display text-[34px] leading-none">Tap anyone <span className="font-serif font-normal italic text-accent">you know</span></h2>
             {Object.values(s.suggested).length > 0 && (
               <span className="flex items-center gap-2 text-[14px] text-muted">
                 <span className="h-2.5 w-2.5 rounded-full bg-surface shadow-[0_0_0_2px_var(--accent-soft),0_0_6px_rgb(214_31_105/.5)]" aria-hidden />
@@ -151,18 +150,14 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
 
           {/* The action panel: sticky beside the orbit on desktop; a bottom bar on phones. */}
           <aside aria-label="Your taps" className="card-raised hidden flex-col gap-5 p-6 lg:sticky lg:top-[104px] lg:mt-[46px] lg:flex">
-            <h2 className="font-display text-[22px] font-extrabold">{taps ? <>You know <TapCount n={taps} /></> : "Who do you know?"}</h2>
-            {/* The guide keeps talking here (D34): one line that changes with what you've done. */}
-            <div className="-mt-2 flex items-start gap-1 [&_.talk-bubble]:!px-5 [&_.talk-bubble]:!pb-5 [&_.talk-bubble]:!pt-6 [&_.talk-name]:!text-[13px] [&_.talk-text]:!min-h-0 [&_.talk-text]:!text-[17px]">
-              <Npc talking={false} emote={taps} className="mt-5 w-12 shrink-0" />
-              <div className="min-w-0 flex-1">
-                <Bubble speaker="Bridge" lineId="orbit-line" stepKey={`${s.ranking}:${taps > 0}`}
-                  line={s.ranking ? "Ranking the **warmest paths…**" : taps ? "Nice. I'll find the **warmest path** through them." : "Tap anyone **you know** in the orbit."} />
-              </div>
+            <h2 className="eyebrow">{taps ? <>You know <TapCount n={taps} /></> : "Who do you know?"}</h2>
+            {/* One big line that changes with what you've done (D34). */}
+            <div className="-mt-2 [&_.flow-q]:!text-[30px]">
+              <Question as="p" id="orbit-line" text={s.ranking ? "Ranking the **warmest paths…**" : taps ? "Now find the **warmest path.**" : "Nobody **yet.**"} />
             </div>
             {s.ranking ? <PathSkeleton /> : <YouKnow s={s} knownIds={knownIds} open={open} />}
             {findButton("btn-lg w-full")}
-            <div className="border-t-[2.5px] border-dashed border-ink/30 pt-4">
+            <div className="border-t border-line pt-4">
               <HonestyCounter stats={s.stats} people={s.people} loadRejected={h.onLoadRejected} />
             </div>
           </aside>

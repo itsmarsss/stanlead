@@ -13,8 +13,7 @@ import { CopyButton, copyText } from "./MessagePanel";
 import { SourceChip } from "./SourceChip";
 import { VouchRecorder } from "./VouchRecorder";
 import { Logo } from "./Brand";
-import { TalkScene } from "./talk/TalkScene";
-import { DialogueNav, QuickReplies, StepDots, Transcript, useDialogueKeys } from "./Dialogue";
+import { DialogueNav, QuestionScene, QuickReplies, Transcript, useDialogueKeys } from "./Dialogue";
 import { dialogueReducer, parseVouch, startDialogue, transcript, type DialogueStep } from "@/lib/client/dialogue";
 
 const api = makeApi({ mock: false });
@@ -38,13 +37,13 @@ function cast(card: PublicCard) {
 
 export function PathCardView({ initial, token }: { initial: PublicCard; token?: string }) {
   const [card, setCard] = useState(initial);
-  // The bridge is asked in the guide's talk scene (D34), full screen.
+  // The bridge is asked as a question flow (D34), full screen.
   if (card.bridge && token) return <main className="min-h-dvh"><BridgeView card={card} token={token} onCard={setCard} /></main>;
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-[520px] flex-col gap-8 px-4 pb-36 pt-4 sm:px-6">
-      <header className="flex h-12 items-center justify-between border-b-[3px] border-ink pb-4 -mx-4 px-4 sm:-mx-6 sm:px-6 box-content">
+      <header className="flex h-12 items-center justify-between border-b border-line pb-4 -mx-4 px-4 sm:-mx-6 sm:px-6 box-content">
         <Logo />
-        <span className="font-display text-[15px] font-extrabold">Path Card</span>
+        <span className="eyebrow">Path Card</span>
       </header>
       <TargetView card={card} onCard={setCard} />
     </main>
@@ -219,21 +218,21 @@ function BridgeView({ card, token, onCard }: { card: PublicCard; token: string; 
   useDialogueKeys(() => move({ type: "back" }), () => { if (step.id === "level" && chosen?.voice) move({ type: "next" }); });
 
   const top = (
-    <header className="talk-top">
+    <header className="flow-top">
       <Logo />
-      <span className="rounded-full border-[3px] border-ink bg-cream px-3 py-0.5 font-display text-[15px] font-extrabold">Path Card</span>
+      <span className="eyebrow">Path Card</span>
     </header>
   );
   const context = (
     <div className="flex flex-col gap-4">
       {card.toB && (
-        <section className="talk-panel flex flex-col gap-2 p-4">
-          <h2 className="font-display text-[18px] font-extrabold">{aFirst}&apos;s ask</h2>
+        <section className="flex flex-col gap-2 border-t border-line pt-5">
+          <h2 className="eyebrow">{aFirst}&apos;s ask</h2>
           <Quote text={card.toB} />
         </section>
       )}
-      <section className="talk-panel flex flex-col gap-3 p-4">
-        <h2 className="font-display text-[18px] font-extrabold">How you&apos;re connected</h2>
+      <section className="flex flex-col gap-3 border-t border-line pt-5">
+        <h2 className="eyebrow">How you&apos;re connected</h2>
         <Chain card={card} me={b?.id} />
       </section>
     </div>
@@ -242,37 +241,35 @@ function BridgeView({ card, token, onCard }: { card: PublicCard; token: string; 
   if (!editing && card.vouch) {
     const forward = card.vouch.level === "intro" || card.vouch.level === "mention";
     return (
-      <TalkScene top={top} shout="THANKS!" lineId="vouch-line" stepKey="sent"
-        line={forward ? `Thanks! Now send **${dFirst}** this link.` : `Thanks. **${aFirst}** will see your answer.`}
+      <QuestionScene top={top} lineId="vouch-line" stepKey="sent" eyebrow="Sent" small
+        question={forward ? `Thanks. Now send **${dFirst}** this link.` : `Thanks. **${aFirst}** will see your answer.`}
         aside={context}>
         <Sent card={card} dName={d.name} dFirst={dFirst} aFirst={aFirst} targetUrl={targetUrl}
           onChange={() => { setEditing(true); setAudio(undefined); }} />
-      </TalkScene>
+      </QuestionScene>
     );
   }
 
-  const line = step.id === "level"
-    ? `**${a.name}** is asking you for an intro to **${d.name}**${d.org ? ` (${d.org})` : ""}. How would you like to help?`
-    : `Say **10 seconds** about ${aFirst}, for ${dFirst}. Or send it without one.`;
+  const line = step.id === "level" ? `How would you like to **help ${aFirst}?**` : `Say **10 seconds** about ${aFirst}.`;
+  const hint = step.id === "level"
+    ? `${a.name} is asking you for an intro to ${d.name}${d.org ? ` (${d.org})` : ""}.`
+    : `For ${dFirst}. Or send it without one.`;
   const items = transcript(VOUCH_STEPS, s).map(t => ({ key: t.id, question: "How you'll help", answer: chosen?.label ?? "", onJump: () => move({ type: "jump", index: t.index }) }));
 
   return (
     <div ref={root} className="contents">
-      <TalkScene top={top} shout={step.id === "level" ? "VOUCH?" : "SAY HI!"} line={line} stepKey={`${step.id}:${s.dir}`} dir={s.dir} lineId="vouch-line"
-        transcript={
-          <div className="flex flex-col gap-3">
-            <StepDots index={s.index} total={chosen && !chosen.voice ? 1 : 2} furthest={Math.min(s.furthest, chosen && !chosen.voice ? 0 : 1)}
-              labels={["How you'll help", "Voice note"]} onJump={i => move({ type: "jump", index: i })} />
-            <Transcript items={items} />
-          </div>
-        }
+      <QuestionScene top={top} question={line} hint={hint} eyebrow={step.id === "level" ? "Your answer" : "Voice note"} number={s.index + 1}
+        stepKey={`${step.id}:${s.dir}`} dir={s.dir} lineId="vouch-line" small
+        progress={{ index: s.index, total: chosen && !chosen.voice ? 1 : 2, furthest: Math.min(s.furthest, chosen && !chosen.voice ? 0 : 1),
+          labels: ["How you'll help", "Voice note"], onJump: i => move({ type: "jump", index: i }) }}
+        transcript={<Transcript items={items} />}
         footer={
-          <>
-            {(s.error || error) && <p role="alert" className="talk-panel px-4 py-2.5 text-[15px] font-extrabold text-warn">{error ? `Couldn't send: ${error}` : s.error}</p>}
-            <DialogueNav canBack={s.index > 0} onBack={() => move({ type: "back" })} onPrimary={primary} busy={sending} hint={false}
+          <div className="flex flex-col gap-4">
+            {(s.error || error) && <p role="alert" className="text-[15px] font-semibold text-warn">{error ? `Couldn't send: ${error}` : s.error}</p>}
+            <DialogueNav canBack={s.index > 0} onBack={() => move({ type: "back" })} onPrimary={primary} busy={sending}
               primary={sending ? "Sending…" : step.id === "voice" ? (audio ? `Send ${chosen?.label} + voice note` : `Send ${chosen?.label}, no voice note`)
-                : chosen && !chosen.voice ? `Send “${chosen.label}”` : "Next"} />
-          </>
+                : chosen && !chosen.voice ? `Send “${chosen.label}”` : "OK"} />
+          </div>
         }
         aside={context}>
         {step.id === "level" ? (
@@ -280,20 +277,20 @@ function BridgeView({ card, token, onCard }: { card: PublicCard; token: string; 
             <QuickReplies stepKey={`level:${s.dir}`} label="How would you like to help?" role="radiogroup" options={LEVELS.map(l => ({
               key: l.id, label: l.label, sub: l.sub, pressed: l.id === level, onPick: () => pick(l.id),
             }))} />
-            <label className="composer flex items-center gap-2 px-4 py-2">
+            <label className="flow-field flex max-w-[520px] items-center gap-2">
               <span className="sr-only">Or answer in words</span>
               <input value={typed} onChange={e => { setTyped(e.target.value); if (s.error) dispatch({ type: "error" }); }}
                 onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); primary(); } }}
                 aria-describedby="vouch-line" maxLength={200} placeholder={`Or type it: "happy to introduce them"`}
-                className="min-w-0 flex-1 bg-transparent py-1.5 text-[17px] font-semibold outline-none focus-visible:outline-none placeholder:text-muted" />
+                className="flow-input min-w-0 flex-1 !text-[20px]" />
             </label>
           </div>
         ) : (
-          <div data-answer tabIndex={-1} className="talk-panel p-4 outline-none">
+          <div data-answer tabIndex={-1} className="card-raised max-w-[560px] p-5 outline-none">
             <VouchRecorder prompt={`Say 10 seconds about ${aFirst}, for ${dFirst}.`} onChange={setAudio} />
           </div>
         )}
-      </TalkScene>
+      </QuestionScene>
     </div>
   );
 }

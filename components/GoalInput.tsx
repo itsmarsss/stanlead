@@ -1,21 +1,20 @@
 "use client";
-// The input screen's form (06 § Screens → Input, D34) as a dialogue: Bridge's guide asks for
-// the goal, then the name, a line about you and your links, one at a time. Each answer becomes
-// a reply bubble in the transcript; clicking one goes back to edit it, and nothing typed is lost
+// The input screen's form (06 § Screens → Input, D34) as a question flow: the goal, then the
+// name, a line about you and your links, one big question at a time. Earlier answers stay as
+// quiet lines above the question; clicking one goes back to edit it, and nothing typed is lost
 // going back and forth. The goal keeps its typing suggestion, autocomplete and character limit.
 // The profile is remembered in localStorage (every access wrapped: it throws in some private
 // modes); a returning user can submit straight from the goal step.
 import { useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import type { Profile } from "@/lib/types";
 import { VoiceButton } from "./VoiceButton";
-import { ExamplePills, TypingDots, useTypingSuggestion } from "./Examples";
+import { ExamplePills, useTypingSuggestion } from "./Examples";
 import { reducedMotion } from "./motion";
 import { useCharLimit } from "./CharLimit";
-import { suggestGoal } from "@/lib/client/suggest";
+import { goalGhost, suggestGoal } from "@/lib/client/suggest";
 import { LIMITS } from "@/lib/client/limit";
 import { dialogueReducer, firstInvalid, INPUT_STEPS, linkList, restAnswered, startDialogue, transcript } from "@/lib/client/dialogue";
-import { DialogueNav, QuickReplies, StepDots, Transcript, useDialogueKeys } from "./Dialogue";
-import { TalkScene } from "./talk/TalkScene";
+import { DialogueNav, QuestionScene, QuickReplies, Transcript, useDialogueKeys } from "./Dialogue";
 
 export { EXAMPLE_GOALS } from "./Examples";
 
@@ -36,21 +35,21 @@ export function saveProfile(p: Profile) {
 
 const reduce = dialogueReducer(INPUT_STEPS);
 
-// What the guide says at each step, and the short label for the transcript and step dots.
-const COPY: Record<string, { line: string; short: string; hint: string; shout: string }> = {
-  goal: { line: "Hi, I'm Bridge. **Who do you want to reach,** and what for?", short: "Your goal",
-    hint: "A business, an organisation or a person. Say it or type it.", shout: "HELLO!" },
-  name: { line: "Love it. **What's your name?** I'll sign your messages with it.", short: "Your name", hint: "First and last name.", shout: "NICE!" },
-  about: { line: "Tell me **about you, in one line.**", short: "About you", hint: "Optional. It helps me write like you.", shout: "AND YOU?" },
-  links: { line: "Last one. **Any links** I should read?", short: "Your links",
-    hint: "Optional, one per line. So we can write in your voice and spot people you've worked with.", shout: "LINKS?" },
+// Each step's question, and the short label for the earlier-answer lines and the progress bar.
+const COPY: Record<string, { line: string; short: string; hint: string }> = {
+  goal: { line: "**Who** do you want to reach, and what for?", short: "Your goal",
+    hint: "A business, an organisation or a person. Say it or type it." },
+  name: { line: "What's your **name?**", short: "Your name", hint: "It signs your messages." },
+  about: { line: "You, in **one line.**", short: "About you", hint: "Optional. It helps us write like you." },
+  links: { line: "Any **links** we should read?", short: "Your links",
+    hint: "Optional, one per line. So we can write in your voice and spot people you've worked with." },
 };
 
 export function GoalInput({ onSubmit, initial, busy, top }: {
   onSubmit: (profile: Profile, goal: string) => void;
   initial?: { profile?: Profile; goal?: string };
   busy?: boolean;
-  top?: ReactNode;                                   // the scene's top bar (logo, mock badge)
+  top?: ReactNode;                                   // the top bar (logo, mock badge)
 }) {
   const [s, dispatch] = useReducer(reduce, undefined, () => startDialogue(INPUT_STEPS, {
     goal: initial?.goal ?? "",
@@ -70,10 +69,9 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
   const moved = useRef(false);
 
   // The suggestion runs only while the goal field is empty, unfocused and the mic is idle.
-  const sug = useTypingSuggestion(step.id === "goal" && !goal && !focused && !listening);
-  const shown = sug.phase === "hold" ? sug.goal : sug.phase === "dots" ? "" : sug.text;
-  // Focused: freeze the example in full, so Tab accepts exactly what is shown.
-  const ghost = goal ? "" : focused ? (shown ? sug.goal : "") : shown;
+  const sugActive = step.id === "goal" && !goal && !focused && !listening;
+  const sug = useTypingSuggestion(sugActive);
+  const { ghost, caret } = goalGhost({ goal, focused, active: sugActive, phase: sug.phase, text: sug.text, example: sug.goal });
 
   const stopTyping = () => { if (typer.current) { clearInterval(typer.current); typer.current = null; } };
   useEffect(() => stopTyping, []);
@@ -169,28 +167,27 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
   const stepKey = `${step.id}:${s.index}`;
   const lineId = `guide-${step.id}`;
 
+  // A hint shows by tinting the field and colouring its text, never in a box of its own.
+  const hinting = focused && (ghost || completion);
+  const area = (limit: { areaClass: string }, extra = "") => `flow-field ${limit.areaClass || extra}`;
+
   return (
     <form ref={stage} onSubmit={e => { e.preventDefault(); primary(); }} noValidate>
-      <TalkScene shout={COPY[step.id].shout} line={COPY[step.id].line} stepKey={stepKey} dir={s.dir} lineId={lineId} top={top}
-        transcript={
-          <div className="flex flex-col gap-3">
-            <StepDots index={s.index} total={INPUT_STEPS.length} furthest={s.furthest} labels={INPUT_STEPS.map(st => COPY[st.id].short)}
-              onJump={i => move({ type: "jump", index: i })} />
-            <Transcript items={items} />
-          </div>
-        }
+      <QuestionScene question={COPY[step.id].line} eyebrow={COPY[step.id].short} number={s.index + 1} hint={COPY[step.id].hint}
+        stepKey={stepKey} dir={s.dir} lineId={lineId} top={top}
+        progress={{ index: s.index, total: INPUT_STEPS.length, furthest: s.furthest, labels: INPUT_STEPS.map(st => COPY[st.id].short), onJump: i => move({ type: "jump", index: i }) }}
+        transcript={<Transcript items={items} />}
         footer={
-          <>
-            {s.error && <p role="alert" className="talk-panel px-4 py-2.5 text-[15px] font-extrabold text-warn">{s.error}</p>}
+          <div className="flex flex-col gap-5">
+            {s.error && <p role="alert" className="text-[16px] font-semibold text-warn">{s.error}</p>}
             <DialogueNav canBack={s.index > 0} onBack={back} onPrimary={primary} busy={busy}
-              primary={canSubmit ? "Find who can say yes" : "Next"}
-              secondary={canSubmit && !last ? <button type="button" onClick={() => move({ type: "next" })} className="btn btn-ghost btn-sm">Next step</button> : undefined} />
+              primary={canSubmit ? "Find who can say yes" : "OK"}
+              secondary={canSubmit && !last ? <button type="button" onClick={() => move({ type: "next" })} className="btn btn-ghost btn-sm">Next question</button> : undefined} />
             <Transcript items={ahead} label="Answers further on" />
-          </>
+          </div>
         }>
-        <p className="-mb-2 px-1 text-[15px] font-bold">{COPY[step.id].hint}</p>
         {step.id === "goal" && (
-          <div className="composer flex items-start gap-3 p-3 sm:gap-4 sm:p-4">
+          <div className={`${area(goalLimit, hinting ? "bg-accent-soft/70" : "")} flex items-start gap-3 sm:gap-4`}>
             <VoiceButton
               size="lg"
               label="Hold to say your goal"
@@ -200,21 +197,22 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
             />
             <label className="flex min-w-0 flex-1 flex-col gap-1">
               <span className="flex items-baseline justify-between gap-3">
-                <span className="label">{voice ? "Hold the mic, or type your goal" : "Your goal"}</span>
+                <span className="sr-only">{voice ? "Hold the mic, or type your goal" : "Your goal"}</span>
+                <span aria-hidden className="eyebrow">{voice ? "Hold the mic, or type" : "Type it"}</span>
                 {goalLimit.counter}
               </span>
               <span className="relative grid grid-cols-[minmax(0,1fr)]">
                 {/* The mirror sizes the field (it grows with the text) and draws the completion. */}
-                <span aria-hidden className="pointer-events-none min-h-[58px] whitespace-pre-wrap py-1 [overflow-wrap:anywhere] text-[18px] leading-snug [grid-area:1/1]">
-                  <span className="text-transparent">{goal}</span>
-                  {completion ? <span className="text-muted">{completion}</span> : "\u200b"}
+                <span aria-hidden className="flow-input pointer-events-none min-h-[1.3em] whitespace-pre-wrap [overflow-wrap:anywhere] [grid-area:1/1]">
+                  <span className="text-transparent">{goal || (ghost || caret ? sug.goal : "")}</span>
+                  {completion ? <span className="text-accent/70">{completion}</span> : "\u200b"}
                 </span>
                 <textarea
                   ref={field}
                   data-answer
                   name="goal"
                   value={goal}
-                  rows={2}
+                  rows={1}
                   {...goalLimit.inputProps}
                   aria-describedby={[lineId, completion ? "goal-hint" : ""].filter(Boolean).join(" ")}
                   placeholder="What do you want this year?"
@@ -232,16 +230,11 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
                     if (completion && e.key === "Escape") { e.preventDefault(); setDismissed(goal); return; }
                     onEnter(e);
                   }}
-                  className={`h-full w-full resize-none overflow-hidden bg-transparent py-1 text-[18px] font-semibold leading-snug outline-none [overflow-wrap:anywhere] focus-visible:outline-none [grid-area:1/1] placeholder:text-muted ${!goal && (ghost || sug.phase === "dots") ? "placeholder:text-transparent" : ""}`}
+                  className={`flow-input h-full resize-none overflow-hidden [overflow-wrap:anywhere] [grid-area:1/1] ${goalLimit.textClass} ${ghost || caret ? "placeholder:text-transparent" : ""}`}
                 />
                 {!goal && (
-                  <span aria-hidden className="pointer-events-none absolute inset-0 py-1 text-[18px] font-semibold leading-snug text-muted">
-                    {!focused && sug.phase === "dots" && !ghost
-                      ? <TypingDots />
-                      : ghost
-                        ? <>{ghost}{!focused && sug.phase !== "hold" && <span className="caret" />}
-                            {focused && <kbd className="kbd ml-2 translate-y-[-1px]">Tab</kbd>}</>
-                        : null}
+                  <span aria-hidden className={`flow-input pointer-events-none absolute inset-0 transition-colors duration-200 ${focused && ghost ? "text-accent/70" : "text-muted"}`}>
+                    {ghost}{caret && <span className="caret" />}
                   </span>
                 )}
               </span>
@@ -253,38 +246,36 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
         {step.id === "goal" && <ExamplePills onPick={typeGoal} />}
 
         {step.id === "name" && (
-          <label className="composer flex flex-col gap-1 px-4 py-3 sm:px-5">
-            <span className="flex items-baseline justify-between gap-3"><span className="label">Your name</span>{nameLimit.counter}</span>
+          <label className={`${area(nameLimit)} flex flex-col gap-1`}>
+            <span className="flex items-baseline justify-between gap-3"><span className="sr-only">Your name</span>{nameLimit.counter}</span>
             <input data-answer name="name" value={name} {...nameLimit.inputProps} onChange={e => set("name")(e.target.value)} onKeyDown={onEnter}
-              autoComplete="name" aria-describedby={lineId} placeholder="Kay Brooks"
-              className="w-full bg-transparent text-[19px] font-semibold outline-none focus-visible:outline-none placeholder:text-muted" />
+              autoComplete="name" aria-describedby={lineId} placeholder="Kay Brooks" className={`flow-input ${nameLimit.textClass}`} />
           </label>
         )}
 
         {step.id === "about" && (
-          <label className="composer flex flex-col gap-1 px-4 py-3 sm:px-5">
-            <span className="flex items-baseline justify-between gap-3"><span className="label">About you, in one line</span>{aboutLimit.counter}</span>
+          <label className={`${area(aboutLimit)} flex flex-col gap-1`}>
+            <span className="flex items-baseline justify-between gap-3"><span className="sr-only">About you, in one line</span>{aboutLimit.counter}</span>
             <input data-answer name="about" value={about} {...aboutLimit.inputProps} onChange={e => set("about")(e.target.value)} onKeyDown={onEnter}
-              aria-describedby={lineId} placeholder="Beauty creator, 40k on YouTube"
-              className="w-full bg-transparent text-[19px] font-semibold outline-none focus-visible:outline-none placeholder:text-muted" />
+              aria-describedby={lineId} placeholder="Beauty creator, 40k on YouTube" className={`flow-input ${aboutLimit.textClass}`} />
           </label>
         )}
 
         {step.id === "links" && (
-          <label className="composer flex flex-col gap-1 px-4 py-3 sm:px-5">
-            <span className="label">Your links, one per line</span>
+          <label className="flow-field flex flex-col gap-1">
+            <span className="sr-only">Your links, one per line</span>
             <textarea data-answer id="profile-links" name="links" value={links} rows={3} onChange={e => set("links")(e.target.value)} onKeyDown={onEnter}
               aria-describedby={lineId} placeholder={"https://your-site.example\nhttps://stan.store/you"}
-              className="w-full resize-none bg-transparent font-mono text-[15px] outline-none focus-visible:outline-none placeholder:text-muted" />
+              className="flow-input resize-none font-mono !text-[18px]" />
           </label>
         )}
 
         {step.optional && (
-          <QuickReplies stepKey={stepKey} label="Quick replies" numbered={false} options={[
-            { key: "skip", label: step.id === "links" ? "No links, skip" : "Skip this", onPick: () => { if (canSubmit && last) submitSkipping(); else move({ type: "skip" }); } },
+          <QuickReplies stepKey={stepKey} label="Choices" numbered={false} small options={[
+            { key: "skip", label: step.id === "links" ? "No links, skip" : "Skip this one", onPick: () => { if (canSubmit && last) submitSkipping(); else move({ type: "skip" }); } },
           ]} />
         )}
-      </TalkScene>
+      </QuestionScene>
     </form>
   );
 

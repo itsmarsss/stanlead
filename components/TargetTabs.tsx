@@ -32,13 +32,13 @@ export function TargetTabs({ targets, focusD, knowsByD, onFocus }: {
               if (e.key === "ArrowRight") { e.preventDefault(); move(i + 1); }
               if (e.key === "ArrowLeft") { e.preventDefault(); move(i - 1); }
             }}
-            className={`relative flex w-[260px] shrink-0 items-center lg:w-auto gap-3 rounded-card border-[2.5px] border-ink p-3 text-left transition duration-200 ${on
-              ? "bg-cream shadow-[4px_5px_0_var(--ink)] -translate-y-0.5" : "bg-cream/70 hover:-translate-y-0.5 hover:bg-cream"}`}>
+            className={`relative flex w-[260px] shrink-0 items-center lg:w-auto gap-3 rounded-card border p-3 text-left transition duration-200 ${on
+              ? "border-ink bg-surface shadow-[inset_0_-4px_0_var(--accent)]" : "border-line bg-surface/60 hover:-translate-y-0.5 hover:border-ink hover:bg-surface"}`}>
             <Avatar name={t.person.name} photoUrl={t.person.photoUrl}
-              className={`h-11 w-11 rounded-full border-2 border-ink text-[15px] font-bold ${on ? "bg-accent text-white" : "bg-paper text-ink"}`} />
+              className={`h-11 w-11 rounded-full text-[15px] font-bold ${on ? "bg-accent text-white" : "bg-ink text-white"}`} />
             <span className="flex min-w-0 flex-1 flex-col leading-tight">
               <span className="flex items-center gap-1.5">
-                <span className="truncate font-display text-[17px] font-extrabold">{t.person.name}</span>
+                <span className="truncate font-display text-[19px]">{t.person.name}</span>
                 {t.named && <span className="rounded px-1.5 text-[12px] font-medium text-muted ring-1 ring-line">named</span>}
               </span>
               <span className="truncate text-[14px] text-muted">

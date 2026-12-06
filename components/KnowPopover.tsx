@@ -1,7 +1,7 @@
 "use client";
-// Tap a chip → "do you know them?" (06 § Components → KnowPopover, D34) as a two-step
-// dialogue: Bridge asks "Do you know {first}?" (Know well / Know a bit as quick replies, keys
-// 1 / 2, or typed in words), then "How do you know them?" for the optional voice or text note.
+// Tap a chip → "do you know them?" (06 § Components → KnowPopover, D34) as a two-question
+// flow: "Do you know {first}?" (Know well / Know a bit as choices, keys 1 / 2, or typed in
+// words), then "How do you know them?" for the optional voice or text note.
 // The answer is saved as soon as it's picked; Back and the transcript bubble go back to change
 // it without losing the note. The evidence stays as receipts. Esc closes; an unsaved note is
 // saved on close.
@@ -12,8 +12,7 @@ import { firstName } from "@/lib/client/labels";
 import { dialogueReducer, parseCloseness, startDialogue, transcript, type DialogueStep } from "@/lib/client/dialogue";
 import { SourceChip } from "./SourceChip";
 import { VoiceButton } from "./VoiceButton";
-import { DialogueNav, QuickReplies, StepDots, Transcript, useDialogueKeys } from "./Dialogue";
-import { TalkScene } from "./talk/TalkScene";
+import { DialogueNav, QuestionScene, QuickReplies, Transcript, useDialogueKeys } from "./Dialogue";
 
 export type KnowPopoverProps = {
   person: Person;
@@ -140,53 +139,48 @@ export function KnowPopover(p: KnowPopoverProps) {
     key: t.id, question: `Do you know ${first}?`, answer: levelLabel(s.values.know), onJump: () => move({ type: "jump", index: t.index }),
   }));
   const stepKey = `${step.id}:${s.dir}`;
-  const line = step.id === "know"
-    ? `${suggested ? `We think you know **${first}.** ` : ""}Do you know **${first}?**`
-    : `${chosen === "3" ? "Great." : "Good to know."} **How do you know ${first}?** A line helps me write the intro.`;
+  const line = step.id === "know" ? `Do you know **${first}?**` : `How do you know **${first}?**`;
+  const hint = step.id === "know" ? (suggested ? `We think you know ${first}.` : undefined) : "Optional. A line helps us write the intro.";
 
   return (
     <div ref={dialog} onKeyDown={trap} className="contents">
-      <TalkScene overlay label={`Do you know ${person.name}?`} shout={step.id === "know" ? "KNOW THEM?" : "HOW?"} line={line}
-        stepKey={stepKey} dir={s.dir} lineId="know-line"
+      <QuestionScene overlay label={`Do you know ${person.name}?`} question={line} hint={hint} eyebrow={step.id === "know" ? "Know them?" : "Your note"} number={s.index + 1}
+        stepKey={stepKey} dir={s.dir} lineId="know-line" small
+        progress={{ index: s.index, total: STEPS.length, furthest: s.furthest, labels: ["Do you know them?", "Voice note"], onJump: i => move({ type: "jump", index: i }) }}
         top={
-          <header className="talk-top">
-            <div className="talk-card flex min-w-0 items-center gap-3 py-2 pl-2 pr-4">
-              <span aria-hidden className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-[3px] border-ink text-lg font-black ${know ? "bg-accent text-white" : "bg-paper text-ink"}`}>
+          <header className="flow-top">
+            <div className="flex min-w-0 items-center gap-3">
+              <span aria-hidden className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[16px] font-bold ${know ? "bg-accent text-white" : "bg-ink text-white"}`}>
                 {initials(person.name)}
               </span>
               <div className="min-w-0">
-                <h2 id="know-title" className="truncate font-display text-[20px] font-extrabold leading-tight">{person.name}</h2>
-                <p className="max-w-[46vw] truncate text-[14px] font-semibold text-muted sm:max-w-[360px]">{[person.headline, person.org].filter(Boolean).join(" · ") || person.handles[0] || ""}</p>
+                <h2 id="know-title" className="truncate font-display text-[22px] leading-tight">{person.name}</h2>
+                <p className="max-w-[52vw] truncate text-[14px] text-muted sm:max-w-[420px]">{[person.headline, person.org].filter(Boolean).join(" · ") || person.handles[0] || ""}</p>
               </div>
             </div>
-            <button type="button" onClick={close} aria-label="Close" aria-keyshortcuts="Escape" className="qr qr-plain !min-h-[40px] shrink-0 !text-[15px]">
+            <button type="button" onClick={close} aria-label="Close" aria-keyshortcuts="Escape" className="btn btn-outline btn-sm shrink-0">
               ✕ <span className="hidden sm:inline">Close</span>
             </button>
           </header>
         }
-        transcript={
-          <div className="flex flex-col gap-3">
-            <StepDots index={s.index} total={STEPS.length} furthest={s.furthest} labels={["Do you know them?", "Voice note"]} onJump={i => move({ type: "jump", index: i })} />
-            <Transcript items={items} />
-          </div>
-        }
+        transcript={<Transcript items={items} />}
         footer={
-          <>
-            {s.error && <p role="alert" className="talk-panel px-4 py-2 text-[14px] font-extrabold text-warn">{s.error}</p>}
-            <DialogueNav canBack={s.index > 0} onBack={() => move({ type: "back" })} onPrimary={primary} hint={false}
-              primary={step.id === "know" ? "Next" : dirty || (note.trim() && !know?.voiceNote) ? "Save note" : "Done"} />
-          </>
+          <div className="flex flex-col gap-4">
+            {s.error && <p role="alert" className="text-[15px] font-semibold text-warn">{s.error}</p>}
+            <DialogueNav canBack={s.index > 0} onBack={() => move({ type: "back" })} onPrimary={primary}
+              primary={step.id === "know" ? "OK" : dirty || (note.trim() && !know?.voiceNote) ? "Save note" : "Done"} />
+          </div>
         }
         aside={
           <>
             {(p.evidence.length > 0 || p.orgEvidence || (step.id === "know" && suggested && p.suggestion?.edge)) && (
-              <div className="talk-panel p-4">
+              <div className="flex flex-col gap-3 border-t border-line pt-5">
                 {step.id === "know" && suggested && p.suggestion?.edge && (
-                  <p className="mb-3 flex flex-wrap items-center gap-2 text-[14px] font-bold">Why we think so: <SourceChip edge={p.suggestion.edge} size="sm" /></p>
+                  <p className="flex flex-wrap items-center gap-2 text-[14px] font-semibold">Why we think so: <SourceChip edge={p.suggestion.edge} size="sm" /></p>
                 )}
                 {(p.evidence.length > 0 || p.orgEvidence) && (
                   <>
-                    <p className="mb-2 text-[15px] font-extrabold">{p.isTarget ? "Why them" : "Sources"}</p>
+                    <p className="eyebrow">{p.isTarget ? "Why them" : "Sources"}</p>
                     <ul className="flex flex-wrap gap-1.5">
                       {p.evidence.map(e => <li key={e.id} className="max-w-full"><SourceChip edge={e} size="sm" /></li>)}
                       {p.orgEvidence && <li className="max-w-full"><SourceChip orgEvidence={p.orgEvidence} org={person.org} size="sm" /></li>}
@@ -197,9 +191,9 @@ export function KnowPopover(p: KnowPopoverProps) {
             )}
             {(know || (suggested && !know)) && (
               <div className="flex gap-2">
-                {know && <button type="button" onClick={() => { p.onRemove(); p.onClose(); }} className="qr qr-plain !min-h-[40px] !text-[15px]">Remove</button>}
+                {know && <button type="button" onClick={() => { p.onRemove(); p.onClose(); }} className="btn btn-ghost btn-sm -ml-3">Remove</button>}
                 {suggested && !know && (
-                  <button type="button" onClick={() => { p.onDismiss(); p.onClose(); }} className="qr qr-plain !min-h-[40px] !text-[15px]">Not someone I know</button>
+                  <button type="button" onClick={() => { p.onDismiss(); p.onClose(); }} className="btn btn-ghost btn-sm -ml-3">Not someone I know</button>
                 )}
               </div>
             )}
@@ -210,21 +204,21 @@ export function KnowPopover(p: KnowPopoverProps) {
             <QuickReplies stepKey={stepKey} label={`Do you know ${first}?`} role="radiogroup" options={LEVELS.map(l => ({
               key: l.key, label: l.label, pressed: chosen === String(l.closeness), onPick: () => pick(l.closeness),
             }))} />
-            <label className="composer flex items-center gap-2 px-4 py-2">
+            <label className="flow-field flex max-w-[520px] items-center gap-2">
               <span className="sr-only">Or answer in words</span>
               <input value={typed} onChange={e => { setTyped(e.target.value); if (s.error) dispatch({ type: "error" }); }}
                 onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); primary(); } }}
                 aria-describedby="know-line" maxLength={200} placeholder={`Or type it: "we worked together"`}
-                className="min-w-0 flex-1 bg-transparent py-1.5 text-[17px] font-semibold outline-none focus-visible:outline-none placeholder:text-muted" />
+                className="flow-input min-w-0 flex-1 !text-[20px]" />
             </label>
           </div>
         ) : (
           <div className="flex flex-col gap-2">
-            <label htmlFor="voice-note" className="flex items-center justify-between px-1 text-[15px] font-extrabold">
-              <span>Voice note <span className="font-semibold">(optional)</span></span>
-              {listening && <span className="shimmer text-sm font-extrabold text-accent-strong">Listening…</span>}
+            <label htmlFor="voice-note" className="flex items-center justify-between">
+              <span className="eyebrow">Voice note (optional)</span>
+              {listening && <span className="shimmer text-sm font-semibold text-accent">Listening…</span>}
             </label>
-            <div className="composer flex items-start gap-2 p-2.5">
+            <div className="flow-field flex items-start gap-3">
               <VoiceButton size="sm" label="Hold to record a voice note" onAvailable={setVoice}
                 onInterim={t => { setListening(true); dispatch({ type: "set", id: "note", value: t }); }}
                 onFinal={t => { setListening(false); if (t) dispatch({ type: "set", id: "note", value: t }); }} />
@@ -232,11 +226,11 @@ export function KnowPopover(p: KnowPopoverProps) {
                 onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); primary(); } }}
                 aria-describedby="know-line" maxLength={500}
                 placeholder={voice ? `Hold the mic: how you know ${first}` : `How you know ${first}, last time you talked`}
-                className="min-h-[64px] flex-1 resize-y bg-transparent px-1 py-1.5 text-[16px] font-semibold outline-none focus-visible:outline-none placeholder:text-muted" />
+                className="flow-input min-h-[64px] flex-1 resize-y !text-[20px]" />
             </div>
           </div>
         )}
-      </TalkScene>
+      </QuestionScene>
     </div>
   );
 }
