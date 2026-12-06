@@ -22,3 +22,21 @@ describe("fit prompt: outdated sources (D47)", () => {
     expect(applyOutdated({ fit: 0.2, reason: "source from 2019", outdated: "source from 2019" })).toEqual({ fit: 0.2, reason: "source from 2019", outdated: "source from 2019" });
   });
 });
+
+describe("fit prompt: preferences are soft (D44 follow-up 2)", () => {
+  const people = [{ id: "julie-clark", name: "Julie Clark", role: "Founder", org: "Province Apothecary", quote: "Julie Clark founded Province Apothecary.", named: false }];
+
+  it("sends prefer as a bonus that never caps, apart from the must-haves", () => {
+    const p = build({ aboutA: "Coach", intent: "Brand deal", people, mustHave: ["indie skincare brand"], prefer: ["customers include women founders and entrepreneurs"] });
+    expect(p).toContain('MUST-HAVES (hard constraints): "indie skincare brand".');
+    expect(p).toContain('PREFERENCES (soft signals, not requirements): "customers include women founders and entrepreneurs".');
+    expect(p).toContain("scores 0.1 to 0.2 higher");
+    expect(p).toContain("never lowers the score, never caps it");
+    expect(p.indexOf("PREFERENCES")).toBeGreaterThan(p.indexOf("MUST-HAVES"));
+  });
+
+  it("says nothing about preferences without any", () => {
+    expect(build({ aboutA: "Coach", intent: "Brand deal", people })).not.toContain("PREFERENCES");
+    expect(build({ aboutA: "Coach", intent: "Brand deal", people, prefer: [] })).not.toContain("PREFERENCES");
+  });
+});

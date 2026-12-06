@@ -112,6 +112,8 @@ type TargetSpec = {
   namedTargets: { name: string; org?: string; why: string }[];
   roles: string[]; orgTypes: string[]; exampleOrgs: string[];
   queries: string[]; mustHave: string[]; why: string;
+  ties?: string[];
+  prefer?: string[];   // soft fit signals, A's audience among them; never a cap (D44 follow-up 2); additive
 };
 
 type Target = { person: Person; fit: number; fitReason: string; sourceUrl: string; sourceQuote: string; named: boolean };
