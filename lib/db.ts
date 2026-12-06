@@ -81,9 +81,44 @@ CREATE TABLE IF NOT EXISTS known_people (
   PRIMARY KEY (owner_key, person_key)
 );
 CREATE INDEX IF NOT EXISTS known_people_seen ON known_people(owner_key, last_seen);
+
+CREATE TABLE IF NOT EXISTS crm_evidence (
+  owner_key TEXT,
+  person_key TEXT,
+  url TEXT,
+  quote TEXT,
+  via TEXT,
+  at INTEGER
+);
+CREATE UNIQUE INDEX IF NOT EXISTS crm_evidence_key ON crm_evidence(owner_key, person_key, url, quote);
+
+CREATE TABLE IF NOT EXISTS crm_nudges (
+  owner_key TEXT,
+  person_key TEXT,
+  kind TEXT,
+  text TEXT,
+  url TEXT,
+  at INTEGER,
+  PRIMARY KEY (owner_key, person_key, url)
+);
 `;
 
-export const TABLES = ["kv", "runs", "run_events", "cards", "vouches", "conversations", "inbound_messages", "known_people"] as const;
+// Personal CRM columns on known_people (D51). ALTER TABLE, not the CREATE above, so a database
+// already on the Railway volume gains them in place; each is nullable, so old rows read as before.
+export const KNOWN_PEOPLE_COLUMNS: [string, string][] = [
+  ["headline", "TEXT"], ["urls", "TEXT"], ["handles", "TEXT"], ["tags", "TEXT"],
+  ["want_to_meet", "INTEGER"], ["last_contact", "INTEGER"],
+];
+
+export function migrate(conn: Database.Database): void {
+  conn.exec(MIGRATIONS);
+  const have = new Set((conn.prepare("PRAGMA table_info(known_people)").all() as { name: string }[]).map(c => c.name));
+  for (const [col, type] of KNOWN_PEOPLE_COLUMNS) {
+    if (!have.has(col)) conn.exec(`ALTER TABLE known_people ADD COLUMN ${col} ${type}`);
+  }
+}
+
+export const TABLES = ["kv", "runs", "run_events", "cards", "vouches", "conversations", "inbound_messages", "known_people", "crm_evidence", "crm_nudges"] as const;
 
 // Next dev hot reload re-evaluates modules; keeping the connection on globalThis avoids
 // opening a new one (and re-running migrations) on every edit.
@@ -95,7 +130,7 @@ export function db(): Database.Database {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
   const conn = new Database(path);
   conn.pragma("journal_mode = WAL");   // the server writes while scripts read
-  conn.exec(MIGRATIONS);
+  migrate(conn);
   g.__bridgeDb = conn;
   return conn;
 }
@@ -227,41 +262,96 @@ export function markInbound(guid: string): boolean {
 
 export type KnownRow = {
   ownerKey: string; personKey: string; name: string; org?: string;
-  closeness: 1 | 2 | 3; note?: string; source: "tap" | "text" | "import";
+  closeness: 1 | 2 | 3; note?: string; source: "tap" | "text" | "import" | "save" | "scout";
   firstSeen: number; lastSeen: number;
+  // Personal CRM (D51), all optional: identity for URL/handle matching, her labels, a saved target.
+  headline?: string; urls?: string[]; handles?: string[]; tags?: string[]; wantToMeet?: boolean; lastContact?: number;
 };
 
-type KnownDbRow = { owner_key: string; person_key: string; name: string; org: string | null; closeness: 1 | 2 | 3; note: string | null; source: KnownRow["source"]; first_seen: number; last_seen: number };
+// A CRM row may have no closeness: someone she wants to meet but doesn't know (D51). listKnown
+// never returns those, so a saved target never glows as "you know them" (rule 2).
+export type CrmRow = Omit<KnownRow, "closeness"> & { closeness?: 1 | 2 | 3 };
+
+type KnownDbRow = {
+  owner_key: string; person_key: string; name: string; org: string | null; closeness: 1 | 2 | 3 | null; note: string | null;
+  source: KnownRow["source"]; first_seen: number; last_seen: number;
+  headline: string | null; urls: string | null; handles: string | null; tags: string | null; want_to_meet: number | null; last_contact: number | null;
+};
+
+const jsonList = (s: string | null): string[] | undefined => {
+  if (!s) return undefined;
+  try { const v = JSON.parse(s) as unknown; return Array.isArray(v) && v.length ? v.filter((x): x is string => typeof x === "string") : undefined; } catch { return undefined; }
+};
+const listCol = (xs?: string[]) => (xs?.length ? JSON.stringify(xs) : null);
+
+const toParams = (r: CrmRow) => ({
+  ...r, org: r.org ?? null, note: r.note ?? null, closeness: r.closeness ?? null, headline: r.headline ?? null,
+  urls: listCol(r.urls), handles: listCol(r.handles), tags: listCol(r.tags),
+  wantToMeet: r.wantToMeet === undefined ? null : r.wantToMeet ? 1 : 0, lastContact: r.lastContact ?? null,
+});
+
+const fromDb = (r: KnownDbRow): CrmRow => {
+  const urls = jsonList(r.urls), handles = jsonList(r.handles), tags = jsonList(r.tags);
+  return {
+    ownerKey: r.owner_key, personKey: r.person_key, name: r.name, source: r.source, firstSeen: r.first_seen, lastSeen: r.last_seen,
+    ...(r.closeness ? { closeness: r.closeness } : {}), ...(r.org ? { org: r.org } : {}), ...(r.note ? { note: r.note } : {}),
+    ...(r.headline ? { headline: r.headline } : {}), ...(urls ? { urls } : {}), ...(handles ? { handles } : {}), ...(tags ? { tags } : {}),
+    ...(r.want_to_meet ? { wantToMeet: true } : {}), ...(r.last_contact ? { lastContact: r.last_contact } : {}),
+  };
+};
+
+const INSERT_KNOWN = `INSERT INTO known_people (owner_key, person_key, name, org, closeness, note, source, first_seen, last_seen,
+    headline, urls, handles, tags, want_to_meet, last_contact)
+  VALUES (@ownerKey, @personKey, @name, @org, @closeness, @note, @source, @firstSeen, @lastSeen,
+    @headline, @urls, @handles, @tags, @wantToMeet, @lastContact)`;
+
+const TRIM_KNOWN = `DELETE FROM known_people WHERE owner_key = ? AND person_key NOT IN
+  (SELECT person_key FROM known_people WHERE owner_key = ? ORDER BY last_seen DESC, person_key LIMIT ?)`;
 
 // refresh: an existing row takes the new closeness, note and last_seen (first_seen is kept);
 // otherwise only new rows are added. Then the owner's oldest rows past `cap` are dropped.
+// The CRM columns are written on insert only: a tap never clears what a save recorded.
 export function upsertKnown(rows: KnownRow[], opts: { refresh: boolean; cap: number }): void {
   if (!rows.length) return;
   const conn = db();
-  const insert = conn.prepare(`
-    INSERT INTO known_people (owner_key, person_key, name, org, closeness, note, source, first_seen, last_seen)
-    VALUES (@ownerKey, @personKey, @name, @org, @closeness, @note, @source, @firstSeen, @lastSeen)
+  const insert = conn.prepare(`${INSERT_KNOWN}
     ON CONFLICT(owner_key, person_key) DO ${opts.refresh ? `UPDATE SET name = excluded.name, closeness = excluded.closeness,
       note = COALESCE(excluded.note, note), source = excluded.source, last_seen = excluded.last_seen` : "NOTHING"}
   `);
-  const trim = conn.prepare(`
-    DELETE FROM known_people WHERE owner_key = ? AND person_key NOT IN
-      (SELECT person_key FROM known_people WHERE owner_key = ? ORDER BY last_seen DESC, person_key LIMIT ?)
-  `);
+  const trim = conn.prepare(TRIM_KNOWN);
   conn.transaction(() => {
-    for (const r of rows) insert.run({ ...r, org: r.org ?? null, note: r.note ?? null });
+    for (const r of rows) insert.run(toParams(r));
     for (const owner of new Set(rows.map(r => r.ownerKey))) trim.run(owner, owner, opts.cap);
   })();
 }
 
+/** Writes CRM rows whole (lib/crm.ts has already merged them); first_seen keeps the earliest. Then trims to `cap`. */
+export function putCrmRows(rows: CrmRow[], cap: number): void {
+  if (!rows.length) return;
+  const conn = db();
+  const put = conn.prepare(`${INSERT_KNOWN}
+    ON CONFLICT(owner_key, person_key) DO UPDATE SET name = excluded.name, org = excluded.org, closeness = excluded.closeness,
+      note = excluded.note, source = excluded.source, first_seen = MIN(first_seen, excluded.first_seen), last_seen = excluded.last_seen,
+      headline = excluded.headline, urls = excluded.urls, handles = excluded.handles, tags = excluded.tags,
+      want_to_meet = excluded.want_to_meet, last_contact = excluded.last_contact`);
+  const trim = conn.prepare(TRIM_KNOWN);
+  conn.transaction(() => {
+    for (const r of rows) put.run(toParams(r));
+    for (const owner of new Set(rows.map(r => r.ownerKey))) trim.run(owner, owner, cap);
+  })();
+}
+
+/** The people this owner said they know (a closeness), newest first: what runs read (D40). */
 export function listKnown(ownerKey: string): KnownRow[] {
-  const rows = db().prepare("SELECT * FROM known_people WHERE owner_key = ? ORDER BY last_seen DESC, person_key")
+  const rows = db().prepare("SELECT * FROM known_people WHERE owner_key = ? AND closeness IS NOT NULL ORDER BY last_seen DESC, person_key")
     .all(ownerKey) as KnownDbRow[];
-  return rows.map(r => ({
-    ownerKey: r.owner_key, personKey: r.person_key, name: r.name, closeness: r.closeness, source: r.source,
-    firstSeen: r.first_seen, lastSeen: r.last_seen,
-    ...(r.org ? { org: r.org } : {}), ...(r.note ? { note: r.note } : {}),
-  }));
+  return rows.map(r => fromDb(r) as KnownRow);
+}
+
+/** Every CRM row for this owner, saved targets too, newest first. */
+export function listCrmRows(ownerKey: string): CrmRow[] {
+  const rows = db().prepare("SELECT * FROM known_people WHERE owner_key = ? ORDER BY last_seen DESC, person_key").all(ownerKey) as KnownDbRow[];
+  return rows.map(fromDb);
 }
 
 // One person, or everyone this owner told StanLead about. Returns the rows deleted.
@@ -269,6 +359,47 @@ export function deleteKnown(ownerKey: string, personKey?: string): number {
   return (personKey === undefined
     ? db().prepare("DELETE FROM known_people WHERE owner_key = ?").run(ownerKey)
     : db().prepare("DELETE FROM known_people WHERE owner_key = ? AND person_key = ?").run(ownerKey, personKey)).changes;
+}
+
+// ---- Personal CRM (D51): receipts and nudges per remembered person ----
+
+export type EvidenceVia = "save" | "scout" | "run";
+export type EvidenceRow = { ownerKey: string; personKey: string; url: string; quote: string; via: EvidenceVia; at: number };
+export type NudgeKind = "job_change" | "new_post";
+export type NudgeRow = { ownerKey: string; personKey: string; kind: NudgeKind; text: string; url: string; at: number };
+
+/** Adds receipts; the same (person, url, quote) is kept once. Returns how many were new. */
+export function addEvidence(rows: EvidenceRow[]): number {
+  const ins = db().prepare("INSERT OR IGNORE INTO crm_evidence (owner_key, person_key, url, quote, via, at) VALUES (@ownerKey, @personKey, @url, @quote, @via, @at)");
+  let n = 0;
+  db().transaction(() => { for (const r of rows) n += ins.run(r).changes; })();
+  return n;
+}
+
+export function listEvidence(ownerKey: string): EvidenceRow[] {
+  const rows = db().prepare("SELECT * FROM crm_evidence WHERE owner_key = ? ORDER BY at DESC, url").all(ownerKey) as
+    { owner_key: string; person_key: string; url: string; quote: string; via: EvidenceVia; at: number }[];
+  return rows.map(r => ({ ownerKey: r.owner_key, personKey: r.person_key, url: r.url, quote: r.quote, via: r.via, at: r.at }));
+}
+
+/** One nudge per (person, url): true when this one is new. */
+export function addNudge(n: NudgeRow): boolean {
+  return db().prepare("INSERT OR IGNORE INTO crm_nudges (owner_key, person_key, kind, text, url, at) VALUES (@ownerKey, @personKey, @kind, @text, @url, @at)")
+    .run(n).changes === 1;
+}
+
+export function listNudges(ownerKey: string): NudgeRow[] {
+  const rows = db().prepare("SELECT * FROM crm_nudges WHERE owner_key = ? ORDER BY at DESC, url").all(ownerKey) as
+    { owner_key: string; person_key: string; kind: NudgeKind; text: string; url: string; at: number }[];
+  return rows.map(r => ({ ownerKey: r.owner_key, personKey: r.person_key, kind: r.kind, text: r.text, url: r.url, at: r.at }));
+}
+
+/** A person's receipts and nudges, or all of an owner's. */
+export function deleteCrmExtras(ownerKey: string, personKey?: string): void {
+  for (const t of ["crm_evidence", "crm_nudges"]) {
+    if (personKey === undefined) db().prepare(`DELETE FROM ${t} WHERE owner_key = ?`).run(ownerKey);
+    else db().prepare(`DELETE FROM ${t} WHERE owner_key = ? AND person_key = ?`).run(ownerKey, personKey);
+  }
 }
 
 // Every emitted event is persisted to run_events. Wired here (not in registry.ts) so the

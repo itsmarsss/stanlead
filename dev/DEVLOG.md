@@ -15,6 +15,13 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: personal CRM backend (Save, People, Scout; D51)
+**Did:** `/api/crm/save`, `/api/crm/people`, `/api/crm/scout` (SSE), CORS for the extension; `known_people` grows CRM columns by an in-place `ALTER TABLE`, plus `crm_evidence` and `crm_nudges`. Saved profile urls and handles match orbit people first; saved "want to meet" people become up to 2 named targets in step 2. Scout is server-side and open-web only.
+**Numbers:** live smoke, 3 saves + scout limit 2, 5 live calls: Cole Ashworth Shopify → Lightspeed Commerce with a `job_change` nudge from his own profile snippet; Lorinda unchanged plus 2 checked receipts. A rerun was fully cached (0 calls).
+**Broke / learned:** the hooks model cited 3 of Cole's other LinkedIn posts it only saw as links inside a snippet; the page check dropped all 3. His farewell post ("Thank you, Shopify… over the past decade") isn't a `departureIn` phrasing, so the job change came from the profile's "(Current)" role instead.
+
+---
+
 ## Sun Dec 6 — Mars + Claude: chain quality, no invented deeds and relations from the quote (D38, D50 follow-ups)
 **Did:** fixed the two quality problems the live go-deeper run showed. (1) `inventedDeeds` joins the BLOCKING `invented_fact`: "Kenny wrote about your Shopify Foundations role" (and "I've commented on your posts", "we met at…", "He's written about…" after A's name in a forward) is flagged unless A's own words use that verb, and `repairMessages` drops the sentence; the writing prompt and the chain's note to D say so. (2) The orbit prompt defines hosted / collaborated / worked_with by what the quote says; `groundRelation` stores a hosted / guest_of quote with no hosting word, or a collaborated / worked_with quote with no making-together word, as `other` at 0.6 × confidence (≤ 0.3). No new `Relation`: `other` already reads "is publicly linked to".
 **Numbers:** 0 live calls. 1121 tests (1 timing test, `replay.test.ts` "Find my path mid-replay", failed once at load average ~60 and passes alone twice); eval PASS.

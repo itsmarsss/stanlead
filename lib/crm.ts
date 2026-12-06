@@ -1,0 +1,187 @@
+// The personal CRM (dev/docs/08-personal-crm.md, D51): Save stores one person from a page the
+// user is looking at; the list and forget routes read and delete them. Rows live in known_people
+// (D40) with the CRM columns; receipts in crm_evidence, nudges in crm_nudges. Everything a save
+// stores is A's own data, labelled as hers (D29): never public proof, never a path by itself.
+// Merging is pure (mergeSave); storage goes through lib/db.ts.
+import { createHash } from "node:crypto";
+import { z } from "zod";
+import {
+  addEvidence, deleteCrmExtras, deleteKnown, listCrmRows, listEvidence, listNudges, putCrmRows,
+  type CrmRow, type EvidenceVia, type NudgeKind,
+} from "./db";
+import { MAX_KNOWN, memoryOn, personKeyFor, rowFor, sameIdentity } from "./memory";
+import { normName } from "./people";
+import { canonicalUrl } from "./search";
+
+// ---- Contract (dev/docs/04-api-and-events.md § Personal CRM) ----
+
+const httpUrl = z.string().trim().max(2000).url().refine(u => /^https?:\/\//i.test(u), "must be an http(s) URL");
+const short = (max: number) => z.string().trim().min(1).max(max);
+
+export const CrmOwner = short(300);
+export const CrmSaveBody = z.object({
+  owner: CrmOwner,
+  person: z.object({
+    name: z.string().trim().min(2).max(100),
+    headline: z.string().trim().max(300).optional(),
+    org: z.string().trim().max(120).optional(),
+    url: httpUrl,
+    handles: z.array(short(100)).max(10).optional(),
+    mutuals: z.array(short(100)).max(50).optional(),
+  }),
+  closeness: z.union([z.literal(1), z.literal(2), z.literal(3)]).nullable().optional(),
+  wantToMeet: z.boolean().optional(),
+  note: z.string().trim().max(1000).optional(),
+  tags: z.array(short(40)).max(20).optional(),
+});
+export type CrmSave = z.infer<typeof CrmSaveBody>;
+
+export const CrmScoutBody = z.object({ owner: CrmOwner, limit: z.number().int().min(1).max(25).optional() });
+
+export type CrmEvidence = { url: string; quote: string; at: number; via: EvidenceVia };
+export type CrmNudge = { kind: NudgeKind; text: string; url: string; at: number };
+export type CrmPerson = {
+  personKey: string; name: string; org?: string; headline?: string; closeness?: 1 | 2 | 3; wantToMeet: boolean;
+  note?: string; tags: string[]; source: string; urls: string[]; handles: string[]; firstSeen: number; lastSeen: number;
+  evidence: CrmEvidence[]; nudges: CrmNudge[];
+};
+
+// ---- Merge (pure) ----
+
+const union = (a: string[] = [], b: string[] = [], key: (s: string) => string = s => s.toLowerCase()) => {
+  const seen = new Set<string>();
+  return [...a, ...b].map(s => s.trim()).filter(s => s && !seen.has(key(s)) && seen.add(key(s)));
+};
+const shareWord = (a: string, b: string) => {
+  const w = new Set(normName(a).split(" ").filter(Boolean));
+  return normName(b).split(" ").some(x => w.has(x));
+};
+const fullName = (n: string) => normName(n).split(" ").length >= 2;
+
+/**
+ * The owner's row that is this person: the same profile url or handle (or the very page saved
+ * before), with a shared name word; else the D43 name rule (full normName equal, orgs agree).
+ * Never surname-only: a one-word name only ever matches by url or handle.
+ */
+export function findRow(rows: CrmRow[], p: { name: string; org?: string; urls: string[]; handles: string[] }): CrmRow | undefined {
+  const pages = new Set(p.urls.map(canonicalUrl));
+  const byId = rows.find(r => sameIdentity(r, { name: p.name, aliases: [], urls: p.urls, handles: p.handles })
+    || (shareWord(r.name, p.name) && (r.urls ?? []).some(u => pages.has(canonicalUrl(u)))));
+  if (byId) return byId;
+  return fullName(p.name) ? rowFor(p, rows)[0] : undefined;
+}
+
+// A key no other row has: personKeyFor, plus a short hash of the page when that key is taken.
+function freshKey(rows: CrmRow[], name: string, org: string | undefined, url: string): string {
+  const base = personKeyFor({ name, org }) || "person";
+  if (!rows.some(r => r.personKey === base)) return base;
+  return `${base}#${createHash("sha1").update(canonicalUrl(url)).digest("hex").slice(0, 8)}`;
+}
+
+/**
+ * The rows a save writes: the person (merged into their existing row when there is one) and one
+ * row per new "mutual connection" name, closeness 1 (she is connected to them, as shown on the
+ * page), labelled with where it came from. Closeness: omitted keeps what was known, null clears it
+ * (a saved target she doesn't know yet). An existing mutual row only gains closeness 1 if it had none.
+ */
+export function mergeSave(ownerKey: string, rows: CrmRow[], s: CrmSave, now: number): { rows: CrmRow[]; personKey: string; merged: boolean } {
+  const p = s.person;
+  const prev = findRow(rows, { name: p.name, org: p.org || undefined, urls: [p.url], handles: p.handles ?? [] });
+  const closeness = s.closeness === undefined ? prev?.closeness : s.closeness ?? undefined;
+  const org = p.org || prev?.org, headline = p.headline || prev?.headline, note = s.note || prev?.note;
+  const wantToMeet = s.wantToMeet ?? prev?.wantToMeet;
+  const urls = union(prev?.urls, [p.url], canonicalUrl);
+  const handles = union(prev?.handles, p.handles);
+  const tags = union(prev?.tags, s.tags);
+  const row: CrmRow = {
+    ownerKey, personKey: prev?.personKey ?? freshKey(rows, p.name, org, p.url), name: p.name.trim(),
+    source: prev?.source ?? "save", firstSeen: prev?.firstSeen ?? now, lastSeen: now,
+    ...(closeness ? { closeness } : {}), ...(org ? { org } : {}), ...(headline ? { headline } : {}), ...(note ? { note } : {}),
+    ...(urls.length ? { urls } : {}), ...(handles.length ? { handles } : {}), ...(tags.length ? { tags } : {}),
+    ...(wantToMeet ? { wantToMeet } : {}), ...(prev?.lastContact ? { lastContact: prev.lastContact } : {}),
+  };
+  const out: CrmRow[] = [row];
+  let all = prev ? rows.map(r => (r === prev ? row : r)) : [...rows, row];
+  const seen = new Set([normName(p.name)]);
+  for (const m of s.person.mutuals ?? []) {
+    const nn = normName(m);
+    if (!fullName(m) || seen.has(nn)) continue;
+    seen.add(nn);
+    const had = rowFor({ name: m }, all)[0];
+    if (had?.closeness) continue;   // already known: nothing new to say
+    const mutual: CrmRow = had
+      ? { ...had, closeness: 1, note: had.note ?? mutualNote(p.name), lastSeen: now }
+      : { ownerKey, personKey: freshKey(all, m, undefined, p.url), name: m.trim(), closeness: 1, note: mutualNote(p.name), source: "save", firstSeen: now, lastSeen: now };
+    out.push(mutual);
+    all = had ? all.map(r => (r === had ? mutual : r)) : [...all, mutual];
+  }
+  return { rows: out, personKey: row.personKey, merged: !!prev };
+}
+
+export const mutualNote = (name: string) => `mutual connection shown on ${name}'s page`;
+
+// ---- Storage ----
+
+/** Save from the extension: merge, write, and keep the page as a receipt labelled "save". */
+export function savePerson(ownerKey: string, s: CrmSave, now = Date.now()): { personKey: string; merged: boolean } {
+  const r = mergeSave(ownerKey, listCrmRows(ownerKey), s, now);
+  putCrmRows(r.rows, MAX_KNOWN);
+  const quote = s.person.headline ? `${s.person.name} · ${s.person.headline}` : s.person.name;
+  addEvidence([{ ownerKey, personKey: r.personKey, url: s.person.url, quote, via: "save", at: now }]);
+  return { personKey: r.personKey, merged: r.merged };
+}
+
+/** Everyone in this owner's CRM with their receipts and nudges, newest first. */
+export function listPeople(ownerKey: string): CrmPerson[] {
+  const ev = group(listEvidence(ownerKey)), nu = group(listNudges(ownerKey));
+  return listCrmRows(ownerKey).map(r => ({
+    personKey: r.personKey, name: r.name, wantToMeet: !!r.wantToMeet, tags: r.tags ?? [], source: r.source,
+    urls: r.urls ?? [], handles: r.handles ?? [], firstSeen: r.firstSeen, lastSeen: r.lastSeen,
+    ...(r.org ? { org: r.org } : {}), ...(r.headline ? { headline: r.headline } : {}),
+    ...(r.closeness ? { closeness: r.closeness } : {}), ...(r.note ? { note: r.note } : {}),
+    evidence: (ev.get(r.personKey) ?? []).map(e => ({ url: e.url, quote: e.quote, at: e.at, via: e.via })),
+    nudges: (nu.get(r.personKey) ?? []).map(n => ({ kind: n.kind, text: n.text, url: n.url, at: n.at })),
+  }));
+}
+
+function group<T extends { personKey: string }>(xs: T[]): Map<string, T[]> {
+  const m = new Map<string, T[]>();
+  for (const x of xs) (m.get(x.personKey) ?? m.set(x.personKey, []).get(x.personKey)!).push(x);
+  return m;
+}
+
+/** Forgets one person (row, receipts, nudges), or the owner's whole CRM. Returns the rows deleted. */
+export function forgetPeople(ownerKey: string, personKey?: string): number {
+  deleteCrmExtras(ownerKey, personKey);
+  return deleteKnown(ownerKey, personKey);
+}
+
+// ---- Runs: saved targets (D51) ----
+
+const STOP = new Set(("about also with from that this they their them into your yours have been more than what when where which who " +
+  "want wants need needs looking help work works working team teams head lead manager senior junior company companies").split(" "));
+const tokens = (s: string) => new Set(s.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").split(/[^a-z0-9]+/)
+  .map(w => (w.length > 4 && w.endsWith("s") ? w.slice(0, -1) : w)).filter(w => w.length >= 3 && !STOP.has(w)));
+
+export const MAX_SAVED_TARGETS = 2;
+
+/**
+ * Saved "want to meet" people whose org, headline or tags share a word with the goal or the
+ * spec (roles, orgs, org types), best overlap first, at most 2: step 2 adds them to
+ * spec.namedTargets so step 3 searches them. Nothing when memory is off.
+ */
+export function savedTargets(ownerKey: string | undefined, goalText: string[]): { name: string; org?: string; why: string }[] {
+  if (!ownerKey || !memoryOn()) return [];
+  return savedTargetsFrom(listCrmRows(ownerKey), goalText);
+}
+
+export function savedTargetsFrom(rows: CrmRow[], goalText: string[]): { name: string; org?: string; why: string }[] {
+  const goal = tokens(goalText.join(" "));
+  return rows
+    .filter(r => r.wantToMeet && fullName(r.name))
+    .map(r => ({ r, n: [...tokens([r.org ?? "", r.headline ?? "", ...(r.tags ?? [])].join(" "))].filter(w => goal.has(w)).length }))
+    .filter(x => x.n > 0)
+    .sort((a, b) => b.n - a.n || b.r.lastSeen - a.r.lastSeen || a.r.personKey.localeCompare(b.r.personKey))
+    .slice(0, MAX_SAVED_TARGETS)
+    .map(({ r }) => ({ name: r.name, ...(r.org ? { org: r.org } : {}), why: "You saved them as someone you want to meet" }));
+}

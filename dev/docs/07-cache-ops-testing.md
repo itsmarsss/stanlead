@@ -59,11 +59,35 @@ CREATE TABLE IF NOT EXISTS known_people (
   name TEXT, org TEXT,
   closeness INTEGER,             -- 1 | 2 | 3
   note TEXT,                     -- the voice note, if any
-  source TEXT,                   -- tap | text | import
+  source TEXT,                   -- tap | text | import | save | scout
   first_seen INTEGER, last_seen INTEGER,
   PRIMARY KEY (owner_key, person_key)
 );
 CREATE INDEX IF NOT EXISTS known_people_seen ON known_people(owner_key, last_seen);
+
+-- D51, additive: the personal CRM. Added by ALTER TABLE after a PRAGMA table_info check
+-- (migrate() in lib/db.ts), so a database already on the volume migrates in place.
+ALTER TABLE known_people ADD COLUMN headline TEXT;
+ALTER TABLE known_people ADD COLUMN urls TEXT;          -- JSON array
+ALTER TABLE known_people ADD COLUMN handles TEXT;       -- JSON array
+ALTER TABLE known_people ADD COLUMN tags TEXT;          -- JSON array, the user's labels
+ALTER TABLE known_people ADD COLUMN want_to_meet INTEGER;
+ALTER TABLE known_people ADD COLUMN last_contact INTEGER;
+-- closeness may now be NULL: a saved target she doesn't know (never read by runs)
+
+CREATE TABLE IF NOT EXISTS crm_evidence (     -- every fact keeps its receipt
+  owner_key TEXT, person_key TEXT, url TEXT, quote TEXT,
+  via TEXT,                      -- save | scout | run
+  at INTEGER
+);
+CREATE UNIQUE INDEX IF NOT EXISTS crm_evidence_key ON crm_evidence(owner_key, person_key, url, quote);
+
+CREATE TABLE IF NOT EXISTS crm_nudges (
+  owner_key TEXT, person_key TEXT,
+  kind TEXT,                     -- job_change | new_post
+  text TEXT, url TEXT, at INTEGER,
+  PRIMARY KEY (owner_key, person_key, url)
+);
 ```
 
 (`conversations` and `inbound_messages` for Text StanLead are listed in `lib/db.ts`.)

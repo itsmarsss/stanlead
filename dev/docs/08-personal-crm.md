@@ -1,6 +1,6 @@
 # 08 · StanLead as a personal CRM (design)
 
-Status: **design, not built.** Proposed Sun Dec 6, ~5 AM. Decision number when accepted: D51.
+Status: **accepted as D51; backend slice built** (Sun Dec 6): `/api/crm/save`, `/api/crm/people`, and a server-side, open-web-only Scout (`/api/crm/scout`) ahead of the in-browser one in § 5 (see D51 for why). The extension and the People view are separate work.
 
 ## 1. The idea in one paragraph
 

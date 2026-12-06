@@ -1,10 +1,12 @@
 // Step 2 · Target spec (dev/docs/05-pipeline.md § Step 2, #12). One strong-model call that
 // picks reachable decision-makers, cleaned up in code. If it fails: the fast model, then a
 // template built from the goal. A fatal error (bad key, no credits) still ends the run.
+import { savedTargets } from "../crm";
 import { anySignal, timeoutSignal } from "../http";
 import { llm } from "../llm";
 import { specPrompt, type SpecInput, type SpecOut } from "../prompts/spec";
 import type { Goal, Offer, RunSnapshot, TargetSpec } from "../types";
+import { normName } from "../people";
 import { soft } from "./shared";
 import { DEFAULT_TIES, MAX_TIES } from "./ties";
 import type { Step, StepCtx } from "./types";
@@ -34,7 +36,8 @@ async function run(ctx: StepCtx) {
   // Anything but a fatal error ends in a spec (the template at worst): step 3 and the UI need one.
   const out = (await ask("strong", anySignal(ctx.signal, timeoutSignal(STRONG_MS)))) ?? (await ask("fast", ctx.signal));
   if (!out) ctx.progress("The planner didn't answer, using a spec built from your goal");
-  ctx.snap.spec = out ? cleanSpec(out, { audience, offers, goal, locations: ctx.snap.normalized?.locations }) : templateSpec(goal);
+  const s = out ? cleanSpec(out, { audience, offers, goal, locations: ctx.snap.normalized?.locations }) : templateSpec(goal);
+  ctx.snap.spec = withSavedTargets(s, soft0(() => savedTargets(ctx.snap.ownerKey, [goal.intent, goal.domain, ...goal.constraints, ...s.roles, ...s.exampleOrgs, ...s.orgTypes])));
   ctx.run.emit({ type: "spec.ready", spec: ctx.snap.spec });
 }
 
@@ -148,6 +151,19 @@ function cleanQuoted(q: string): string {
   let skip = false;
   const out = q.replace(/"([^"]+)"/g, (_, x: string) => { const c = cleanOrg(x); if (!c) skip = true; return `"${c ?? ""}"`; });
   return skip ? "" : out;
+}
+
+// The CRM is a hint: a database error must never cost the run its spec.
+const soft0 = <T>(f: () => T[]): T[] => { try { return f(); } catch { return []; } };
+
+/**
+ * Saved "want to meet" people that fit the goal (lib/crm.ts savedTargets, at most 2) join the
+ * named targets, after the model's, so step 3 searches them by name (D51). A name already there is skipped.
+ */
+export function withSavedTargets(spec: TargetSpec, saved: TargetSpec["namedTargets"]): TargetSpec {
+  const have = new Set(spec.namedTargets.map(t => normName(t.name)));
+  const add = saved.filter(t => !have.has(normName(t.name)));
+  return add.length ? { ...spec, namedTargets: [...spec.namedTargets, ...add] } : spec;
 }
 
 /** The last resort when both model calls fail (05 § Step 2). */
