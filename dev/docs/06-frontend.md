@@ -183,6 +183,55 @@ The backend is done (route, events, types, Text StanLead); nothing below is buil
 7. **Path Card (`PathCardView`).** Four nodes in the chain row already map generically; show `card.forwardableToD` under the forward when present ("{C} can pass this to {D}"), and the org receipt rule from item 5 (`kind === "chain" && orgLink === i`). `lib/og.ts` already takes B as `nodes[1]` for any path of 3+ nodes.
 8. **Dev lab.** `app/dev/lab/format.ts` already prints the new events; `Lab.tsx` could show `forwardableToD` beside `forwardable`.
 
+## Build my network from LinkedIn (D56): frontend handoff (Tim)
+
+The web app can build her LinkedIn graph without touching LinkedIn: it asks her StanLead extension to do it, in her own browser, and shows progress. Backend and extension are done (D56; API in docs/04 § Routes, `/api/li/*`). What's left is UI.
+
+**Where it goes:** one onboarding step after she gives her link ("Build my network from LinkedIn", skippable), and a settings entry ("Your LinkedIn network") that shows the same states later and lets her run it again.
+
+**1. Is the extension installed?** The extension marks the StanLead app's own pages (a content script registered only on her StanLead base URL; it reads nothing on the page):
+
+- `document.documentElement.dataset.stanleadExtension`: the extension's version, e.g. `"0.3.0"` (absent: not installed, or not set up for this server).
+- `…dataset.stanleadLinkedin`: `"on"` | `"off"` ("Use my LinkedIn too").
+- `…dataset.stanleadOwner`: `"set"` | `"missing"` (setup has her link; never the link itself).
+- A `stanlead:indexing` event on `window` while jobs run: `detail = { state: "idle" | "running" | "held" | "stopped", label, pages?, maxPages?, found?, queued }`.
+
+The attribute appears at `document_idle`: check once on mount and again after ~1 s (or observe the attribute with a `MutationObserver`).
+
+**2. States and copy.**
+
+| State | Detect | Show |
+|---|---|---|
+| Extension missing | no `data-stanlead-extension` | "Get the StanLead extension to use your LinkedIn." + the load steps: 1) download `stanlead-extension.zip` (or build: `corepack pnpm ext:build`), 2) `chrome://extensions` → **Developer mode** → **Load unpacked** → the unzipped folder, 3) open the StanLead side panel and finish setup with the same link. Then a **Check again** button |
+| Installed, not set up | `data-stanlead-owner="missing"` | "Open the StanLead side panel and finish setup (your link: {her link})." |
+| LinkedIn off | `data-stanlead-linkedin="off"` | The notice (below), then "In the StanLead side panel: ⋯ → Edit setup → Use my LinkedIn too." |
+| Ready | `on` + `set` | The notice with **Build my network** (her click is the consent; don't preselect) |
+| Working | after the POST | `status.jobs[0].label` ("Reading your LinkedIn connections: 120 so far", "Indexing your network around Shopify: 3 of 5 pages"), counts `people[1]` / `people[2]`; "Keep this tab or the StanLead panel open; it reads one page every few seconds." |
+| Done | no `jobs`, `recent[0].state === "done"` | "{people[1]} connections, {people[2]} people one step away. StanLead checks this graph first in every run." |
+| Stopped | `recent[0].state === "failed"` | `recent[0].note` (e.g. LinkedIn showed a security check) + "Open LinkedIn yourself, then try again later." |
+
+**The notice (D54 wording, show it before the button, every time she starts it from here):**
+
+> LinkedIn's terms forbid automated browsing, even in your own account. If LinkedIn acts, it's your account that's affected. StanLead only reads, never clicks Connect, Message or Follow.
+
+**3. Calls** (all `owner` = her link exactly as in setup; CORS allows the app's origin):
+
+```ts
+// Start: queues the connections sync; when it ends, her company and school are indexed (2nd degree) by itself.
+await fetch(`/api/li/jobs`, { method: "POST", headers: { "content-type": "application/json" },
+  body: JSON.stringify({ owner, kind: "sync_connections", source: "onboarding" }) });
+// → { ok, queued: true, job } or { ok, queued: false, why: "already queued" | "indexed recently" | caps, job? }: both mean "working on it / done".
+
+// Progress: poll every 3 s while the step is on screen (stop when jobs is empty).
+const s = await (await fetch(`/api/li/status?owner=${encodeURIComponent(owner)}`)).json();
+// s = { people: { 1, 2, 3 }, links, lastSync?, lastIndex?, queued, running, jobs: JobView[], recent: JobView[] }
+// JobView = { id, kind, state, keyword?, degree?, pages, maxPages, found, label, note?, … }
+```
+
+Optional, settings only: "Index around…" (an org, school or name) → `POST /api/li/jobs { owner, kind: "index", keyword, degree: 2 }`; a 3rd-degree variant is `degree: 3`. `GET /api/li/graph?owner=&q=Shopify` lists who she knows there (degree + bridges) if the settings page wants a preview.
+
+**Rules for the UI:** never open linkedin.com from the web app; never send anything to LinkedIn; the job only runs while the StanLead app tab or the side panel is open in a browser with the extension; label everything from this graph "your LinkedIn".
+
 ## Receipts (`lib/client/receipt.ts`)
 
 Clicking a source opens the page **scrolled to the quote, highlighted** (Chrome text fragments).
