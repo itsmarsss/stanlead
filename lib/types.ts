@@ -22,7 +22,7 @@ export type Edge = {
   id: string; from: string; to: string;          // Person ids
   relation: Relation;
   evidenceUrl: string; evidenceQuote: string;    // the quote passed verifyQuote on that page
-  evidenceVia: "page" | "snippet" | "import" | "screenshot";   // snippet = search result only (e.g. LinkedIn); import / screenshot = A's own data (D29)
+  evidenceVia: "page" | "snippet" | "import" | "screenshot" | "memory";   // snippet = search result only (e.g. LinkedIn); import / screenshot = A's own data (D29); memory = A's earlier tap (D40)
   pageDate: string | "unknown";
   confidence: number;                            // RELATION_WEIGHT × recency
   foundVia: string[];                            // query ids that surfaced the page (debug)
@@ -92,6 +92,13 @@ export type Messages = {
   style: "mine" | "generic";
 };
 
+// A's writing habits, derived once per run from styleSamples (D38). phrases are verbatim from the samples.
+export type StyleCard = {
+  sentenceLength: "short" | "medium" | "long"; formality: "casual" | "neutral" | "formal";
+  greeting: string | null; signOff: string | null; emoji: "none" | "some" | "lots";
+  punctuation: string; phrases: string[];
+};
+
 export type Fallback = { dId: string; steps: { action: string; where: string; url: string; why: string }[] };
 
 export type RunStats = { pagesRead: number; edgesVerified: number; edgesRejected: number; people: number; ms: number };
@@ -148,6 +155,7 @@ export type RunSnapshot = {
   profile: Profile; goal: string;
   normalized?: { aboutA: string; goal: Goal; aliases: string[]; handles: string[]; orgs: string[];
                  isCreator: boolean; styleSamples: string[]; bookingUrl?: string;
+                 styleCard?: StyleCard;                  // added by step 7 (D38)
                  // A's world, for lead affinity (D39). Optional: older runs omit them.
                  schools?: string[]; locations?: string[]; platforms?: string[]; topics?: string[] };
   spec?: TargetSpec;
@@ -170,5 +178,7 @@ export type RunSnapshot = {
   rejected: RejectedEdge[];
   retriedTargets?: boolean;
   connections?: Connection[];                          // A's LinkedIn connections (#31), never emails
+  ownerKey?: string;                                   // whose network memory this run reads and writes (D40)
+  partial?: { step: StepId; message: string };         // phase 2 stopped early after ranking (#79): paths kept
   places?: Places;                                     // shared places (D39); older runs omit it
 };

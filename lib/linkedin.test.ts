@@ -72,3 +72,56 @@ describe("parseLinkedInTitle cleans names (live run, Dec 5)", () => {
     expect(parseLinkedInTitle("Marcello, MBA - Partner - Acme | LinkedIn", li)).toBeNull();
   });
 });
+
+describe("parseLinkedInTitle caps the org (live run, Dec 6)", () => {
+  const long = "University of Toronto (Donnelly Centre for Cellular and Biomedical Research; Department of Molecular Genetics)";
+  it("keeps an over-long org out of org and in the headline", () => {
+    expect(parseLinkedInTitle(`John Morris - Professor - ${long} | LinkedIn`))
+      .toEqual({ name: "John Morris", headline: `Professor - ${long}` });
+    expect(parseLinkedInTitle(`John Morris - Professor at ${long} | LinkedIn`))
+      .toEqual({ name: "John Morris", headline: `Professor at ${long}` });
+    expect(parseLinkedInTitle(`John Morris - ${long} | LinkedIn`))
+      .toEqual({ name: "John Morris", headline: long });
+  });
+  it("still returns an org of normal length", () => {
+    expect(parseLinkedInTitle("John Morris - Professor at University of Toronto | LinkedIn"))
+      .toEqual({ name: "John Morris", headline: "Professor", org: "University of Toronto" });
+  });
+});
+
+describe("parseLinkedInTitle rejects taglines as the org (live run, Dec 6)", () => {
+  it("keeps a sentence after 'at' in the headline", () => {
+    expect(parseLinkedInTitle("Jane Doe - Account Executive at Building relationships to grow with Vena. | LinkedIn"))
+      .toEqual({ name: "Jane Doe", headline: "Account Executive at Building relationships to grow with Vena." });
+    expect(parseLinkedInTitle("Jane Doe - Partner at Helping founders raise their first round | LinkedIn"))
+      .toEqual({ name: "Jane Doe", headline: "Partner at Helping founders raise their first round" });
+    expect(parseLinkedInTitle("Jane Doe - Advisor at the place where good ideas grow up fast | LinkedIn"))
+      .toEqual({ name: "Jane Doe", headline: "Advisor at the place where good ideas grow up fast" });
+    expect(parseLinkedInTitle("Jane Doe - Builder at Let's go! | LinkedIn"))
+      .toEqual({ name: "Jane Doe", headline: "Builder at Let's go!" });
+  });
+  it("never makes a bare sentence the org", () => {
+    expect(parseLinkedInTitle("Jane Doe - Building relationships to grow with Vena. | LinkedIn"))
+      .toEqual({ name: "Jane Doe", headline: "Building relationships to grow with Vena." });
+  });
+  it("takes the first segment when a tagline follows the org", () => {
+    expect(parseLinkedInTitle("Jane Doe - Account Executive at Acme | Building the future | LinkedIn"))
+      .toEqual({ name: "Jane Doe", headline: "Account Executive", org: "Acme" });
+    expect(parseLinkedInTitle("Jane Doe - Acme | Building the future | LinkedIn")).toEqual({ name: "Jane Doe", org: "Acme" });
+    expect(parseLinkedInTitle("Jane Doe - Account Executive at Acme – Building the future | LinkedIn"))
+      .toEqual({ name: "Jane Doe", headline: "Account Executive", org: "Acme" });
+    expect(parseLinkedInTitle("Jane Doe - Account Executive - Acme – Making payroll simple. | LinkedIn"))
+      .toEqual({ name: "Jane Doe", headline: "Account Executive", org: "Acme" });
+  });
+  it("still accepts real orgs, including ones ending in an abbreviation", () => {
+    expect(parseLinkedInTitle("Jane Doe - Director at Living Proof, Inc. | LinkedIn"))
+      .toEqual({ name: "Jane Doe", headline: "Director", org: "Living Proof, Inc." });
+    expect(parseLinkedInTitle("Jane Doe - Analyst at Goldman Sachs & Co. | LinkedIn"))
+      .toEqual({ name: "Jane Doe", headline: "Analyst", org: "Goldman Sachs & Co." });
+    expect(parseLinkedInTitle("Jane Doe - Engineer at Boeing Commercial Airplanes | LinkedIn"))
+      .toEqual({ name: "Jane Doe", headline: "Engineer", org: "Boeing Commercial Airplanes" });
+    expect(parseLinkedInTitle("Jane Doe - Student at University of California, Los Angeles | LinkedIn"))
+      .toEqual({ name: "Jane Doe", headline: "Student", org: "University of California, Los Angeles" });
+    expect(parseLinkedInTitle("Jane Doe - Acme | Prev. Globex | LinkedIn")).toEqual({ name: "Jane Doe", headline: "Acme" });
+  });
+});

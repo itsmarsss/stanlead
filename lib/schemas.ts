@@ -108,7 +108,7 @@ export const EdgeSchema = z.object({
   id: z.string().min(1), from: z.string().min(1), to: z.string().min(1),
   relation: RelationSchema,
   evidenceUrl: z.string(), evidenceQuote: z.string(),
-  evidenceVia: z.enum(["page", "snippet", "import", "screenshot"]),
+  evidenceVia: z.enum(["page", "snippet", "import", "screenshot", "memory"]),
   pageDate: z.string(),
   confidence: z.number().min(0).max(1),
   foundVia: z.array(z.string()),
@@ -177,6 +177,7 @@ export const PublicCardSchema = z.object({
 export const DebugInfoSchema = z.object({
   tag: z.string(), cache: z.boolean(), ms: z.number().optional(), model: z.string().optional(),
   inTok: z.number().optional(), outTok: z.number().optional(), url: z.string().optional(), query: z.string().optional(),
+  note: z.string().optional(),
 }).strict();
 
 const ev = <S extends z.ZodRawShape>(shape: S) =>
@@ -190,6 +191,7 @@ export const RunEventSchema = z.discriminatedUnion("type", [
   ev({ type: z.literal("spec.ready"), spec: TargetSpecSchema }),
   ev({ type: z.literal("target.found"), target: TargetSchema }),
   ev({ type: z.literal("person.near"), dId: z.string(), ring: RingSchema, person: PersonSchema, edge: EdgeSchema.optional(), orgEvidence: evidence.optional() }),
+  ev({ type: z.literal("edge.added"), dId: z.string(), personId: z.string(), edge: EdgeSchema }),
   ev({ type: z.literal("person.suggested"), personId: z.string(), dId: z.string(), edgeId: z.string(), edge: EdgeSchema.optional() }),
   ev({ type: z.literal("people.merged"), into: z.string(), from: z.array(z.string()) }),
   ev({ type: z.literal("place.shared"), personId: z.string(), place: z.object({ name: z.string(), type: PlaceTypeSchema }).strict(),
@@ -199,7 +201,7 @@ export const RunEventSchema = z.discriminatedUnion("type", [
   ev({ type: z.literal("path.ranked"), paths: z.array(PathSchema), people: z.record(PersonSchema) }),
   ev({ type: z.literal("messages.ready"), pathId: z.string(), messages: MessagesSchema, flagged: z.array(z.string()).optional() }),
   ev({ type: z.literal("fallback.ready"), fallback: FallbackSchema }),
-  ev({ type: z.literal("debug"), kind: z.enum(["llm", "search", "page"]), detail: DebugInfoSchema }),
+  ev({ type: z.literal("debug"), kind: z.enum(["llm", "search", "page", "messages"]), detail: DebugInfoSchema }),
   ev({ type: z.literal("run.completed") }),
   ev({ type: z.literal("error"), step: StepIdSchema.optional(), message: z.string(), recoverable: z.boolean() }),
 ]);

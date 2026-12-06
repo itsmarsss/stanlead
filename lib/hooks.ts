@@ -101,6 +101,49 @@ export function hooksFor(h: RunHandle, dId: string, signal?: AbortSignal, o: Gat
   return p;
 }
 
+// ---- Event dates in hook text (live run, Dec 5: a plan said to attend a seminar held two months
+// earlier). Pure: explicit dates only (Month D, YYYY · D Month YYYY · YYYY-MM-DD), never relative ones.
+
+export type DateLabel = "past" | "upcoming" | "undated";
+
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const MON = "(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\\.?";
+const DAY = "(\\d{1,2})(?:st|nd|rd|th)?";
+const DATE_RES: [RegExp, (m: RegExpExecArray) => [string, string, string]][] = [
+  [new RegExp(`\\b${MON}\\s+${DAY},?\\s+(\\d{4})\\b`, "gi"), m => [m[3], m[1], m[2]]],
+  [new RegExp(`\\b${DAY}\\s+${MON},?\\s+(\\d{4})\\b`, "gi"), m => [m[3], m[2], m[1]]],
+  [/\b(\d{4})-(\d{2})-(\d{2})\b/g, m => [m[1], m[2], m[3]]],
+];
+
+function iso(y: string, mo: string, d: string): string | undefined {
+  const month = /^\d+$/.test(mo) ? Number(mo) : MONTHS.indexOf(mo.slice(0, 3).toLowerCase()) + 1;
+  const day = Number(d), year = Number(y);
+  const t = new Date(Date.UTC(year, month - 1, day));
+  if (!month || t.getUTCMonth() !== month - 1 || t.getUTCDate() !== day) return undefined;
+  return t.toISOString().slice(0, 10);
+}
+
+/** Explicit calendar dates in `text`, as sorted unique YYYY-MM-DD. */
+export function parseDates(text: string): string[] {
+  const out = new Set<string>();
+  for (const [re, parts] of DATE_RES) {
+    for (const m of text.matchAll(re)) {
+      const d = iso(...parts(m as RegExpExecArray));
+      if (d) out.add(d);
+    }
+  }
+  return [...out].sort();
+}
+
+/** past = every date in the text is before `today`; upcoming = one is today or later; undated = none. */
+export function dateLabel(text: string, today: string): { label: DateLabel; date?: string } {
+  const dates = parseDates(text);
+  if (!dates.length) return { label: "undated" };
+  const day = today.slice(0, 10);
+  const next = dates.find(d => d >= day);
+  return next ? { label: "upcoming", date: next } : { label: "past", date: dates.at(-1)! };
+}
+
 /**
  * Places A shares with this person (D39), as hooks the talking points can cite: "You and Maya
  * Lee both took part in Creator Week 2025". The link is their page, whose quote was checked.

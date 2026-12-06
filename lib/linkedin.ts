@@ -22,10 +22,15 @@ export function parseLinkedInTitle(title: string, url?: string): Parsed | null {
   const name = cleanName(parts[0] ?? "");
   if (!/^\S+\s+\S+/.test(name) || name.length > 60) return null;      // need at least first + last name
   if (parts.length === 1) return url !== undefined ? { name } : null;
+  // A tagline after the real org ("Role at Acme - Building the future") is dropped.
+  if (parts.length > 2 && isTagline(parts.at(-1)!)) return parseLinkedInTitle(parts.slice(0, -1).join(" - "), url);
   if (parts.length === 2) {
     const m = parts[1].match(/^(.*?)\s+at\s+(.*)$/i);
-    if (m) return result(name, m[1], cleanOrg(m[2]));
-    const org = looksLikeRole(parts[1]) ? undefined : cleanOrg(parts[1]);
+    if (m) { const org = cleanOrg(m[2]); return result(name, !org && notAnOrg(m[2]) ? parts[1] : m[1], org); }   // a too-long or sentence org stays in the headline
+    const [first, ...rest] = parts[1].split(/\s*[|·•]\s*/);
+    // "Acme | Building the future": the first segment is the org when the rest is a tagline.
+    const org = rest.length && rest.every(isTagline) && !looksLikeRole(first) ? cleanOrg(first)
+      : looksLikeRole(parts[1]) ? undefined : cleanOrg(parts[1]);
     return org ? { name, org } : result(name, parts[1], undefined);
   }
   const org = cleanOrg(parts.at(-1)!);
@@ -49,9 +54,28 @@ function cleanName(raw: string): string {
 const ROLE = /\b(manager|lead|head|director|vp|president|chief|officer|founder|co-?founder|ceo|cmo|coo|cto|coordinator|associate|specialist|consultant|strategist|analyst|editor|producer|engineer|designer|marketing|partnerships?|influencer|creator|content|social|communications|intern|assistant|senior|junior|executive|advisor|freelancer?|self-employed|student)\b/i;
 const TRUNCATED = /(\.\.\.|…)$/;
 
+// An org longer than this is a list or a note ("University of Toronto (Donnelly Centre…;
+// Department of Molecular Genetics)"), and would make a 120-character person id. It's not
+// returned as the org; the text stays in the headline.
+const MAX_ORG = 60;
+
+// Live run (Dec 6): "Name - Role at Building relationships to grow with Vena." made the
+// tagline the org. An org candidate that reads like a sentence (ends in . ! or ?, has more than
+// 5 words, or opens with a gerund and lowercase words) isn't an org; it stays in the headline.
+const ABBREV_END = /(?:\b(?:inc|co|corp|ltd|llc|llp|lp|plc|gmbh|ag|sa|bv|pty|bros|intl|assn)\.|\b(?:[A-Za-z]\.){2,})$/i;
+const GERUND_LEAD = /^[A-Za-z]+ing\s+[a-z]/;
+const isTagline = (s: string) => { const t = s.trim(); return (/[.!?]$/.test(t) && !ABBREV_END.test(t)) || GERUND_LEAD.test(t); };
+const isSentence = (s: string) => isTagline(s) || s.trim().split(/\s+/).length > 5;
+const notAnOrg = (raw: string) => { const s = bareOrg(raw); return !!s && (s.length > MAX_ORG || isSentence(s)); };
+
 const looksLikeRole = (s: string) => ROLE.test(s) || /[|·•]/.test(s) || TRUNCATED.test(s.trim());
 
 function cleanOrg(raw: string): string | undefined {
+  const s = bareOrg(raw);
+  return s && s.length <= MAX_ORG && !isSentence(s) ? s : undefined;
+}
+
+function bareOrg(raw: string): string | undefined {
   const s = raw.split(/\s*[|·•]\s*/)[0]
     .replace(/[,;]?\s*\bprev(?:ious(?:ly)?)?\b\.?.*$/i, "")
     .trim().replace(/[,;:]+$/, "").trim();

@@ -33,6 +33,7 @@ export const EnvSchema = z.object({
   BLUEBUBBLES_URL: str(),        // MESSAGING=bluebubbles (#59): the server's public URL, no trailing path
   BLUEBUBBLES_PASSWORD: str(),
   SMS_WEBHOOK_SECRET: str(),     // the ?secret= on the BlueBubbles webhook to /api/sms/inbound
+  MEMORY: z.preprocess(blankToUndef, z.enum(["0", "1"]).default("1")).transform(v => v === "1"),   // D40: remember who each user taps
   ALLOW_MOCK: z.preprocess(blankToUndef, z.enum(["0", "1"]).default("0")).transform(v => v === "1"),
 
   REPLAY_SPEED: z.preprocess(blankToUndef, z.coerce.number().positive().default(0.35)),
@@ -50,7 +51,7 @@ let cached: Env | undefined;
 
 export function getEnv(): Env {
   if (cached) return cached;
-  const parsed = EnvSchema.safeParse(process.env);
+  const parsed = EnvSchema.safeParse(withDerivedDefaults(process.env));
   if (!parsed.success) {
     // Name the variables, never their values: some of them are secrets.
     const bad = parsed.error.issues.map(i => i.path.join(".")).join(", ");
@@ -59,6 +60,17 @@ export function getEnv(): Env {
   cached = parsed.data;
   return cached;
 }
+
+// Local dev on another port (`PORT=3001 npm run dev`): with PUBLIC_BASE_URL unset, Text Bridge
+// links follow the port instead of pointing at :3000. A set PUBLIC_BASE_URL always wins.
+export function withDerivedDefaults(env: Record<string, string | undefined>): Record<string, string | undefined> {
+  const port = env.PORT?.trim();
+  if (env.PUBLIC_BASE_URL?.trim() || !port || !/^\d{1,5}$/.test(port)) return env;
+  return { ...env, PUBLIC_BASE_URL: `http://localhost:${port}` };
+}
+
+// True for http(s)://localhost, 127.0.0.1, 0.0.0.0 or [::1], with any port or path.
+export const isLocalUrl = (url: string) => /^https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?:[:/]|$)/i.test(url);
 
 type SecretKey = "OPENROUTER_API_KEY" | "MODEL_FAST" | "MODEL_STRONG" | "MODEL_VISION" | "SEARCH_API_KEY" | "SEARCH_FALLBACK_KEY" | "EXA_API_KEY" | "JINA_API_KEY"
   | "BLUEBUBBLES_URL" | "BLUEBUBBLES_PASSWORD" | "SMS_WEBHOOK_SECRET";

@@ -1,12 +1,16 @@
 // Earn-a-link prompt (dev/docs/05-pipeline.md § Step 8), strong model.
 import { z } from "zod";
+import { dateLabel } from "../hooks";
 import type { Hook } from "../types";
 
 // `sources` (what public pages say about the target, each with its verified quote) and
-// `why` (why they were picked) are used when no hooks are known; additive.
+// `why` (why they were picked) are used when no hooks are known; additive. `today` (YYYY-MM-DD)
+// defaults to the current date; it labels each hook's event past or upcoming. `aboutA` (the
+// user's one-line about) tells the model who is asking; additive.
 export type FallbackInput = {
-  aName: string; d: { name: string; headline?: string; org?: string; why?: string }; intent: string; hooks: Hook[];
+  aName: string; aboutA?: string; d: { name: string; headline?: string; org?: string; why?: string }; intent: string; hooks: Hook[];
   sources?: { url: string; quote: string; date?: string }[];
+  today?: string;
 };
 
 export const schema = z.object({
@@ -15,41 +19,72 @@ export const schema = z.object({
 
 export type FallbackOut = z.infer<typeof schema>;
 
+// Live run, Dec 5: steps read like a growth-hack list ("as a fan observing"). These phrases are
+// banned in the prompt and flagged by the eval (eval/checks.ts checkFallbackQuality).
+export const BANNED_PHRASES: RegExp[] = [
+  /\bengag\w*\s+with\s+(?:their|her|his|the)\s+(?:content|posts?)\b/i,
+  /\badd(?:s|ing)?\s+value\b/i,
+  /\bon\s+(?:their|her|his|[\w'’]+['’]s?)\s+radar\b/i,
+  /\bas\s+a\s+fan\b/i,
+  /\bfan\s+observing\b/i,
+];
+export const ATTEND_RE = /\b(?:attend\w*|join\w*|register\w*|sign(?:ing)?\s+up|rsvp\w*|show\s+up)\b/i;
+export const MAX_STEP_WORDS = 40;
+
+const label = (text: string, today: string) => {
+  const l = dateLabel(text, today);
+  if (l.label === "past") return `[PAST: happened ${l.date}]`;
+  if (l.label === "upcoming") return `[UPCOMING: ${l.date}]`;
+  return "[undated]";
+};
+
+const today = (i: FallbackInput) => (i.today ?? new Date().toISOString()).slice(0, 10);
+
+const RULES = (i: FallbackInput, t: string) => `Today is ${t}.
+Write 3 steps ${i.aName} can take this week so ${i.d.name} knows who they are before they ask for anything.
+Write like a well-connected friend who knows this space giving advice over coffee, not a growth-hack list.
+Each step:
+- starts with a verb and names one specific thing from a source above (the post, episode, talk, launch or quote), with its date if known;
+- is something a peer in ${i.aName}'s field would do, drawing on what ${i.aName} actually does and knows (e.g. "Reply to her Nov 25 session post with the one question your clients ask about onboarding");
+- is doable this week from where ${i.aName} is;
+- has a "why" of one short clause;
+- is short: action and why together under 30 words.
+Dates: a source marked [PAST] already happened. Mention it only in the past tense ("the seminar she ran in October") and never suggest attending, joining or registering for it. Suggest attending only something marked [UPCOMING]. Assume an [undated] event may be over.
+Never write "engage with their content", "add value", "get on their radar", "as a fan", or anything a fan rather than a peer would say. No generic advice that would fit anyone.`;
+
 export function build(i: FallbackInput): string {
-  const hooks = i.hooks.map(h => `- ${h.hook} (${h.url}, ${h.date})`).join("\n");
+  const t = today(i);
+  const hooks = i.hooks.map(h => `- ${h.hook} (${h.url}, posted ${h.date}) ${label(h.hook, t)}`).join("\n");
   // Run 6 (Dec 5): without the org, the plan told the user to review a product from the
   // target's previous employer and tag the current one. Every step stays on the current org.
   const org = i.d.org ? `
 ${i.d.name} works at ${i.d.org} now. Keep every step about ${i.d.name} and ${i.d.org}: a hook from an earlier job may be the topic of a comment, but never suggest promoting, reviewing or tagging another company's product.` : "";
-  const head = `${i.aName} wants to reach ${i.d.name} (${i.d.headline || "no headline"}) for this goal: ${i.intent}.
+  const about = i.aboutA?.trim() ? `\nWho's asking: ${i.aboutA.trim()}` : "";
+  const head = `${i.aName} wants to reach ${i.d.name} (${i.d.headline || "no headline"}) for this goal: ${i.intent}.${about}
 There is no warm path yet.${org}`;
-  if (!i.hooks.length) return noHooks(i, head);
+  if (!i.hooks.length) return noHooks(i, head, t);
   return `${head}
-What ${i.d.name} has done recently (with sources):
+What ${i.d.name} has done (with sources):
 ${hooks}
-Write 3 specific public steps ${i.aName} can take this week to become known to
-${i.d.name} before asking for anything: a thoughtful comment on a specific post, a
-reply to a specific thread, attending a specific event, making something that
-builds on their work. Each step must use one of the hooks above.
-Return JSON {"steps":[{"action":"<= 20 words","where":"e.g. her Creator Week recap on YouTube","url":"hook url","why":"<= 15 words"}]}
+${RULES(i, t)}
+Each step must use one of the hooks above.
+Return JSON {"steps":[{"action":"<= 20 words","where":"e.g. her Nov 25 session post on LinkedIn","url":"hook url","why":"<= 8 words"}]}
 Use only the facts given.`;
 }
 
 // No hooks known (live run, Dec 5: one weak target ended the run with no plan at all). The
 // plan is built from the pages that found the target instead, and each step cites one of them.
-function noHooks(i: FallbackInput, head: string): string {
-  const sources = (i.sources ?? []).map(s => `- "${s.quote}" (${s.url}, ${s.date || "unknown"})`).join("\n");
+function noHooks(i: FallbackInput, head: string, t: string): string {
+  const sources = (i.sources ?? []).map(s => `- "${s.quote}" (${s.url}, ${s.date || "unknown"}) ${label(s.quote, t)}`).join("\n");
   const why = i.d.why ? `\nWhy ${i.d.name} fits the goal: ${i.d.why}` : "";
   return `${head}
 No recent posts, talks or launches by ${i.d.name} are known.${why}
 What public pages say about ${i.d.name} (with sources):
 ${sources}
-Write 3 specific public steps ${i.aName} can take this week to become known to
-${i.d.name} before asking for anything, based on their role, their organisation and the
-pages above: engaging with the work a page describes, showing up where that page shows
-them, or making something relevant to it. Do not invent posts, events or facts.
+${RULES(i, t)}
+Base the steps on their role, their organisation and the pages above. Do not invent posts, events or facts.
 Each step's url must be one of the source urls above.
-Return JSON {"steps":[{"action":"<= 20 words","where":"e.g. the panel page that lists them","url":"source url","why":"<= 15 words"}]}
+Return JSON {"steps":[{"action":"<= 20 words","where":"e.g. the panel page that lists them","url":"source url","why":"<= 8 words"}]}
 Use only the facts given.`;
 }
 

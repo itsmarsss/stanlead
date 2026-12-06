@@ -77,7 +77,7 @@ type Edge = {
   id: string; from: string; to: string;          // Person ids
   relation: Relation;
   evidenceUrl: string; evidenceQuote: string;    // the quote passed verifyQuote on that page
-  evidenceVia: "page" | "snippet" | "import" | "screenshot";   // snippet = search result only (e.g. LinkedIn); import / screenshot = A's own data (D29)
+  evidenceVia: "page" | "snippet" | "import" | "screenshot" | "memory";   // snippet = search result only (e.g. LinkedIn); import / screenshot = A's own data (D29); memory = A's earlier tap, suggestion only (D40)
   pageDate: string | "unknown";
   confidence: number;                            // RELATION_WEIGHT × recency
   foundVia: string[];                            // query ids that surfaced the page (debug)
@@ -129,7 +129,7 @@ type Messages = {
 
 type Fallback = { dId: string; steps: { action: string; where: string; url: string; why: string }[] };
 
-type RunStats = { pagesRead: number; edgesVerified: number; edgesRejected: number; people: number; ms: number };
+type RunStats = { pagesRead: number; edgesVerified: number; edgesRejected: number; people: number; ms: number };   // the last three are exact counts from the snapshot (05 § Stats, D43)
 
 type StepId = "profile" | "spec" | "targets" | "orbit" | "notes" | "rank" | "messages" | "fallback";
 
@@ -176,6 +176,7 @@ type RunEvent = { seq: number; t: number } & (
   | { type: "spec.ready"; spec: TargetSpec }
   | { type: "target.found"; target: Target }
   | { type: "person.near"; dId: string; ring: Ring; person: Person; edge?: Edge; orgEvidence?: { url: string; quote: string; via?: "import" } }
+  | { type: "edge.added"; dId: string; personId: string; edge: Edge }              // D43: a later edge for someone already near
   | { type: "person.suggested"; personId: string; dId: string; edgeId: string }   // "we think you know them"
   | { type: "people.merged"; into: string; from: string[] }
   | { type: "place.shared"; personId: string; place: { name: string; type: PlaceType }; aQuote: string; theirQuote: string; urls: string[] }   // D39
@@ -184,7 +185,7 @@ type RunEvent = { seq: number; t: number } & (
   | { type: "path.ranked"; paths: Path[]; people: Record<string, Person> }
   | { type: "messages.ready"; pathId: string; messages: Messages; flagged?: string[] }
   | { type: "fallback.ready"; fallback: Fallback }
-  | { type: "debug"; kind: "llm" | "search" | "page"; detail: DebugInfo }         // debug overlay only
+  | { type: "debug"; kind: "llm" | "search" | "page" | "messages"; detail: DebugInfo }   // debug overlay only; "messages" (D38) adds detail.note
   | { type: "run.completed" }                                                      // ends phase 2
   | { type: "error"; step?: StepId; message: string; recoverable: boolean }
 );
@@ -198,16 +199,17 @@ type DebugInfo = { tag: string; cache: boolean; ms?: number; model?: string; inT
 | `step.*` | runner, every step | Step strip and feed lines |
 | `spec.ready` | step 2 | Read-only role and org chips |
 | `target.found` | step 3 | Adds a target tab; the first one becomes the orbit's centre |
-| `person.near` | step 4 | A chip appears in that target's orbit (`linked` = inner ring, `org` = outer ring). The same person again with `linked` moves inward |
+| `person.near` | step 4 | A chip appears in that target's orbit (`linked` = inner ring, `org` = outer ring). Sent once per (person, target), and once more with `linked` when an org chip moves inward (D43) |
+| `edge.added` | step 4 (D43) | Another verified edge for someone already in that target's orbit: the reducer adds it to `edges`, so the chip's label (strongest edge) and receipts update. No feed line |
 | `person.suggested` | step 4 (A side) | The chip glows: "We think you know them" (with the A-side receipt) |
 | `people.merged` | step 4 / step 6 | Collapses duplicate chips; moves taps to the kept id |
 | `place.shared` | step 4 (D39) | A and this person share a checked place: a cue chip "You and Maya: Creator Week 2025" (not built yet; the reducer ignores it). Both quotes are on their pages. `snap.places.shared` holds the same entries |
-| `stats` | step 4 | Honesty counter: pages read · links verified · rejected |
+| `stats` | step 4 | Honesty counter: pages read · links verified · rejected. Exact counts from the snapshot: distinct verified links (pair, relation, url), distinct rejected candidates, distinct orbit people (not A, not targets): [05 § Stats](05-pipeline.md#stats-and-researchdone) |
 | `research.done` | runner | Feed says "Done researching"; the Find my path button pulses if nothing's tapped yet |
 | `path.ranked` | step 6 | Switches to Results (or waits for `fallback.ready` if empty) |
 | `messages.ready` | step 7 | Fills the message panel and talking points for that path |
 | `fallback.ready` | step 8 | Shows the earn-a-link plan |
-| `debug` | llm / search / fetchPage | Debug overlay only. Stored, **not re-emitted during replay** |
+| `debug` | llm / search / fetchPage / step 7 | Debug overlay only. Stored, **not re-emitted during replay**. Step 7's `kind: "messages"` (D38) carries a `note`: the Your-voice fallback, or the lint result of a message kept despite failing |
 | `error` | any | Recoverable: a small note in the feed. Fatal: Error screen with "Use cached demo" |
 
 A phase-1 stream ends after `research.done` or a fatal `error`. A phase-2 stream ends after `run.completed` or a fatal `error`.
