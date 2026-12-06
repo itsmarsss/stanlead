@@ -8,7 +8,7 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["**/*.test.ts"],
-    exclude: ["node_modules/**", ".next/**", "spike/**", ".claude/**"],
+    exclude: ["node_modules/**", ".next/**", "spike/**", ".claude/**", "extension/dist/**"],
     // Each test file gets its own in-memory SQLite database; tests never touch ./data.
     env: { CACHE_PATH: ":memory:" },
     // The pipeline tests run whole fake runs, and llm()'s real 0.5 s + 1.5 s backoff makes them
