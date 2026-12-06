@@ -1,15 +1,21 @@
 "use client";
-// The input screen's form (dev/docs/06-frontend.md § Screens → Input, § Components → GoalInput).
-// The profile is remembered in localStorage; every access is wrapped, because it throws in
-// some private modes.
-import { useEffect, useRef, useState } from "react";
+// The input screen's form (06 § Screens → Input, D34) as a dialogue: Bridge's guide asks for
+// the goal, then the name, a line about you and your links, one at a time. Each answer becomes
+// a reply bubble in the transcript; clicking one goes back to edit it, and nothing typed is lost
+// going back and forth. The goal keeps its typing suggestion, autocomplete and character limit.
+// The profile is remembered in localStorage (every access wrapped: it throws in some private
+// modes); a returning user can submit straight from the goal step.
+import { useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import type { Profile } from "@/lib/types";
 import { VoiceButton } from "./VoiceButton";
-import { ExampleCards, useTypingSuggestion } from "./Examples";
+import { ExamplePills, TypingDots, useTypingSuggestion } from "./Examples";
 import { reducedMotion } from "./motion";
 import { useCharLimit } from "./CharLimit";
 import { goalGhost, suggestGoal } from "@/lib/client/suggest";
 import { LIMITS } from "@/lib/client/limit";
+import { dialogueReducer, firstInvalid, INPUT_STEPS, linkList, restAnswered, startDialogue, transcript } from "@/lib/client/dialogue";
+import { DialogueNav, QuickReplies, StepDots, Transcript, useDialogueKeys } from "./Dialogue";
+import { TalkScene } from "./talk/TalkScene";
 
 export { EXAMPLE_GOALS } from "./Examples";
 
@@ -28,29 +34,46 @@ export function saveProfile(p: Profile) {
   try { window.localStorage.setItem(PROFILE_KEY, JSON.stringify(p)); } catch {}
 }
 
-const isUrl = (s: string) => { try { return /^https?:$/.test(new URL(s).protocol); } catch { return false; } };
+const reduce = dialogueReducer(INPUT_STEPS);
 
-export function GoalInput({ onSubmit, initial, busy }: {
+// What the guide says at each step, and the short label for the transcript and step dots.
+const COPY: Record<string, { line: string; short: string; hint: string; shout: string }> = {
+  goal: { line: "Hi, I'm Bridge. **Who do you want to reach,** and what for?", short: "Your goal",
+    hint: "A business, an organisation or a person. Say it or type it.", shout: "HELLO!" },
+  name: { line: "Love it. **What's your name?** I'll sign your messages with it.", short: "Your name", hint: "First and last name.", shout: "NICE!" },
+  about: { line: "Tell me **about you, in one line.**", short: "About you", hint: "Optional. It helps me write like you.", shout: "AND YOU?" },
+  links: { line: "Last one. **Any links** I should read?", short: "Your links",
+    hint: "Optional, one per line. So we can write in your voice and spot people you've worked with.", shout: "LINKS?" },
+};
+
+export function GoalInput({ onSubmit, initial, busy, top }: {
   onSubmit: (profile: Profile, goal: string) => void;
   initial?: { profile?: Profile; goal?: string };
   busy?: boolean;
+  top?: ReactNode;                                   // the scene's top bar (logo, mock badge)
 }) {
-  const [goal, setGoal] = useState(initial?.goal ?? "");
-  const [name, setName] = useState(initial?.profile?.name ?? "");
-  const [about, setAbout] = useState(initial?.profile?.about ?? "");
-  const [links, setLinks] = useState((initial?.profile?.links ?? []).join("\n"));
-  const [showLinks, setShowLinks] = useState(false);
+  const [s, dispatch] = useReducer(reduce, undefined, () => startDialogue(INPUT_STEPS, {
+    goal: initial?.goal ?? "",
+    name: initial?.profile?.name ?? "", about: initial?.profile?.about ?? "", links: (initial?.profile?.links ?? []).join("\n"),
+  }));
+  const step = INPUT_STEPS[s.index];
+  const goal = s.values.goal, name = s.values.name, about = s.values.about, links = s.values.links;
+  const set = (id: string) => (value: string) => dispatch({ type: "set", id, value });
+  const setGoal = set("goal");
+
   const [voice, setVoice] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [focused, setFocused] = useState(false);
   const [listening, setListening] = useState(false);
   const typer = useRef<ReturnType<typeof setInterval> | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
+  const stage = useRef<HTMLFormElement>(null);
+  const moved = useRef(false);
 
-  // The suggestion runs only while the field is empty, unfocused and the mic is idle.
-  const sugActive = !goal && !focused && !listening;
-  const sug = useTypingSuggestion(sugActive);
-  const { ghost, caret } = goalGhost({ goal, focused, active: sugActive, phase: sug.phase, text: sug.text, example: sug.goal });
+  // The suggestion runs only while the goal field is empty, unfocused and the mic is idle.
+  const sug = useTypingSuggestion(step.id === "goal" && !goal && !focused && !listening);
+  const shown = sug.phase === "hold" ? sug.goal : sug.phase === "dots" ? "" : sug.text;
+  // Focused: freeze the example in full, so Tab accepts exactly what is shown.
+  const ghost = goal ? "" : focused ? (shown ? sug.goal : "") : shown;
 
   const stopTyping = () => { if (typer.current) { clearInterval(typer.current); typer.current = null; } };
   useEffect(() => stopTyping, []);
@@ -58,7 +81,7 @@ export function GoalInput({ onSubmit, initial, busy }: {
   // Fills the goal as if typed (an example card was picked). Any keypress stops it.
   const typeGoal = (g: string) => {
     stopTyping();
-    setError(null);
+    if (step.id !== "goal") dispatch({ type: "jump", index: 0 });
     if (reducedMotion()) { setGoal(g); field.current?.focus(); return; }
     let n = 0;
     setGoal("");
@@ -75,7 +98,7 @@ export function GoalInput({ onSubmit, initial, busy }: {
   // takes, Esc dismisses (until the text changes), and more typing narrows.
   const [atEnd, setAtEnd] = useState(true);
   const [dismissed, setDismissed] = useState<string | null>(null);
-  const completion = focused && goal && atEnd && dismissed !== goal && !typer.current ? suggestGoal(goal, LIMITS.goal) : "";
+  const completion = step.id === "goal" && focused && goal && atEnd && dismissed !== goal && !typer.current ? suggestGoal(goal, LIMITS.goal) : "";
   const trackCaret = (el: HTMLTextAreaElement) => setAtEnd(el.selectionStart === el.selectionEnd && el.selectionEnd === el.value.length);
   const takeCompletion = () => {
     const next = goal + completion;
@@ -84,134 +107,194 @@ export function GoalInput({ onSubmit, initial, busy }: {
   };
 
   const goalLimit = useCharLimit(LIMITS.goal, goal, v => { stopTyping(); setGoal(v); });
-  const nameLimit = useCharLimit(LIMITS.name, name, setName);
-  const aboutLimit = useCharLimit(LIMITS.about, about, setAbout);
+  const nameLimit = useCharLimit(LIMITS.name, name, set("name"));
+  const aboutLimit = useCharLimit(LIMITS.about, about, set("about"));
 
-  // The remembered profile fills in once on mount; a ?demo= prefill (initial) wins over it.
+  // The remembered profile fills in once on mount and counts as answered; a ?demo= prefill
+  // (initial) wins over it.
   useEffect(() => {
     if (initial?.profile) return;
     const p = loadProfile();
     if (!p) return;
-    setName(p.name); setAbout(p.about ?? ""); setLinks(p.links.join("\n"));
+    dispatch({ type: "fill", values: { name: p.name, about: p.about ?? "", links: p.links.join("\n") }, commit: true });
   }, [initial?.profile]);
 
   useEffect(() => {
-    if (initial?.goal) setGoal(initial.goal);
+    if (initial?.goal) dispatch({ type: "fill", values: { goal: initial.goal } });
     if (initial?.profile) {
-      setName(initial.profile.name); setAbout(initial.profile.about ?? ""); setLinks(initial.profile.links.join("\n"));
+      dispatch({ type: "fill", values: { name: initial.profile.name, about: initial.profile.about ?? "", links: initial.profile.links.join("\n") }, commit: true });
     }
   }, [initial?.goal, initial?.profile]);
 
+  // Focus follows the question: the new step's field, once the user has moved at least once.
+  useEffect(() => {
+    stopTyping();
+    if (!moved.current) return;
+    requestAnimationFrame(() => stage.current?.querySelector<HTMLElement>("[data-answer]")?.focus());
+  }, [s.index]);
+  const move = (a: Parameters<typeof dispatch>[0]) => { moved.current = true; dispatch(a); };
+
   const submit = () => {
-    const g = goal.trim();
-    const list = links.split(/\s+/).map(l => l.trim()).filter(Boolean);
-    if (g.length < 5) return setError("Add a goal (5+ characters).");
-    if (g.length > 500) return setError("Keep the goal under 500 characters.");
-    if (!name.trim()) return setError("Add your name. It signs your messages.");
-    if (about.length > 200) return setError("Keep this under 200 characters.");
-    if (list.length > 5 || !list.every(isUrl)) return setError("Up to 5 links, each starting with https://");
-    setError(null);
-    const profile: Profile = { name: name.trim().slice(0, 100), about: about.trim() || undefined, links: list };
+    const bad = firstInvalid(INPUT_STEPS, s.values);
+    if (bad >= 0) {
+      if (bad !== s.index) move({ type: "jump", index: Math.min(bad, s.furthest) });
+      // Validate there, which shows the error on that step.
+      requestAnimationFrame(() => dispatch({ type: "next" }));
+      return;
+    }
+    const profile: Profile = { name: name.trim().slice(0, LIMITS.name), about: about.trim() || undefined, links: linkList(links) };
     saveProfile(profile);
-    onSubmit(profile, g);
+    onSubmit(profile, goal.trim());
   };
 
+  // The primary action submits on the last step, or as soon as every later step is answered.
+  const last = s.index === INPUT_STEPS.length - 1;
+  const canSubmit = last || restAnswered(INPUT_STEPS, s);
+  const primary = () => (canSubmit ? submit() : move({ type: "next" }));
+  const back = () => move({ type: "back" });
+  useDialogueKeys(back, () => { if (!canSubmit) move({ type: "next" }); });
+
+  // Enter = next (or submit); Shift+Enter = a new line in the goal and links.
+  const onEnter = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); primary(); }
+  };
+
+  const items = transcript(INPUT_STEPS, s).map(t => ({
+    key: t.id, question: COPY[t.id].short, answer: t.id === "links" ? linkList(s.values[t.id]).join(", ") : s.values[t.id].trim(),
+    onJump: () => move({ type: "jump", index: t.index }),
+  }));
+  // Answers further on stay visible (and clickable) while you're back editing.
+  const ahead = INPUT_STEPS.map((st, i) => ({ st, i })).filter(({ st, i }) => i > s.index && i <= s.furthest && s.committed[st.id] !== undefined)
+    .map(({ st, i }) => ({ key: st.id, question: COPY[st.id].short, answer: st.id === "links" ? linkList(s.values[st.id]).join(", ") : s.values[st.id].trim(),
+      onJump: () => move({ type: "jump", index: i }), ahead: true }));
+  const stepKey = `${step.id}:${s.index}`;
+  const lineId = `guide-${step.id}`;
+
   return (
-    <form className="rise flex w-full flex-col gap-8" onSubmit={e => { e.preventDefault(); submit(); }} noValidate>
-      <div className="card-raised flex flex-col">
-        <div className={`flex items-start gap-3 rounded-t-card p-4 transition-colors duration-200 sm:gap-4 sm:p-6 ${goalLimit.areaClass || (focused && (ghost || completion) ? "bg-accent-soft/70" : "focus-within:bg-soft/60")}`}>
-          <VoiceButton
-            size="lg"
-            label="Hold to say your goal"
-            onAvailable={setVoice}
-            onInterim={t => { stopTyping(); setListening(true); setGoal(t.slice(0, LIMITS.goal)); }}
-            onFinal={t => { setListening(false); if (t) setGoal(t.slice(0, LIMITS.goal)); }}
-          />
-          <label className="flex min-w-0 flex-1 flex-col gap-1">
-            <span className="flex items-baseline justify-between gap-3">
-              <span className="label">{voice ? "Hold the mic, or type your goal" : "Your goal"}</span>
-              {goalLimit.counter}
-            </span>
-            <span className="relative grid grid-cols-[minmax(0,1fr)]">
-              {/* The mirror sizes the field (it grows with the text) and draws the completion. */}
-              <span aria-hidden className="pointer-events-none min-h-[58px] whitespace-pre-wrap py-1 [overflow-wrap:anywhere] text-[18px] leading-snug [grid-area:1/1]">
-                <span className="text-transparent">{goal}</span>
-                {completion ? <span className="text-accent/70">{completion}</span> : "\u200b"}
+    <form ref={stage} onSubmit={e => { e.preventDefault(); primary(); }} noValidate>
+      <TalkScene shout={COPY[step.id].shout} line={COPY[step.id].line} stepKey={stepKey} dir={s.dir} lineId={lineId} top={top}
+        transcript={
+          <div className="flex flex-col gap-3">
+            <StepDots index={s.index} total={INPUT_STEPS.length} furthest={s.furthest} labels={INPUT_STEPS.map(st => COPY[st.id].short)}
+              onJump={i => move({ type: "jump", index: i })} />
+            <Transcript items={items} />
+          </div>
+        }
+        footer={
+          <>
+            {s.error && <p role="alert" className="talk-panel px-4 py-2.5 text-[15px] font-extrabold text-warn">{s.error}</p>}
+            <DialogueNav canBack={s.index > 0} onBack={back} onPrimary={primary} busy={busy}
+              primary={canSubmit ? "Find who can say yes" : "Next"}
+              secondary={canSubmit && !last ? <button type="button" onClick={() => move({ type: "next" })} className="btn btn-ghost btn-sm">Next step</button> : undefined} />
+            <Transcript items={ahead} label="Answers further on" />
+          </>
+        }>
+        <p className="-mb-2 px-1 text-[15px] font-bold">{COPY[step.id].hint}</p>
+        {step.id === "goal" && (
+          <div className="composer flex items-start gap-3 p-3 sm:gap-4 sm:p-4">
+            <VoiceButton
+              size="lg"
+              label="Hold to say your goal"
+              onAvailable={setVoice}
+              onInterim={t => { stopTyping(); setListening(true); setGoal(t.slice(0, LIMITS.goal)); }}
+              onFinal={t => { setListening(false); if (t) setGoal(t.slice(0, LIMITS.goal)); }}
+            />
+            <label className="flex min-w-0 flex-1 flex-col gap-1">
+              <span className="flex items-baseline justify-between gap-3">
+                <span className="label">{voice ? "Hold the mic, or type your goal" : "Your goal"}</span>
+                {goalLimit.counter}
               </span>
-              <textarea
-                ref={field}
-                name="goal"
-                value={goal}
-                rows={2}
-                {...goalLimit.inputProps}
-                aria-describedby={completion ? "goal-hint" : undefined}
-                placeholder="What do you want this year?"
-                onChange={e => { stopTyping(); setGoal(e.target.value); trackCaret(e.currentTarget); }}
-                onSelect={e => trackCaret(e.currentTarget)}
-                onFocus={() => setFocused(true)}
-                onBlur={() => setFocused(false)}
-                onPointerDown={() => {
-                  // A click on the suggestion takes it, selected, so typing replaces it.
-                  if (!focused && ghost && accept()) requestAnimationFrame(() => field.current?.select());
-                }}
-                onKeyDown={e => {
-                  if (e.key === "Tab" && !e.shiftKey && accept()) { e.preventDefault(); return; }
-                  if (completion && ((e.key === "Tab" && !e.shiftKey) || e.key === "ArrowRight")) { e.preventDefault(); takeCompletion(); return; }
-                  if (completion && e.key === "Escape") { e.preventDefault(); setDismissed(goal); return; }
-                  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); }
-                }}
-                className={`h-full w-full resize-none overflow-hidden bg-transparent py-1 text-[18px] leading-snug outline-none [overflow-wrap:anywhere] field-bare [grid-area:1/1] placeholder:text-muted ${goalLimit.textClass} ${ghost || caret ? "placeholder:text-transparent" : ""}`}
-              />
-              {!goal && (
-                <span aria-hidden className={`pointer-events-none absolute inset-0 py-1 text-[18px] leading-snug transition-colors duration-200 ${focused && ghost ? "text-accent/70" : "text-muted"}`}>
-                  {ghost}{caret && <span className="caret" />}
+              <span className="relative grid grid-cols-[minmax(0,1fr)]">
+                {/* The mirror sizes the field (it grows with the text) and draws the completion. */}
+                <span aria-hidden className="pointer-events-none min-h-[58px] whitespace-pre-wrap py-1 [overflow-wrap:anywhere] text-[18px] leading-snug [grid-area:1/1]">
+                  <span className="text-transparent">{goal}</span>
+                  {completion ? <span className="text-muted">{completion}</span> : "\u200b"}
                 </span>
-              )}
-            </span>
-            {completion && <span id="goal-hint" className="sr-only">Press Tab to accept the suggestion: {goal + completion}</span>}
-          </label>
-        </div>
+                <textarea
+                  ref={field}
+                  data-answer
+                  name="goal"
+                  value={goal}
+                  rows={2}
+                  {...goalLimit.inputProps}
+                  aria-describedby={[lineId, completion ? "goal-hint" : ""].filter(Boolean).join(" ")}
+                  placeholder="What do you want this year?"
+                  onChange={e => { stopTyping(); setGoal(e.target.value); trackCaret(e.currentTarget); }}
+                  onSelect={e => trackCaret(e.currentTarget)}
+                  onFocus={() => setFocused(true)}
+                  onBlur={() => setFocused(false)}
+                  onPointerDown={() => {
+                    // A click on the suggestion takes it, selected, so typing replaces it.
+                    if (!focused && ghost && accept()) requestAnimationFrame(() => field.current?.select());
+                  }}
+                  onKeyDown={e => {
+                    if (e.key === "Tab" && !e.shiftKey && accept()) { e.preventDefault(); return; }
+                    if (completion && ((e.key === "Tab" && !e.shiftKey) || (e.key === "ArrowRight" && !e.altKey))) { e.preventDefault(); takeCompletion(); return; }
+                    if (completion && e.key === "Escape") { e.preventDefault(); setDismissed(goal); return; }
+                    onEnter(e);
+                  }}
+                  className={`h-full w-full resize-none overflow-hidden bg-transparent py-1 text-[18px] font-semibold leading-snug outline-none [overflow-wrap:anywhere] focus-visible:outline-none [grid-area:1/1] placeholder:text-muted ${!goal && (ghost || sug.phase === "dots") ? "placeholder:text-transparent" : ""}`}
+                />
+                {!goal && (
+                  <span aria-hidden className="pointer-events-none absolute inset-0 py-1 text-[18px] font-semibold leading-snug text-muted">
+                    {!focused && sug.phase === "dots" && !ghost
+                      ? <TypingDots />
+                      : ghost
+                        ? <>{ghost}{!focused && sug.phase !== "hold" && <span className="caret" />}
+                            {focused && <kbd className="kbd ml-2 translate-y-[-1px]">Tab</kbd>}</>
+                        : null}
+                  </span>
+                )}
+              </span>
+              {completion && <span id="goal-hint" className="sr-only">Press Tab to accept the suggestion: {goal + completion}</span>}
+            </label>
+          </div>
+        )}
 
-        <div className="grid border-t border-line sm:grid-cols-2">
-          <label className={`flex min-w-0 flex-col gap-1 px-4 py-3 transition-colors duration-200 sm:px-6 ${nameLimit.areaClass || "focus-within:bg-soft/60"}`}>
+        {step.id === "goal" && <ExamplePills onPick={typeGoal} />}
+
+        {step.id === "name" && (
+          <label className="composer flex flex-col gap-1 px-4 py-3 sm:px-5">
             <span className="flex items-baseline justify-between gap-3"><span className="label">Your name</span>{nameLimit.counter}</span>
-            <input name="name" value={name} {...nameLimit.inputProps} onChange={e => setName(e.target.value)} autoComplete="name"
-              placeholder="Kay Brooks" className={`w-full bg-transparent text-[16px] outline-none field-bare placeholder:text-muted ${nameLimit.textClass}`} />
-          </label>
-          <label className={`flex min-w-0 flex-col gap-1 border-t border-line px-4 py-3 transition-colors duration-200 sm:border-l sm:border-t-0 sm:px-6 ${aboutLimit.areaClass || "focus-within:bg-soft/60"}`}>
-            <span className="flex items-baseline justify-between gap-3"><span className="label">About you, in one line</span>{aboutLimit.counter}</span>
-            <input name="about" value={about} {...aboutLimit.inputProps} onChange={e => setAbout(e.target.value)}
-              placeholder="Beauty creator, 40k on YouTube" className={`w-full bg-transparent text-[16px] outline-none field-bare placeholder:text-muted ${aboutLimit.textClass}`} />
-          </label>
-        </div>
-
-        {showLinks && (
-          <label className="rise block border-t border-line px-4 py-3 transition-colors focus-within:bg-soft/60 sm:px-6">
-            <span className="label">Your links, one per line</span>
-            <textarea id="profile-links" name="links" value={links} rows={3} onChange={e => setLinks(e.target.value)}
-              placeholder={"https://your-site.example\nhttps://stan.store/you"}
-              className="field-bare mt-1 w-full resize-none bg-transparent font-mono text-sm outline-none placeholder:text-muted" />
+            <input data-answer name="name" value={name} {...nameLimit.inputProps} onChange={e => set("name")(e.target.value)} onKeyDown={onEnter}
+              autoComplete="name" aria-describedby={lineId} placeholder="Kay Brooks"
+              className="w-full bg-transparent text-[19px] font-semibold outline-none focus-visible:outline-none placeholder:text-muted" />
           </label>
         )}
 
-        <div className="border-t border-line px-4 py-3 sm:px-6">
-          <div className="-ml-3 flex min-w-0 flex-col items-start">
-            <button type="button" onClick={() => setShowLinks(v => !v)} aria-expanded={showLinks} aria-controls="profile-links"
-              aria-describedby="links-why" className="btn btn-ghost btn-sm">
-              {showLinks ? "Hide links" : "Add your links (optional)"}
-            </button>
-            {/* What the links feed (step 1): handles and orgs, voice samples, people you may know, and your own colleagues kept out of the targets. */}
-            <p id="links-why" className="px-3 text-[13px] leading-snug text-muted">So we can write in your voice and spot people you've worked with</p>
-          </div>
-        </div>
-      </div>
+        {step.id === "about" && (
+          <label className="composer flex flex-col gap-1 px-4 py-3 sm:px-5">
+            <span className="flex items-baseline justify-between gap-3"><span className="label">About you, in one line</span>{aboutLimit.counter}</span>
+            <input data-answer name="about" value={about} {...aboutLimit.inputProps} onChange={e => set("about")(e.target.value)} onKeyDown={onEnter}
+              aria-describedby={lineId} placeholder="Beauty creator, 40k on YouTube"
+              className="w-full bg-transparent text-[19px] font-semibold outline-none focus-visible:outline-none placeholder:text-muted" />
+          </label>
+        )}
 
-      {error && <p role="alert" className="-mt-4 rounded-ctl bg-warn-soft px-4 py-3 text-[15px] font-medium text-warn">{error}</p>}
+        {step.id === "links" && (
+          <label className="composer flex flex-col gap-1 px-4 py-3 sm:px-5">
+            <span className="label">Your links, one per line</span>
+            <textarea data-answer id="profile-links" name="links" value={links} rows={3} onChange={e => set("links")(e.target.value)} onKeyDown={onEnter}
+              aria-describedby={lineId} placeholder={"https://your-site.example\nhttps://stan.store/you"}
+              className="w-full resize-none bg-transparent font-mono text-[15px] outline-none focus-visible:outline-none placeholder:text-muted" />
+          </label>
+        )}
 
-      {/* The one action sits on its own, centred under the form. */}
-      <button type="submit" disabled={busy} className="btn btn-primary btn-lg -mt-2 w-full self-center sm:w-auto sm:min-w-[320px]">Find who can say yes</button>
-
-      <ExampleCards onPick={typeGoal} />
+        {step.optional && (
+          <QuickReplies stepKey={stepKey} label="Quick replies" numbered={false} options={[
+            { key: "skip", label: step.id === "links" ? "No links, skip" : "Skip this", onPick: () => { if (canSubmit && last) submitSkipping(); else move({ type: "skip" }); } },
+          ]} />
+        )}
+      </TalkScene>
     </form>
   );
+
+  // Skipping the last optional step submits with it empty.
+  function submitSkipping() {
+    const bad = firstInvalid(INPUT_STEPS, { ...s.values, [step.id]: "" });
+    if (bad >= 0) { move({ type: "jump", index: Math.min(bad, s.furthest) }); return; }
+    const profile: Profile = { name: name.trim().slice(0, LIMITS.name), about: about.trim() || undefined, links: step.id === "links" ? [] : linkList(links) };
+    saveProfile(profile);
+    onSubmit(profile, goal.trim());
+  }
 }
