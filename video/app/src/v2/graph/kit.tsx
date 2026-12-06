@@ -41,7 +41,7 @@ export const StepLabel: React.FC<{ n: number; text: string; t: number; at: numbe
   // 0 = centred title, 1 = corner tag (moves after a 0.9 s hold)
   const m = at < 0 ? 1 : ramp(t, at + 0.9, at + 1.45, E.inOut);
   const s = 1.88 - 0.88 * m; // 34 px tag → ~64 px title
-  const x = 96 + (960 - 96) * (1 - m), y = 84 + (470 - 84) * (1 - m);
+  const x = 96 + (960 - 96) * (1 - m), y = 84 + (350 - 84) * (1 - m); // the centred title sits above the node labels
   return (
     <div style={{ position: "absolute", left: x, top: y, zIndex: 300001, display: "flex", alignItems: "center", gap: 18, opacity: k * o,
       transform: `translate(${-50 * (1 - m)}%, ${(1 - k) * 16}px) scale(${s})`, transformOrigin: m < 0.5 ? "50% 50%" : "0% 50%" }}>

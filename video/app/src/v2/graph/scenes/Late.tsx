@@ -1,6 +1,6 @@
 // Beats 8, 9, 11: recognition on the orbit, the path racing and locking, the constellation close.
 import React from "react";
-import { basis, camAt, withDrift, ramp, E, V3, project, clamp01, lerp, Basis, toCam } from "../engine/math";
+import { basis, camAt, withDrift, ramp, E, V3, project, clamp01, lerp, Basis, toCam, vertical } from "../engine/math";
 import { Space, Dust, Node, Thread, Plane, G, rgba, threadPoint, useBasis } from "../engine/Space";
 import { StepLabel, PageCard, Chip, pop, Lockup, archPoint, Words } from "../kit";
 import { KAY, MAYA, LENA, ORBIT, RING_R, ringPos, jordanPos, orbitPos, TARGETS, PATH, MESSAGE, CREDIT_LINES, DEV_NEAR, LENA_NEAR, satellite } from "../world";
@@ -72,6 +72,8 @@ const HOP2_BEND: V3 = [0, -140, 0];
 export const Beat09 = makeBeat("b09", ({ t, gt, fallbackUI, type }) => {
   const endB8 = { ...POSE.orbit, pos: [1880, -1080, 4850] as V3, look: [1880, -400, 6050] as V3 };
   const cam = withDrift(camAt([at(0, endB8), at(1.5, POSE.pathWide, E.inOut), at(4.6, { ...POSE.pathWide, pos: [380, -190, -1180] }, E.soft), at(7.0, POSE.hop, E.cam), at(14, { ...POSE.hop, pos: [1540, -960, 4050] }, E.soft)], t), gt, 0.5);
+  // 9:16: back the wide shot off ~800 units so Kay (far left) sits inside the narrow frame's safe margin
+  if (vertical()) cam.pos = [cam.pos[0], cam.pos[1], cam.pos[2] - 800 * ramp(t, 0, 1.5, E.inOut) * (1 - ramp(t, 4.6, 7.0, E.inOut))];
   const b = basis(cam);
   const jp = jordanPos(gt);
   const h1 = ramp(t, 1.9, 3.3, E.inOut);
@@ -115,7 +117,7 @@ export const Beat09 = makeBeat("b09", ({ t, gt, fallbackUI, type }) => {
           </div>
         </div>
       )}
-      {type && <StepLabel n={3} text="what to say" t={t} at={7.9} />}
+      {type && <StepLabel n={3} text="what to say" t={t} at={6.5} />}
     </>
   );
   return { space, front, anchors: { kay: anchor(b, KAY), jordan: anchor(b, jp), maya: anchor(b, MAYA), receipt: anchor(b, recPos) } };
