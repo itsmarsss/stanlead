@@ -105,8 +105,6 @@ textarea:focus-visible, input:not([type=checkbox], [type=radio], [type=file]):fo
   .nudge { display: inline-block; transition: transform .3s var(--spring); }
   .group:hover .nudge, .group:focus-visible .nudge { transform: translateX(3px); }
   /* A faint dot grid behind the hero, fading out toward the edges. Decoration only. */
-  .dot-grid { background-image: radial-gradient(circle, #D9D9D9 1px, transparent 1.2px); background-size: 22px 22px;
-    mask-image: radial-gradient(ellipse 60% 70% at 50% 30%, #000 30%, transparent 75%); -webkit-mask-image: radial-gradient(ellipse 60% 70% at 50% 30%, #000 30%, transparent 75%); }
   .sup-count { margin-left: .25em; font-size: .55em; font-weight: 500; vertical-align: super; color: var(--muted); font-variant-numeric: tabular-nums; }
 }
 
