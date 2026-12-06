@@ -138,6 +138,19 @@ describe("bumpStats", () => {
     for (let i = 1; i < stats.length; i++) expect(stats[i].t - stats[i - 1].t).toBeGreaterThanOrEqual(500);
     expect(stats.at(-1)).toMatchObject({ stats: { pagesRead: 100 } });
   });
+
+  it("takes the verified, rejected and people counts from the snapshot, not the bumps", () => {
+    const h = createRun(PROFILE, "get a brand deal", []);
+    const { ctx, flush } = makeCtx(h, quick("orbit"), new AbortController().signal);
+    const dup = (id: string, quote: string) => ({ id, from: "d1", to: "luka", relation: "collaborated" as const, evidenceUrl: "https://x.example",
+      evidenceQuote: quote, evidenceVia: "page" as const, pageDate: "unknown", confidence: 0.8, foundVia: [] });
+    h.snap.edges.push(dup("e1", "first quote"), dup("e2", "second quote"));
+    h.snap.near.d1 = [{ personId: "luka", ring: "linked" }];
+    ctx.bumpStats({ edgesVerified: 1, people: 1 });
+    ctx.bumpStats({ edgesVerified: 1, people: 1 });
+    flush();
+    expect(h.snap.stats).toMatchObject({ edgesVerified: 1, people: 1, edgesRejected: 0 });
+  });
 });
 
 describe("taps", () => {
