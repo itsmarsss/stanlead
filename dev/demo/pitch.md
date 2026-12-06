@@ -1,6 +1,6 @@
 # Pitch script: StanLead at HackAI 3.0
 
-Rebuilt on the real demo run (Sun Dec 6) and matched to the deck after round 4 (`deck/src/slides/index.ts`: 11 main slides, then 2 backups). Submission is **Sun Dec 6, 4 PM**. Room judging is 4 minutes. The script's content ends at **3:40**: about 1:40 of slides, **1:15 of live demo** after slide 7, about 45 s of slides after it, and **20 s of buffer** for the judge's texts.
+Rebuilt on the real demo run (Sun Dec 6) and matched to the final deck (`deck/src/slides/index.ts`): **13 slides, all in the main flow, no backups**, with the live demo between slides 7 and 8. Submission is **Sun Dec 6, 4 PM**. **In the judging room, use the [4:00 room path](#400-room-path) (3:43).** The full script runs **about 15:10**; its short version runs **about 7:00** (see [Timing](#timing)). The judge's Text StanLead replies land during the last slides and the questions.
 
 **Two worlds, kept apart.** The slides use only the fictional example (Kay → Jordan → Maya at Glow Recipe). Every example slide says "Example · names are illustrative" on screen. The live demo uses one real run: our teammate Kenny's. Never mix the two in one sentence.
 
@@ -16,7 +16,7 @@ Fill in every `[BRACKET]`. Each one needs a person.
 | `[REAL IMESSAGE TIME]` | Text StanLead over real iMessage, only if the BlueBubbles smoke test passed | Numbers |
 | `[SPEAKER 1]`, `[SPEAKER 2]` | who talks and who drives | Full script |
 | `[N more tried, M recognised someone]` | a measured tally of real users | Numbers |
-| `[BACKUP-CREATOR]` | only if a `backup-creator` run is pinned | Q&A |
+| `[BACKUP-CREATOR]` | only if a `backup-creator` run is pinned | Q&A (Demo notes) |
 | `[CHECK]` / `[REHEARSE]` lines | things to confirm at rehearsal | Demo notes |
 
 **Real names on the projector.** The demo run shows real people (the targets at Shopify and Nikolai, who vouched). Before projecting it, either show initials only, or get each named person's consent. If neither is possible, run the demo on `?mock=1` and say the names are illustrative. Out loud, never say a real person's full name or anything about their job history: use their role, or first name plus initial.
@@ -26,7 +26,7 @@ Fill in every `[BRACKET]`. Each one needs a person.
 Then:
 - Don't say a number that isn't in [Numbers we can say](#numbers-we-can-say).
 - Run the deck in presenter mode. The notes window shows each slide's `notes`; this script is built on them.
-- Time the whole thing twice. If it runs long, use the cut order under the table.
+- Time the whole thing twice. If it runs long, use the [short version](#timing). Slides 10 and 11 compress first.
 
 **Every line in the live demo is backed by one real run:** `r_dbbaeb5f713f`, pinned with `./scripts/demo.sh pin`. Kenny Ro (our teammate, Waterloo CS/BBA) ran his own goal with his GitHub link, recognised someone in the orbit, and that person vouched by voice on the Path Card.
 
@@ -71,68 +71,235 @@ Voice input and written-for-you messages are not on this list on purpose: everyo
 
 ---
 
-## Full script (4:00, content ends 3:40)
+## 4:00 room path
 
-One row per click. "s0" is the slide as it arrives; each later "s" is one click. Step counts come from each slide's `steps:`. Speak to the slide; don't read it. [SPEAKER 1] talks the slides. [SPEAKER 2] drives the demo while [SPEAKER 1] talks.
+Room judging is **4:00** (dev/hack-detail.md). Judges score functionality, creativity and requirements, plus the Best for Creators, Most AI Native and Best Design tracks. This path runs **3:43**, leaving about 15 s spare. It uses the same slides; only the clicks and the lines change. The [full script](#full-script) is below for finals or a longer slot.
 
-| Clock | Slide # and click | What's on screen | What to say |
+**Navigation.** → (or space) advances one click. Number keys **1–9 jump straight to slides 1–9**, landing on their first click. To skip clicks inside a slide, double-tap → quickly. There is no number key for 10–13: from slide 9, → moves on to slide 10. **End** jumps to the close (13), and **←** from the close's first click lands on slide 12's last click. From the demo, press **8** to come back to the deck.
+
+| Slide | Clicks to show | The one line to say | Sec |
 |---|---|---|---|
-| 0:00 | **1 Title**, s0 | The mark draws itself: you, a friend at the top, the target. "StanLead" rises in. | "This is StanLead. The mark is the whole idea: you, the person who can say yes, and a friend at the top who connects you." |
-| 0:04 | 1, s1 | Lockup. Tagline ends "someone you already know." | "StanLead gets a creator her first brand deal through someone she already knows. AI does the research and writes the ask; code is the referee on every link. It starts from her Stan Store and ends by opening her Stan page." |
-| 0:10 | **2 Problem**, s0 | Kay (creator, 40k followers) and Maya (creator partnerships, Glow Recipe). Example label. | "Meet Kay, 40k followers. The person who can say yes is Maya, who runs creator partnerships at the brand." |
-| 0:15 | 2, s1 | One cold DM bubble: "Read 9:41". No reply. | "So Kay sends a cold DM. Read at 9:41. No reply." |
-| 0:19 | 2, s2 | A warm route through "someone she already knows". | "But Kay already knows Jordan, and Jordan knows Maya. She just can't remember who that is. That's what StanLead finds." |
-| 0:24 | **3 How it works**, s0 | 3D orbit, dark. "You don't remember your network. You recognise it." Goal plus `stan.store/kaybeauty`. | "Show someone a face and they know at once. Kay types one goal and her Stan link, and StanLead reads her store." |
-| 0:29 | 3, s1 | Part 1, "Pick who you want to reach": 3 targets, "Best fit for the goal". | "Part one: the AI ranks three people who can say yes. Maya is the best fit." |
-| 0:33 | 3, s2 | Part 2, "See who can introduce you": rings of people around Maya. | "Part two: the people around her, from public pages." |
-| 0:37 | 3, s3 | Jordan glows; she taps him. | "Kay named Jordan when she set her goal, so StanLead checked him first. She taps: I know him." |
-| 0:41 | 3, s4 | Part 3, "Get things to talk about": You → Jordan → Maya lights, with the quote and "Found on". | "Part three: the path lights, with a talking point quoted from the page that links them." |
-| 0:46 | **4 In her voice**, s0 | "Generic draft": "Hi Jordan," … "Thanks, Kay". | "Here's the ask to Jordan the way a generic tool writes it. It signs off 'Thanks, Kay'. Her own writing never does." |
-| 0:51 | 4, s1 | The ask in her voice. "She sends it herself. StanLead never sends anything." | "The AI learns her voice from her Stan page and posts. She sends it herself." |
-| 0:55 | 4, s2 | "Opener to Maya · example draft", "1 problem": an invented audience claim flagged. | "Code checks what the draft says about her. This invents who her audience is, so code flags it." |
-| 0:59 | 4, s3 | "Passes the checks". "Offers and prices are checked against her store." "4 drafts, 2 test creators, before → after." | "One rewrite. Invented claims about her are cut. On our test creators, all four drafts passed, up from none." |
-| 1:04 | **5 Gate**, s0 | "Code decides." One proposed link: Jordan Park and Maya Lee. Example label. | "The AI proposes every link. Code is the referee." |
-| 1:09 | 5, s1 | Checks tick: page names Glow Recipe; quote on the page; both full names near it. Verified. | "Is the page about this Maya? Is the quote really there? Both full names close by? Verified." |
-| 1:13 | 5, s2 | Alex Chen and Maya Lee. "Only 'Chen'. A surname alone never counts." | "Second proposal. The page only says 'Chen'. Rejected." |
-| 1:17 | 5, s3 | "What she sees": the verified link drawn, the reject listed with its reason. | "Rejects are listed, never drawn. That rule came from a real miss in a live run. And we never look up or show anyone's email or phone number." |
-| 1:22 | **6 Proof**, s0 | Dark. Squares sort: 29 rejected, 9 verified, 215 pages. | "Four live runs on Dec 6, one per goal. Each square is a link the AI proposed: 29 rejected, 9 verified, from 215 pages." |
-| 1:27 | 6, s1 | Only the 9 verified are drawn. | "Only the 9 verified links are drawn. She can trust every line she sees." |
-| 1:31 | **7 A real run**, s0 | Dark. "A real run. Real web. Real pages. Every link has a source." | "This is a real run from last night, replayed from its saved pages." |
-| 1:35 | 7, s1 (**mandatory**) | "One goal. Three answers." The brief's three parts. | "One goal, three answers: who to reach, who can introduce you, and what to talk about." Switch to Tab 1. |
-| 1:40 | **Demo**: input | Tab 1. Kenny's GitHub link; his goal about a PM chat at Shopify. **Find who can say yes**. | "Our teammate Kenny's run. His GitHub link and his goal: a chat with a PM at Shopify." |
-| 1:46 | Demo: targets | Three target tabs, each with a source. Click between two. | "Answer one: three Shopify product people, each with a source." Don't comment on any target's job history. |
-| 1:54 | Demo: orbit | People drift into rings. Click one source chip: the page opens at the quote. Come back. | "Answer two: the people around them. Click any line, and the page opens at the sentence." |
-| 2:04 | Demo: rejected list | Counter: 58 pages · 7 verified · 1 rejected. Click **rejected**. | "58 pages, 7 links verified, 1 thrown out: a podcast misspelled his name. We don't guess." |
-| 2:12 | Demo: tap | A product lead's tab; Nikolai G. in the org ring. Click his chip, **press 2 (Know a bit)**, **Find my path · 1 tapped**. | "Kenny looked at this and said: I know Nikolai. Only the people you tap make a path." |
-| 2:20 | Demo: results | You → Nikolai → **Lorinda C.**, and You → Nikolai → **Paul N.** Point at the receipt on the Nikolai hop. Open **Things to talk about**, then the ask. | "Answer three: the path, with a receipt. A post from the target's team names Nikolai. Then what to talk about, and the ask. Kenny sends it himself." |
-| 2:33 | Demo: Path Card | **Create Path Card**. Hold up the second phone: Nikolai's card. **Play his real vouch.** Ladder at **Vouched**, level **Intro**. | "This is what travels. Nikolai opened it, tapped Intro and recorded this." [play the vouch, about 8 s] If there's a `[REPLY]`, show it. Otherwise say nothing about a reply. Back to the deck by 2:55. |
-| 2:55 | **8 Path Card**, s0 | Jordan's phone: intro, mention, advice only, not now. He taps Intro. Example label. | "You just saw a real vouch. Here's what travels. The friend chooses: intro, mention, advice, or not now. Nothing goes out without them." |
-| 2:59 | 8, s1 | Jordan's voice note goes into Maya's view, next to the path and Kay's note. | "The voice note goes straight to the brand, next to the path and her note." |
-| 3:03 | 8, s2 | "A friend vouches. The brand comes to her." **Book on Kay's Stan page**. | "One button opens Kay's Stan page. Her audience turns into income through someone she already knows." |
-| 3:07 | **9 Text StanLead**, s0 | "No app. Text it a goal, get a path back." Example thread; the people list at 23.5 s. "Measured on a test run · simulated phone, cached". | "No app, no login. Text a goal and who you are. On our test phone, cached run, the people come back at 23.5 seconds." |
-| 3:12 | 9, s1 | The path, the ask and the Path Card link at 43.3 s; the card opens. | "The path, the ask and the card at 43.3 seconds, same test phone, cached. Your own run is cold, so give it about a minute." Hand a judge the stage phone with [STANLEAD TEXT ADDRESS]. Aloud: "Text it your own goal." |
-| 3:17 | **10 Hard to copy**, s0 | "Easy to trust." Three cards: Built on Stan; a trust layer built from live misses; private by design. | "Hard to copy, easy to trust. It's built on Stan, its rules came from live misses, and it's private: nothing to import to get started, no logins, and it never sends for you." |
-| 3:24 | 10, s1 | "Checked, and counted." 1,041 tests; 41 writing rules; 28 checks; 35 decisions. | "And it's checked: corrupt one saved page and our eval fails. 1,041 tests, all passing." |
-| 3:29 | **11 Close**, s0 | Galaxy. "One engine. Any ask." | "Same engine, any ask: a brand deal, a podcast slot, a collab, a coffee chat." |
-| 3:33 | 11, s1 (**mandatory**) | "Next … with her permission." | "Next: the voice Stanley already learned, a Studio clip beside the voice note on the Path Card, and, with her permission, her collaborations through the platforms' creator APIs." |
-| 3:38 | 11, s2 | "StanLead. A source for every link. A friend who vouches. Her Stan page, one tap away. Thank you." | "That's StanLead. Thank you." |
-| 3:40–4:00 | buffer | Slide 11 holds. | Take questions while the judge's texts arrive. Read the last one aloud when it lands. |
+| 1 Title | s0, s1 | "Your first brand deal is one friend away. StanLead finds that friend: AI researches who can say yes, ranks paths through people she already knows and writes the ask in her voice, and code referees every link." | 12 |
+| 2 The problem | s0, s1, s2 | "Kay wants her first brand deal. Her cold DM to Maya: read at 9:41, no reply. But Kay knows Jordan, and Jordan knows Maya. She just can't remember that." | 14 |
+| 3 How it works | all 5 (s0–s4) | **The brief's three parts, said explicitly:** "She types a goal and her Stan link. Part one, who to reach: the AI ranks three people who can say yes, and Maya fits best. Part two, who can introduce her: the people around Maya, each with a source, and she recognises Jordan and taps. Part three, what to talk about: the path lights, with a talking point quoted from the page that links them." | 30 |
+| 4 In her voice | s1, then → → to s3 (skip s0, s2) | "The AI learns her voice from her own Stan page, so the ask sounds like her, and code cuts any invented claim about her. She sends it herself." | 13 |
+| 5 The honesty gate | s0, s1, s2 (skip s3) | "The AI proposes every link; code opens the page. Both full names near the quote: verified. Only 'Chen': rejected. A surname alone never counts." | 15 |
+| 6 Proof | s0 (skip s1) | "Across four live runs: 38 links proposed, 29 rejected, 9 verified. Only the verified ones are ever drawn." | 8 |
+| 7 A real run | s0, s1 | "This is a real run from last night, replayed from its saved pages: one goal, the same three answers." Switch to Tab 1. | 6 |
+| Live demo | 4 beats (below) | see below | 75 |
+| 8 Path Card | press 8, then → → to s2 (skip s0, s1) | "What travels is the Path Card: a friend vouches by voice, and one button opens her Stan page for the brand." | 10 |
+| 9 Text StanLead | s0, s1 | "No app: text it a goal. On our test phone, cached run, the path lands in 43.3 seconds; your cold run takes about a minute." Hand a judge the phone: "The number's on this card. Text it your own goal." | 10 |
+| 10 How it's built | → to s0, → → to s2 (skip s1, s3) | "AI does the work in every step; code referees: verify.ts on every link, a linter on every message." | 8 |
+| 11 Built to work live | skipped: press **End** | If asked: slide 11 (← back from the close, or → through slide 10). | 0 |
+| 12 Hard to copy | from the close, press ← once: slide 12's last click | "Built on Stan, with rules from live misses, and checked: 1,041 tests, all passing." | 10 |
+| 13 Close | → to s0, s1, s2 | "One engine, any ask. Next: Stanley's voice, Studio clips on the Path Card, and her collaborations through creator APIs, with her permission. That's StanLead: a source for every link, a friend who vouches, her Stan page one tap away. Thank you." | 12 |
+| | | **Total** | **3:43** |
 
-**If the clock runs long:** shorten the demo's orbit and tap lines first, then the slide 3 lines. Never cut slide 7 s1, the rejected list, the vouch, the handover or the close's "Next" line.
+**Live demo, 75 s, 4 beats** (Tab 1, the saved real run; roles or first initials only):
+
+| Beat | Do | Say | Sec |
+|---|---|---|---|
+| 1. Targets and orbit | Kenny's GitHub link and goal, **Find who can say yes**; the three target tabs; the orbit fills. | "Our teammate Kenny's real goal: a chat with a PM at Shopify. Three people who can say yes, each with a source, and the people around them." | 15 |
+| 2. Rejected list | Click **rejected**. | "58 pages, 7 links verified, 1 thrown out: a podcast misspelled the name. We don't guess." | 15 |
+| 3. Tap and results | Tap Nikolai G., **press 2**, **Find my path**; point at the receipt; open the ask. | "He recognised a friend and tapped. The path runs through that friend, with a receipt on the hop, and the ask is written for him to send himself." | 20 |
+| 4. The real vouch | **Create Path Card**; hold up the second phone; play the vouch (about 8 s). | "His friend opened the card, chose Intro and recorded this." [play] | 25 |
+
+**What was cut, and why it costs the least:**
+- **Slide 11 (built to work live):** reliability matters for functionality, but the demo itself proves it. It's the first thing to raise in Q&A.
+- **Slide 10:** one line, kept for Most AI Native ("AI does the work, code referees").
+- **Slide 4 s2, slide 5 s3, slide 6 s1:** detail behind points already made. The demo's rejected list shows the gate live.
+- **Slide 8 s0–s1:** the real vouch was just played in the demo; only the brand view and the Stan page button are new.
+- **Kept on purpose:** all of slide 3 (the brief's three parts: requirements), the demo (functionality), the voice and Stan page lines (Best for Creators), the close's "Next" (Stan's own products), and the full animations on slides 1–3 (Best Design).
+
+## Full script
+
+Thirteen slides, all in the main flow, plus the live demo between slides 7 and 8. Each slide has one table. Each row is one click: "s0" is the slide as it arrives, and each later "s" is one more click. The last row of each table is the transition line from the slide's `[→ next]` note, word for word. The lines are the slides' `notes`, lightly smoothed for speaking, with the honesty fixes applied. Speak to the slide; don't read it.
+
+[SPEAKER 1] talks the slides. [SPEAKER 2] drives the demo while [SPEAKER 1] talks.
+
+### Timing
+
+Durations assume about 160 spoken words a minute, plus a second per click for the animation.
+
+**Natural total: about 15:10.** That's every line on every click, with the demo at 1:15. No line is cut to fit a clock.
+
+| # | Slide | Suggested | Clock at start |
+|---|---|---|---|
+| 1 | Title | 40 s | 0:00 |
+| 2 | The problem | 50 s | 0:40 |
+| 3 | How it works | 1:30 | 1:30 |
+| 4 | In her voice | 1:20 | 3:00 |
+| 5 | The honesty gate | 1:20 | 4:20 |
+| 6 | Proof | 35 s | 5:40 |
+| 7 | A real run | 35 s | 6:15 |
+| — | Live demo | 1:15 | 6:50 |
+| 8 | Path Card | 50 s | 8:05 |
+| 9 | Text StanLead | 1:00 | 8:55 |
+| 10 | How it's built *(compressible)* | 1:20 | 9:55 |
+| 11 | Built to work live *(compressible)* | 1:55 | 11:15 |
+| 12 | Hard to copy | 1:15 | 13:10 |
+| 13 | Close | 45 s | 14:25 |
+| | **End** | | **15:10** |
+
+**Short version: about 7:00.** Every click still advances, because the animation needs it. On the clicks listed here, advance without speaking or say only the bolded short line. Use this when time is tight.
+
+| # | Skip (advance silently) | Short line instead | Short time |
+|---|---|---|---|
+| 1 | transition | s1: **"StanLead finds that friend, and code referees every link it shows."** | 20 s |
+| 2 | transition | — | 35 s |
+| 3 | s0 second half, transition | s2: **"Part two: the people around Maya, each with a source."** | 55 s |
+| 4 | s0, transition | s3: **"If an invented claim about her survives, code cuts it. All 4 test drafts now pass, up from none."** | 45 s |
+| 5 | s0, transition | s3: **"She sees the verified link drawn and the reject listed, never drawn."** | 45 s |
+| 6 | s1, transition | — | 18 s |
+| 7 | transition | — | 20 s |
+| Demo | nothing | — | 1:15 |
+| 8 | s1, transition | — | 25 s |
+| 9 | s0, transition | s1 plus the handover | 25 s |
+| 10 *(compressible)* | s0, s1, s3, transition | s2: **"AI does the work. Code referees: verify.ts on every link, messages.lint.ts on every message."** | 10 s |
+| 11 *(compressible)* | s0, s1, s3, s4, transition | s2: **"The eval fails on any hallucinated link. 1,041 tests, all passing."** | 10 s |
+| 12 | s0 | s1 only | 20 s |
+| 13 | s0, transition | — | 20 s |
+| | | **Total** | **about 7:00** |
+
+In the short version, never skip: slide 7 s1, the demo's rejected list, the vouch, the Text StanLead handover, or the close's "Next" line (13 s1). If you need even less time, use the [60-second cut](#60-second-cut).
+
+### 1. Title (40 s) · 0:00
+
+| Click | What lands on screen | What to say |
+|---|---|---|
+| s0 | The mark draws itself; "StanLead" rises in. | "Your first brand deal is one friend away. You just don't know which one. This is StanLead." |
+| s1 | Lockup; tagline ends "someone you already know." | "StanLead finds that friend. A creator pastes her Stan Store link and a goal. AI researches who at the brand can say yes, ranks the paths through people she already knows, and writes the ask in her voice. And code referees every link it shows. We built it at HackAI 3.0, here in Toronto, on Stan." |
+| → transition | | "So why doesn't she just message the brand? Because she can't reach the person who can say yes." |
+
+### 2. The problem (50 s) · 0:40
+
+| Click | What lands on screen | What to say |
+|---|---|---|
+| s0 | Kay Brooks (creator) and Maya Lee (Glow Recipe). Example label. | "Meet Kay, our example creator. She has 40k followers and wants her first brand deal. The person who can say yes is Maya, who runs creator partnerships at Glow Recipe." |
+| s1 | One cold DM: "Read 9:41". No reply. | "So Kay does what everyone does: she sends a cold DM. Read at 9:41. No reply. That's how most cold pitches to a brand end." |
+| s2 | Jordan Park, "Her friend", between them. | "Here's the thing. Kay already knows Jordan, and Jordan knows Maya. A friend's intro gets read in a way a cold DM doesn't. She just can't remember who that friend is." |
+| → transition | | "Ask her to list everyone she knows who knows someone at that brand, and she'll draw a blank. Show her the faces, though, and she'll spot Jordan in a second." |
+
+### 3. How it works (1:30) · 1:30
+
+| Click | What lands on screen | What to say |
+|---|---|---|
+| s0 | "You don't remember your network. You recognise it." Goal, Knows, `stan.store/kaybeauty`, Sells. | "Here's the insight. Ask a creator who she knows at a brand and she goes blank. Show her a face and she knows at once. So Kay gives StanLead one goal, a friend's name and her Stan link, and it reads her store to learn what she sells." |
+| s1 | Part 1, "Pick who you want to reach": three targets, "Best fit for the goal". | "Part one: who to reach. StanLead's AI researches and ranks three people who can actually say yes, each with a reason. Maya Lee runs creator deals at Glow Recipe, right in Kay's niche, so she's the best fit." |
+| s2 | Part 2, "See who can introduce you": eight people in two rings around Maya. | "Part two: who can introduce her. StanLead maps eight people around Maya from public pages and search results. The inner ring is linked to Maya on a page; the outer ring works at Glow Recipe. Every one comes with a source." |
+| s3 | Jordan glows; she taps him. | "Kay named Jordan when she set her goal, so StanLead checked him first, and there he is, right next to Maya. She doesn't have to remember anyone. She recognises Jordan and taps." |
+| s4 | Part 3, "Get things to talk about": You → Jordan → Maya lights, with the "on a panel together" quote. | "Part three: what to talk about. The path lights up: Kay, to Jordan, to Maya. And the opener comes straight from the page that shows Jordan and Maya on a panel together. That quote is on screen so you can see it, not take our word for it." |
+| → transition | | "A path is only half of it. Next: the ask itself, written in Kay's own voice." |
+
+### 4. In her voice (1:20) · 3:00
+
+| Click | What lands on screen | What to say |
+|---|---|---|
+| s0 | "Generic draft": "Hi Jordan," … "Thanks, Kay". | "Part three of the brief: what she actually says. Here's her ask to her friend Jordan the way a template writes it: the same note for everyone, signed off 'Thanks, Kay.' Kay never signs off." |
+| s1 | The ask in her voice. "She sends it herself. StanLead never sends anything." | "So the AI learns her voice from her own Stan page and posts, and writes the ask the way she'd write it. This is real output from our example run. She sends it herself. StanLead never sends anything." |
+| s2 | "Opener to Maya · example draft", "1 problem": "mostly college students in Toronto" flagged. | "The AI writes; code checks what it says about her. In this example draft, the AI added that her audience is mostly college students in Toronto. That's on none of her pages, so code flags it." |
+| s3 | "Passes the checks". "4 drafts, 2 test creators, before → after the checks." | "The AI rewrites it once, and code checks again. If an invented claim about her audience or history survives, code cuts that sentence before she sees it. Offers and prices are checked against her store. Across 4 drafts on 2 test creators, openers went from 91–114 words down to 49–58, and all 4 now pass the checks, up from none." |
+| → transition | | "Same rule for the people we put on her map: the model proposes, and code decides." |
+
+### 5. The honesty gate (1:20) · 4:20
+
+| Click | What lands on screen | What to say |
+|---|---|---|
+| s0 | "Code decides." One proposed link: Jordan Park and Maya Lee. Example label. | "The AI does the research: it reads public pages, finds the people, and proposes every link between two people. Here's one it proposed, with illustrative names: Jordan Park collaborated with Maya Lee. Before she ever sees that, code checks it." |
+| s1 | "Then, for each link": the page names Glow Recipe; quote on the page; both full names near it. "Verified · shown as a connection". | "Code opens the page it cites. First, is this page about our Maya Lee? It names Glow Recipe, her company, so yes. Then the link: the quote is really on the page, and both full names sit within 600 characters of it. Verified." |
+| s2 | Alex Chen and Maya Lee. "Only 'Chen'. A surname never counts." | "Now a second proposal: Alex Chen and Maya Lee. The page passes, and the quote's there, but the page only ever says 'Chen'. A surname alone never counts. Rejected: full name not near the quote." |
+| s3 | "What she sees": the verified link drawn, the reject listed with its reason. | "So she sees the verified link drawn, and the reject listed with its reason, never drawn as a connection. That's not hypothetical: in a live run, our AI once tied a Marcus Chen to a public figure through a quote that never named him. The gate now rejects exactly that. And we never look up or show anyone's email or phone number." |
+| → transition | | "That's one link. Here's what the gate did across four real runs." |
+
+### 6. Proof (35 s) · 5:40
+
+| Click | What lands on screen | What to say |
+|---|---|---|
+| s0 | 38 squares sort: 29 rejected, 9 verified. | "Across four live runs on real pages on Dec 6, one per goal, the AI read 215 pages and proposed 38 links. Each square is one of them. The gate rejected 29. 9 were verified." |
+| s1 | Only the 9 verified are drawn. | "Only those 9 verified links get drawn. A rejected link is never drawn as a connection: she sees the count and the list with reasons, so she can trust every line that is drawn." |
+| → transition | | "Enough slides. A real run." |
+
+### 7. A real run (35 s) · 6:15
+
+| Click | What lands on screen | What to say |
+|---|---|---|
+| s0 | "A real run. Real web. Real pages. Every link has a source." | "Enough of the example. This is a real run from last night, replayed from its saved pages. Real web, real pages, and every link has a source you can open." |
+| s1 (**mandatory**) | "One goal. Three answers." The brief's three parts. | "One goal, three answers. They're the brief's three parts: who you want to reach, who can introduce you, and what to talk about. Let's see them on the real run." Switch to Tab 1, the saved real run. |
+| → transition | | (said after the demo, below) |
+
+### Live demo (1:15) · 6:50
+
+Tab 1, the saved real run (`?demo=demo`). [SPEAKER 2] drives. Refer to real people by role, or first name plus initial; never mention a target's job history. Real-run detail for each beat is in [Demo notes](#demo-notes-real-run-detail-behind-each-beat).
+
+| Beat | What lands on screen | What to say |
+|---|---|---|
+| 1. Input, targets, orbit (6:50) | Kenny's GitHub link and goal. **Find who can say yes**. Three target tabs, each with a source; then people drift into rings. | "Our teammate Kenny's run: his GitHub link and one goal, a chat with a product manager at Shopify. Answer one: three Shopify product people who can say yes, each with a source. And around them, the orbit." |
+| 2. Source chip (7:05) | Click any source chip: the page opens at the quote. Come back. | "Click any line, and the page opens at the exact sentence." |
+| 3. Rejected list (7:12) | Counter: 58 pages · 7 verified · 1 rejected. Click **rejected**. | "58 pages read, 7 links verified, 1 rejected. A podcast misspelled one target's name, so the link was thrown out. We don't guess." |
+| 4. Tap (7:24) | A product lead's tab; Nikolai G. in the ring. Click his chip, **press 2 (Know a bit)**, **Find my path · 1 tapped**. | "Answer two: Kenny looked at the orbit and recognised a friend on the product side. He taps him. Only the people you tap make a path." |
+| 5. Results (7:34) | You → Nikolai G. → a product manager, with the receipt. Open **Things to talk about**, then the ask. | "Answer three: the path runs through his friend to a product manager, with a receipt: a post from the target's team names the friend. Then things to talk about, and the ask. He sends it himself." |
+| 6. Path Card and vouch (7:47) | **Create Path Card**. Hold up the second phone. Play the vouch (about 8 s). | "This is the Path Card. His friend opened it, chose Intro and recorded this." [play the vouch] If there's a `[REPLY]`, show it; otherwise say nothing about a reply. Back to the deck by 8:05. |
+| If it breaks | | Reload the saved run. If the host is down, use the example replay (`?mock=1`) and say the names are illustrative. |
+| → transition | | "You just heard a real vouch. Here's what travels with it: a friend vouches, and the brand comes to her." |
+
+### 8. Path Card (50 s) · 8:05
+
+| Click | What lands on screen | What to say |
+|---|---|---|
+| s0 | Jordan's phone: intro, mention, advice only, not now. He taps Intro: Confirmed. Example label. | "Here's what she actually sends: a Path Card. Her friend Jordan opens it and picks how to help: intro, mention, advice only, or not now. Nothing goes out without them, and Jordan taps Intro." |
+| s1 | An eight-second voice note (0:08); the card in Maya's view: Vouched. | "Jordan records an eight-second voice note, and the card lands with Maya at Glow Recipe: the path, the public sources behind it, and Jordan's voice right on top. That's the part a cold pitch never has." |
+| s2 | "A friend vouches. The brand comes to her." **Book on Kay's Stan page**: Accepted. | "One button: Book on Kay's Stan page. StanLead just opens her Stan page, and Maya books there. StanLead never sends anything itself. Her audience turns into income through someone she already knows." |
+| → transition | | "And Kay doesn't need to open an app for any of this. No app: she texts it a goal and gets a path back." |
+
+### 9. Text StanLead (1:00) · 8:55
+
+| Click | What lands on screen | What to say |
+|---|---|---|
+| s0 | "No app. Text it a goal, get a path back." The example thread, with the times on the left. "Measured on a test run · simulated phone, cached". | "No app, no login. She texts StanLead a goal and who she is, it asks who she already knows, and it texts back. Those times on the left are from one test run: three seconds in, it's looking for who can say yes; about twenty-three seconds in, it sends the people around the brand contact, and she just replies with a number." |
+| s1 | The path, the ask and the Path Card link land at 43.3 s; the card opens. | "43.3 seconds after her first text, the path, things to talk about, the ask and the Path Card link have all landed. That's our test phone, on a cached run; your own cold run takes about a minute. She taps the link, and the card's ready to send to Jordan." Hand a judge the stage phone with [STANLEAD TEXT ADDRESS] on its card. Aloud: "The number's on this card. Text it your own goal." |
+| → transition | | "So what's actually doing the work behind that thread? AI does the work. Code referees." |
+
+### 10. How it's built (1:20, compressible) · 9:55
+
+| Click | What lands on screen | What to say |
+|---|---|---|
+| s0 | Stan link + goal, Web and iMessage, into one server; the cache (search · pages · text-model calls). | "Here's what's under the hood: one Next.js server. Her Stan link and a goal come in from the web or by iMessage, and a run is eight steps in two phases. Underneath, every search, page read and text-model call is cached, so a run replays exactly." |
+| s1 | "AI does the work." | "The model does the real work in every step. It reads her page, finds the targets, proposes the links between people, explains each ranking and writes the ask in her voice." |
+| s2 | "Code referees." verify.ts and messages.lint.ts. | "And code is the referee. Targets and paths are scored in code, and links are quote-checked. verify.ts checks every link's quote is on its page. messages.lint.ts checks every message for invented claims about her audience and history, and a message that fails is repaired or rewritten before she sees it." |
+| s3 | Results stream out; "Runs on its own"; "After your taps". | "Results stream out as it works, to the web app, to Text StanLead and to a Path Card, and the run keeps going if she closes the tab. Her taps come straight back into phase two, and it ranks again." |
+| → transition | | "An architecture's only worth something if it holds up on stage, so here's what we did to make it work live." |
+
+### 11. Built to work live (1:55, compressible) · 11:15
+
+| Click | What lands on screen | What to say |
+|---|---|---|
+| s0 | "One command checks it all." `pnpm run doctor`, "0 critical failures". | "Before we go on stage, one command, pnpm run doctor, checks the env, the database, the disk and our saved demo run, and makes one tiny live call to search and to each model. On the dev laptop it took a second and a half, and it exits with an error if anything critical fails." |
+| s1 | "A step fails. The demo doesn't." Live run → Saved run → Offline replay; "Cached by hash". | "Every step in a run has its own time limit, from 8 to 40 seconds. Past it, the step keeps what it found and the run moves on. If the live run errors, we switch to a saved real run; every search, page read and text-model call is cached by hash, so it replays exactly. Behind that is an offline replay, labelled as an example." |
+| s2 | "Any hallucinated link fails the eval." 28 checks per goal; 1,041 tests. | "Trust comes from the eval. It runs offline on a synthetic world of pages, re-checks every link a run would show against its saved page, with 28 checks per goal, and fails on any hallucinated link. In this run it caught a link the model made up. On top of that: 1,041 tests in 76 files, all passing." |
+| s3 | "We break a page on purpose. The eval catches it." `pnpm eval --corrupt`, "FAIL, exit 1". | "And we test the tester. With --corrupt, the eval overwrites one saved page after the run. Both links that cited that page fail, and the run exits with code 1. The names here are the synthetic fixture's." |
+| s4 | "Fast and cheap enough to run live." Goal to people; per run; first text to Path Card. | "It's also fast and cheap enough to run live. About 60 seconds from goal to people, the median of four live runs at once. Three to four cents a run, measured on live runs on December 5th. And 43.3 seconds from first text to Path Card, on a simulated phone with a cached run." |
+| → transition | | "Anyone could build the pipeline. What's hard to copy is the trust we've built into it." |
+
+### 12. Hard to copy (1:15) · 13:10
+
+| Click | What lands on screen | What to say |
+|---|---|---|
+| s0 | "Easy to trust." Three cards: "Built on Stan." (checks the store is hers); "A trust layer built from live misses." (namesakes, shared names, team rosters); "Private by design." (no logins, never sends for you). | "Last thing: why this is hard to copy, and easy to trust. It's built on Stan: it reads what she sells and who it's for from her Stan Store, checks the store is really hers, writes from her own bio and product descriptions, and opens her Stan page for the brand. The AI researches, ranks and writes; code is the referee, with rules that came from live misses: a namesake's page, a doctor who shares a founder's name, a team roster read as friendships. And it's private: nothing to import to get started, no logins, and it never sends for you. It only sees what a search engine shows of LinkedIn, and people-data brokers are blocked in code." |
+| s1 | "Checked, and counted." 1,041 tests, all passing; 41 · 28 · 35. | "And it's checked and counted. Our eval re-checks every link a run would show against its saved page; corrupt one page on purpose and it fails. That's 1,041 tests, all passing, 41 writing rules on every message, 28 checks the eval prints for every goal, and 35 decisions written down as we made them." |
+| → transition | | "And none of that is specific to brand deals." |
+
+### 13. Close (45 s) · 14:25
+
+| Click | What lands on screen | What to say |
+|---|---|---|
+| s0 | Galaxy. "One engine. Any ask." | "Pull back, and it's not one orbit. It's the same engine for any ask: a brand deal, a podcast slot, a collab, a sponsor, a speaking gig, even a coffee chat. Every link has a source, and the person vouching actually knows her." |
+| s1 (**mandatory**) | "Next": Stanley's voice, Studio clips, creator APIs "with permission". | "What's next. We'll use the voice Stanley's already learned, put a Studio clip beside the voice note on the Path Card, and, only with her permission, read her collaborations through the platforms' own creator APIs." |
+| s2 | "StanLead. A source for every link. A friend who vouches. Her Stan page, one tap away. Thank you." | "That's StanLead. A source for every link, a friend who vouches, and her Stan page one tap away." |
+| → transition | | "Thank you. Text StanLead and try it yourself, or ask us anything." |
+
+Then take questions while the judge's texts arrive. Read the last one aloud when it lands.
 
 **If the run breaks:** Tab 1 is a saved real run, so reload it. If the host is down, use Tab 2 and say the names are illustrative.
-
-## Q&A backup
-
-Not in the 4:00 flow. Jump to these only when a judge asks.
-
-| Slide | Click | What's on screen | What to say |
-|---|---|---|---|
-| **12 How it's built** (backup) | s0 | Stan link + goal, Web and iMessage, into one Next.js server; cache. | "One Next.js server. A link and a goal come in from the web or by iMessage. Every search, page read and model call is cached, so a run replays exactly." |
-| | s1 | Eight steps; "model drafts" and "code checks" bars. | "Eight steps, the second half after her taps. The model works in every step. Code referees six: targets and paths are scored, links quote-checked, messages linted and repaired." |
-| | s2 | The gate: verify.ts and messages.lint.ts. | "verify.ts quote-checks every link against its page. messages.lint.ts checks every message for invented claims about her, and for pronoun errors." |
-| | s3 | Results stream to the web, Text StanLead and the Path Card. | "Results stream out as they're found. The run keeps going if she leaves, and her taps go back into ranking." |
-| **13 Engineering** (backup) | s0–s4 | Doctor; time limits and the fallback chain; the offline eval; `--corrupt` fails on purpose; measured numbers. | "pnpm run doctor checks everything in 1.5 s on the dev laptop. Every step has a time limit. If a run errors, we switch to a saved real run, then a labelled example. The eval fails on any hallucinated link, and when we corrupt a page, it catches it. 1,041 tests in 76 files, all passing. About 60 seconds from goal to people, three to four cents a run, 43.3 seconds by text on a test phone with a cached run." |
 
 ### Demo notes (real-run detail behind each beat)
 
@@ -207,7 +374,9 @@ Only these. Each one is measured, and the source is given. The deck reads its nu
 | Text StanLead end to end | 43.3 s from first text to Path Card link (people list at 23.5 s). Always say "on our test phone, cached run". Cold is about +10 s: "about a minute" | `/tmp/live2-report.md`, "Text Bridge" (run `r_9fb6b0dfbcc0`, sim) |
 | Text StanLead over real iMessage | [REAL IMESSAGE TIME] | **BlueBubbles smoke test 3, not measured yet** |
 | Messages got shorter and passed the checks | 4 drafts on 2 test creators: before, 0 of 4 passed (openers 91–114 words); after, 4 of 4 passed (49–58 words) | DEVLOG "messages pass a rubric" (D38, PR #89) |
-| Checked and counted (slide 10) | 41 writing rules on every message, 28 checks on every saved run, 35 decisions logged | `deck/src/slides/08-why.tsx`, `COUNTS` |
+| Checked and counted (slide 12) | 41 writing rules on every message, 28 checks the eval prints for every goal, 35 decisions logged | `deck/src/slides/08-why.tsx`, `COUNTS` |
+| Step time limits (slide 11) | each step has its own limit, from 8 to 40 s | `timeoutMs` in `lib/steps/*.ts` (profile 8 s … orbit 40 s) |
+| Example orbit (slide 3) | 8 people around Maya | `eval/fixtures/demo-phase1.jsonl` (fictional example) |
 | Same inputs, same targets | agency goal, warm runs 2 and 3: identical targets and reasons | DEVLOG D41 |
 | Namesakes and the surname rule | 0 user-side edges in 9 runs and 14 correct `not_about_a` rejections after D35 | DEVLOG D35 entries |
 | A fresh live run costs about three to four cents | $0.025–0.036 per fresh run | DEVLOG Sat Dec 5, 11:55 PM (before D38 added one fast call per run) |
