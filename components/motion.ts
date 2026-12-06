@@ -13,7 +13,7 @@ export { gsap, useGSAP };
 export const reducedMotion = () =>
   typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export const EASE = "power3.out";
+export const EASE = "power3.out";   // entrances ease out; exits use power2.in
 
 // Fades and lifts a container in when it mounts (screen transitions).
 export function useEnter<T extends HTMLElement>(ref: RefObject<T | null>, opts: { y?: number; duration?: number } = {}) {
