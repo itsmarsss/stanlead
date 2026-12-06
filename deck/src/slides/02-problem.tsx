@@ -178,6 +178,6 @@ const def: SlideDef = {
   id: "problem", title: "The problem", steps: 3, Slide,
   notes: `[s0] Meet a creator with 40k followers. She wants her first brand deal, and the person who can say yes is the partnerships lead at the brand.
 [s1] So she sends a cold DM. Seen, no reply. Then another. Cold outreach to a brand mostly goes nowhere.
-[s2] But she almost certainly knows someone who knows that partnerships lead. A warm intro gets answered. She just can’t remember who it is. That's what Bridge finds.`,
+[s2] But she almost certainly knows someone who knows that partnerships lead. A warm intro gets answered. She just can’t remember who it is. That's what StanLead finds.`,
 };
 export default def;

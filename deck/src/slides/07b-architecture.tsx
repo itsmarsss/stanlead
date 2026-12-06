@@ -186,7 +186,7 @@ function Slide({ step }: SlideProps) {
           <div className="a-res-flash" />
           <div className="a-node-t">Results</div>
         </div>
-        {[["Web app", "live"], ["Text Bridge", "iMessage"], ["Path Card", "a link anyone can open"]].map(([t, s], i) => (
+        {[["Web app", "live"], ["Text StanLead", "iMessage"], ["Path Card", "a link anyone can open"]].map(([t, s], i) => (
           <div key={t} className={`a-node a-out a-out-${i}`} style={{ left: OUT.x, top: OUTS[i].y, width: OUT.w, height: OUTS[i].h }}>
             <div className="a-out-flash" />
             <div>
@@ -227,6 +227,6 @@ const def: SlideDef = {
     "Under the hood it's one Next.js server: your Stan link and a goal come in from the web or by iMessage. " +
     "A run is eight steps, the second half after your taps. The model drafts in every step, but the mint bars are where code checks it: targets and paths are scored in code, every link goes through verify.ts, which checks the quote is really on the page, and every message is linted and repaired so no invented fact ships. " +
     "Every model call, search and page read goes through one SQLite cache, so runs replay exactly. " +
-    "Results stream to the web app, Text Bridge and the Path Card as they're found, the run keeps going if you leave, and your taps go straight back into ranking.",
+    "Results stream to the web app, Text StanLead and the Path Card as they're found, the run keeps going if you leave, and your taps go straight back into ranking.",
 };
 export default def;

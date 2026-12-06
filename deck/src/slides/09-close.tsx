@@ -4,7 +4,7 @@ import { useStepTimeline, SplitText } from "../deck/timeline";
 import { Galaxy } from "./close/Galaxy";
 
 // The close. s0: the constellation of creator asks (scene) and the line, revealed line by line.
-// s1: what's next, small. s2: everything folds into the Bridge mark; the one-line promise.
+// s1: what's next, small. s2: everything folds into the StanLead mark; the one-line promise.
 function Slide({ step }: SlideProps) {
   const root = useRef<HTMLDivElement>(null);
   useStepTimeline(root, step, tl => {
@@ -53,7 +53,7 @@ function Slide({ step }: SlideProps) {
 
       <div className="close-end" style={{ position: "absolute", inset: 0, visibility: "hidden", textAlign: "center" }}>
         <div className="close-word" style={{ position: "absolute", left: 0, right: 0, top: 536, fontSize: 112, fontWeight: 800,
-          letterSpacing: "-.04em", lineHeight: 1.2 }}>Bridge</div>
+          letterSpacing: "-.04em", lineHeight: 1.2 }}>StanLead</div>
         <div style={{ position: "absolute", left: 0, right: 0, top: 704, display: "flex", justifyContent: "center", gap: "0 14px",
           fontSize: 44, fontWeight: 600, letterSpacing: "-.01em" }}>
           <div className="close-p">A source for every link.</div>
@@ -74,7 +74,7 @@ const def: SlideDef = {
   notes: [
     "Step 1: Pull back and it's not one orbit, it's any goal. Every link has a source, and the person vouching actually knows you. The same engine works for any creator ask: a podcast slot, a collab, a sponsor, a speaking gig.",
     "Step 2: Next: drafts in the voice Stanley already learned, Studio clips on the Path Card, and, with her permission, her collaborations read through the platforms' creator APIs.",
-    "Step 3: That's Bridge. A source for every link, a friend who vouches, a call on her Stan page. Thank you.",
+    "Step 3: That's StanLead. A source for every link, a friend who vouches, a call on her Stan page. Thank you.",
   ].join("\n\n"),
 };
 export default def;

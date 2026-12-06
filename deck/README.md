@@ -1,4 +1,4 @@
-# Bridge deck
+# StanLead deck
 
 The animated pitch deck for HackAI 3.0: a standalone Vite + React 19 app, separate from the product so three.js never touches the Next build.
 

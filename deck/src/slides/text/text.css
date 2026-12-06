@@ -1,4 +1,4 @@
-/* Slide 7, Text Bridge. Everything is prefixed tx- so it can't leak into other slides. */
+/* Slide 7, Text StanLead. Everything is prefixed tx- so it can't leak into other slides. */
 .tx-left { position: absolute; left: 144px; top: 120px; width: 1000px; }
 .tx-h { margin-top: 28px; font-weight: 800; font-size: 92px; line-height: 1.02; letter-spacing: -.035em; max-width: 1000px; }
 .tx-h .hl { color: var(--mint); }

@@ -1,6 +1,6 @@
 // Slide 13 (backup) numbers that aren't in content/numbers.ts. Each one is measured, read from
 // code or copied from real output, and names its source. Live numbers (goal → people, cost,
-// Text Bridge) come from numbers.ts.
+// Text StanLead) come from numbers.ts.
 
 // scripts/doctor.ts: check names as the doctor prints them (it prints Pinned "<label>").
 export const doctorLocal = ["Env (required)", "Database", "Disk", "Pinned run"];

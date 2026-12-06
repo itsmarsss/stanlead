@@ -3,7 +3,7 @@ import type { SlideDef, SlideProps } from "../deck/types";
 import { gsap, reducedMotion, SplitText, useGSAP, useStepTimeline } from "../deck/timeline";
 import { ASK_BODY, ASK_GREETING, MEASURED, OPENER, POINTS } from "./voice/data";
 
-// Slide 4, part 3 of the brief: what Bridge gives her to say, in her own voice, and how code
+// Slide 4, part 3 of the brief: what StanLead gives her to say, in her own voice, and how code
 // keeps the writing honest. Real output from the mock run (voice/data.ts).
 // s0 things to talk about, each with its page · s1 the ask to Jordan, Generic vs her voice ·
 // s2 an invented detail is flagged · s3 rewritten, checked again; the measured before/after.
@@ -167,7 +167,7 @@ function Slide({ step }: SlideProps) {
           </Panel>
         </div>
         <div className="v-cap1" style={abs({ left: L, top: 850, width: W, fontSize: 36, fontWeight: 700 })}>
-          Learned from her own Stan page. <span className="hl">She sends it herself; Bridge never sends anything.</span>
+          Learned from her own Stan page. <span className="hl">She sends it herself; StanLead never sends anything.</span>
         </div>
       </div>
 
@@ -279,8 +279,8 @@ const def: SlideDef = {
   title: "In her voice",
   steps: 4,
   notes:
-    "Part three of the brief: something to talk about. For Maya, Bridge gives Kay two real things to bring up, and each one links to the page it came from. " +
-    "→ This is the ask to her friend Jordan. A generic tool signs off 'Thanks, Kay'. Bridge learns from her own Stan page and posts, so it writes the way she does and skips the sign-off she never uses. She sends it herself; Bridge never sends anything. " +
+    "Part three of the brief: something to talk about. For Maya, StanLead gives Kay two real things to bring up, and each one links to the page it came from. " +
+    "→ This is the ask to her friend Jordan. A generic tool signs off 'Thanks, Kay'. StanLead learns from her own Stan page and posts, so it writes the way she does and skips the sign-off she never uses. She sends it herself; StanLead never sends anything. " +
     "→ And code keeps the AI honest. Here a draft invents who her audience is, and code flags it: that phrase is on none of her pages. " +
     "→ The AI rewrites it once and code checks again; if it still invents, code cuts the sentence. Offers and prices must be her real ones. On our test creators, openers went from 91–114 words to 49–58, and every draft passed.",
   Slide,

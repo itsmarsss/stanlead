@@ -140,11 +140,11 @@ function Slide({ step }: SlideProps) {
   return (
     <div ref={root} className="slide dark">
       <div className="tx-left">
-        <div className="kicker tx-k">Text Bridge</div>
+        <div className="kicker tx-k">Text StanLead</div>
         <h2 className="tx-h">No app. <span className="hl">Text it a goal, get a path back.</span></h2>
 
         <div className="tx-rows">
-          <div className="tx-rows-k">You text Bridge</div>
+          <div className="tx-rows-k">You text StanLead</div>
           {rows.map((r, i) => (
             <div key={r} className="tx-row">
               <div className="tx-rowin"><div className="tx-chip">{i + 1}</div><div className="tx-rowt">{r}</div></div>
@@ -185,7 +185,7 @@ function Phone() {
           <span className="tx-bars">{[8, 11, 14, 17].map(h => <i key={h} style={{ height: h }} />)}
             <i style={{ width: 28, height: 13, borderRadius: 4, marginLeft: 8, background: "transparent", border: "2px solid #fff" }} /></span>
         </div>
-        <div className="tx-head"><div className="tx-ava">B</div><div className="tx-name">Bridge ›</div>
+        <div className="tx-head"><div className="tx-ava">S</div><div className="tx-name">StanLead ›</div>
           <div className="tx-clock"><span className="v">0.0</span> s elapsed</div></div>
         <div className="tx-view">
           <div className="tx-inner">
@@ -211,7 +211,7 @@ function Bubble({ m }: { m: Msg }) {
           : m.text}
         {m.card && <>
           <div><span className="tx-link">…/card/…</span></div>
-          {/* Bridge's reply also says the card shows what she sells; the card view doesn't render offers yet, so the deck leaves that line out. */}
+          {/* StanLead's reply also says the card shows what she sells; the card view doesn't render offers yet, so the deck leaves that line out. */}
           <div className="tx-card">
             <div className="tx-card-top"><b>Path Card</b><span>You → Jordan → Maya</span><em>vouch by voice</em></div>
             <div className="tx-card-bot">Kay Brooks · Beauty creator</div>
@@ -224,7 +224,7 @@ function Bubble({ m }: { m: Msg }) {
 }
 
 const def: SlideDef = {
-  id: "text", title: "Text Bridge", steps: 2, dark: true, Slide,
-  notes: "No app, no login. Hand a judge the phone: they text Bridge a goal, their link or name, who they know or 'skip', then reply with the numbers of people they know. Watch the clock: the people list comes back at 23.5 seconds.\n\n(click) The path, things to talk about, the forward-ready ask and the Path Card link land at 43.3 seconds from the first text, measured on the sim with a warm cache. Go ahead, try it: scan the code and text it your own goal.",
+  id: "text", title: "Text StanLead", steps: 2, dark: true, Slide,
+  notes: "No app, no login. Hand a judge the phone: they text StanLead a goal, their link or name, who they know or 'skip', then reply with the numbers of people they know. Watch the clock: the people list comes back at 23.5 seconds.\n\n(click) The path, things to talk about, the forward-ready ask and the Path Card link land at 43.3 seconds from the first text, measured on our test phone with a cached run. Hand over the phone with the StanLead number and say: text it your own goal.",
 };
 export default def;

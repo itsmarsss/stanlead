@@ -67,7 +67,7 @@ export function buildIdle(q: (s: string) => Element[], step: number): gsap.core.
       }
     });
     if (step >= 3) {
-      // Text Bridge gets results too, and the user's taps loop back into phase 2.
+      // Text StanLead gets results too, and the user's taps loop back into phase 2.
       flash(".a-out-1 .a-out-flash", 1.7);
       const t = pk[6];
       show(t, SOFT, 2.4);

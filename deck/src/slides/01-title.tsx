@@ -3,7 +3,7 @@ import type { SlideDef, SlideProps } from "../deck/types";
 import { useStepTimeline, SplitText } from "../deck/timeline";
 import { BridgeMarkScene } from "./title/BridgeMark";
 
-// Title. s0: the 3D Bridge mark draws itself (you → friend → target), then "Bridge" rises in.
+// Title. s0: the 3D StanLead mark draws itself (you → friend → target), then "StanLead" rises in.
 // s1: the mark and the wordmark settle into a side-by-side lockup; tagline and meta arrive.
 // The mark's lockup pose lives in title/BridgeMark.tsx (POSE); WORD_S1 here must sit beside it.
 
@@ -37,7 +37,7 @@ function Slide({ step }: SlideProps) {
 
       <div className="t-word" style={{ position: "absolute", left: 960, top: 0, fontSize: 220, fontWeight: 800,
         letterSpacing: "-.045em", lineHeight: 1.3, color: "var(--navy)", whiteSpace: "nowrap", paddingRight: 8 }}>
-        Bridge
+        StanLead
       </div>
 
       <div style={{ position: "absolute", left: 0, right: 0, top: 590, textAlign: "center" }}>
@@ -59,8 +59,8 @@ function Slide({ step }: SlideProps) {
 const def: SlideDef = {
   id: "title", title: "Title", steps: 2, Slide, Scene: BridgeMarkScene,
   notes: [
-    "[s0] This is Bridge. The mark is the whole idea: you on the left, the person who can say yes on the right, and a friend at the top who connects you.",
-    "[s1] Bridge gets a creator her first brand deal through someone she already knows. We built it for HackAI 3.0 here in Toronto, on top of Stan: it starts from her Stan Store and ends with a brand booking a call on it.",
+    "[s0] This is StanLead. The mark is the whole idea: you on the left, the person who can say yes on the right, and a friend at the top who connects you.",
+    "[s1] StanLead gets a creator her first brand deal through someone she already knows. We built it for HackAI 3.0 here in Toronto, on top of Stan: it starts from her Stan Store and ends with a brand booking a call on it.",
   ].join("\n\n"),
 };
 export default def;

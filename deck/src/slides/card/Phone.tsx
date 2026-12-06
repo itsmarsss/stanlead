@@ -49,7 +49,7 @@ function Status() {
 }
 
 function AppBar() {
-  return <div className="pc-app pc-fi"><span className="pc-brand"><i />Bridge</span><small>Path Card</small></div>;
+  return <div className="pc-app pc-fi"><span className="pc-brand"><i />StanLead</span><small>Path Card</small></div>;
 }
 
 // Front: the card as Jordan (the friend in the middle) opens it.
