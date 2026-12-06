@@ -3,7 +3,7 @@ import type { SlideDef, SlideProps } from "../deck/types";
 import { gsap, useStepTimeline } from "../deck/timeline";
 import { clipWipe, focus, lineRise, push, rise } from "../deck/motion";
 import {
-  ARROWS, BLOCK, CACHE, GATE, INPUT, LOOP_LABEL, OUT, OUTPUTS, PHASE_Y, PIPE_X, PUSH, STEPS, bx, by, chevron, type Arrow,
+  ARROWS, BLOCK, CACHE, GATE, GATE_CAPTION, INPUT, LOOP_LABEL, OUT, OUTPUTS, PHASE_Y, PIPE_X, PUSH, STEPS, bx, by, chevron, type Arrow,
 } from "./architecture/geo";
 import "./architecture/architecture.css";
 
@@ -62,7 +62,7 @@ function Slide({ step }: SlideProps) {
     tl.to(q(".a-ring"), { opacity: 0.35, duration: 0.6, ease: "inout" }, L2);
     tl.from(q(".a-gate"), { scaleY: 0, transformOrigin: "50% 50%", duration: 1.0, ease: "expo.out" }, L2 + 0.2);
     draw("a-e-gate", L2 + 0.2, 0.5);
-    rise(tl, q(".a-gate-lab"), L2 + 0.3);
+    rise(tl, q(".a-gate-lab, .a-gate-cap"), L2 + 0.3);
     push(tl, q(".a-cam"), L2, { scale: PUSH.scale, origin: `${PUSH.ox}px ${PUSH.oy}px`, duration: 1.4 });
     const dimmed = q(".a-in, .a-ph, .a-cache, .a-e-in, .a-e-step, .a-e-cache, .a-does");
     focus(tl, dimmed, L2, { opacity: 0.3, blur: 0 });
@@ -99,7 +99,7 @@ function Slide({ step }: SlideProps) {
 
         <div className="a-blk white a-in" style={{ left: INPUT.x, top: INPUT.y, width: INPUT.w, height: INPUT.h }}>
           <div className="a-t" style={{ whiteSpace: "normal" }}>Stan link + goal</div>
-          <div className="a-sub">Web<br />iMessage</div>
+          <div className="a-sub">Web<br />iMessage<br />Extension</div>
         </div>
 
         {STEPS.map((s, i) => (
@@ -118,11 +118,15 @@ function Slide({ step }: SlideProps) {
 
         <div className="a-gate-lab" style={{ left: GATE.x - 10, top: GATE.bot + 16 }}>verify.ts<br />messages.lint.ts</div>
 
-        {OUTPUTS.map((t, i) => (
-          <div key={t} className={`a-blk white a-out a-out-${i}`} style={{ left: OUT.x, top: OUT.ys[i], width: OUT.w, height: OUT.h }}>
-            <div className="a-t">{t}</div>
+        {OUTPUTS.map((o, i) => (
+          <div key={o.t} className={`a-blk white a-out a-out-${i}`} style={{ left: OUT.x, top: OUT.ys[i], width: OUT.w, height: OUT.h }}>
+            <div className="a-t">{o.t}</div>
+            {o.sub && <div className="a-sub">{o.sub}</div>}
           </div>
         ))}
+        <div className="a-cap a-gate-cap" style={{ left: GATE_CAPTION.x, top: GATE_CAPTION.y }}>
+          Every public link quote-checked; her own LinkedIn labelled as hers.
+        </div>
         <div className="a-cap a-loop-lab" style={{ left: LOOP_LABEL.x, top: LOOP_LABEL.y }}>your taps</div>
       </div>
     </div>
@@ -132,10 +136,10 @@ function Slide({ step }: SlideProps) {
 const def: SlideDef = {
   id: "architecture", title: "How it's built", section: "How it's built", steps: 4, dark: true, Slide,
   notes:
-    "[s0] Here's what's under the hood: one Next.js server. Her Stan link and a goal come in from the web or by iMessage, and a run is eight steps in two phases. Underneath, every search, page read and text-model call is cached, so a run replays exactly.\n\n" +
+    "[s0] Here's what's under the hood: one Next.js server. Her Stan link and a goal come in from the web, by iMessage or from the Chrome extension, and a run is eight steps in two phases. Underneath, every search, page read and text-model call is cached, so a run replays exactly.\n\n" +
     "[s1] The model does the real work in every step. It reads her page, finds the targets, proposes the links between people, explains each ranking and writes the ask in her voice.\n\n" +
-    "[s2] And code is the referee. Targets and paths are scored in code, links are quote-checked, and nothing reaches her without passing the gate: verify.ts checks every link's quote is on its page, and messages.lint.ts checks every message for invented claims about her audience and history, and what it can't fix gets rewritten in code.\n\n" +
-    "[s3] Results stream out as it works, to the web app, to Text StanLead and to a Path Card, and the run keeps going if she closes the tab. Her taps come straight back into phase two, and it ranks again.\n\n" +
+    "[s2] And code is the referee. Targets and paths are scored in code, and nothing reaches her without passing the gate: verify.ts checks that every public link's quote is really on its page, and messages.lint.ts checks every message for invented claims about her. If she opts in, her own LinkedIn can add mutuals from her own browser, read-only, but that's labelled as her data and never counted as proof.\n\n" +
+    "[s3] Results stream out as it works: to the web app, to the chat in the extension's side panel and at slash chat, to Text StanLead, to a Path Card, and into People, her own CRM of goals, leads and network. The chat is an agent too. It picks tools like start a run, tap, find paths or find leads, and every card it shows comes from a tool result, never from the model's own words. Her taps come straight back into phase two, and it ranks again.\n\n" +
     "[→ next] An architecture's only worth something if it holds up on stage, so here's what we did to make it work live.",
 };
 export default def;
