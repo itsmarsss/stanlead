@@ -14,7 +14,8 @@ export type LintRule = "length" | "banned" | "flattery" | "shared_ref" | "a_name
   | "offer_unknown" | "offer_count" | "offer_price" | "offer_to_b"
   | "pronoun" | "invented_fact" | "big_org_lead"
   | "greeting" | "exclaim" | "ask_question" | "hook_year" | "few_points"
-  | "double_ask" | "overstated_link" | "stale_recent" | "hook_kind" | "sign_off" | "b_third_person" | "parens";
+  | "double_ask" | "overstated_link" | "stale_recent" | "hook_kind" | "sign_off" | "b_third_person" | "parens"
+  | "stale_present" | "b_org" | "closeness" | "voice";
 export type LintIssue = { field: LintField; rule: LintRule; detail: string };
 export type LintResult = { ok: boolean; issues: LintIssue[] };
 
@@ -37,7 +38,7 @@ export const BANNED_PHRASES: { label: string; re: RegExp }[] = [
   { label: "excited to connect", re: /\bexcited to (connect|chat|meet)\b/ },
   { label: "quick question", re: /\bquick question\b/ },
   // Filler measured live (D38): it says nothing, or assumes a yes.
-  { label: "I'll be direct", re: /\bi'?ll be (direct|brief|honest)\b/ },
+  { label: "I'll be direct", re: /\bi'?ll (be (direct|brief|honest)|keep (this|it) (short|brief))\b/ },
   { label: "crossed paths", re: /\bcrossed paths\b/ },
   { label: "that's partly why I'm writing", re: /\b(partly|part of) why i'?m (writing|asking)\b/ },
   { label: "thank you for considering", re: /\bthank(s| you) for (considering|your consideration)\b/ },
@@ -347,6 +348,18 @@ export function lintMessages(m: Messages, i: MessagesInput): LintResult {
     for (const x of bThirdPerson(m.forwardable, i)) add("forwardable", "b_third_person", `"${x}": the forward is in ${firstName(i.b!.name)}'s own voice; say "me", not "${firstName(i.b!.name)}"`);
   }
 
+  // Round six: a stale D in the past tense, B's employer only from B's own profile, closeness never
+  // stated, nobody speaking as D's company, no "liked a post" as a topic or the opener.
+  for (const [f, text] of [...bodies, ...points]) {
+    if (!text) continue;
+    for (const x of stalePresent(text, f, i)) add(f, "stale_present", `"${x}": ${firstName(i.d.name)} may have moved on (${i.d.stale!.reason}); say it in the past tense with that reason`);
+    for (const x of bOrgClaims(text, f, i)) add(f, "b_org", `"${x}": ${i.b ? firstName(i.b.name) : "B"}'s own profile says ${i.b?.org || i.b?.headline || "nothing about where they work"}; never another employer`);
+    for (const x of statedCloseness(text)) add(f, "closeness", `"${x}": closeness sets the tone, never say it`);
+    for (const x of brandVoice(text, f, i)) add(f, "voice", `"${x}": never speak as ${i.d.org ?? "D's company"} ("like ours", "our brand"); name it`);
+  }
+  for (const [f, p] of points) if (REACTION_HOOK.test(p)) add(f, "hook_kind", `"${p}": D only liked or commented on it; not a topic`);
+  if (REACTION_LEAD.test(lead)) add("toD", "hook_kind", "opens on a post D only liked or commented on; lead with something D made, said or did");
+
   // Ask to B opens with the shared thing: what the B–D evidence is about (the org on a company path).
   const bigOrg = i.kind === "company" && !!i.org && BIG_ORG.test(i.org.name);
   if (bigOrg && m.toB) {
@@ -467,9 +480,13 @@ export function unclaim(sentence: string, i: MessagesInput): string | null {
 }
 
 /** The texts a field may draw pronouns from: the forward is about A, so only A's own inputs. */
+// Round six: "she's looking" in a forward, from the model's own "She also runs…" in ABOUT A. With
+// A's own words given (aOwn), the model-written about and intent are not a source of A's pronoun.
 function pronounSources(i: MessagesInput): { a: string; all: string } {
-  const a = [i.aboutA, i.audience ?? "", i.sharedContext ?? "", ...(i.offers ?? []).map(o => o.title)].join("\n");
-  return { a, all: [a, i.intent, i.b?.headline ?? "", i.d.headline ?? "", i.d.org ?? "", offerContext(i)].join("\n") };
+  const own = i.aOwn !== undefined;
+  const a = [own ? i.aOwn! : i.aboutA, i.audience ?? "", i.sharedContext ?? "", ...(i.offers ?? []).map(o => o.title)].join("\n");
+  const ctx = offerContext(own ? { ...i, aboutA: "", intent: "" } : i);
+  return { a, all: [a, own ? "" : i.intent, i.b?.headline ?? "", i.d.headline ?? "", i.d.org ?? "", ctx].join("\n") };
 }
 
 /** The gendered pronoun sets a field may not use, with the first hit of each. */
@@ -593,17 +610,23 @@ export function fixPronouns(text: string, sets: string[], people: string[], fall
   let last = fallback;
   const out = text.split("\n").map(line => splitSentences(line).map(sentence => {
     let orphan = false;
-    const fixed = sentence.replace(re, (m, name: string | undefined, pro: string | undefined, next: string | undefined) => {
+    let named = "";       // the subject a pronoun in this sentence became: "Erin is looking for Erin's deal" reads "their deal"
+    const own = (who: string, rest: string) => (named === who ? `their${rest}` : `${who}'s${rest}`);
+    const fixed = sentence.replace(re, (m, name: string | undefined, pro: string | undefined, next: string | undefined, at: number, all: string) => {
       if (name) { last = alts.find(a => a.x.toLowerCase() === name.toLowerCase())?.first ?? name; return m; }
       if (!last) { orphan = true; return m; }
       const p = pro!.toLowerCase(), rest = next ?? "";
-      if (p === "he" || p === "she" || p === "him" || p === "himself" || p === "herself") return `${last}${rest}`;
-      // "he's been" is "has", "he's looking" is "is".
-      if (p === "he's" || p === "she's") return `${last} ${/^\s+(been|got|gotten|had|done|made|shipped|built|launched|worked)\b/i.test(rest) ? "has" : "is"}${rest}`;
-      if (p === "his" || p === "hers") return `${last}'s${rest}`;
+      const who = last;
       // her: possessive before a noun, else the object.
       const w = rest.trim().toLowerCase();
-      return w && !NOT_NOUN.has(w) && /^[\p{L}]/u.test(w) ? `${last}'s${rest}` : `${last}${rest}`;
+      // "looking for her first paid deal": "her first" before a noun is possessive ("introduce her first." is not).
+      const after = all.slice(at + m.length).match(/^\s+([\p{L}'’-]+)/u)?.[1]?.toLowerCase();
+      const noun = w && /^[\p{L}]/u.test(w) && (!NOT_NOUN.has(w) || (w === "first" && !!after && !NOT_NOUN.has(after)));
+      if (p === "his" || p === "hers" || (p === "her" && noun)) return own(who, rest);
+      if (p === "he" || p === "she" || p === "he's" || p === "she's") named = who;
+      // "he's been" is "has", "he's looking" is "is".
+      if (p === "he's" || p === "she's") return `${who} ${/^\s+(been|got|gotten|had|done|made|shipped|built|launched|worked)\b/i.test(rest) ? "has" : "is"}${rest}`;
+      return `${who}${rest}`;
     });
     return orphan ? "" : fixed;
   }).filter(Boolean).join(" ")).join("\n");
@@ -642,7 +665,7 @@ export function repairMessages(m: Messages, i: MessagesInput, greeting = "Hi"): 
     || inventedAudience(s, src.a, f === "forwardable" ? src.a : src.all).length > 0;
   const body = (f: "toB" | "forwardable" | "toD", text: string): string => {
     let t = text.split("\n").map(l => splitSentences(l).flatMap(x => unclaim(x, i) ?? []).join(" ")).join("\n");
-    t = dropSentences(t, s => invented(s, f));
+    t = roundSix(dropSentences(t, s => invented(s, f)), f, i);
     const sets = badPronouns(t, f === "forwardable" ? src.a : src.all).map(x => x.set);
     t = fixPronouns(t, sets, people, f === "forwardable" ? firstName(i.aName) : undefined);
     t = addYears(capExclaim(t), i, today);
@@ -660,6 +683,8 @@ export function repairMessages(m: Messages, i: MessagesInput, greeting = "Hi"): 
   const point = (f: LintField, raw: string): string | null => {
     const p = balanceParens(unrecent(raw, i, today));
     if (invented(p, f) || overstatedLinks(p, f, i).length) return null;
+    // Round six: a reaction is no topic; a point that puts a stale D at their old org, states closeness or gives B another employer goes.
+    if (REACTION_HOOK.test(p) || stalePresent(p, f, i).length || statedCloseness(p).length) return null;
     const sets = badPronouns(p, src.all).map(x => x.set);
     const t = fixPronouns(p, sets, people);
     return t && !badPronouns(t, src.all).length ? addYears(t, i, today) : null;
@@ -667,12 +692,159 @@ export function repairMessages(m: Messages, i: MessagesInput, greeting = "Hi"): 
   const out: Messages = { ...m, toD: body("toD", m.toD) || m.toD };
   if (m.toB) out.toB = body("toB", m.toB) || m.toB;
   if (m.forwardable) out.forwardable = body("forwardable", m.forwardable) || m.forwardable;
-  if (m.subjectLine) out.subjectLine = capExclaim(m.subjectLine);
+  if (m.subjectLine) {
+    // Round six: the subject line is linted for pronouns like every field, so it is repaired like one.
+    const sets = badPronouns(m.subjectLine, src.all).map(x => x.set);
+    const s = fixPronouns(capExclaim(m.subjectLine), sets, people);
+    if (s && !badPronouns(s, src.all).length) out.subjectLine = s;
+    else delete out.subjectLine;
+  }
   out.talkingPoints = {
     withB: m.talkingPoints.withB.flatMap(p => point("withB", p) ?? []),
     withD: m.talkingPoints.withD.flatMap(p => { const t = point("withD", p.point); return t ? [{ ...p, point: t }] : []; }),
   };
   return out;
+}
+
+// ---- Round six: a stale D in the past tense, B's real employer, closeness never stated, nobody
+// speaking as D's company, no "liked a post" as a topic or an opener.
+
+// "Liking LipDub AI's lip-sync launch post in July 2023" was a talking point: a reaction is not a topic.
+export const REACTION_HOOK = /^\s*(?:liking|liked|reacted to|reacting to|commented on|commenting on|left a comment on)\b/i;
+const REACTION_LEAD = /\byou (?:liked|reacted to|commented on|left a comment on)\b/i;
+
+/** Whether a stale D's workplace may not be told in the present: every kind but "stopped_segment" (they may still be there). */
+export const stalePast = (i: Pick<MessagesInput, "d">) => !!i.d.stale && i.d.stale.kind !== "stopped_segment";
+
+const PAST = /\b(?:was|were|used to|until|formerly|former|previously|left|held|had been|past|no longer)\b/i;
+const PRESENT_AT = String.raw`(?:work|works|working|is|are|['’]s|['’]re|both|also|still|currently|now|lead|leads|run|runs|manage|manages|head|heads|handle|handles)`;
+const dAlts = (name: string) => nameAlt(name);
+
+/** Sentences that put D at `org` in the present; `you` when "you" means D. */
+function presentAt(text: string, dName: string, org: string, you: boolean): string[] {
+  const O = escapeRe(org), D = dAlts(dName);
+  const present = new RegExp(String.raw`\b(?:${you ? `${D}|you` : D})\b[^.;!?]{0,40}?\b${PRESENT_AT}\b[^.;!?]{0,40}?\b(?:at|with|for)\s+(?:the\s+)?${O}\b`, "i");
+  const withD = new RegExp(String.raw`\b${O}\b[^.;!?]{0,15}?\bwith\s+(?:${D})\b`, "i");
+  return sentences(text).filter(x => !PAST.test(x) && (withD.test(x) || present.test(x))).map(x => x.trim());
+}
+
+/** Sentences that put a stale D at their old org in the present ("You're at Province Apothecary with Dina"). */
+export function stalePresent(text: string, f: LintField, i: MessagesInput): string[] {
+  const org = i.d.org?.trim();
+  if (!stalePast(i) || !org) return [];
+  // "you" is D in the opener and the forward; in the ask to B it is B.
+  return presentAt(text, i.d.name, org, f === "toD" || f === "forwardable");
+}
+
+/**
+ * Why text for a path to a stale D (round six: "Dina Lipton … also works at Province Apothecary, so
+ * both work at the same company"): the present-tense claim, or null. For the eval and the docs; step 6
+ * gets the rule through the prompt.
+ */
+export function whyStale(text: string, p: { nodes: { name: string; org: string | null }[]; stale?: { kind: string } }): string | null {
+  const d = p.nodes.at(-1);
+  if (!p.stale || p.stale.kind === "stopped_segment" || !d) return null;
+  const hit = (d.org ? presentAt(text, d.name, d.org, false) : [])[0]
+    ?? sentences(text).find(x => !PAST.test(x) && /\bboth (?:work|are)\b/i.test(x));
+  return hit?.trim() ?? null;
+}
+
+/** "at Province Apothecary with Dina" becomes "at Province Apothecary, where Dina used to work"; any other present claim is dropped. */
+function pastStale(text: string, f: LintField, i: MessagesInput): string {
+  const bad = new Set(stalePresent(text, f, i));
+  if (!bad.size) return text;
+  const O = escapeRe(i.d.org!.trim()), D = dAlts(i.d.name);
+  const withD = new RegExp(String.raw`(\b${O}\b[^.;!?]{0,15}?)\s+with\s+(${D})\b`, "i");
+  const out = text.split("\n").map(l => splitSentences(l).map(x => {
+    if (!bad.has(x.trim())) return x;
+    const fixed = x.replace(withD, "$1, where $2 used to work").replace(/,\s*,/g, ",");
+    return stalePresent(fixed, f, i).length ? "" : fixed;
+  }).filter(x => x.trim()).join(" ")).join("\n");
+  return out.replace(/\n{3,}/g, "\n\n").trim();
+}
+
+const ORG_RUN = String.raw`((?:the\s+)?\p{Lu}[\p{L}\d&'’.-]*(?:\s+(?:\p{Lu}[\p{L}\d&'’.-]*|of|and|&))*)`;
+// B is "you" in the ask to B and "I" in B's own forward.
+const B_AT: Partial<Record<LintField, RegExp>> = {
+  toB: new RegExp(String.raw`\b(?:you(?:['’]re| are)(?: both)?|you both(?: work)?|you work|you two are|you(?:['’]re| are) now)\s+(?:at|for)\s+${ORG_RUN}`, "gu"),
+  forwardable: new RegExp(String.raw`\b(?:i(?:['’]m| am)|i work|we(?:['’]re| are)(?: both)?|we both(?: work)?)\s+(?:at|for)\s+${ORG_RUN}`, "giu"),
+};
+
+/** Whether an org is where B works by B's own profile (people[B].org or headline). */
+export function bWorksAt(i: Pick<MessagesInput, "b">, org: string): boolean {
+  const k = offerKey(org.replace(/^the\s+/i, ""));
+  if (!k || !i.b) return false;
+  return ` ${offerKey(`${i.b.org ?? ""} ${i.b.headline ?? ""}`)} `.includes(` ${k} `);
+}
+
+/** Sentences that give B an employer B's own profile doesn't ("You're at Province Apothecary" to a Barclay Media founder). */
+export function bOrgClaims(text: string, f: LintField, i: MessagesInput): string[] {
+  const re = B_AT[f];
+  if (!re || !i.b || i.kind === "known") return [];
+  return sentences(text).filter(x => [...x.matchAll(re)].some(m => !bWorksAt(i, m[1]))).map(x => x.trim());
+}
+
+/** "Since you're at X, would you…" loses its clause; any other sentence with the claim is dropped. */
+function dropBOrg(text: string, f: LintField, i: MessagesInput): string {
+  const bad = new Set(bOrgClaims(text, f, i));
+  if (!bad.size) return text;
+  const lead = /^((?:hi|hey|hello|dear)\s+[^,\n]{1,40},\s*)?(?:since|as|because)\s+[^,]{3,90},\s*(.+)$/i;
+  return text.split("\n").map(l => splitSentences(l).map(x => {
+    if (!bad.has(x.trim())) return x;
+    const m = x.trim().match(lead);
+    if (m && !bOrgClaims(m[2], f, i).length) return `${m[1] ?? ""}${m[1] ? m[2] : m[2][0].toUpperCase() + m[2].slice(1)}`;
+    return keepGreeting(x);
+  }).filter(x => x.trim()).join(" ")).join("\n").replace(/\n{3,}/g, "\n\n").replace(/\n\n /g, "\n\n").trim();
+}
+
+// "Hi Arina, I know you well, so I'll keep this short." (round six): the tap's closeness is for the tone.
+const CLOSENESS = /\b(?:i know you (?:well|really well|pretty well|so well|a bit|a little|slightly)|(?:since |as |because )?we(?:['’]re| are) (?:close|good friends)|(?:since|because|as) i know you(?: well)?|given (?:how well )?we know each other)\b/i;
+
+/** Sentences that state how well A knows B. */
+export function statedCloseness(text: string): string[] {
+  return sentences(text).filter(x => CLOSENESS.test(x)).map(x => x.trim());
+}
+
+/** A sentence that goes, minus a greeting that opens it ("Hi Arina, I know you well…" keeps "Hi Arina,"). */
+function keepGreeting(x: string): string {
+  const g = x.match(/^\s*((?:hi|hey|hello|dear)\s+[^,\n]{1,40},)/i);
+  return g ? `${g[1]}\n\n` : "";
+}
+
+function dropCloseness(text: string): string {
+  if (!statedCloseness(text).length) return text;
+  return text.split("\n").map(l => splitSentences(l).map(x => (CLOSENESS.test(x) ? keepGreeting(x) : x))
+    .filter(x => x.trim()).join(" ")).join("\n").replace(/\n{3,}/g, "\n\n").replace(/\n\n /g, "\n\n").trim();
+}
+
+// "an indie skincare brand like ours" in a note about Erin (round six): A, or B in the forward,
+// speaking as D's brand. A may say "ours" only when A is at D's org; the forward is about A, never in the brand's voice.
+const OURS = /\b(?:like ours|our brand)\b/gi;
+
+/** Sentences of toB, toD or the forward that speak as D's company. */
+export function brandVoice(text: string, f: LintField, i: MessagesInput): string[] {
+  if (f !== "toB" && f !== "toD" && f !== "forwardable") return [];
+  const aAtD = !!i.d.org && norm(`${i.aOwn ?? ""} ${i.aboutA}`).includes(norm(i.d.org));
+  if (f !== "forwardable" && aAtD) return [];
+  return sentences(text).filter(x => new RegExp(OURS.source, "i").test(x)).map(x => x.trim());
+}
+
+/** "like ours" becomes "like Province Apothecary", "our brand" the org's name; with no org, the sentence goes. */
+function nameBrand(text: string, f: LintField, i: MessagesInput): string {
+  if (!brandVoice(text, f, i).length) return text;
+  const org = i.d.org?.trim();
+  if (org) return text.replace(OURS, m => (/^like/i.test(m) ? `like ${org}` : org));
+  return dropSentences(text, x => new RegExp(OURS.source, "i").test(x));
+}
+
+/** The round-six pass on one message body. */
+function roundSix(text: string, f: LintField, i: MessagesInput): string {
+  let t = dropCloseness(text);
+  t = dropBOrg(t, f, i);
+  t = pastStale(t, f, i);
+  t = nameBrand(t, f, i);
+  if (f === "toD") t = dropSentences(t, x => REACTION_LEAD.test(x));
+  return t;
 }
 
 // ---- Round five: one ask, no upgraded links, dated recency, real openers, signed, balanced.
