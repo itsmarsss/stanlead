@@ -22,6 +22,34 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: ask who they know (D49)
+**Did:** `RunRequest.knows` (≤ 10 names, optional closeness and note). Step 4 searches each name against every target first (`"{name}" "{org}"`, `"{name}" "{target}"`, the headline company), priority 110, "Checking {name}, who you said you know"; pages go through the normal extraction and `acceptEdge`, and the org query also gets the "Know anyone at {org}?" proof. The runner taps a matching person through `applyKnow` as they arrive (any search), so paths can go through them and memory keeps them. Unfound names go to `snap.knowsUnmatched` with "Couldn't find {name} near any target (yet)". Text Bridge asks "Anyone you already know in this world? Send names, or 'skip'." after a new profile. `--know` fills `knows`.
+**Numbers:** live goal c with `--know "Arina Hemati:3"`, cold: the first orbit query was Arina's, she was in Dina Lipton's org ring and tapped 3.6 s into the orbit step, 2 company paths both through her (0.28, 0.25), 71 s total. Warm: full replay of both phases in 23 s. 877 → 889 tests; offline eval PASS.
+**Broke / learned:** a step can't import the runner (runner → steps → step 4 is a load-order cycle), so the tap lives in the runner as an event watcher, like memory's, and step 4 loads the booster proof lazily. `ConvState` is fixed in `lib/db.ts`, so the knows question is "profile with a profile saved".
+
+---
+
+## Sun Dec 6 — Mars + Claude: the creator's audience is a preference; late hooks get a refit (D44 follow-up 2, D47 follow-up)
+**Did:** fixed live round 5 defects 2 and 4. The spec puts A's audience in a new `spec.prefer` (soft signals the fit prompt reads as +0.1 to +0.2, never a cap) and never in `mustHave`; `cleanSpec` moves any must-have sharing a word with A's audience or offer titles (minus goal and location words) into `prefer`. Step 8 re-checks its earn-a-link pick with step 6's refit when the pick's hooks arrive only in step 8, and moves to a target that still fits on a "no".
+**Numbers:** 1 live strong call on Erin's stored c' inputs: before `mustHave: ["customers include women founders and entrepreneurs", "indie skincare brand"]`, after `mustHave: []`, `prefer` holds the audience line. 861 → 874 tests; offline eval PASS.
+**Broke / learned:** the fit bonus needs one line in `3-targets.ts` (`prefer: spec.prefer` in `fitPrompt.build`), outside this change. Step 6's refit memo is private, so step 8 may ask once more for a target step 6 already cleared.
+
+---
+
+## Sun Dec 6 — Mars + Claude: a target is one id everywhere (D43 follow-up 3)
+**Did:** fixed live round 5 defect 1. Co-host targets named in each other's orbit resolve to the target (`sameBrand`: "The MindSpa Podcast" = "MindSpa Mental Health Centre" for a seed), and a stored copy folds in at `finalPass`; a 3+-word full name is a tie by itself (Romeo Martin Rosales); an org's initials match the org ("OICR" = "Ontario Institute for Cancer Research", Jüri Reimand); a first-person quote on a seed's own page with the seed's first name and an unspoken surname is the seed ("Michelle Antwi" was Michelle Massunken).
+**Numbers:** `finalPass` over the stored round-5 snapshots: a1 `people` 11 → 10, a2 13 → 12 (Romeo), d1/d2 one Reimand candidate instead of two; b, c, c' unchanged. 861 → 866 tests; offline eval PASS. No live runs.
+**Broke / learned:** "two seeds never merge" was not the cause: the target copy was minted because `sameOrg` rejected two spellings of the brand, and the seed rule used `sameOrg`. Diacritics were already folded; Reimand's two ids came from an acronym. The SMS run's DB wasn't kept, so its cases are unit tests with the live names.
+
+---
+
+## Sun Dec 6 — Mars + Claude: a goal plus one link is enough (D48)
+**Did:** `ProfileSchema.name` is optional (a name or a link, "Give a name or a link"). Step 1 reads A's name from page titles in code (Stan, Linktree/Beacons, Instagram/TikTok/YouTube profiles, a personal site whose host has the name), else from the profile call's new optional `name`, kept only if it is on one of A's pages; it replaces "You" in the profile and A's person and the feed says "Reading your page… you're Erin Tremont". Text Bridge takes a bare "stan.store/erintremont"; the CLI's `--name` is optional with `--link`. "You" never reaches a message (`aName: ""`, two-line lint guard).
+**Numbers:** live, 3 pages, 0 model calls: stan.store/erintremont → Erin Tremont, linktr.ee/selenagomez → Selena Gomez, paulgraham.com → Paul Graham. 861 → 877 tests; offline eval PASS.
+**Broke / learned:** Linktree titles aren't "Name | Linktree": they read "Selena Gomez Songs, Instagram & Twitter Links | Linktree", so the name is the leading run of name words before the comma. With an empty aName the lint's invented-claim regex got an empty alternative and flagged "Maya saw…" as A's claim.
+
+---
+
 ## Sun Dec 6 — Mars + Claude: messages invent nothing A did (D38 third follow-up)
 **Did:** fixed live round four's message findings. A hook is what D did, never what A consumed: "I watched / read / keep thinking about / have been following…", "Kay also read…", "…stuck with me" and A–B history ("recent conversations", "existing connection") are `invented_fact` unless A's own words say so. `pronoun` and `invented_fact` now block: one regeneration, then `repairMessages` rewrites in code (keeps "You were named…" from "I saw that you were named…", else drops the sentence; "since he leads" → "since David leads"). Easy outs, forward endings and the note offer come from pools by hash(pathId + field); every opener ask is a question and "if it fits" is banned; toB and toD always greet by name with at most one "!"; old hooks carry their year; unsourced withD points are dropped, never padded. Why prompt gets the pronoun rule and `whyPronoun` is exported (step 6 needs a one-line call).
 **Numbers:** 7 live strong calls on the b2 and c2 inputs (from the stored snapshots). Before: 3 of 4 sets broke a now-blocking or courtesy rule (I watched, I keep thinking + Kay also read, I saw your post + no greeting). After: 4 of 4 lint clean. The deterministic pass alone on the stored a2/b2/c2/d2 sets fixes every pronoun, invented claim, missing greeting and "in August" (→ "in August 2025"). 792 → 807 tests; offline eval PASS.

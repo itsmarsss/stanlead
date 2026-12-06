@@ -1,14 +1,13 @@
 // What `npm run cli` and `npm run warm` share: argument parsing, the one-line event printer and
 // the run request. Both drive the normal runner (lib/runner.ts); nothing here runs steps.
 import type { RunEvent } from "../lib/events";
-import { DemoLabel, ProfileSchema, type RunRequest } from "../lib/schemas";
+import type { KnownName } from "../lib/types";
+import { DemoLabel, KnownNameSchema, ProfileSchema, type RunRequest } from "../lib/schemas";
 
-export type Args = { goal?: string; about?: string; name: string; links: string[]; know: string[]; live: boolean; pin?: string; quiet: boolean };
+export type Args = { goal?: string; about?: string; name?: string; links: string[]; know: string[]; live: boolean; pin?: string; quiet: boolean };
 
 export function parseArgs(argv: string[], allowed?: string[]): Args {
-  // One word on purpose: the A-side search skips one-word names, so a run without --name never
-  // searches the web for a placeholder (a live run spent 2 searches on "CLI User").
-  const a: Args = { name: "You", links: [], know: [], live: false, quiet: false };
+  const a: Args = { links: [], know: [], live: false, quiet: false };
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i];
     if (allowed && !allowed.includes(flag)) throw new Error(`Unknown argument: ${flag}`);
@@ -35,11 +34,24 @@ export function parseArgs(argv: string[], allowed?: string[]): Args {
 export function runRequest(args: Args, mode: RunRequest["mode"]): RunRequest {
   if (!args.goal) throw new Error('--goal is required, e.g. --goal "get a brand deal" --about "beauty creator"');
   return {
-    profile: ProfileSchema.parse({ name: args.name, about: args.about, links: args.links }),
+    profile: ProfileSchema.parse({ name: profileName(args), about: args.about, links: args.links }),
     goal: args.goal.trim(),
     mode,
+    ...(args.know.length ? { knows: args.know.map(knownName) } : {}),
   };
 }
+
+// --know "Name[:3|:2]" (D49): the run searches each name against every target and taps a match.
+// run-cli.ts still taps the same names if they turn up in the orbit by other means.
+export function knownName(flag: string): KnownName {
+  const m = flag.match(/^(.*?)(?::([23]))?$/)!;
+  return KnownNameSchema.parse({ name: m[1].trim(), closeness: m[2] === "3" ? 3 : 2 });
+}
+
+// With --link and no --name, step 1 reads the name from the page (D48). With neither, "You": one
+// word on purpose, since the A-side search skips one-word names, so a run never searches the web
+// for a placeholder (a live run spent 2 searches on "CLI User").
+export const profileName = (args: Pick<Args, "name" | "links">) => args.name ?? (args.links.length ? undefined : "You");
 
 export function line(e: RunEvent): string {
   const head = `[${String(e.seq).padStart(3)} ${(e.t / 1000).toFixed(1).padStart(5)}s] ${e.type}`;

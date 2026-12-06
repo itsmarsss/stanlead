@@ -533,3 +533,14 @@ describe("the recorded demo messages", () => {
     }
   });
 });
+
+describe("no name for A (D48)", () => {
+  it("an empty aName names no one: no a_name issue, and another person's \"saw\" isn't A's claim", () => {
+    const i = input({ aName: "" });
+    expect(inventedClaims("Maya saw a 3x lift from creator codes.", i)).toEqual([]);
+    expect(inventedClaims("I watched your interview.", i)).toHaveLength(1);
+    expect(unclaim("Maya saw a 3x lift.", i)).toBe("Maya saw a 3x lift.");
+    const m = { toB: "Hi Jordan,\n\nWould you intro me to Maya?", forwardable: "A skincare creator who reviews serums for oily skin.", toD: "Hi Maya,\n\nQuick question?", talkingPoints: { withB: [], withD: [] }, style: "generic" as const };
+    expect(lintMessages(m, i).issues.filter(x => x.rule === "a_name")).toEqual([]);
+  });
+});

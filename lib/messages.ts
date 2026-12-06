@@ -7,6 +7,7 @@
 // pronouns never ship, toB and toD greet the person by name, one "!" at most; round five adds one
 // ask, no upgraded link, no stale "recently", B in the first person and a named sign-off. Any other lint
 // failure is only logged (a debug event), never blocks the run.
+import { isPlaceholderName } from "./handles";
 import { hooksWithPlaces } from "./hooks";
 import { llm } from "./llm";
 import { BLOCKING, lintLines, lintMessages, repairMessages, sourcedPoints, WORD_LIMITS, type LintResult } from "./messages.lint";
@@ -45,6 +46,11 @@ export function unknownProperNouns(m: Messages, inputs: string): string[] {
   return [...out];
 }
 
+const aNameOf = (snap: RunSnapshot) => {
+  const name = snap.people.a?.name ?? snap.profile.name;
+  return isPlaceholderName(name) ? "" : name;
+};
+
 /** The prompt inputs for one path, from the run snapshot. */
 export function messagesInput(
   snap: RunSnapshot, path: Path, style: Messages["style"], tone?: "casual" | "formal",
@@ -65,7 +71,8 @@ export function messagesInput(
     : undefined;
   return {
     pathId: path.id,
-    aName: snap.people.a?.name ?? snap.profile.name,
+    // No name was given or read (D48): "" rather than "You" in a message someone else reads.
+    aName: aNameOf(snap),
     aboutA: n?.aboutA ?? snap.profile.about ?? "",
     intent: n?.goal.intent ?? snap.goal,
     ...(n?.goal.domain ? { domain: n.goal.domain } : {}),

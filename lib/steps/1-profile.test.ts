@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AUDIENCE, OFFER_FAKE, OFFERS, PROFILE, SAMPLE_FAKE, SAMPLE_REAL, STAN_HTML, URL, llmReply, world } from "../../eval/fixtures/research/world";
+import type { RunEvent } from "../events";
 import { makeTestCtx } from "../testing/ctx";
 import { htmlPage } from "../testing/fakeFetch";
 import { fakeNet, resetNet, stubKeys } from "../testing/fakeNet";
@@ -207,6 +208,59 @@ describe("step 1 · profile", () => {
       await profile.run(ctx);
       expect(ctx.snap.normalized).toMatchObject({ offers: OFFERS, handles: ["@kaybeauty"], aliases: ["Erin Tremont"] });
       expect(events.some(e => e.type === "debug" && e.detail.tag === "profile:not-own")).toBe(false);
+    });
+  });
+
+  describe("a goal plus one link: the name is read from the page (D48)", () => {
+    const progress = (events: RunEvent[]) => events.flatMap(e => e.type === "step.progress" ? [e.message] : []);
+
+    it("a bare Stan Store link: the name comes from its title, replaces You and is said in the feed", async () => {
+      const net = fakeNet({ ...world, llm: () => undefined });
+      const { ctx, events } = makeTestCtx({ profile: { name: "You", links: [URL.stan] }, goal: "get a skincare brand deal" }, { step: "profile" });
+      await profile.run(ctx);
+      expect(ctx.snap.profile.name).toBe("Kay Brooks");
+      expect(ctx.snap.people.a).toMatchObject({ name: "Kay Brooks", aliases: [], handles: ["@kaybeauty"] });
+      expect(ctx.snap.normalized).toMatchObject({ offers: OFFERS, aliases: [] });
+      expect(progress(events)).toEqual(["Reading stan.store", "Reading your page… you're Kay Brooks"]);
+      // The store named A, so the model isn't asked for a name.
+      expect(net.llm[0].prompt).toContain("USER: Kay Brooks");
+    });
+
+    it("a bare Linktree link: its title gives the name before the store behind it is checked", async () => {
+      const net = fakeNet(world);
+      const { ctx, events } = makeTestCtx({ profile: { name: "You", links: [URL.linktree] }, goal: "get a skincare brand deal" }, { step: "profile" });
+      await profile.run(ctx);
+      expect(ctx.snap.people.a).toMatchObject({ name: "Kay Brooks", aliases: ["Kay Beauty"] });
+      expect(progress(events)[1]).toBe("Reading your page… you're Kay Brooks");
+      expect(ctx.snap.normalized).toMatchObject({ offers: OFFERS });
+      // Named by code, so the model isn't asked for a name.
+      expect(net.llm[0].prompt).toContain("USER: Kay Brooks");
+      expect(net.llm[0].prompt).not.toContain('"name"');
+    });
+
+    it("a page whose title gives no name: the model's name counts only when it is written on the page", async () => {
+      const site = "https://kay.example/about";
+      const page = htmlPage("Welcome", ["Hi, I'm Kay Brooks. I review skincare for oily skin from a tiny Toronto bathroom every Sunday."]);
+      const reply = (name: string) => (prompt: string) => ({ ...(llmReply(prompt) as object), name });
+      for (const [name, want] of [["Kay Brooks", "Kay Brooks"], ["Kay Brookes", "You"]] as const) {
+        resetNet();
+        stubKeys();
+        const net = fakeNet({ ...world, pages: { [site]: page }, llm: reply(name) });
+        const { ctx } = makeTestCtx({ profile: { name: "You", links: [site] }, goal: "get a skincare brand deal" }, { step: "profile" });
+        await profile.run(ctx);
+        expect(net.llm[0].prompt).toContain("USER: (no name given)");
+        expect(net.llm[0].prompt).toContain('"name": "their full name exactly as written on these pages');
+        expect(ctx.snap.people.a!.name).toBe(want);
+        expect(ctx.snap.profile.name).toBe(want);
+      }
+    });
+
+    it("a name A typed is never replaced by the page's", async () => {
+      fakeNet({ ...world, llm: () => undefined });
+      const { ctx, events } = makeTestCtx({ profile: { name: "Kay B", about: "@kaybeauty", links: [URL.stan] }, goal: "get a skincare brand deal" }, { step: "profile" });
+      await profile.run(ctx);
+      expect(ctx.snap.people.a!.name).toBe("Kay B");
+      expect(progress(events).some(m => m.includes("you're"))).toBe(false);
     });
   });
 

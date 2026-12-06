@@ -10,20 +10,31 @@ const evidence = z.object({ url: z.string(), quote: z.string(), via: z.literal("
 
 // ---- Request bodies ----
 
+// A name or a link, at least one (D48): with only a link, step 1 reads the name from the page.
 export const ProfileSchema = z.object({
-  name: z.string().trim().min(1).max(100),
+  name: z.string().trim().min(1).max(100).optional(),
   about: z.string().trim().max(200).optional(),
   links: z.array(url).max(5).default([]),
+}).strict().refine(p => !!p.name || p.links.length > 0, { message: "Give a name or a link", path: ["name"] });
+
+const closeness = z.union([z.literal(1), z.literal(2), z.literal(3)]);
+
+// Someone the user already knows in this world (D49): searched against each target's world.
+export const KnownNameSchema = z.object({
+  name: z.string().trim().min(3).max(80),
+  closeness: closeness.optional(),
+  note: z.string().trim().max(1000).optional(),
 }).strict();
 
 export const RunRequest = z.object({
   profile: ProfileSchema,
   goal: z.string().trim().min(5).max(500),
   mode: z.enum(["auto", "live", "replay"]).optional(),
+  knows: z.array(KnownNameSchema).max(10).optional(),
 }).strict();
 
 export const KnowBody = z.union([
-  z.object({ personId: z.string().min(1), closeness: z.union([z.literal(1), z.literal(2), z.literal(3)]), voiceNote: z.string().max(1000).optional() }).strict(),
+  z.object({ personId: z.string().min(1), closeness, voiceNote: z.string().max(1000).optional() }).strict(),
   z.object({ personId: z.string().min(1), remove: z.literal(true) }).strict(),
   z.object({ personId: z.string().min(1), dismiss: z.literal(true) }).strict(),
 ]);
@@ -122,6 +133,7 @@ export const TargetSpecSchema = z.object({
   namedTargets: z.array(z.object({ name: z.string(), org: z.string().optional(), why: z.string() }).strict()),
   roles: z.array(z.string()), orgTypes: z.array(z.string()), exampleOrgs: z.array(z.string()),
   queries: z.array(z.string()), mustHave: z.array(z.string()), why: z.string(), ties: z.array(z.string()).optional(),
+  prefer: z.array(z.string()).optional(),
 }).strict();
 
 export const TargetSchema = z.object({
@@ -241,6 +253,7 @@ export type _ContractChecks = [
   Assert<Equals<z.infer<typeof CardCreatorSchema>, T.CardCreator>>,
   Assert<Equals<z.infer<typeof DebugInfoSchema>, DebugInfo>>,
   Assert<Mutual<z.infer<typeof RunEventSchema>, RunEvent>>,
-  Assert<Equals<z.infer<typeof ProfileSchema>, T.Profile>>,
+  Assert<Equals<z.infer<typeof ProfileSchema>, T.ProfileInput>>,
   Assert<Equals<z.infer<typeof ConnectionSchema>, T.Connection>>,
+  Assert<Equals<z.infer<typeof KnownNameSchema>, T.KnownName>>,
 ];

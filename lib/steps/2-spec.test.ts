@@ -4,7 +4,7 @@ import { isFatal } from "../llm";
 import { makeTestCtx } from "../testing/ctx";
 import { fakeNet, resetNet, stubKeys } from "../testing/fakeNet";
 import { setFetchForTests, timeoutSignal } from "../http";
-import { cleanOrg, cleanSpec, cleanTies, spec, STRONG_MS, templateSpec } from "./2-spec";
+import { audienceTerms, cleanOrg, cleanSpec, cleanTies, spec, STRONG_MS, templateSpec } from "./2-spec";
 
 beforeEach(() => stubKeys());
 afterEach(() => resetNet());
@@ -55,6 +55,55 @@ describe("cleanSpec", () => {
 
   it("keeps at most 2 ties: the wave runs one query per tie", () => {
     expect(cleanTies(["a OR b", "c OR d", "e OR f"])).toEqual(["a OR b", "c OR d"]);
+  });
+});
+
+// Erin's store and spec from live round 5 (c'): her own clients became a must-have.
+const ERIN = {
+  audience: "Founders ready to step into more visibility, seeking clarity and confidence",
+  offers: [
+    { title: "1:1 Coaching Call (90 mins)", kind: "coaching" as const, price: "$450" },
+    { title: "21-Day Nervous System Reset (Self-led)", kind: "digital product" as const },
+    { title: "EXPANSIVE MASTERMIND", kind: "community" as const },
+  ],
+  goal: { intent: "Get my first paid brand deal with an indie skincare brand", domain: "creator brand deals", constraints: [] },
+  locations: ["Toronto"],
+};
+
+describe("A's audience is a preference, never a must-have (D44 follow-up 2)", () => {
+  it("moves Erin's audience must-have to prefer and keeps the goal's own", () => {
+    const s = cleanSpec({ ...base, mustHave: ["customers include women founders and entrepreneurs", "indie skincare brand"] }, ERIN);
+    expect(s.mustHave).toEqual(["indie skincare brand"]);
+    expect(s.prefer).toEqual(["customers include women founders and entrepreneurs"]);
+  });
+
+  it("keeps a true must-have, and the model's own prefer after a moved one (at most 3)", () => {
+    const s = cleanSpec({ ...base, mustHave: ["agency experienced with B2B SaaS websites", "based in Toronto", "serves founders seeking visibility"],
+      prefer: ["podcast audience over 10k", "wellness focus", "Canadian brand"] }, ERIN);
+    expect(s.mustHave).toEqual(["agency experienced with B2B SaaS websites", "based in Toronto"]);
+    expect(s.prefer).toEqual(["serves founders seeking visibility", "podcast audience over 10k", "wellness focus"]);
+  });
+
+  it("never treats a goal word as the audience's, even when the audience shares it", () => {
+    const own = { audience: "women over 40 who love skincare", offers: [{ title: "Oily Skin Routine Course" }], goal: ERIN.goal };
+    expect([...audienceTerms(own)].sort()).toEqual(["course", "oily", "routine", "skin", "women"]);
+    const s = cleanSpec({ ...base, mustHave: ["indie skincare brand", "customers include women over 40"] }, own);
+    expect(s.mustHave).toEqual(["indie skincare brand"]);
+    expect(s.prefer).toEqual(["customers include women over 40"]);
+  });
+
+  it("changes nothing without a store, and leaves prefer out when empty", () => {
+    const s = cleanSpec({ ...base, mustHave: ["customers include women founders"] });
+    expect(s.mustHave).toEqual(["customers include women founders"]);
+    expect(s).not.toHaveProperty("prefer");
+  });
+
+  it("uses the store from the snapshot in the step", async () => {
+    fakeNet({ llm: p => (p.startsWith("About the user:") ? { ...SPEC_REPLY, mustHave: ["customers include women founders and entrepreneurs", "indie skincare brand"] } : undefined) });
+    const { ctx, events } = makeTestCtx({ normalized: { aboutA: "Coach", aliases: [], handles: [], orgs: [], isCreator: true, styleSamples: [], ...ERIN } }, { step: "spec" });
+    await spec.run(ctx);
+    expect(ctx.snap.spec!.mustHave).toEqual(["indie skincare brand"]);
+    expect(events.find(e => e.type === "spec.ready")).toMatchObject({ spec: { prefer: ["customers include women founders and entrepreneurs"] } });
   });
 });
 

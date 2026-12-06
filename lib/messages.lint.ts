@@ -366,7 +366,7 @@ export function lintMessages(m: Messages, i: MessagesInput): LintResult {
     people,
   );
   if (i.kind !== "known" && m.forwardable) {
-    if (!hits(m.forwardable, nameToks(i.aName))) add("forwardable", "a_name", `doesn't name ${i.aName}`);
+    if (i.aName.trim() && !hits(m.forwardable, nameToks(i.aName))) add("forwardable", "a_name", `doesn't name ${i.aName}`);
     if (dWork.size && !hits(m.forwardable, dWork)) add("forwardable", "d_work", "doesn't say why A fits D's work");
   }
 
@@ -430,8 +430,8 @@ const firstName = (name: string) => name.replace(/["“”][^"“”]*["“”]/
 /** Sentences that claim A consumed something, or a history with B or D, that A's own inputs don't state. */
 export function inventedClaims(text: string, i: MessagesInput): string[] {
   const aSaid = norm(`${i.aboutA}\n${i.sharedContext ?? ""}`);
-  const names = [...new Set([i.aName, firstName(i.aName)].map(n => escapeRe(norm(n))))].join("|");
-  const subject = new RegExp(`\\b(?:i|we|i've|we've|i have|we have|${names})\\s+${CONSUME}`);
+  const names = [...new Set([i.aName, firstName(i.aName)].map(n => escapeRe(norm(n))))].filter(Boolean).map(n => `|${n}`).join("");
+  const subject = new RegExp(`\\b(?:i|we|i've|we've|i have|we have${names})\\s+${CONSUME}`);
   const consumeOk = CONSUME_ANY.test(aSaid);
   const historyOk = HISTORY_OK.test(norm(i.sharedContext ?? ""));
   return sentences(text).filter(x => {
@@ -455,8 +455,8 @@ export function unclaim(sentence: string, i: MessagesInput): string | null {
     const out = sentence.replace(OPINION, "").replace(/\s+([.!?])/g, "$1");
     return inventedClaims(out, i).length ? null : out;
   }
-  const names = [...new Set([i.aName, firstName(i.aName)])].map(escapeRe).join("|");
-  const re = new RegExp(`\\b(?:I|we|I['’]ve|we['’]ve|I have|we have|${names})\\s+${RAW_CONSUME}\\s*(?:that\\s+|about\\s+)?`, "iu");
+  const names = [...new Set([i.aName, firstName(i.aName)])].filter(Boolean).map(n => `|${escapeRe(n)}`).join("");
+  const re = new RegExp(`\\b(?:I|we|I['’]ve|we['’]ve|I have|we have${names})\\s+${RAW_CONSUME}\\s*(?:that\\s+|about\\s+)?`, "iu");
   const m = sentence.match(re);
   if (!m) return null;
   const prefix = sentence.slice(0, m.index), rest = sentence.slice(m.index! + m[0].length);
