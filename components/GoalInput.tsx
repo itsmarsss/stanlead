@@ -72,79 +72,77 @@ export function GoalInput({ onSubmit, initial, busy }: {
   };
 
   return (
-    <form
-      className="card rise flex w-full flex-col gap-5 p-4 sm:p-6"
-      onSubmit={e => { e.preventDefault(); submit(); }}
-      noValidate
-    >
-      <div className="flex items-start gap-3 sm:gap-4">
-        <VoiceButton
-          size="lg"
-          label="Hold to say your goal"
-          onAvailable={setVoice}
-          onInterim={setGoal}
-          onFinal={t => { if (t) setGoal(t); }}
-        />
-        <label className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <span className="text-[15px] font-semibold">{voice ? "Hold the mic, or type your goal" : "Your goal"}</span>
-          <textarea
-            name="goal"
-            value={goal}
-            rows={2}
-            maxLength={500}
-            placeholder="What do you want this year?"
-            onChange={e => setGoal(e.target.value)}
-            onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } }}
-            className="field resize-none px-4 py-3 text-[19px] leading-snug sm:text-[20px]"
+    <form className="rise flex w-full flex-col gap-8" onSubmit={e => { e.preventDefault(); submit(); }} noValidate>
+      <div className="card-raised flex flex-col">
+        <div className="flex items-start gap-3 p-4 sm:gap-4 sm:p-6">
+          <VoiceButton
+            size="lg"
+            label="Hold to say your goal"
+            onAvailable={setVoice}
+            onInterim={setGoal}
+            onFinal={t => { if (t) setGoal(t); }}
           />
-        </label>
-      </div>
+          <label className="flex min-w-0 flex-1 flex-col gap-1">
+            <span className="label">{voice ? "Hold the mic, or type your goal" : "Your goal"}</span>
+            <textarea
+              name="goal"
+              value={goal}
+              rows={2}
+              maxLength={500}
+              placeholder="What do you want this year?"
+              onChange={e => setGoal(e.target.value)}
+              onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } }}
+              className="w-full resize-none bg-transparent py-1 text-[18px] leading-snug outline-none placeholder:text-muted"
+            />
+          </label>
+        </div>
 
-      <div className="flex flex-wrap items-center gap-2" aria-label="Example goals">
-        <span className="text-[14px] font-semibold text-muted">Try</span>
-        {EXAMPLE_GOALS.map(g => (
-          <button key={g} type="button" onClick={() => setGoal(g)}
-            className="max-w-full truncate rounded-full bg-soft px-3.5 py-1.5 text-[14px] font-medium text-ink/80 transition hover:bg-accent-soft hover:text-ink active:scale-[.97]">
-            {g}
-          </button>
-        ))}
-      </div>
+        <div className="grid border-t border-line sm:grid-cols-2">
+          <label className="flex min-w-0 flex-col gap-1 px-4 py-3 sm:px-6">
+            <span className="label">Your name</span>
+            <input name="name" value={name} maxLength={100} onChange={e => setName(e.target.value)} autoComplete="name"
+              placeholder="Kay Brooks" className="w-full bg-transparent text-[16px] outline-none placeholder:text-muted" />
+          </label>
+          <label className="flex min-w-0 flex-col gap-1 border-t border-line px-4 py-3 sm:border-l sm:border-t-0 sm:px-6">
+            <span className="label">About you, in one line</span>
+            <input name="about" value={about} maxLength={200} onChange={e => setAbout(e.target.value)}
+              placeholder="Beauty creator, 40k on YouTube" className="w-full bg-transparent text-[16px] outline-none placeholder:text-muted" />
+          </label>
+        </div>
 
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)]">
-        <label className="flex min-w-0 flex-col gap-1.5">
-          <span className="text-[15px] font-semibold">Your name</span>
-          <input name="name" value={name} maxLength={100} onChange={e => setName(e.target.value)} autoComplete="name"
-            className="field" />
-        </label>
-        <label className="flex min-w-0 flex-col gap-1.5">
-          <span className="text-[15px] font-semibold">About you, in one line</span>
-          <input name="about" value={about} maxLength={200} onChange={e => setAbout(e.target.value)}
-            placeholder="Beauty creator, 40k on YouTube"
-            className="field" />
-        </label>
-      </div>
-
-      <div>
-        <button type="button" onClick={() => setShowLinks(v => !v)} aria-expanded={showLinks} aria-controls="profile-links"
-          className="btn btn-ghost btn-sm -ml-3">
-          <span aria-hidden className={`transition-transform ${showLinks ? "rotate-45" : ""}`}>+</span>
-          {showLinks ? "Hide links" : "Add your links (optional)"}
-        </button>
         {showLinks && (
-          <label className="rise mt-1 block">
-            <span className="sr-only">Your links, one per line</span>
+          <label className="rise block border-t border-line px-4 py-3 sm:px-6">
+            <span className="label">Your links, one per line</span>
             <textarea id="profile-links" name="links" value={links} rows={3} onChange={e => setLinks(e.target.value)}
               placeholder={"https://your-site.example\nhttps://stan.store/you"}
-              className="field resize-none font-mono text-sm" />
+              className="mt-1 w-full resize-none bg-transparent font-mono text-sm outline-none placeholder:text-muted" />
           </label>
         )}
+
+        <div className="flex flex-col-reverse items-stretch gap-3 border-t border-line p-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <button type="button" onClick={() => setShowLinks(v => !v)} aria-expanded={showLinks} aria-controls="profile-links"
+            className="btn btn-ghost btn-sm self-start sm:-ml-3">
+            {showLinks ? "Hide links" : "Add your links (optional)"}
+          </button>
+          <button type="submit" disabled={busy} className="btn btn-primary btn-lg">Find who can say yes</button>
+        </div>
       </div>
 
-      {error && <p role="alert" className="rounded-xl bg-warn-soft px-3 py-2 text-[15px] font-medium text-warn">{error}</p>}
+      {error && <p role="alert" className="-mt-4 rounded-ctl bg-warn-soft px-4 py-3 text-[15px] font-medium text-warn">{error}</p>}
 
-      <button type="submit" disabled={busy} className="btn btn-primary btn-lg w-full sm:w-auto sm:self-start">
-        Find who can say yes <span aria-hidden>→</span>
-      </button>
+      <section aria-label="Example goals">
+        <h2 className="text-[18px] font-semibold">Try an example</h2>
+        <ul className="mt-3 grid gap-3 sm:grid-cols-3">
+          {EXAMPLE_GOALS.map(g => (
+            <li key={g} className="flex">
+              <button type="button" onClick={() => setGoal(g)}
+                className="card hover-lift flex w-full items-start p-4 text-left text-[15px] leading-snug">
+                {g}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
     </form>
   );
 }

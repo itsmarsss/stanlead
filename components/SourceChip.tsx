@@ -34,7 +34,7 @@ export function SourceChip(props: Props) {
       <a href={href || undefined} target="_blank" rel="noopener noreferrer" data-receipt tabIndex={href ? undefined : 0}
         aria-label={`${label}. Quote: “${quote}”.${href ? " Opens the source." : ""}`}
         onClick={e => e.stopPropagation()}
-        className={`inline-flex max-w-full items-center gap-1.5 rounded-full font-semibold ring-1 transition ${own ? "bg-soft text-ink/80 ring-line hover:ring-ink/40" : "bg-ok-soft text-[#14532D] ring-ok/15 hover:ring-ok/50"} ${href ? "cursor-pointer" : "cursor-default"} ${sm ? "min-h-7 px-2.5 py-0.5 text-[13px]" : "min-h-8 px-3 py-1 text-sm"}`}>
+        className={`inline-flex max-w-full items-center gap-1.5 rounded-full font-medium ring-1 transition ${own ? "bg-soft text-ink/80 ring-line hover:ring-ink/40" : "bg-ok-soft text-[#14532D] ring-ok/15 hover:ring-ok/50"} ${href ? "cursor-pointer" : "cursor-default"} ${sm ? "min-h-7 px-2.5 py-0.5 text-[13px]" : "min-h-8 px-3 py-1 text-sm"}`}>
         {own
           ? <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0 text-muted" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
               <circle cx="8" cy="5.5" r="2.5" /><path d="M3 13.5c.8-2.4 2.7-3.5 5-3.5s4.2 1.1 5 3.5" strokeLinecap="round" />
@@ -47,7 +47,7 @@ export function SourceChip(props: Props) {
           <path d="M6 3h7v7M13 3L5 11" strokeLinecap="round" strokeLinejoin="round" />
         </svg>}
       </a>
-      <span role="tooltip" className="pointer-events-none absolute bottom-full left-0 z-30 mb-2 hidden w-72 max-w-[80vw] rounded-xl bg-ink px-3 py-2 text-[13px] leading-snug text-white shadow-lift group-focus-within:block group-hover:block">
+      <span role="tooltip" className="pointer-events-none absolute bottom-full left-0 z-30 mb-2 hidden w-72 max-w-[80vw] rounded-ctl bg-ink px-3 py-2 text-[13px] leading-snug text-white shadow-lift group-focus-within:block group-hover:block">
         “{quote}”
       </span>
     </span>

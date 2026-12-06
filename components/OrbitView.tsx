@@ -128,12 +128,12 @@ function OrbitRings(props: OrbitViewProps) {
 
           {overflow.length > 0 && (
             <button type="button" onClick={() => setDrawer(d => !d)} aria-expanded={drawer}
-              className="btn btn-outline absolute bottom-4 right-4 shadow-card">
+              className="btn btn-outline btn-sm absolute bottom-5 right-5 bg-surface">
               +{overflow.length} more
             </button>
           )}
           {drawer && (
-            <div role="dialog" aria-label="More people" className="card rise absolute bottom-[72px] right-4 z-20 flex max-h-[70%] w-80 flex-col gap-2 overflow-y-auto p-3 shadow-lift">
+            <div role="dialog" aria-label="More people" className="card-raised rise absolute bottom-[68px] right-5 z-20 flex max-h-[70%] w-80 flex-col gap-2 overflow-y-auto p-3 shadow-lift">
               <p className="eyebrow px-1">More around {firstName(target.person.name)}</p>
               {overflow.map(id => people[id] && (
                 <OrbitChip key={id} wide person={people[id]} ring={placement[id].ring} state={chipState(id, props)}
@@ -161,15 +161,15 @@ function Lines({ g, placement, known, dKnown }: { g: Geometry; placement: Placem
   return (
     <svg className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden>
       {(["linked", "org"] as const).map(r => (
-        <ellipse key={r} cx={g.cx} cy={g.cy} rx={g.rx[r]} ry={g.ry[r]} fill={r === "linked" ? "rgb(214 31 105 / .025)" : "none"} stroke="#DEDAD2"
+        <ellipse key={r} cx={g.cx} cy={g.cy} rx={g.rx[r]} ry={g.ry[r]} fill="none" stroke="#E2E2E2"
           strokeWidth={1.25} strokeDasharray={r === "org" ? "2 7" : "5 7"} opacity={r === "org" ? 0.8 : 1} />
       ))}
       {placed.filter(([, p]) => p.ring === "linked").map(([id, p]) => {
         const s = g.slots.linked[p.slot];
-        return <line key={`l-${id}`} x1={centre.x} y1={centre.y} x2={s.x} y2={s.y} stroke="#E2DED6" strokeWidth={1.25} />;
+        return <line key={`l-${id}`} x1={centre.x} y1={centre.y} x2={s.x} y2={s.y} stroke="#EFEFEF" strokeWidth={1} />;
       })}
       {paths.map(p => (
-        <path key={`p-${p.id}`} d={p.d} fill="none" stroke="var(--accent)" strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round"
+        <path key={`p-${p.id}`} d={p.d} fill="none" stroke="var(--accent)" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round"
           className="draw" style={{ ["--len" as string]: `${Math.ceil(p.len)}` }} data-known-path={p.id} />
       ))}
     </svg>
@@ -180,8 +180,8 @@ function YouNode({ g, active }: { g: Geometry; active: boolean }) {
   return (
     <div className="absolute flex w-16 flex-col items-center gap-1" aria-hidden
       style={{ left: g.you.x - 32, top: g.you.y - 36 }}>
-      <span className={`flex h-14 w-14 items-center justify-center rounded-full text-[15px] font-bold transition-colors ${active
-        ? "bg-accent text-white shadow-[0_8px_20px_-6px_rgb(214_31_105/.6)]" : "bg-surface text-ink shadow-card ring-1 ring-line"}`}>You</span>
+      <span className={`flex h-14 w-14 items-center justify-center rounded-full border text-[15px] font-semibold transition-colors duration-300 ${active
+        ? "border-accent bg-accent text-white" : "border-line bg-surface text-ink"}`}>You</span>
     </div>
   );
 }
@@ -192,16 +192,16 @@ function CentreNode({ g, target, known, onCentre }: { g: Geometry; target: Targe
   return (
     <div className="absolute flex flex-col items-center text-center" style={{ left: g.cx - g.centre.w / 2, top: g.cy - 100, width: g.centre.w }}>
       <Avatar name={p.name} photoUrl={p.photoUrl}
-        className={`h-[120px] w-[120px] rounded-full border-4 bg-soft font-display text-4xl font-bold shadow-[0_14px_40px_-12px_rgb(20_20_26/.35)] ${known
-          ? "border-accent text-accent" : "border-surface text-ink ring-2 ring-ink"}`} />
+        className={`h-[120px] w-[120px] rounded-full border-4 border-surface bg-soft text-4xl font-semibold shadow-lift ${known
+          ? "ring-2 ring-accent text-accent" : "ring-1 ring-line text-ink"}`} />
       {/* A backing so the ring-1 spokes pass behind the name, not through it. */}
-      <div className="mt-2 flex w-full flex-col items-center rounded-2xl bg-surface/95 px-2 pb-1">
-      <h2 className="w-full truncate font-display text-[24px] font-bold leading-tight">{p.name}</h2>
+      <div className="mt-2 flex w-full flex-col items-center rounded-ctl bg-surface/95 px-2 pb-1">
+      <h2 className="w-full truncate text-[21px] font-semibold leading-tight">{p.name}</h2>
       {role && <p className="w-full truncate text-[15px] text-muted">{role}</p>}
-      <div className="mt-1.5 flex items-center gap-2 text-[14px]">
-        <span className="whitespace-nowrap rounded-full bg-ink px-2.5 py-0.5 font-semibold text-white" title={target.fitReason}>{pct(target.fit)} match</span>
-        <button type="button" onClick={onCentre} className="whitespace-nowrap rounded-full px-2.5 py-0.5 font-semibold text-ink ring-1 ring-line transition hover:bg-accent-soft hover:text-accent-strong hover:ring-accent/40">
-          {known ? "You know them ✓" : "I know them"}
+      <div className="mt-2 flex items-center gap-3 text-[14px]">
+        <span className="whitespace-nowrap font-medium" title={target.fitReason}>{pct(target.fit)} match</span>
+        <button type="button" onClick={onCentre} className={`btn btn-sm !min-h-8 !py-1 whitespace-nowrap ${known ? "btn-primary" : "btn-outline"}`}>
+          {known ? "You know them" : "I know them"}
         </button>
       </div>
       </div>
@@ -220,16 +220,16 @@ export function OrbitList(props: OrbitViewProps) {
   ];
   return (
     <div className="flex flex-col gap-4" data-orbit-list={p.id}>
-      <div className="flex items-center gap-3 rounded-2xl bg-soft p-3">
+      <div className="flex items-center gap-4 rounded-card border border-line p-4">
         <Avatar name={p.name} photoUrl={p.photoUrl}
-          className={`h-16 w-16 rounded-full border-[3px] bg-surface font-display text-xl font-bold ${knows[p.id] ? "border-accent text-accent" : "border-ink"}`} />
+          className={`h-16 w-16 rounded-full bg-soft text-xl font-semibold ${knows[p.id] ? "ring-2 ring-accent text-accent" : "ring-1 ring-line"}`} />
         <div className="min-w-0 flex-1">
-          <p className="truncate font-display text-[21px] font-bold leading-tight">{p.name}</p>
+          <p className="truncate text-[20px] font-semibold leading-tight">{p.name}</p>
           <p className="truncate text-[14px] text-muted">{[p.headline, p.org].filter(Boolean).join(" · ")}</p>
-          <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[14px]">
-            <span className="rounded-full bg-ink px-2.5 py-0.5 font-semibold text-white">{pct(target.fit)} match</span>
-            <button type="button" onClick={onCentre} className="rounded-full bg-surface px-2.5 py-0.5 font-semibold ring-1 ring-line">
-              {knows[p.id] ? "You know them ✓" : "I know them"}
+          <div className="mt-2 flex flex-wrap items-center gap-3 text-[14px]">
+            <span className="font-medium">{pct(target.fit)} match</span>
+            <button type="button" onClick={onCentre} className={`btn btn-sm ${knows[p.id] ? "btn-primary" : "btn-outline"}`}>
+              {knows[p.id] ? "You know them" : "I know them"}
             </button>
           </div>
         </div>
@@ -241,7 +241,7 @@ export function OrbitList(props: OrbitViewProps) {
         if (!list.length) return null;
         return (
           <section key={gr.ring} aria-label={gr.title}>
-            <h3 className="eyebrow mb-2 px-1">{gr.title} · {list.length}</h3>
+            <h3 className="mb-3 text-[15px] font-semibold">{gr.title} · {list.length}</h3>
             <ul className="flex flex-col gap-2">
               {list.map(n => (
                 <li key={n.personId} className="chip-in">

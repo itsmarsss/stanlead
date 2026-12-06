@@ -43,9 +43,9 @@ export function flagParts(text: string, flagged: string[]): { text: string; flag
 // A textarea over a mirrored backdrop that draws a red wavy underline under flagged words.
 function FlaggedTextarea({ value, flagged, onChange, label }: { value: string; flagged: string[]; onChange: (v: string) => void; label: string }) {
   const back = useRef<HTMLDivElement>(null);
-  const shared = "w-full whitespace-pre-wrap break-words rounded-2xl border-[1.5px] px-4 py-3 text-[16px] leading-relaxed";
+  const shared = "w-full whitespace-pre-wrap break-words rounded-ctl border px-4 py-3 text-[16px] leading-relaxed";
   return (
-    <div className="relative min-h-0 flex-1">
+    <div className="relative">
       <div ref={back} aria-hidden className={`${shared} pointer-events-none absolute inset-0 overflow-hidden border-transparent text-transparent`}>
         {flagParts(value, flagged).map((p, i) => p.flag
           ? <mark key={i} className="bg-transparent text-transparent underline decoration-red-500 decoration-wavy decoration-2 underline-offset-4">{p.text}</mark>
@@ -54,32 +54,32 @@ function FlaggedTextarea({ value, flagged, onChange, label }: { value: string; f
       </div>
       <textarea aria-label={label} value={value} onChange={e => onChange(e.target.value)}
         onScroll={e => { if (back.current) back.current.scrollTop = e.currentTarget.scrollTop; }}
-        className={`${shared} relative h-full min-h-[160px] resize-none border-line bg-transparent outline-none transition focus:border-accent focus:shadow-[0_0_0_4px_var(--accent-soft)]`} />
+        className={`${shared} relative h-full min-h-[220px] resize-y border-[#B0B0B0] bg-transparent outline-none transition focus:border-ink focus:shadow-[0_0_0_1px_var(--ink)]`} />
     </div>
   );
 }
 
 export function TalkingPoints({ points, bName, dName }: { points: TP; bName?: string; dName: string }) {
   return (
-    <div className="grid min-h-0 gap-4 overflow-y-auto sm:grid-cols-2">
+    <div className="grid gap-6 sm:grid-cols-2">
       {bName && points.withB.length > 0 && (
         <section>
-          <h4 className="eyebrow mb-2">With {bName}</h4>
-          <ul className="flex flex-col gap-2">
-            {points.withB.map((t, i) => <li key={i} className="rounded-2xl bg-soft px-4 py-2.5 text-[16px]">{t}</li>)}
+          <h4 className="mb-2 text-[15px] font-semibold">With {bName}</h4>
+          <ul className="flex flex-col divide-y divide-line">
+            {points.withB.map((t, i) => <li key={i} className="py-2.5 text-[16px]">{t}</li>)}
           </ul>
         </section>
       )}
       <section className={bName && points.withB.length ? "" : "sm:col-span-2"}>
-        <h4 className="eyebrow mb-2">With {dName}</h4>
-        <ul className="flex flex-col gap-2">
+        <h4 className="mb-2 text-[15px] font-semibold">With {dName}</h4>
+        <ul className="flex flex-col divide-y divide-line">
           {points.withD.map((t, i) => (
-            <li key={i} className="rounded-2xl bg-soft px-4 py-2.5 text-[16px]">
+            <li key={i} className="py-2.5 text-[16px]">
               {t.point}
               {t.url && (
                 <a href={t.url} target="_blank" rel="noopener noreferrer"
-                  className="ml-2 inline-flex min-h-7 items-center gap-1 rounded-full bg-ok-soft px-2.5 py-0.5 align-middle text-[13px] font-semibold text-[#14532D] ring-1 ring-ok/15 hover:ring-ok/50">
-                  <span className="text-ok" aria-hidden>✓</span>{domainOf(t.url) ?? "source"} ↗
+                  className="ml-2 inline-flex min-h-7 items-center gap-1 rounded-full bg-ok-soft px-2.5 py-0.5 align-middle text-[13px] font-medium text-[#14532D] ring-1 ring-ok/15 hover:ring-ok/50">
+                  <span className="text-ok" aria-hidden>✓</span>{domainOf(t.url) ?? "source"}
                 </a>
               )}
             </li>
@@ -112,36 +112,41 @@ export function MessagePanel({ messages, bName, dName, style, regen, ranking, on
   const value = active !== "talk" ? messages?.[active] : undefined;
 
   return (
-    <section id="messages" aria-label="Messages" className="card flex min-h-0 flex-1 scroll-mt-4 flex-col">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line p-3">
-        <div role="tablist" aria-label="Messages" className="flex min-w-0 gap-1 overflow-x-auto rounded-full bg-soft p-1">
-          {tabs.map(t => (
-            <button key={t.id} type="button" role="tab" aria-selected={active === t.id} onClick={() => setTab(t.id)}
-              className={`min-h-9 shrink-0 rounded-full px-3.5 text-[14px] font-semibold transition ${active === t.id
-                ? "bg-surface text-ink shadow-card" : "text-muted hover:text-ink"}`}>
-              {t.label}
-            </button>
-          ))}
-        </div>
-        <div role="group" aria-label="Writing style" className="flex rounded-full p-1 text-[14px] ring-1 ring-line">
+    <section id="messages" aria-label="Messages" className="card-raised flex scroll-mt-28 flex-col">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-6 pt-5">
+        <h2 className="text-[20px] font-semibold">Messages</h2>
+        <div role="group" aria-label="Writing style" className="flex rounded-full border border-line p-1 text-[14px]">
           {(["mine", "generic"] as const).map(st => (
             <button key={st} type="button" aria-pressed={style === st} onClick={() => onStyle(st)}
-              className={`min-h-8 rounded-full px-3 font-semibold transition ${style === st ? "bg-ink text-white" : "text-muted hover:text-ink"}`}>
+              className={`min-h-8 rounded-full px-3 font-medium transition ${style === st ? "bg-ink text-white" : "text-muted hover:text-ink"}`}>
               {st === "mine" ? "Your voice" : "Generic"}
             </button>
           ))}
         </div>
       </div>
+      <div role="tablist" aria-label="Messages" className="mt-3 flex min-w-0 gap-6 overflow-x-auto border-b border-line px-6">
+        {tabs.map(t => (
+          <button key={t.id} type="button" role="tab" aria-selected={active === t.id} onClick={() => setTab(t.id)}
+            className={`-mb-px min-h-11 shrink-0 border-b-2 text-[15px] font-medium transition ${active === t.id
+              ? "border-ink text-ink" : "border-transparent text-muted hover:border-line hover:text-ink"}`}>
+            {t.label}
+          </button>
+        ))}
+      </div>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
+      <div className="flex flex-col gap-4 p-6">
         {!messages ? (
-          <div className="flex min-h-[200px] flex-1 flex-col items-center justify-center gap-2 text-center text-muted">
+          <div className="flex min-h-[220px] flex-col gap-3 text-muted">
             {regen === "loading" || (ranking && style === "mine")
-              ? <p className="shimmer text-[17px] font-medium">{style === "generic" ? "Rewriting in a generic style…" : "Writing your messages…"}</p>
+              ? <div role="status" className="flex flex-col gap-3">
+                  <span className="sr-only">{style === "generic" ? "Rewriting in a generic style…" : "Writing your messages…"}</span>
+                  <p aria-hidden className="text-[15px]">{style === "generic" ? "Rewriting in a generic style…" : "Writing your messages…"}</p>
+                  {[90, 75, 82, 50].map((w, i) => <span key={i} aria-hidden className="skeleton h-4" style={{ width: `${w}%` }} />)}
+                </div>
               : regen === "error"
-                ? <><p className="text-[17px]">Couldn&apos;t write {style === "generic" ? "the generic version" : "these messages"}.</p>
+                ? <><p className="text-[16px]">Couldn&apos;t write {style === "generic" ? "the generic version" : "these messages"}.</p>
                     {style === "generic" && <button type="button" onClick={() => onStyle("mine")} className="btn btn-outline btn-sm">Back to your voice</button>}</>
-                : <p className="text-[17px]">No messages for this path yet.</p>}
+                : <p className="text-[16px]">No messages for this path yet.</p>}
           </div>
         ) : active === "talk" ? (
           <TalkingPoints points={messages.talkingPoints} bName={bName} dName={dName} />
@@ -149,17 +154,17 @@ export function MessagePanel({ messages, bName, dName, style, regen, ranking, on
           <>
             {active === "toD" && messages.subjectLine !== undefined && (
               <label className="flex items-center gap-2 text-[15px]">
-                <span className="shrink-0 font-semibold text-muted">Subject</span>
+                <span className="shrink-0 font-medium text-muted">Subject</span>
                 <input value={messages.subjectLine} onChange={e => onEdit("subjectLine", e.target.value)} className="field py-2" />
               </label>
             )}
             <FlaggedTextarea key={active} value={value ?? ""} flagged={flagged} label={tabs.find(t => t.id === active)!.label}
               onChange={v => onEdit(active, v)} />
             {flagged.length > 0 && flagParts(value ?? "", flagged).some(p => p.flag) && (
-              <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700"><span className="font-semibold">Check this:</span> {flagged.join(", ")}. Not found in a source.</p>
+              <p className="rounded-ctl bg-red-50 px-4 py-3 text-sm text-red-700"><span className="font-semibold">Check this:</span> {flagged.join(", ")}. Not found in a source.</p>
             )}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5 text-[14px] font-medium text-muted">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="flex items-center gap-2 text-[14px] font-medium text-muted">
                 Rewrite
                 {(["casual", "formal"] as const).map(t => (
                   <button key={t} type="button" onClick={() => onRegenerate(t)} disabled={regen === "loading"}

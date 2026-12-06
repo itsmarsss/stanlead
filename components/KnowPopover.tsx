@@ -71,16 +71,16 @@ export function KnowPopover(p: KnowPopoverProps) {
 
   const suggested = p.suggestion && !p.suggestion.dismissed;
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-ink/30 backdrop-blur-[2px] sm:items-center sm:p-4" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}>
+    <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 sm:items-center sm:p-4" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}>
       <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="know-title" onKeyDown={trap}
-        className="sheet-up flex max-h-[92dvh] w-full max-w-[480px] flex-col gap-5 overflow-y-auto rounded-t-[28px] bg-surface p-5 pb-[max(env(safe-area-inset-bottom),20px)] shadow-[0_24px_70px_rgb(20_20_26/.25)] sm:rounded-[28px] sm:p-6">
+        className="sheet-up flex max-h-[92dvh] w-full max-w-[480px] flex-col gap-5 overflow-y-auto rounded-t-card bg-surface p-6 pb-[max(env(safe-area-inset-bottom),24px)] shadow-lift sm:rounded-card">
         <span aria-hidden className="mx-auto -mt-2 h-1.5 w-10 rounded-full bg-line sm:hidden" />
         <header className="flex items-start gap-3">
-          <span aria-hidden className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-full font-display text-xl font-bold ${know ? "bg-accent text-white" : "bg-soft text-ink/75"}`}>
+          <span aria-hidden className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-xl font-semibold ${know ? "bg-accent text-white" : "bg-soft text-ink"}`}>
             {initials(person.name)}
           </span>
           <div className="min-w-0 flex-1">
-            <h2 id="know-title" className="truncate font-display text-[24px] font-bold leading-tight">{person.name}</h2>
+            <h2 id="know-title" className="truncate text-[22px] font-semibold leading-tight">{person.name}</h2>
             <p className="truncate text-[15px] text-muted">{[person.headline, person.org].filter(Boolean).join(" · ") || person.handles[0] || ""}</p>
           </div>
           <button type="button" onClick={close} aria-label="Close" className="-mr-1 -mt-1 flex h-10 w-10 items-center justify-center rounded-full text-muted transition hover:bg-soft hover:text-ink">
@@ -89,24 +89,24 @@ export function KnowPopover(p: KnowPopoverProps) {
         </header>
 
         {suggested && (
-          <div className="rounded-2xl bg-accent-soft p-3.5 text-[15px]">
-            <p className="font-semibold text-accent-strong">We think you know {first}.</p>
+          <div className="rounded-ctl border border-line p-4 text-[15px]">
+            <p className="font-medium">We think you know {first}.</p>
             {p.suggestion?.edge && <div className="mt-2"><SourceChip edge={p.suggestion.edge} size="sm" /></div>}
           </div>
         )}
 
         <div>
-          <p className="mb-2 font-display text-[18px] font-bold">Do you know {first}?</p>
-          <div className="grid grid-cols-2 gap-2.5">
+          <p className="mb-3 text-[16px] font-semibold">Do you know {first}?</p>
+          <div className="grid grid-cols-2 gap-3">
             {LEVELS.map((l, i) => {
               const on = know?.closeness === l.closeness;
               return (
                 <button key={l.key} type="button" aria-pressed={on} data-autofocus={i === 0 ? "" : undefined}
                   onClick={() => p.onKnow(l.closeness, note.trim() || undefined)}
-                  className={`flex min-h-14 items-center justify-between gap-2 rounded-2xl px-4 py-3 text-left text-[16px] font-bold transition active:scale-[.98] ${on
-                    ? "bg-accent text-white shadow-[0_8px_20px_-8px_rgb(214_31_105/.6)]" : "bg-soft text-ink hover:bg-accent-soft"}`}>
+                  className={`flex min-h-14 items-center justify-between gap-2 rounded-ctl border px-4 py-3 text-left text-[16px] font-medium transition active:scale-[.98] ${on
+                    ? "border-accent bg-accent text-white" : "border-line bg-surface text-ink hover:border-ink"}`}>
                   <span className="flex flex-col gap-1">{l.label}<ClosenessDots closeness={l.closeness} light={on} /></span>
-                  <kbd className={`hidden rounded-md px-1.5 font-mono text-xs sm:inline ${on ? "bg-white/20 text-white" : "bg-surface text-muted"}`}>{l.key}</kbd>
+                  <kbd className={`hidden rounded-md px-1.5 font-mono text-xs sm:inline ${on ? "bg-white/20 text-white" : "bg-soft text-muted"}`}>{l.key}</kbd>
                 </button>
               );
             })}
@@ -114,7 +114,7 @@ export function KnowPopover(p: KnowPopoverProps) {
         </div>
 
         <div>
-          <label htmlFor="voice-note" className="mb-1.5 flex items-center justify-between text-[15px] font-semibold">
+          <label htmlFor="voice-note" className="mb-2 flex items-center justify-between text-[15px] font-semibold">
             <span>Voice note <span className="font-normal text-muted">(optional)</span></span>
             {listening && <span className="shimmer text-sm font-semibold text-accent">Listening…</span>}
           </label>
@@ -134,7 +134,7 @@ export function KnowPopover(p: KnowPopoverProps) {
 
         {(p.evidence.length > 0 || p.orgEvidence) && (
           <div>
-            <p className="eyebrow mb-2">{p.isTarget ? "Why them" : "Sources"}</p>
+            <p className="mb-2 text-[15px] font-semibold">{p.isTarget ? "Why them" : "Sources"}</p>
             <ul className="flex flex-wrap gap-1.5">
               {p.evidence.map(e => <li key={e.id} className="max-w-full"><SourceChip edge={e} size="sm" /></li>)}
               {p.orgEvidence && <li className="max-w-full"><SourceChip orgEvidence={p.orgEvidence} org={person.org} size="sm" /></li>}

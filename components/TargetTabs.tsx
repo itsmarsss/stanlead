@@ -16,7 +16,7 @@ export function TargetTabs({ targets, focusD, knowsByD, onFocus }: {
     onFocus(targets[n].person.id);
   };
   return (
-    <div role="tablist" aria-label="People who can say yes" className="-mx-1 flex min-w-0 gap-2.5 overflow-x-auto px-1 pb-1.5 pt-0.5">
+    <div role="tablist" aria-label="People who can say yes" className="-mx-1 flex min-w-0 gap-4 overflow-x-auto px-1 pb-2 pt-1 lg:grid lg:auto-cols-fr lg:grid-flow-col lg:overflow-visible">
       {targets.map((t, i) => {
         const id = t.person.id;
         const on = id === focusD;
@@ -29,20 +29,20 @@ export function TargetTabs({ targets, focusD, knowsByD, onFocus }: {
               if (e.key === "ArrowRight") { e.preventDefault(); move(i + 1); }
               if (e.key === "ArrowLeft") { e.preventDefault(); move(i - 1); }
             }}
-            className={`rise relative flex min-w-[220px] max-w-[300px] shrink-0 items-center gap-3 rounded-full py-1.5 pl-1.5 pr-4 text-left transition ${on
-              ? "bg-ink text-white shadow-card" : "bg-surface text-ink shadow-card ring-1 ring-line hover:ring-ink/40"}`}>
+            className={`rise relative flex w-[260px] shrink-0 items-center lg:w-auto gap-3 rounded-card border bg-surface p-3 text-left transition duration-200 ${on
+              ? "border-ink shadow-[0_0_0_1px_var(--ink)]" : "border-line hover:shadow-lift"}`}>
             <Avatar name={t.person.name} photoUrl={t.person.photoUrl}
-              className={`h-11 w-11 rounded-full text-[15px] font-bold ${on ? "bg-white/15 text-white" : "bg-soft text-ink/80"}`} />
+              className="h-11 w-11 rounded-full bg-soft text-[15px] font-semibold text-ink" />
             <span className="flex min-w-0 flex-1 flex-col leading-tight">
               <span className="flex items-center gap-1.5">
-                <span className="truncate text-[16px] font-bold">{t.person.name}</span>
-                {t.named && <span className={`rounded-full px-1.5 text-[11px] font-bold uppercase tracking-wide ${on ? "bg-white/15 text-white" : "bg-soft text-muted"}`}>named</span>}
+                <span className="truncate text-[16px] font-semibold">{t.person.name}</span>
+                {t.named && <span className="rounded px-1.5 text-[12px] font-medium text-muted ring-1 ring-line">named</span>}
               </span>
-              <span className={`truncate text-[14px] ${on ? "text-white/75" : "text-muted"}`}>
-                {t.person.org ?? t.person.headline ?? ""}{(t.person.org ?? t.person.headline) ? " · " : ""}<span className={`font-semibold ${on ? "text-white" : "text-ink"}`}>{pct(t.fit)} match</span>
+              <span className="truncate text-[14px] text-muted">
+                {t.person.org ?? t.person.headline ?? ""}{(t.person.org ?? t.person.headline) ? " · " : ""}<span className="text-ink">{pct(t.fit)} match</span>
               </span>
             </span>
-            {taps > 0 && <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-accent ring-2 ring-white" role="img" aria-label={`${taps} tapped near ${t.person.name}`} />}
+            {taps > 0 && <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-accent" role="img" aria-label={`${taps} tapped near ${t.person.name}`} />}
           </button>
         );
       })}

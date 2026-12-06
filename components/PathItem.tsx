@@ -30,29 +30,29 @@ export function PathItem({ path, people, knows, rank, selected, onSelect }: {
   const d = people[path.nodes.at(-1)!];
   return (
     <article data-path={path.id} onClick={onSelect}
-      className={`rise cursor-pointer rounded-[22px] bg-surface p-4 transition duration-200 sm:p-5 ${selected
-        ? "shadow-[0_0_0_2px_var(--accent),0_14px_34px_-14px_rgb(214_31_105/.45)]" : "shadow-card ring-1 ring-line hover:-translate-y-0.5 hover:shadow-lift"}`}>
-      <div className="flex items-start gap-3">
-        <span aria-hidden className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-display text-[15px] font-bold ${selected ? "bg-accent text-white" : "bg-soft text-ink/70"}`}>{rank}</span>
+      className={`rise w-full cursor-pointer rounded-card border bg-surface p-5 transition duration-200 ${selected
+        ? "border-ink shadow-[0_0_0_1px_var(--ink)]" : "border-line hover:shadow-lift"}`}>
+      <div className="flex items-start justify-between gap-4">
         <h3 className="min-w-0 flex-1">
+          <span className="mb-1 block text-[13px] font-medium text-muted">Path {rank}</span>
           <button type="button" aria-pressed={selected} onClick={e => { e.stopPropagation(); onSelect(); }}
-            className="flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded-lg text-left font-display text-[21px] font-bold leading-snug">
+            className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded text-left text-[20px] font-semibold leading-snug">
             {path.nodes.map((id, i) => (
-              <span key={id} className="flex items-center gap-1.5">
+              <span key={id} className="flex items-center gap-2">
                 {i > 0 && <span aria-label="to" className={selected ? "text-accent" : "text-muted"}>→</span>}
                 <span className={id === "a" ? "text-muted" : ""}>{nameOf(people, id)}</span>
               </span>
             ))}
           </button>
-          {d?.org && <span className="mt-0.5 block text-[14px] text-muted">{[d.headline, d.org].filter(Boolean).join(" · ")}</span>}
+          {d?.org && <span className="mt-1 block text-[14px] font-normal text-muted">{[d.headline, d.org].filter(Boolean).join(" · ")}</span>}
         </h3>
-        <span className={`shrink-0 rounded-full px-2.5 py-1 text-[13px] font-bold ${selected ? "bg-accent-soft text-accent-strong" : "bg-soft text-ink/80"}`}>{pct(path.fit)} match</span>
+        <span className={`shrink-0 text-[15px] font-semibold ${selected ? "text-accent" : ""}`}>{pct(path.fit)} match</span>
       </div>
 
-      <ul className="mt-3.5 flex flex-col gap-2 sm:pl-11">
+      <ul className="mt-4 flex flex-col gap-2 border-t border-line pt-4">
         {hops(path, people, knows).map(h => (
-          <li key={h.to} className="flex flex-wrap items-center gap-1.5 text-[15px]">
-            <span className="font-semibold">{h.label}</span>
+          <li key={h.to} className="flex flex-wrap items-center gap-2 text-[15px]">
+            <span className="font-medium">{h.label}</span>
             {h.from === "a" && <span className="text-muted">{h.tapped ? `you know them ${h.tapped.closeness === 3 ? "well" : "a bit"}` : "you tapped them"}</span>}
             {h.edges.map(e => <SourceChip key={e.id} edge={e} size="sm" />)}
             {h.org && <SourceChip orgEvidence={h.org} org={people[h.to]?.org} size="sm" />}
@@ -60,17 +60,15 @@ export function PathItem({ path, people, knows, rank, selected, onSelect }: {
         ))}
       </ul>
 
-      <p className="mt-3 rounded-xl bg-warn-soft px-3 py-2 text-[14px] sm:ml-11"><span className="font-bold text-warn">Weakest link</span> · {path.weakest.label}</p>
-      {path.why && <p className="mt-2 text-[15px] text-muted sm:pl-11">{path.why}</p>}
-      {selected && (
-        <a href="#messages" onClick={e => e.stopPropagation()} className="btn btn-outline btn-sm mt-3 w-full lg:hidden">
-          Messages and Path Card <span aria-hidden>↓</span>
-        </a>
-      )}
+      <p className="mt-4 text-[15px]"><span className="font-semibold text-warn">Weakest link</span> <span className="text-muted">· {path.weakest.label}</span></p>
+      {path.why && <p className="mt-1 text-[15px] text-muted">{path.why}</p>}
       {badges.length > 0 && (
-        <p className="mt-2 flex flex-wrap gap-1.5 sm:pl-11">
-          {badges.map(b => <span key={b} className="rounded-full bg-soft px-2.5 py-0.5 text-[13px] font-semibold text-muted">{BADGE[b]}</span>)}
-        </p>
+        <p className="mt-3 text-[14px] text-muted">{badges.map(b => BADGE[b]).join(" · ")}</p>
+      )}
+      {selected && (
+        <a href="#messages" onClick={e => e.stopPropagation()} className="btn btn-outline btn-sm mt-4 w-full lg:hidden">
+          Messages and Path Card
+        </a>
       )}
     </article>
   );

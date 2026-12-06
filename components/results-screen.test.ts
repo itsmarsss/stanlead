@@ -83,8 +83,7 @@ describe("FallbackPlan", () => {
     expect(html).toContain('href="https://creatorweek.example/recap"');
     expect(html).toContain("Try another target");
     expect(html).toContain("Dev Rao");
-    expect(html).toContain("Or try");                         // the other targets also sit right under the heading
-    expect(html.match(/Dev Rao/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(html).toContain('href="#other-targets"');          // a link to the other targets sits right under the heading
   });
 });
 
