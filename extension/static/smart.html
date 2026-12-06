@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>StanLead Smart Scout</title><link rel="stylesheet" href="styles.css">
+<style>
+  .wrap { max-width: 760px; margin: 0 auto; }
+  .missions { display: grid; gap: 8px; }
+  .mission { display: flex; gap: 12px; align-items: flex-start; border: 1px solid var(--line); border-radius: var(--r); padding: 12px; cursor: pointer; background: var(--surface); transition: border-color .15s, background-color .15s; }
+  .mission:hover { border-color: var(--field-line); }
+  .mission:has(input:checked) { border-color: var(--primary); background: var(--surface-2); box-shadow: 0 0 0 3px var(--ring); }
+  .mission input { accent-color: var(--primary); margin-top: 3px; flex: none; }
+  .mission strong { display: block; font-weight: 600; color: var(--navy); }
+  .opts { display: grid; grid-template-columns: 120px 1fr; gap: 12px; align-items: end; }
+  .opts .check { display: flex; gap: 8px; align-items: center; font-size: 13px; min-height: 40px; }
+  .counter { font-size: 13px; font-weight: 600; color: var(--navy); }
+  .counter b { color: var(--primary); }
+  .results { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .result { display: grid; gap: 8px; border: 1px solid var(--line); border-radius: var(--r); padding: 12px; background: var(--surface); }
+  .result .who { font-weight: 600; color: var(--ink); display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .result .who .role { font-weight: 400; color: var(--muted); font-size: 13px; }
+  .result blockquote { margin: 0; padding: 0 0 0 10px; border-left: 3px solid var(--tint); color: var(--muted); font-size: 12px; }
+  .result .acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .result .acts select.field { width: auto; min-height: 32px; padding-top: 4px; padding-bottom: 4px; font-size: 13px; }
+  .result .src { font-size: 12px; margin-right: auto; }
+  #status:empty { display: none; }
+  .log-card { padding: 8px 16px; }
+  .log-card .card-head { padding: 8px 0; }
+  @media (max-width: 480px) { .opts { grid-template-columns: 1fr; } }
+</style></head>
+<body>
+<header class="appbar">
+  <svg class="mark" viewBox="0 0 128 128" aria-hidden="true"><rect width="128" height="128" rx="30"/><path d="M74 100.66A38 38 0 1 0 54 100.66V66a10 10 0 0 1 20 0Z"/></svg>
+  <span class="wordmark">StanLead</span>
+  <h1 class="crumb">Smart Scout</h1>
+  <div class="actions"><button class="btn btn-ghost" id="open-options" type="button">Options</button></div>
+</header>
+<main class="wrap">
+  <div class="stack-sm">
+    <p class="note note-soft">Smart Scout browses the public web in this window, one page at a time, in a tab group named <strong>StanLead Scout</strong>, and only while this page is open. StanLead keeps a finding only when its quote is on the page.</p>
+    <details class="disclosure"><summary>What it will and won't do</summary>
+      <div class="disclosure-body">
+        <p class="small muted">It runs web searches through StanLead (no search engine opens in your browser) and follows links, one page every 3–6 seconds: at most 10 steps a task, 3 tasks and 40 page actions a session. It never logs in, never types into a page, and never opens anything that submits, buys, follows, connects, messages or likes. It stops at any login wall, captcha or rate-limit page. LinkedIn, Instagram, X, TikTok and Facebook stay blocked unless you allowed one in Options.</p>
+        <p class="small muted">Leads are saved as people you want to meet; connections as people publicly connected to someone you saved. Neither is ever treated as someone you know until you say so.</p>
+      </div>
+    </details>
+  </div>
+
+  <section class="card stack" aria-labelledby="mission-h">
+    <div class="card-head"><h2 id="mission-h">Mission</h2></div>
+    <div class="missions" role="radiogroup" aria-labelledby="mission-h">
+      <label class="mission"><input type="radio" name="mission" value="enrich" checked><span><strong>Enrich my people</strong><span class="small muted">Current role and org, and one recent thing each made, said or did. Stalest first.</span></span></label>
+      <label class="mission"><input type="radio" name="mission" value="leads"><span><strong>Find leads for a goal</strong><span class="small muted">Named people who can say yes, each with a source.</span></span></label>
+      <label class="mission"><input type="radio" name="mission" value="connections"><span><strong>Find connections around my people</strong><span class="small muted">Co-authors, co-hosts, co-founders, teammates, co-speakers: the open-web version of mutuals.</span></span></label>
+    </div>
+    <div id="goal-wrap" hidden><label class="label" for="goal">Goal</label>
+      <input class="field" id="goal" type="text" maxlength="300" autocomplete="off" placeholder="brand partnerships leads at indie skincare brands in Toronto"></div>
+    <div id="person-wrap" hidden><label class="label" for="person">Around</label>
+      <select class="field" id="person"></select></div>
+    <div class="opts">
+      <div><label class="label" for="count" id="count-label">People</label>
+        <select class="field" id="count"><option>1</option><option>2</option><option selected>3</option></select></div>
+      <label class="check"><input type="checkbox" id="all-sites"> Let it read any site it opens, for this session only</label>
+    </div>
+    <p id="plan" class="plan-line" aria-live="polite">Loading your saved people…</p>
+    <p id="owner-line" class="small muted"></p>
+    <p class="help">The first time, Chrome asks to let StanLead manage tabs and tab groups and to read the first sites. Without "any site", it asks you here before each new site it opens from the results.</p>
+    <div class="controls">
+      <button class="btn btn-primary btn-block" id="start" type="button" disabled>Start</button>
+      <button class="icon-btn" id="pause" type="button" aria-label="Pause" title="Pause" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="3" width="2.6" height="10" rx="1" fill="currentColor"/><rect x="9.4" y="3" width="2.6" height="10" rx="1" fill="currentColor"/></svg></button>
+      <button class="icon-btn" id="resume" type="button" aria-label="Resume" title="Resume" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.2v9.6a.6.6 0 0 0 .9.5l7.6-4.8a.6.6 0 0 0 0-1L5.9 2.7a.6.6 0 0 0-.9.5Z" fill="currentColor"/></svg></button>
+      <button class="icon-btn" id="stop" type="button" aria-label="Stop" title="Stop" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" rx="2" fill="currentColor"/></svg></button>
+    </div>
+    <div id="ask" class="note note-warn controls" hidden>
+      <span class="grow" id="ask-text"></span>
+      <button class="btn btn-outline btn-sm" id="ask-allow" type="button">Allow</button>
+      <button class="btn btn-ghost" id="ask-skip" type="button">Skip</button>
+    </div>
+    <p id="counter" class="counter"><b>0</b> findings verified · 0 dropped</p>
+    <p id="status" class="small muted" role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="card stack-sm" aria-labelledby="results-h">
+    <div class="card-head"><h2 id="results-h">Results</h2></div>
+    <ul class="results" id="results"></ul>
+    <p id="results-empty" class="small muted">Verified leads, connections and updates appear here, each with its source.</p>
+  </section>
+
+  <section class="card log-card" aria-labelledby="log-h">
+    <div class="card-head"><h2 id="log-h">What it's doing</h2></div>
+    <ol class="log" id="log" aria-live="polite" aria-relevant="additions"></ol>
+    <div id="empty" class="empty">
+      <span class="empty-icon" aria-hidden="true"><svg viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M13.2 13.2 17 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+      <span>Nothing yet. Pick a mission and press Start.</span>
+    </div>
+  </section>
+</main>
+<script src="smart/page.js"></script>
+</body></html>

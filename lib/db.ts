@@ -108,6 +108,8 @@ CREATE TABLE IF NOT EXISTS crm_nudges (
 export const KNOWN_PEOPLE_COLUMNS: [string, string][] = [
   ["headline", "TEXT"], ["urls", "TEXT"], ["handles", "TEXT"], ["tags", "TEXT"],
   ["want_to_meet", "INTEGER"], ["last_contact", "INTEGER"],
+  // Smart Scout (D53): a person the agent found publicly connected to one of hers, not yet confirmed.
+  ["suggested", "INTEGER"],
 ];
 
 export function migrate(conn: Database.Database): void {
@@ -122,16 +124,23 @@ export const TABLES = ["kv", "runs", "run_events", "cards", "vouches", "conversa
 
 // Next dev hot reload re-evaluates modules; keeping the connection on globalThis avoids
 // opening a new one (and re-running migrations) on every edit.
-const g = globalThis as { __bridgeDb?: Database.Database };
+// The schema's fingerprint rides along: when an edit adds a table or column, the kept connection is
+// migrated again instead of erroring on the new column until a restart (live, Dec 6: Smart Scout).
+const g = globalThis as { __bridgeDb?: Database.Database; __bridgeSchema?: string };
+const SCHEMA = MIGRATIONS + JSON.stringify(KNOWN_PEOPLE_COLUMNS);
 
 export function db(): Database.Database {
-  if (g.__bridgeDb) return g.__bridgeDb;
+  if (g.__bridgeDb) {
+    if (g.__bridgeSchema !== SCHEMA) { migrate(g.__bridgeDb); g.__bridgeSchema = SCHEMA; }
+    return g.__bridgeDb;
+  }
   const path = getEnv().CACHE_PATH;
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
   const conn = new Database(path);
   conn.pragma("journal_mode = WAL");   // the server writes while scripts read
   migrate(conn);
   g.__bridgeDb = conn;
+  g.__bridgeSchema = SCHEMA;
   return conn;
 }
 
@@ -262,10 +271,12 @@ export function markInbound(guid: string): boolean {
 
 export type KnownRow = {
   ownerKey: string; personKey: string; name: string; org?: string;
-  closeness: 1 | 2 | 3; note?: string; source: "tap" | "text" | "import" | "save" | "scout";
+  closeness: 1 | 2 | 3; note?: string; source: "tap" | "text" | "import" | "save" | "scout" | "smart";
   firstSeen: number; lastSeen: number;
   // Personal CRM (D51), all optional: identity for URL/handle matching, her labels, a saved target.
   headline?: string; urls?: string[]; handles?: string[]; tags?: string[]; wantToMeet?: boolean; lastContact?: number;
+  // Smart Scout (D53): found by the agent (a lead or a public connection) and not yet saved by her.
+  suggested?: boolean;
 };
 
 // A CRM row may have no closeness: someone she wants to meet but doesn't know (D51). listKnown
@@ -275,7 +286,7 @@ export type CrmRow = Omit<KnownRow, "closeness"> & { closeness?: 1 | 2 | 3 };
 type KnownDbRow = {
   owner_key: string; person_key: string; name: string; org: string | null; closeness: 1 | 2 | 3 | null; note: string | null;
   source: KnownRow["source"]; first_seen: number; last_seen: number;
-  headline: string | null; urls: string | null; handles: string | null; tags: string | null; want_to_meet: number | null; last_contact: number | null;
+  headline: string | null; urls: string | null; handles: string | null; tags: string | null; want_to_meet: number | null; last_contact: number | null; suggested: number | null;
 };
 
 const jsonList = (s: string | null): string[] | undefined => {
@@ -288,6 +299,7 @@ const toParams = (r: CrmRow) => ({
   ...r, org: r.org ?? null, note: r.note ?? null, closeness: r.closeness ?? null, headline: r.headline ?? null,
   urls: listCol(r.urls), handles: listCol(r.handles), tags: listCol(r.tags),
   wantToMeet: r.wantToMeet === undefined ? null : r.wantToMeet ? 1 : 0, lastContact: r.lastContact ?? null,
+  suggested: r.suggested ? 1 : null,
 });
 
 const fromDb = (r: KnownDbRow): CrmRow => {
@@ -297,13 +309,14 @@ const fromDb = (r: KnownDbRow): CrmRow => {
     ...(r.closeness ? { closeness: r.closeness } : {}), ...(r.org ? { org: r.org } : {}), ...(r.note ? { note: r.note } : {}),
     ...(r.headline ? { headline: r.headline } : {}), ...(urls ? { urls } : {}), ...(handles ? { handles } : {}), ...(tags ? { tags } : {}),
     ...(r.want_to_meet ? { wantToMeet: true } : {}), ...(r.last_contact ? { lastContact: r.last_contact } : {}),
+    ...(r.suggested ? { suggested: true } : {}),
   };
 };
 
 const INSERT_KNOWN = `INSERT INTO known_people (owner_key, person_key, name, org, closeness, note, source, first_seen, last_seen,
-    headline, urls, handles, tags, want_to_meet, last_contact)
+    headline, urls, handles, tags, want_to_meet, last_contact, suggested)
   VALUES (@ownerKey, @personKey, @name, @org, @closeness, @note, @source, @firstSeen, @lastSeen,
-    @headline, @urls, @handles, @tags, @wantToMeet, @lastContact)`;
+    @headline, @urls, @handles, @tags, @wantToMeet, @lastContact, @suggested)`;
 
 const TRIM_KNOWN = `DELETE FROM known_people WHERE owner_key = ? AND person_key NOT IN
   (SELECT person_key FROM known_people WHERE owner_key = ? ORDER BY last_seen DESC, person_key LIMIT ?)`;
@@ -316,7 +329,7 @@ export function upsertKnown(rows: KnownRow[], opts: { refresh: boolean; cap: num
   const conn = db();
   const insert = conn.prepare(`${INSERT_KNOWN}
     ON CONFLICT(owner_key, person_key) DO ${opts.refresh ? `UPDATE SET name = excluded.name, closeness = excluded.closeness,
-      note = COALESCE(excluded.note, note), source = excluded.source, last_seen = excluded.last_seen` : "NOTHING"}
+      note = COALESCE(excluded.note, note), source = excluded.source, last_seen = excluded.last_seen, suggested = NULL` : "NOTHING"}
   `);
   const trim = conn.prepare(TRIM_KNOWN);
   conn.transaction(() => {
@@ -333,7 +346,7 @@ export function putCrmRows(rows: CrmRow[], cap: number): void {
     ON CONFLICT(owner_key, person_key) DO UPDATE SET name = excluded.name, org = excluded.org, closeness = excluded.closeness,
       note = excluded.note, source = excluded.source, first_seen = MIN(first_seen, excluded.first_seen), last_seen = excluded.last_seen,
       headline = excluded.headline, urls = excluded.urls, handles = excluded.handles, tags = excluded.tags,
-      want_to_meet = excluded.want_to_meet, last_contact = excluded.last_contact`);
+      want_to_meet = excluded.want_to_meet, last_contact = excluded.last_contact, suggested = excluded.suggested`);
   const trim = conn.prepare(TRIM_KNOWN);
   conn.transaction(() => {
     for (const r of rows) put.run(toParams(r));
@@ -363,7 +376,7 @@ export function deleteKnown(ownerKey: string, personKey?: string): number {
 
 // ---- Personal CRM (D51): receipts and nudges per remembered person ----
 
-export type EvidenceVia = "save" | "scout" | "run";
+export type EvidenceVia = "save" | "scout" | "run" | "smart" | "smart-search";
 export type EvidenceRow = { ownerKey: string; personKey: string; url: string; quote: string; via: EvidenceVia; at: number };
 export type NudgeKind = "job_change" | "new_post";
 export type NudgeRow = { ownerKey: string; personKey: string; kind: NudgeKind; text: string; url: string; at: number };

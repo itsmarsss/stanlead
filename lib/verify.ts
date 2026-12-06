@@ -75,6 +75,22 @@ function nameForms(n: string): string[] {
   return out;
 }
 
+/**
+ * Smart Scout's single-person check (D53): the quote is on the page and the person is named in
+ * full (findName's forms, never a bare surname) within MAX_DISTANCE of it. The one-person
+ * counterpart of acceptEdge, for a role, a post or a lead.
+ */
+export function nameNearQuote(name: string, quote: string, pageText: string):
+  { ok: true; at: number } | { ok: false; reason: "quote_too_short" | "quote_not_found" | "name_missing" | "names_far_from_quote" } {
+  if (norm(quote).length < MIN_QUOTE) return { ok: false, reason: "quote_too_short" };
+  const v = verifyQuote(quote, pageText);
+  if (!v.ok) return { ok: false, reason: "quote_not_found" };
+  const at = findName(name, [], pageText, v.at);
+  if (at < 0) return { ok: false, reason: "name_missing" };
+  if (Math.abs(at - v.at!) > MAX_DISTANCE) return { ok: false, reason: "names_far_from_quote" };
+  return { ok: true, at: v.at! };
+}
+
 export type NameRef = { name: string; aliases: string[] };
 
 const MAX_DISTANCE = 600;
