@@ -200,7 +200,7 @@ function Slide({ step }: SlideProps) {
   return (
     <div ref={root} className="slide tx">
       <div className="tx-left">
-        <h2 className="tx-h">No app. Text it a goal,<br /><span className="hl">get a path back.</span></h2>
+        <h2 className="tx-h">Just text it a goal,<br /><span className="hl">get a path back.</span></h2>
 
         <div className="tx-tl">
           <div className="tx-axis"><i className="tx-fill" /></div>
@@ -293,6 +293,6 @@ function CardBody() {
 
 const def: SlideDef = {
   id: "text", title: "Text StanLead", section: "Text StanLead", steps: 2, Slide,
-  notes: "[s0] No app, no login. She texts StanLead a goal and who she is, it asks who she already knows, and it texts back. Those times on the left are from one test run: three seconds in it's looking for who can say yes, about twenty-three seconds in it sends the people around the brand contact, and she just replies with a number.\n\n[s1] Forty-three point three seconds after her first text, the path, things to talk about, the ask and the Path Card link have all landed. That's a simulated phone on a cached run; your own cold run takes about a minute. She taps the link, and the card's ready to send to Jordan. (Hand a judge the phone.) Here's the StanLead number: text it your own goal.\n\n[→ next] So what's actually doing the work behind that thread? AI does the work. Code referees.",
+  notes: "[s0] No app needed, nothing to install. She texts StanLead a goal and who she is, it asks who she already knows, and it texts back. Those times on the left are from one test run: three seconds in it's looking for who can say yes, about twenty-three seconds in it sends the people around the brand contact, and she just replies with a number.\n\n[s1] Forty-three point three seconds after her first text, the path, things to talk about, the ask and the Path Card link have all landed. That's a simulated phone on a cached run; your own cold run takes about a minute. She taps the link, and the card's ready to send to Jordan. (Hand a judge the phone.) Here's the StanLead number: text it your own goal.\n\n[→ next] And if she'd rather talk than text, she just asks.",
 };
 export default def;
