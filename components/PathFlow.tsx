@@ -22,7 +22,6 @@ type Props = {
   messages?: Messages & { flagged?: string[] };
   bName?: string; dName: string;
   style: "mine" | "generic"; regen?: RegenStatus; ranking: boolean; mock?: boolean;
-  onStyle(s: "mine" | "generic"): void;
   onRegenerate(tone: "casual" | "formal"): void;
   onEdit(field: MessageField, value: string): void;
   card?: CardRef; cardError?: string; onCreateCard(): Promise<void>;
@@ -80,13 +79,10 @@ export function PathFlow(p: Props) {
         </ol>
       )}
 
-      <FadeIn key={`${i}-${p.style}`} className="pf-body">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h3 className="text-[20px] font-semibold">{st.title}</h3>
-            <p className="mt-0.5 text-[15px] text-muted">{st.hint}</p>
-          </div>
-          <VoiceToggle style={p.style} onStyle={p.onStyle} />
+      <FadeIn key={i} className="pf-body">
+        <div className="min-w-0">
+          <h3 className="text-[20px] font-semibold">{st.title}</h3>
+          <p className="mt-0.5 text-[15px] text-muted">{st.hint}</p>
         </div>
 
         <MessageBox field={st.field} label={st.title} {...p} />
@@ -132,34 +128,18 @@ export function PathFlow(p: Props) {
   );
 }
 
-function VoiceToggle({ style, onStyle }: { style: "mine" | "generic"; onStyle(s: "mine" | "generic"): void }) {
-  return (
-    <div role="group" aria-label="Writing style" className="flex shrink-0 rounded-full border border-line p-1 text-[13px]">
-      {(["mine", "generic"] as const).map(x => (
-        <button key={x} type="button" aria-pressed={style === x} onClick={() => onStyle(x)}
-          className={`min-h-7 rounded-full px-3 font-medium transition ${style === x ? "bg-ink text-white" : "text-muted hover:text-ink"}`}>
-          {x === "mine" ? "Your voice" : "Generic"}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 // One message: editable, with its flags, a rewrite and a copy button; or why it isn't there.
-function MessageBox({ field, label, messages, style, regen, ranking, mock, onStyle, onRegenerate, onEdit }: Props & { field: Field; label: string }) {
+function MessageBox({ field, label, messages, style, regen, ranking, mock, onRegenerate, onEdit }: Props & { field: Field; label: string }) {
   if (!messages) {
     const writing = regen === "loading" || (ranking && style === "mine");
     return (
       <div className="flex flex-col items-start gap-3 text-muted">
         {writing
           ? <div role="status" className="flex w-full flex-col gap-3">
-              <p className="text-[15px]">{style === "generic" ? "Rewriting in a generic style…" : "Writing your messages…"}</p>
+              <p className="text-[15px]">Writing your messages…</p>
               {[90, 75, 82, 50].map((w, n) => <span key={n} aria-hidden className="skeleton h-4" style={{ width: `${w}%` }} />)}
             </div>
-          : mock && style === "generic"
-            ? <><p className="text-[16px]">The generic version is written on a live run. Mock data only has your voice.</p>
-                <button type="button" onClick={() => onStyle("mine")} className="btn btn-outline btn-sm">Back to your voice</button></>
-            : <p className="text-[16px]">{regen === "error" ? "Couldn't write these messages." : "No messages for this path yet."}</p>}
+          : <p className="text-[16px]">{regen === "error" ? "Couldn't write these messages." : "No messages for this path yet."}</p>}
       </div>
     );
   }
@@ -167,9 +147,6 @@ function MessageBox({ field, label, messages, style, regen, ranking, mock, onSty
   const flagged = messages.flagged ?? [];
   return (
     <div className="flex flex-col gap-3">
-      {style === "mine" && messages.voiceStrength === "weak" && (
-        <p className="text-[13px] text-muted">Your voice is a rough guess: there were only a few short samples to learn it from.</p>
-      )}
       {field === "toD" && messages.subjectLine !== undefined && (
         <label className="flex items-center gap-2 text-[15px]">
           <span className="shrink-0 font-medium text-muted">Subject</span>
