@@ -34,7 +34,7 @@ describe("namesakes (D30)", () => {
     const novelist = "https://books.example/maya-lee-novel";
     const w: FakeWorld = {
       ...world,
-      search: (q, d) => (/"Maya Lee" "Glow Recipe" partnered/.test(q) ? [{ url: novelist, title: "Maya Lee's new novel" }] : world.search!(q, d)),
+      search: (q, d) => (/"Maya Lee" "Glow Recipe" "worked with" OR partnered/.test(q) ? [{ url: novelist, title: "Maya Lee's new novel" }] : world.search!(q, d)),
       pages: { ...PAGES, [novelist]: htmlPage("Maya Lee's new novel", ["Maya Lee co-wrote the fantasy novel with Ann Other over three years in Lisbon."]) },
       llm: p => {
         const k = orbitKey(p);
@@ -71,11 +71,16 @@ describe("namesakes (D30)", () => {
 describe("waveQueries", () => {
   it("has with-org and no-org variants", () => {
     expect(waveQueries({ name: "Maya Lee", org: "Glow Recipe" })).toEqual([
-      '"Maya Lee" "Glow Recipe"', 'site:linkedin.com/in "Glow Recipe"', '"Maya Lee" "Glow Recipe" podcast OR interview OR panel',
-      '"Maya Lee" "Glow Recipe" partnered OR collaborated OR campaign', '"Glow Recipe" team OR about',
+      '"Maya Lee" "Glow Recipe"', 'site:linkedin.com/in "Glow Recipe"', '"Maya Lee" "Glow Recipe" interview OR podcast OR panel OR talk',
+      '"Maya Lee" "Glow Recipe" "worked with" OR partnered OR client OR collaborated', '"Glow Recipe" team OR about',
     ]);
     expect(waveQueries({ name: "Ali Abdaal" })).toEqual([
-      '"Ali Abdaal"', '"Ali Abdaal" podcast OR interview', '"Ali Abdaal" collab OR "worked with" OR featuring', '"Ali Abdaal" team OR manager OR agency',
+      '"Ali Abdaal"', '"Ali Abdaal" interview OR podcast OR panel OR talk', '"Ali Abdaal" "worked with" OR partnered OR client OR collaborated', '"Ali Abdaal" team OR company OR agency',
+    ]);
+    // The goal's own ties (spec.ties, D33) replace the default: here, an agency search.
+    expect(waveQueries({ name: "Sam Lee", org: "Northwind Studio" }, ['"case study" OR client', 'portfolio OR project'])).toEqual([
+      '"Sam Lee" "Northwind Studio"', 'site:linkedin.com/in "Northwind Studio"', '"Sam Lee" "Northwind Studio" "case study" OR client',
+      '"Sam Lee" "Northwind Studio" portfolio OR project', '"Northwind Studio" team OR about',
     ]);
   });
 });

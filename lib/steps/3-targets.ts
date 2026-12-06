@@ -26,12 +26,14 @@ const MIN_FIT = 0.5;
 const NEAR = 600;
 // Extraction stops here so the strong fit call (~8–12 s for 25 people, measured live) fits in the 24 s step ("score whoever has been extracted").
 const EXTRACT_MS = 10_000;
+const STEP_MS = 24_000;
+const FIT_RESERVE_MS = 8_000;   // the retry round stops extracting this long before the step ends, so its fit call finishes
 const SKIP_PAGE = /\/(contact|contact-us|directory|search)(\/|$)/i;
 
 export const targets: Step = {
   id: "targets",
   label: "Finding who can say yes",
-  timeoutMs: 24_000,
+  timeoutMs: STEP_MS,
   run,
 };
 
@@ -40,15 +42,20 @@ type Hit = SearchResult & { foundVia: string[] };
 
 async function run(ctx: StepCtx) {
   const spec = ctx.snap.spec ?? templateSpec(inputs(ctx.snap).goal);
+  const t0 = Date.now();
   const cands = new Map<string, Cand>();
+  const scores: Scores = new Map();
   await discover(ctx, spec, queriesFor(spec), cands, anySignal(ctx.signal, timeoutSignal(EXTRACT_MS)));
-  let picked = await pick(ctx, spec, cands);
+  let picked = await pick(ctx, spec, cands, scores);
 
   if (!picked.length && !ctx.snap.retriedTargets && !ctx.signal.aborted && spec.exampleOrgs.length) {
     ctx.snap.retriedTargets = true;
     ctx.progress("No clear target yet: searching the example organisations");
-    await discover(ctx, spec, retryQueries(spec), cands, ctx.signal);
-    picked = await pick(ctx, spec, cands);
+    // Live (Dec 6): an uncapped retry used up the step, its fit call never ran, and role matching
+    // replaced the first round's model scores. Now it stops early and only new people are scored.
+    const left = Math.max(2_000, STEP_MS - (Date.now() - t0) - FIT_RESERVE_MS);
+    await discover(ctx, spec, retryQueries(spec), cands, anySignal(ctx.signal, timeoutSignal(left)));
+    picked = await pick(ctx, spec, cands, scores);
   }
 
   for (const t of picked) {
@@ -68,8 +75,8 @@ export function queriesFor(spec: TargetSpec): string[] {
 
 /** The second try when nothing qualified: 4 queries from the example orgs (05 § Step 3, item 11). */
 export function retryQueries(spec: TargetSpec): string[] {
-  const role = spec.roles[0] ?? "partnerships";
-  return dedupe(spec.exampleOrgs.slice(0, 2).flatMap(org => [`"${org}" partnerships team`, `site:linkedin.com/in "${role}" "${org}"`]));
+  const role = spec.roles[0] ?? "founder";
+  return dedupe(spec.exampleOrgs.slice(0, 2).flatMap(org => [`"${org}" team OR about`, `site:linkedin.com/in "${role}" "${org}"`]));
 }
 
 async function discover(ctx: StepCtx, spec: TargetSpec, queries: string[], cands: Map<string, Cand>, signal: AbortSignal) {
@@ -148,27 +155,36 @@ function consider(ctx: StepCtx, spec: TargetSpec, cands: Map<string, Cand>, m: F
   return true;
 }
 
-/** One strong-model fit call (at most 25 people), then named targets first and the best fit ≥ 0.5. */
-async function pick(ctx: StepCtx, spec: TargetSpec, cands: Map<string, Cand>): Promise<Target[]> {
+type Scores = Map<string, { fit: number; reason: string }>;
+
+/**
+ * One strong-model fit call for the people not scored yet (at most 25), then named targets first
+ * and the best fit ≥ 0.5. Model scores are kept across calls (`scores`); only people the model
+ * never scored fall back to role matching (specFit).
+ */
+async function pick(ctx: StepCtx, spec: TargetSpec, cands: Map<string, Cand>, scores: Scores): Promise<Target[]> {
   // Merges can retire ids; follow them to the surviving person.
   const live = [...cands.values()].filter(c => ctx.snap.people[c.pid]);
   if (!live.length) return [];
   // A stable order (not arrival order), so a re-run sends the same prompt and hits the cache.
   const ordered = [...live].sort((a, b) => rank(b) - rank(a) || a.pid.localeCompare(b.pid));
-  const scored = ordered.slice(0, MAX_FIT);
-  const people: FitPerson[] = scored.map(c => ({ id: c.pid, name: c.name, role: c.role ?? null, org: c.org ?? null, quote: c.quote, named: c.named >= 0 }));
+  const fresh = ordered.filter(c => !scores.has(c.pid)).slice(0, MAX_FIT);
+  const scored = [...ordered.filter(c => scores.has(c.pid)), ...fresh];
+  const people: FitPerson[] = fresh.map(c => ({ id: c.pid, name: c.name, role: c.role ?? null, org: c.org ?? null, quote: c.quote, named: c.named >= 0 }));
   const { aboutA, goal } = inputs(ctx.snap);
-  const out = ctx.signal.aborted ? null : await llm({
+  const out = ctx.signal.aborted || !people.length ? null : await llm({
     tier: "strong", tag: "fit", signal: ctx.signal, schema: fitPrompt.schema,
     prompt: fitPrompt.build({ aboutA, intent: goal.intent, people }),
   }, ctx.run);
-  const fit = new Map((out?.scores ?? []).map(s => [s.id, s]));
-  // If the fit call failed or ran out of time, rank by how well each person matches the spec
-  // instead of letting arrival order pick (the first live run picked three founders this way
-  // while a Director of Brand Marketing sat unscored).
-  const fitOf = (c: Cand) => fit.get(c.pid)?.fit ?? (out ? 0 : specFit(c, spec));
-  const reasonOf = (c: Cand) => fit.get(c.pid)?.reason ??
-    (c.role ? `${c.role}${c.org ? ` at ${c.org}` : ""}${out ? "" : " (matched on role, not model-scored)"}` : "Not scored");
+  const sent = new Set(people.map(p => p.id));
+  for (const s of out?.scores ?? []) if (sent.has(s.id)) scores.set(s.id, { fit: s.fit, reason: s.reason });
+  // Someone the model never scored (the call failed or ran out of time) is ranked by how well
+  // they match the spec, not by arrival order (the first live run picked three founders this way
+  // while a Director of Brand Marketing sat unscored). Someone it scored keeps that score.
+  const unscored = (c: Cand) => !scores.has(c.pid) && !(out && sent.has(c.pid));
+  const fitOf = (c: Cand) => scores.get(c.pid)?.fit ?? (unscored(c) ? specFit(c, spec) : 0);
+  const reasonOf = (c: Cand) => scores.get(c.pid)?.reason ??
+    (c.role ? `${c.role}${c.org ? ` at ${c.org}` : ""}${unscored(c) ? " (matched on role, not model-scored)" : ""}` : "Not scored");
 
   const named = scored.filter(c => c.named >= 0).sort((a, b) => a.named - b.named);
   // An unnamed candidate needs an org: it's the only thing that tells their pages apart from a

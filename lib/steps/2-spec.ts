@@ -4,6 +4,7 @@
 import { llm } from "../llm";
 import { specPrompt, type SpecOut } from "../prompts/spec";
 import type { Goal, RunSnapshot, TargetSpec } from "../types";
+import { DEFAULT_TIES } from "./ties";
 import type { Step, StepCtx } from "./types";
 
 const MAX_QUERIES = 10;
@@ -77,7 +78,7 @@ export function cleanSpec(s: SpecOut): TargetSpec {
       .filter(t => t.name.trim())
       .map(t => ({ name: t.name.trim(), ...(t.org?.trim() ? { org: t.org.trim() } : {}), why: t.why })),
     roles, orgTypes: uniq(s.orgTypes), exampleOrgs, queries,
-    mustHave: uniq(s.mustHave), why: s.why,
+    mustHave: uniq(s.mustHave), why: s.why, ties: cleanTies(s.ties),
   };
 }
 
@@ -96,4 +97,10 @@ export function templateSpec(goal: Goal): TargetSpec {
 function uniq(xs: string[]): string[] {
   const seen = new Set<string>();
   return xs.map(x => x.trim()).filter(x => x && !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase()));
+}
+
+/** The spec's tie phrases: trimmed, de-duplicated, at most 3 of at most 80 characters; the generic default when none are usable. */
+export function cleanTies(ties: string[] | null | undefined): string[] {
+  const out = [...new Set((ties ?? []).map(t => t.replace(/\s+/g, " ").trim()).filter(t => t && t.length <= 80))].slice(0, 3);
+  return out.length ? out : [...DEFAULT_TIES];
 }

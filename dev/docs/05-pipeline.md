@@ -409,10 +409,14 @@ Return JSON:
   "exampleOrgs": [5-10 real organisations that fit, favouring mid-size ones that
                   work with people at the user's level],
   "queries": [6-10 web search queries that surface NAMED people in those roles at
-              those orgs: team pages, "head of X at Y", interviews, podcast
-              appearances, press releases. Include 2 of the form
+              those orgs: team pages, "head of X at Y", interviews, press releases,
+              whatever pages this field uses to name people. Include 2 of the form
               site:linkedin.com/in "<role>" "<org>"],
   "mustHave": [hard filters, e.g. "based in Canada"],
+  "ties": [2-3 short search phrases, words joined with OR, for the public pages in
+           this field that show who worked with whom. e.g. for hiring an agency:
+           "case study" OR client; for research: coauthor OR lab; for creators:
+           podcast OR panel OR collab],
   "why": "one sentence"
 }
 Rules:
@@ -459,12 +463,15 @@ User: {aboutA}. Goal: {goal.intent}.
 Score each person 0-1 on how well contacting them advances the goal.
 Consider: decision power for this goal, fit with the user's level,
 likelihood they respond to someone like the user.
+Score the person's OWN role: can they themselves say yes to, hire for, buy or
+deliver what the goal asks? Someone only mentioned next to such a person (a guest,
+customer, fan, interviewee or employee of theirs) scores at most 0.3.
 Return JSON {"scores":[{"id","fit","reason"}]}; reason <= 15 words.
 PEOPLE: {id, name, role, org, quote, named}[]
 ```
 
 10. **Pick 3:** named targets first (in the order the goal names them), then the highest fit ≥ 0.5. Emit `target.found` for each, and seed the people index with each D (name, aliases, handles, org).
-11. **If no target qualifies:** generate 4 queries from `exampleOrgs` (`"{org}" partnerships team`, `site:linkedin.com/in "{role}" "{org}"`) and run steps 2–10 once more (`snap.retriedTargets = true`).
+11. **If no target qualifies:** generate 4 queries from `exampleOrgs` (`"{org}" team OR about`, `site:linkedin.com/in "{role}" "{org}"`) and run steps 2–10 once more, with extraction stopping 8 s before the step ends so the second fit call finishes; people the first fit call scored keep their scores and only new people are sent (`snap.retriedTargets = true`).
 
 `Target = { person, fit, fitReason, sourceUrl, sourceQuote, named }`.
 
@@ -497,9 +504,11 @@ A URL is fetched once. If two focal people need the same page, it's extracted on
 |---|---|
 | `"{D}" "{org}"` | `"{D}"` |
 | `site:linkedin.com/in "{org}"` (titles and snippets only, D17) | — |
-| `"{D}" "{org}" podcast OR interview OR panel` | `"{D}" podcast OR interview` |
-| `"{D}" "{org}" partnered OR collaborated OR campaign` | `"{D}" collab OR "worked with" OR featuring` |
-| `"{org}" team OR about` | `"{D}" team OR manager OR agency` |
+| `"{D}" "{org}" {tie 1}` | `"{D}" {tie 1}` |
+| `"{D}" "{org}" {tie 2}` | `"{D}" {tie 2}` |
+| `"{org}" team OR about` | `"{D}" team OR company OR agency` |
+
+`{tie 1}`, `{tie 2}` are the spec's `ties` (step 2): how people in this goal's field show they worked together. Bridge finds people for any goal, so no field is built in (D33). Without usable ties the default is `interview OR podcast OR panel OR talk` and `"worked with" OR partnered OR client OR collaborated`.
 
 When D has an org, every query names it: a name alone finds namesakes (D30). A candidate the goal doesn't name becomes a target only if they have an org (D30).
 
@@ -524,8 +533,9 @@ Return JSON:
 }]}
 
 - "linked": the page states a direct relationship between this person and
-  {focal.name}: hosted, interviewed, co-authored, ran a campaign together, spoke
-  on the same panel, worked together.
+  {focal.name}: worked together, co-founded, hired or was hired by, client or
+  vendor, invested in, co-authored, hosted or interviewed, spoke at the same
+  event, ran a project or campaign together.
 - "org": the page only shows this person works at {focal.org} (e.g. a team page).
   {orgRingRule}
 - Full names only. A first name plus a handle is fine for creators.
@@ -819,7 +829,7 @@ Check: Jordan → Maya = 1 − (1 − 0.80)(1 − 0.56) = 0.912. The older campa
 A hook is a recent, specific thing D said or did: `{ hook, url, date }`. Hooks make the opener and the talking points personal.
 
 - **Prefetch:** during phase 1, step 4 queues hooks work for each D at priority 10 (it runs when the queue is otherwise idle). Phase 2 reuses `snap.hooks[dId]`, or gathers hooks now if they're missing.
-- **Gather:** 2 searches (`"{D}" "{org}" interview OR podcast OR post 2026`, or `"{D}" …` when D has no org; `"{org}" campaign OR launch`), read up to 3 pages, one fast-model call. **The same quote check applies**, and when D has an org, a page that never names it is dropped (D30). At most 3 hooks per D.
+- **Gather:** 2 searches (`"{D}" "{org}" interview OR talk OR post OR announcement 2026`, or `"{D}" …` when D has no org; `"{org}" news OR launch OR announcement`), read up to 3 pages, one fast-model call. **The same quote check applies**, and when D has an org, a page that never names it is dropped (D30). At most 3 hooks per D.
 
 ```
 From these pages, list up to 3 recent, specific things {D.name} ({D.headline}) said or did.

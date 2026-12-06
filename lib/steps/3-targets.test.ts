@@ -85,7 +85,7 @@ describe("step 3 · targets", () => {
 
   it("retries once with example-org queries when no target qualifies", async () => {
     const retry = retryQueries(SPEC);
-    expect(retry).toEqual(['"Glow Recipe" partnerships team', 'site:linkedin.com/in "Creator Partnerships Manager" "Glow Recipe"', '"Topicals" partnerships team', 'site:linkedin.com/in "Creator Partnerships Manager" "Topicals"']);
+    expect(retry).toEqual(['"Glow Recipe" team OR about', 'site:linkedin.com/in "Creator Partnerships Manager" "Glow Recipe"', '"Topicals" team OR about', 'site:linkedin.com/in "Creator Partnerships Manager" "Topicals"']);
     let retried = false;
     const w: FakeWorld = {
       ...world,
@@ -96,7 +96,7 @@ describe("step 3 · targets", () => {
     };
     const { events, ctx, net } = await run(w);
     expect(ctx.snap.retriedTargets).toBe(true);
-    expect(net.queries).toContain("\"Glow Recipe\" partnerships team");
+    expect(net.queries).toContain("\"Glow Recipe\" team OR about");
     expect(found(events).map(t => t.person.name)).toContain("Maya Lee");
   });
 
