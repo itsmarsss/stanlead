@@ -56,7 +56,7 @@ export async function gatherHooks(h: RunHandle, dId: string, signal?: AbortSigna
   const out = await llm({
     tier: "fast", tag: "hooks", signal, schema: hooksPrompt.schema,
     prompt: hooksPrompt.build({
-      name: d.name, headline: d.headline,
+      name: d.name, headline: d.headline, org: d.org,
       pages: pages.map(p => ({ url: p.url, date: p.date, text: p.text.slice(0, PAGE_CHARS) })),
     }),
   }, h);

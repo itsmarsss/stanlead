@@ -4,7 +4,7 @@ Throwaway script. Measures whether teammates recognise anyone in the orbit of th
 
 ## Run
 
-1. `cp dev/env.example .env.local` at the repo root and fill in `OPENROUTER_API_KEY`, `MODEL_FAST`, `MODEL_STRONG` and `SEARCH_API_KEY` (an **Exa** key; the spike only speaks Exa). `JINA_API_KEY` is optional.
+1. `cp dev/env.example .env.local` at the repo root and fill in `OPENROUTER_API_KEY`, `MODEL_FAST`, `MODEL_STRONG` and `SEARCH_API_KEY` (an **Exa** or **Tavily** key, matching `SEARCH_PROVIDER`). `JINA_API_KEY` is optional.
 2. `cp spike/goals.example.json spike/goals.json` and replace every `TODO` with a real goal the teammate actually wants.
 3. Run one goal with the teammate next to you: `npx tsx spike/recognition.ts --goal 1`. It prints the targets and their orbits, then asks "Know …? [y/N]" for each person and "sensible?" for each target. Omit `--goal` to run them all.
 4. `npx tsx spike/summarize.ts` prints the DEVLOG table, the headline, the recommendation (07 § The spike) and which query types found recognised people.
