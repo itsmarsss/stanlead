@@ -24,23 +24,20 @@ const TESTS = live.tests;
 const COUNTS = { lintRules: 41, evalChecks: 28, decisions: 35 };
 
 type Item = { title: string; line: string };
+// Titles carry the slide; each keeps one glanceable proof point. The paragraphs live in the script.
 const ITEMS: Item[] = [
-  { title: "Built on Stan.",
-    line: "Reads what she sells and who it's for from her Stan Store, checks the store is hers, writes from her Stan bio and product descriptions, and sends the brand to her Stan page." },
-  { title: "A trust layer built from live misses.",
-    line: "Our rules came from live misses: a namesake's page, a doctor who shares a founder's name, a team roster read as friendships." },
-  { title: "Checked, and counted.",
-    line: "Our eval re-checks every link a run would show against its saved page. Corrupt one page and it fails." },
-  { title: "Private by design.",
-    line: "Nothing to import to get started. No logins. Never sends for you. LinkedIn: only what a search engine shows, never the page. People-data brokers blocked in code." },
+  { title: "Built on Stan.", line: "Checks the store is hers." },
+  { title: "A trust layer built from live misses.", line: "Namesakes, shared names, team rosters." },
+  { title: "Checked, and counted.", line: "Corrupt one page and it fails." },
+  { title: "Private by design.", line: "No logins. Never sends for you." },
 ];
 const FOCUS = 2;   // the statement that grows at s1
 
 // 12-column grid between x 144 and 1776 (col 114, gutter 24).
 const COL = 114, GUT = 24, span = (n: number) => n * COL + (n - 1) * GUT, at = (c: number) => 144 + c * (COL + GUT);
-const CELL_W = span(6) - GUT, ROW_TOP = [356, 660];
+const CELL_W = span(6) - GUT, ROW_TOP = [352, 640];
 const cell = (i: number) => ({ left: at((i % 2) * 6), top: ROW_TOP[Math.floor(i / 2)], width: CELL_W });
-const GROW = 1.4, FOCUS_AT = { left: 144, top: 322 };
+const GROW = 1.25, FOCUS_AT = { left: 144, top: 322 };
 
 const STATS = [
   { v: COUNTS.lintRules, label: "writing rules on every message" },
@@ -89,8 +86,8 @@ function Slide({ step }: SlideProps) {
           <div className="m-num" style={{ marginTop: 22, fontSize: 24, fontWeight: 500, color: "var(--muted)",
             fontVariantNumeric: "tabular-nums" }}>{String(i + 1).padStart(2, "0")}</div>
           <div className="m-block" style={{ marginTop: 10, width: 720, transformOrigin: "0 0" }}>
-            <div style={{ fontSize: 40, fontWeight: 700, letterSpacing: "-.02em", lineHeight: 1.15, color: "var(--navy)" }}>{it.title}</div>
-            <p style={{ marginTop: 12, fontSize: 26, lineHeight: 1.4, fontWeight: 500, color: "var(--muted)" }}>{it.line}</p>
+            <div style={{ fontSize: 56, fontWeight: 700, letterSpacing: "-.03em", lineHeight: 1.08, color: "var(--navy)" }}>{it.title}</div>
+            <p style={{ marginTop: 14, fontSize: 30, lineHeight: 1.3, fontWeight: 500, color: "var(--muted)" }}>{it.line}</p>
           </div>
         </div>
       ))}
@@ -116,8 +113,11 @@ function Slide({ step }: SlideProps) {
 const def: SlideDef = {
   id: "moat", title: "Why it's hard to copy", section: "Why it's hard to copy", steps: 2, Slide,
   notes: [
-    "s0: Hard to copy, easy to trust. First, it's built on Stan: it reads what she sells and who it's for from her Stan Store, checks the store is really hers, writes from her own bio and product descriptions, and opens her Stan page for the brand. The AI researches, ranks and writes; code is the referee. Its rules came from live misses: a namesake's page, a doctor who shares a founder's name, a team roster read as friendships. And it's private: nothing to import, no logins, it never sends for you, it never opens LinkedIn pages, and people-data brokers are blocked.",
-    `s1: And it's checked and counted. Our eval re-checks every link a run would show against its saved page; corrupt one page on purpose and it fails. ${TESTS} tests, all passing. ${COUNTS.lintRules} writing rules on every message, ${COUNTS.evalChecks} checks on every saved run, ${COUNTS.decisions} decisions logged. (Memory is per user; untap someone to forget them.)`,
+    "[s0] Last thing: why this is hard to copy, and easy to trust. It's built on Stan: it reads what she sells and who it's for from her Stan Store, checks the store is really hers, writes from her own bio and product descriptions, and opens her Stan page for the brand. The AI researches, ranks and writes; code is the referee, with rules that came from live misses: a namesake's page, a doctor who shares a founder's name, a team roster read as friendships. And it's private: nothing to import, no logins, it never sends for you, it only sees what a search engine shows of LinkedIn, and people-data brokers are blocked in code.",
+    "",
+    `[s1] And it's checked and counted. Our eval re-checks every link a run would show against its saved page; corrupt one page on purpose and it fails. That's ${TESTS} tests, all passing, ${COUNTS.lintRules} writing rules on every message, ${COUNTS.evalChecks} checks on every saved run, and ${COUNTS.decisions} decisions written down as we made them.`,
+    "",
+    "[→ next] And none of that is specific to brand deals.",
   ].join("\n"),
 };
 export default def;
