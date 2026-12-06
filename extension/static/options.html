@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>StanLead options</title><link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="styles.css">
+<head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>StanLead options</title><script src="theme.js"></script><link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="styles.css">
 <style>
   .page { max-width: 600px; margin: 0 auto; padding: 32px 16px 48px; display: grid; gap: 16px; }
   .page-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
@@ -11,14 +11,31 @@
   #saved:empty, #social-status:empty, #forget-status:empty { display: none; }
   .confirm-row { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
   .subhead { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-top: 8px; }
+  .page-intro { color: var(--muted); font-size: 13px; margin: -12px 0 8px 42px; }
+  .group-label { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 -8px 4px; }
+  .seg.theme button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .seg.theme svg { width: 15px; height: 15px; flex: none; }
+  #theme-status:empty { display: none; }
 </style></head>
 <body>
 <main class="page">
   <div class="page-head">
-    <svg class="mark" viewBox="0 0 128 128" aria-hidden="true"><rect width="128" height="128" rx="30"/><path d="M74 100.66A38 38 0 1 0 54 100.66V66a10 10 0 0 1 20 0Z"/></svg>
+    <svg class="mark" viewBox="0 0 128 128" aria-hidden="true"><rect width="128" height="128" rx="28"/><path d="M74 100.66A38 38 0 1 0 54 100.66V66a10 10 0 0 1 20 0Z"/></svg>
     <span class="wordmark">StanLead</span>
     <h1 class="crumb">Options</h1>
   </div>
+  <p class="page-intro">Settings for this browser. Changes apply right away to the popup, the chat and every StanLead page.</p>
+
+  <p class="group-label">General</p>
+  <section class="card stack-sm" aria-labelledby="theme-h">
+    <div><h2 id="theme-h">Theme</h2><p class="card-sub">System follows your computer's light or dark setting.</p></div>
+    <div class="seg theme" role="radiogroup" aria-labelledby="theme-h" id="theme">
+      <button type="button" role="radio" aria-checked="true" data-theme-pref="system"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="11.5" rx="2"/><path d="M9 20h6M12 16v4"/></svg>System</button>
+      <button type="button" role="radio" aria-checked="false" data-theme-pref="light"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>Light</button>
+      <button type="button" role="radio" aria-checked="false" data-theme-pref="dark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.6A8 8 0 0 1 9.4 4a8 8 0 1 0 10.6 10.6Z"/></svg>Dark</button>
+    </div>
+    <p id="theme-status" class="small muted" role="status" aria-live="polite"></p>
+  </section>
 
   <form id="form" class="card stack" novalidate aria-labelledby="conn-h">
     <div><h2 id="conn-h">Connection</h2><p class="card-sub">Where StanLead runs, and whose people the extension saves to.</p></div>
@@ -29,13 +46,14 @@
     </div>
     <div>
       <label class="label" for="owner">Your StanLead link</label>
-      <input class="field" id="owner" type="url" inputmode="url" autocomplete="off" aria-describedby="owner-help" placeholder="https://github.com/you or https://stan.store/you">
+      <input class="field" id="owner" type="url" inputmode="url" autocomplete="off" aria-describedby="owner-help" placeholder="https://example.com/your-profile">
       <p class="help" id="owner-help">The first link you gave StanLead (your GitHub or Stan Store URL). Your saved people are kept under it.</p>
     </div>
     <div class="actions-row"><button class="btn btn-primary" type="submit">Save options</button>
       <p id="saved" class="small muted" role="status" aria-live="polite"></p></div>
   </form>
 
+  <p class="group-label">Social sites</p>
   <section class="card stack-sm" aria-labelledby="social-h">
     <div><h2 id="social-h">LinkedIn and other social sites</h2>
       <p class="card-sub">Off by default. These sites' terms forbid automated browsing, including extensions acting in your own session. Turn one on only if you accept that risk; you can turn it off any time.</p></div>
@@ -57,6 +75,7 @@
     <p id="social-status" class="small muted" role="status" aria-live="polite"></p>
   </section>
 
+  <p class="group-label">Your data</p>
   <section class="card danger stack-sm" aria-labelledby="forget-h">
     <div><h2 id="forget-h">Forget everything</h2>
       <p class="card-sub">Deletes every person you saved under your StanLead link from the StanLead server. This can't be undone.</p></div>

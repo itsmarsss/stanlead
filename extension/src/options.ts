@@ -2,8 +2,39 @@
 // opt-in social-site helpers (D52).
 import { forgetEverything } from "./api";
 import { BLOCKED_SITES, TOS_WARNING, type BlockedSite } from "./scout-plan";
-import { disableLiButton, enableLiButton, ensureAccess, loadHelpers, loadSettings, normalizeBase, saveHelpers, saveSettings, DEFAULT_BASE, LI_NOTICE, type Helpers } from "./settings";
+import { disableLiButton, enableLiButton, ensureAccess, loadHelpers, loadSettings, loadTheme, normalizeBase, parseTheme, saveHelpers, saveSettings, saveTheme, DEFAULT_BASE, THEME_KEY, LI_NOTICE, type Helpers, type ThemePref } from "./settings";
 import { $ } from "./dom";
+
+// ---- Theme: saved on click; theme.js on every open page picks it up from storage ----
+
+const themeButtons = Array.from(document.querySelectorAll<HTMLButtonElement>("#theme [data-theme-pref]"));
+function showTheme(t: ThemePref): void {
+  for (const b of themeButtons) {
+    const on = b.dataset.themePref === t;
+    b.setAttribute("aria-checked", String(on));
+    b.tabIndex = on ? 0 : -1;
+  }
+}
+async function pickTheme(t: ThemePref): Promise<void> {
+  showTheme(t);
+  await saveTheme(t);
+  $("theme-status").textContent = t === "system" ? "Following your computer." : `Always ${t}.`;
+}
+themeButtons.forEach((b, i) => {
+  b.addEventListener("click", () => void pickTheme(parseTheme(b.dataset.themePref)));
+  b.addEventListener("keydown", e => {
+    const d = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+    if (!d) return;
+    e.preventDefault();
+    const next = themeButtons[(i + d + themeButtons.length) % themeButtons.length];
+    next.focus();
+    void pickTheme(parseTheme(next.dataset.themePref));
+  });
+});
+void loadTheme().then(showTheme);
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && THEME_KEY in changes) showTheme(parseTheme(changes[THEME_KEY].newValue));
+});
 
 const base = $<HTMLInputElement>("base"), owner = $<HTMLInputElement>("owner");
 const saved = $("saved"), confirmBox = $("confirm"), forgetStatus = $("forget-status");
