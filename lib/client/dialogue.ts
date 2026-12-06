@@ -22,7 +22,6 @@ export type DialogueState = {
   values: Record<string, string>;                         // what's in each step's field now
   committed: Record<string, string>;                      // the value each step was last answered with
   furthest: number;                                       // the furthest step reached
-  returnTo?: number;                                      // set by a jump: where Next goes back to
   dir: 1 | -1;                                            // the last move, for the bubble's entrance
   error?: string;
 };
@@ -94,23 +93,21 @@ export function dialogueReducer(steps: DialogueStep[]) {
         if (error) return { ...s, error };
         let n = commit(steps, s, step.id, value);
         const last = steps.length - 1;
-        // Back to where you were after an edit, unless a step in between was cleared.
-        const back = s.returnTo !== undefined && s.returnTo > s.index && steps.slice(s.index + 1, s.returnTo).every(st => isAnswered(n, st.id))
-          ? s.returnTo : undefined;
-        const index = back ?? Math.min(s.index + 1, last);
-        n = { ...n, index, furthest: Math.max(n.furthest, index), returnTo: undefined, dir: 1, error: undefined };
+        // Always one step on, even after going back: the later answers are kept and shown,
+        // and you click through them.
+        const index = Math.min(s.index + 1, last);
+        n = { ...n, index, furthest: Math.max(n.furthest, index), dir: 1, error: undefined };
         return n;
       }
       case "back":
         if (s.index === 0) return s;
-        // Remember the furthest point you stepped back from, so Next after a fix returns there.
-        return { ...s, index: s.index - 1, dir: -1, error: undefined, returnTo: Math.max(s.returnTo ?? 0, s.index) };
+        return { ...s, index: s.index - 1, dir: -1, error: undefined };
       case "jump": {
         // Ahead of the furthest step only when every step before it (bar this one) is answered:
         // a returning user's remembered profile lets them jump straight to "your name".
         const reachable = a.index <= s.furthest || steps.slice(0, a.index).every((st, i) => i === s.index || isAnswered(s, st.id));
         if (a.index < 0 || a.index >= steps.length || !reachable || a.index === s.index) return s;
-        return { ...s, index: a.index, furthest: Math.max(s.furthest, a.index), dir: a.index < s.index ? -1 : 1, error: undefined, returnTo: a.index < s.index ? s.index : undefined };
+        return { ...s, index: a.index, furthest: Math.max(s.furthest, a.index), dir: a.index < s.index ? -1 : 1, error: undefined };
       }
     }
   };

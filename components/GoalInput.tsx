@@ -183,9 +183,11 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
     onSubmit(profile, goal.trim(), nameList(s.values.knows ?? ""));
   };
 
-  // The primary action submits on the last step, or as soon as every later step is answered.
+  // The primary action submits on the last step, or on the goal when everything after it is
+  // answered (a returning user). Anywhere else Next goes one step on, so after going back you
+  // click through your saved answers.
   const last = s.index === INPUT_STEPS.length - 1;
-  const canSubmit = last || restAnswered(INPUT_STEPS, s);
+  const canSubmit = last || (step.id === "goal" && restAnswered(INPUT_STEPS, s));
   // Every press of Next (or Enter) counts, so a repeated failure shakes the field again.
   const [attempt, setAttempt] = useState(0);
   const primary = () => { setAttempt(a => a + 1); if (canSubmit) submit(); else move({ type: "next" }); };
