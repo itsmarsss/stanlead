@@ -2,7 +2,7 @@
 // opt-in social-site helpers (D52).
 import { forgetEverything } from "./api";
 import { BLOCKED_SITES, TOS_WARNING, type BlockedSite } from "./scout-plan";
-import { disableLiButton, enableLiButton, ensureAccess, loadHelpers, loadSettings, normalizeBase, saveHelpers, saveSettings, DEFAULT_BASE, type Helpers } from "./settings";
+import { disableLiButton, enableLiButton, ensureAccess, loadHelpers, loadSettings, normalizeBase, saveHelpers, saveSettings, DEFAULT_BASE, LI_NOTICE, type Helpers } from "./settings";
 import { $ } from "./dom";
 
 const base = $<HTMLInputElement>("base"), owner = $<HTMLInputElement>("owner");
@@ -76,7 +76,8 @@ function onToggle(key: string, label: string, box: HTMLInputElement, apply: (on:
     if (helpers.warned[key]) { await apply(true); return; }
     box.checked = false;
     pending = { key, label, box, apply: () => apply(true) };
-    $("warn-text").textContent = `${label}: ${TOS_WARNING}`;
+    // D54: Scout on LinkedIn reads her own LinkedIn (connections, mutuals): its own notice.
+    $("warn-text").textContent = key === "scout-linkedin" ? LI_NOTICE : `${label}: ${TOS_WARNING}`;
     warn.hidden = false;
     $("warn-no").focus();
   });
@@ -100,7 +101,9 @@ for (const [k, box] of allowBoxes) {
     helpers.scoutAllow = { ...helpers.scoutAllow, [k]: on };
     box.checked = on;
     await saveHelpers(helpers);
-    socialStatus.textContent = on ? `Scout may open ${BLOCKED_SITES[k].label} pages you saved. Chrome asks for access when you next start Scout.` : `Scout skips ${BLOCKED_SITES[k].label} again.`;
+    socialStatus.textContent = on
+      ? (k === "linkedin" ? "Scout may open LinkedIn pages you saved, and the Scout panel's LinkedIn card can sync your connections and check mutuals. Chrome asks for access when you start." : `Scout may open ${BLOCKED_SITES[k].label} pages you saved. Chrome asks for access when you next start Scout.`)
+      : `Scout skips ${BLOCKED_SITES[k].label} again.`;
   });
 }
 

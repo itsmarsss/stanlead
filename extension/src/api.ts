@@ -111,3 +111,35 @@ export async function ingestPage(base: string, body: IngestBody, signal?: AbortS
   if (!res.ok) throw new HttpError(await errorText(res), res.status);
   return res.json();
 }
+
+// ---- LinkedIn Scout (D54): her own LinkedIn, read in her own browser ----
+
+export interface LiPersonOut { name: string; headline?: string; url: string }
+
+/** POST /api/crm/import: one batch (≤ 200) of her LinkedIn connections. */
+export async function importConnections(base: string, owner: string, people: LiPersonOut[]): Promise<{ saved: number; added: number; merged: number }> {
+  const res = await fetch(`${base}/api/crm/import`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ owner, people, source: "linkedin" }),
+  });
+  if (!res.ok) throw new HttpError(await errorText(res), res.status);
+  return res.json();
+}
+
+export interface RunTargets { runId: string; goal: string; status: string; createdAt: number; targets: { dId: string; name: string; org?: string; linkedinUrl?: string }[] }
+
+/** GET /api/crm/targets: her 3 newest runs and their targets. */
+export async function listTargets(base: string, owner: string): Promise<RunTargets[]> {
+  const res = await fetch(`${base}/api/crm/targets?owner=${encodeURIComponent(owner)}`);
+  if (!res.ok) throw new HttpError(await errorText(res), res.status);
+  return ((await res.json()).runs ?? []) as RunTargets[];
+}
+
+/** POST /api/run/:id/mutuals with the mutuals LinkedIn showed for one target. */
+export async function postMutuals(base: string, owner: string, runId: string, body: { dId: string; profileUrl?: string; mutuals: LiPersonOut[] }):
+  Promise<{ ok: boolean; added: number; matched: number; tapped: number; paths: number; saved: number }> {
+  const res = await fetch(`${base}/api/run/${encodeURIComponent(runId)}/mutuals`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ owner, ...body }),
+  });
+  if (!res.ok) throw new HttpError(await errorText(res), res.status);
+  return res.json();
+}

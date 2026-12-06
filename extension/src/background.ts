@@ -9,6 +9,7 @@ import type { VisibleRead } from "./extract";
 import { isPublicPage, type QueueItem } from "./scout-plan";
 import { ScoutRunner, type LogLine, type RunnerEvent } from "./scout-runner";
 import { loadSettings } from "./settings";
+import { registerLinkedIn } from "./li-worker";
 import { registerSmart } from "./smart/worker";
 
 const GROUP_TITLE = "StanLead Scout";
@@ -145,3 +146,6 @@ chrome.runtime.onMessage.addListener((msg: { type?: string; body?: SaveBody }, s
 
 // Smart Scout (D53): the goal-driven agent, on its own port from smart.html.
 registerSmart();
+
+// LinkedIn Scout (D54): her own LinkedIn, on its own port from the side panel.
+registerLinkedIn();

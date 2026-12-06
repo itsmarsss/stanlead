@@ -74,3 +74,19 @@ export async function disableLiButton(): Promise<void> {
   try { await chrome.scripting.unregisterContentScripts({ ids: [LI_SCRIPT_ID] }); } catch { /* wasn't registered */ }
   try { await chrome.permissions.remove({ origins: [LI_ORIGIN] }); } catch { /* not granted */ }
 }
+
+// ---- LinkedIn Scout (D54) ----
+
+/** Shown when "Allow Scout on LinkedIn" is turned on, and again on the first Sync. */
+export const LI_NOTICE = "LinkedIn's terms forbid automated browsing, even in your own account. If LinkedIn acts, it's your account that's affected. StanLead only reads, never clicks Connect, Message or Follow.";
+
+/** The per-session cap on connections read by Sync my connections (default 500). */
+export async function loadLiCap(): Promise<number> {
+  const s = await chrome.storage.sync.get(["liCap"]);
+  const n = Number(s.liCap);
+  return Number.isFinite(n) && n >= 1 ? Math.min(2_000, Math.floor(n)) : 500;
+}
+
+export async function saveLiCap(n: number): Promise<void> {
+  await chrome.storage.sync.set({ liCap: Math.max(1, Math.min(2_000, Math.floor(n) || 500)) });
+}
