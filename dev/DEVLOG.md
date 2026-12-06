@@ -15,6 +15,10 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: connections CSV without a company column
+**Did:** LinkedIn's Connections.csv loses its Company and Position columns on Dec 20, 2026. The parser already read columns by name, so the new header parses; the #31 booster now glows an orbit person from a company-less row only on an exact normalised full-name match (two or more tokens, never surname-only), labelled "your LinkedIn connection (no company in export)", and never adds such a row to an org ring. Rows with a company work as before.
+**Numbers:** 423 tests (+3).
+
 ## Sun Dec 6 — Tim + Claude: earn-a-link stays on the current org; spike speaks Tavily
 **Did:** the fallback and hooks prompts now get the target's org. Run 6's plan told the user to review a product from Rachel Aaron's previous employer (Bubble) and tag BYOMA; the fallback prompt now keeps every step on the current org, and the hooks prompt names an earlier employer when a hook is from one. `spike/recognition.ts` accepts `SEARCH_PROVIDER=tavily` (raw page text with the result, LinkedIn titles only), so the spike runs on our current key.
 **Numbers (live):** run 7, same goal, 35 s: 3 steps, all about BYOMA; the Bubble launch post appears only as a comment topic. 405 tests; offline eval PASS.
