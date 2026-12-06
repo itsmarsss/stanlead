@@ -11,7 +11,8 @@ import { reducedMotion } from "../../deck/timeline";
 // (the DOM adds the "Next" line). s2: every person flies into the Bridge mark, an arch between two
 // dots (app/icon.svg). All state is damped toward targets derived from `step`, so back works.
 
-export const GOALS = ["brand deal", "agency", "investor", "podcast", "mentor"];
+// Creator asks; order follows the layout (front, left, back-left, back-right, right).
+export const GOALS = ["brand deal", "speaking gig", "podcast slot", "collab", "sponsor"];
 
 // Stan hexes (theme.css), as raw sRGB triples: the shaders write them untouched.
 const hex = (h: string) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255) as [number, number, number];

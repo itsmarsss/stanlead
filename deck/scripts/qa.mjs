@@ -118,6 +118,8 @@ function judge(texts) {
     const a = texts[i].box, b = texts[j].box;
     const ix = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), iy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
     if (ix <= 2 || iy <= 2) continue;
+    // Stops tucked into the word before them (deck/typo.ts) overlap it by design.
+    if (/^[.,]$/.test(texts[i].text) || /^[.,]$/.test(texts[j].text)) continue;
     const frac = (ix * iy) / Math.min(a.w * a.h, b.w * b.h);
     if (frac > 0.2) out.push(["warn", `overlap ${Math.round(frac * 100)}%: "${texts[i].text}" × "${texts[j].text}"`]);
   }
