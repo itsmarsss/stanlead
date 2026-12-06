@@ -113,7 +113,7 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
       <main className="run-col run-col-wide flex flex-col gap-6 pt-6 lg:pt-8">
         <div>
           {s.targets.length
-            ? <TargetTabs targets={s.targets} focusD={dId} knowsByD={byD} onFocus={h.onFocus} />
+            ? <TargetTabs targets={s.targets} focusD={dId} knowsByD={byD} direct={Object.fromEntries(s.targets.map(t => [t.person.id, !!s.knows[t.person.id]]))} onFocus={h.onFocus} />
             : <SpecLine s={s} />}
         </div>
 
