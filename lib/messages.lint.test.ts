@@ -289,7 +289,7 @@ describe("round four: no invented claims, courtesy, real asks", () => {
     m.talkingPoints.withB = ["Lea and Nina's existing connection and recent conversations", "The intro to Anthony", "Cibele"];
     const bad = lintMessages(m, i).issues.filter(x => x.rule === "invented_fact").map(x => x.field);
     expect(bad).toEqual(["toB", "withB"]);
-    expect(BLOCKING).toEqual(["pronoun", "invented_fact"]);
+    expect(BLOCKING).toEqual(["pronoun", "invented_fact", "b_knows_d"]);
     // A's own voice note saying so makes it true.
     expect(inventedClaims("I watched your interview with Anthony.", nina({ sharedContext: "I watched Nina's GDC talk and we met after" }))).toEqual([]);
     expect(inventedClaims("As we discussed, could you intro me?", nina({ sharedContext: "we talked at GDC" }))).toEqual([]);

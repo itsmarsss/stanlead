@@ -64,6 +64,9 @@ export const MutualsBody = z.object({
 
 export const PathsBody = z.object({ focusD: z.string().min(1).optional() }).strict();
 
+// The go-deeper pass (D50): {} for every target, or one target.
+export const DeeperBody = z.object({ dId: z.string().min(1).optional() }).strict();
+
 export const MessagesBody = z.object({
   runId: z.string().min(1),
   pathId: z.string().min(1),
@@ -88,6 +91,7 @@ export const VOUCH_AUDIO_MAX_BYTES = 2 * 1024 * 1024;
 export type RunRequest = z.infer<typeof RunRequest>;
 export type KnowBody = z.infer<typeof KnowBody>;
 export type PathsBody = z.infer<typeof PathsBody>;
+export type DeeperBody = z.infer<typeof DeeperBody>;
 export type KnowNameBody = z.infer<typeof KnowNameBody>;
 export type ConnectionsBody = z.infer<typeof ConnectionsBody>;
 export type MutualsBody = z.infer<typeof MutualsBody>;
@@ -145,10 +149,11 @@ export const TargetSchema = z.object({
 
 export const PathSchema = z.object({
   id: z.string().min(1),
-  kind: z.enum(["known", "direct", "company"]),
-  nodes: z.array(z.string()).min(2).max(3),
+  kind: z.enum(["known", "direct", "company", "chain"]),
+  nodes: z.array(z.string()).min(2).max(4),
   edges: z.array(EdgeSchema),
   orgEvidence: evidence.optional(),
+  orgLink: z.union([z.literal(1), z.literal(2)]).optional(),
   fit: z.number(), linkStrengths: z.array(z.number()), score: z.number(),
   weakest: z.object({ index: z.number().int(), label: z.string() }).strict(),
   flags: z.array(z.enum(["unsure", "dormant"])),
@@ -162,6 +167,7 @@ export const TalkingPointsSchema = z.object({
 
 export const MessagesSchema = z.object({
   toB: z.string().optional(), forwardable: z.string().optional(), toD: z.string(), subjectLine: z.string().optional(),
+  forwardableToD: z.string().optional(),
   talkingPoints: TalkingPointsSchema,
   style: z.enum(["mine", "generic"]),
   voiceStrength: z.enum(["weak", "ok"]).optional(),
@@ -194,6 +200,7 @@ export const PublicCardSchema = z.object({
   people: z.record(PersonSchema),
   path: PathSchema,
   forwardable: z.string().optional(), toD: z.string(), talkingPointsWithD: TalkingPointsSchema.shape.withD,
+  forwardableToD: z.string().optional(),
   toB: z.string().optional(),
   bridge: z.boolean(),
   vouch: z.object({ level: VouchLevelSchema, hasAudio: z.boolean(), at: z.number() }).strict().optional(),
@@ -219,8 +226,11 @@ export const RunEventSchema = z.discriminatedUnion("type", [
   ev({ type: z.literal("step.completed"), step: StepIdSchema, summary: z.string(), ms: z.number(), partial: z.boolean().optional() }),
   ev({ type: z.literal("spec.ready"), spec: TargetSpecSchema }),
   ev({ type: z.literal("target.found"), target: TargetSchema }),
-  ev({ type: z.literal("person.near"), dId: z.string(), ring: RingSchema, person: PersonSchema, edge: EdgeSchema.optional(), orgEvidence: evidence.optional() }),
-  ev({ type: z.literal("edge.added"), dId: z.string(), personId: z.string(), edge: EdgeSchema }),
+  ev({ type: z.literal("person.near"), dId: z.string(), ring: RingSchema, person: PersonSchema, edge: EdgeSchema.optional(), orgEvidence: evidence.optional(),
+    via: z.string().optional(), depth: z.literal(2).optional() }),
+  ev({ type: z.literal("edge.added"), dId: z.string(), personId: z.string(), edge: EdgeSchema, via: z.string().optional(), depth: z.literal(2).optional() }),
+  ev({ type: z.literal("deeper.started"), dIds: z.array(z.string()), around: z.array(z.string()), queries: z.number().int().min(0) }),
+  ev({ type: z.literal("deeper.done"), added: z.number().int().min(0), paths: z.number().int().min(0), ms: z.number().min(0), partial: z.boolean().optional() }),
   ev({ type: z.literal("person.suggested"), personId: z.string(), dId: z.string(), edgeId: z.string(), edge: EdgeSchema.optional() }),
   ev({ type: z.literal("people.merged"), into: z.string(), from: z.array(z.string()) }),
   ev({ type: z.literal("place.shared"), personId: z.string(), place: z.object({ name: z.string(), type: PlaceTypeSchema }).strict(),

@@ -38,8 +38,10 @@ export function summarize(e: RunEvent): string {
     case "step.completed":   return `${e.step}: ${cut(e.summary)} (${e.ms} ms${e.partial ? ", partial" : ""})`;
     case "spec.ready":       return cut(`${e.spec.roles.join(", ")} · ${e.spec.why}`);
     case "target.found":     return `${e.target.person.name}${e.target.person.org ? ` @ ${e.target.person.org}` : ""} fit ${e.target.fit.toFixed(2)}`;
-    case "person.near":      return `${e.person.name} → ${e.dId} (${e.ring}${e.edge ? `, ${e.edge.relation}` : ""})`;
-    case "edge.added":       return `${e.personId} → ${e.dId}: ${e.edge.relation}`;
+    case "person.near":      return `${e.person.name} → ${e.dId} (${e.ring}${e.edge ? `, ${e.edge.relation}` : ""}${e.via ? `, ring 2 via ${e.via}` : ""})`;
+    case "edge.added":       return `${e.personId} → ${e.dId}: ${e.edge.relation}${e.via ? ` (via ${e.via})` : ""}`;
+    case "deeper.started":   return `deeper around ${e.around.join(", ") || "nobody"} (${e.queries} searches)`;
+    case "deeper.done":      return `deeper: ${e.added} added, ${e.paths} paths (${e.ms} ms${e.partial ? ", partial" : ""})`;
     case "person.suggested": return `${e.personId} near ${e.dId} (we think you know them)`;
     case "people.merged":    return `${e.from.join(", ")} → ${e.into}`;
     case "place.shared":     return `${e.personId}: ${e.place.name} (${e.place.type})`;

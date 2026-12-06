@@ -7,13 +7,14 @@ import { handlesForRun, loadConversation, saveConversation, type Conversation } 
 import { getEnv } from "../env";
 import { memoryOn, ownerKeyFor } from "../memory";
 import { getRun, type RunHandle } from "../registry";
-import { applyKnow, phase2, startOrReplay, type KnowResult } from "../runner";
+import { applyKnow, canStartDeeper, deeper, phase2, startOrReplay, type KnowResult } from "../runner";
 import type { KnowBody, RunRequest } from "../schemas";
 import type { KnownName, Profile, PublicCard, VouchLevel } from "../types";
 import { getTransport, type Transport } from "./transport";
 import {
-  ASK_GOAL, ASK_KNOWS, ASK_KNOWS_AGAIN, ASK_PROFILE, ASK_PROFILE_AGAIN, NEXT_GOAL, isAck, isProfileWord, isReset, isSkip, listText,
-  newGoalLine, orbitList, parseKnows, parseProfile, parseReply, resolveId, resultTexts, splitText, vouchText,
+  ASK_GOAL, ASK_KNOWS, ASK_KNOWS_AGAIN, ASK_PROFILE, ASK_PROFILE_AGAIN, DEEPER_NOTHING, DEEPER_WORKING, NEXT_GOAL, deeperList,
+  deeperListText, isAck, isDeeper, isProfileWord, isReset, isSkip, listText, newGoalLine, orbitList, parseKnows,
+  parseProfile, parseReply, resolveId, resultTexts, splitText, vouchText,
 } from "./text";
 
 export type BridgeDeps = {
@@ -22,6 +23,9 @@ export type BridgeDeps = {
   getRun(id: string): RunHandle | undefined;
   know(h: RunHandle, body: KnowBody): KnowResult;
   rank(h: RunHandle): Promise<void>;
+  // The go-deeper pass (D50): false when it can't start (busy, or nothing to look around). Optional:
+  // without it, results never offer "deeper".
+  deeper?(h: RunHandle): Promise<boolean>;
   cardUrl(runId: string, pathId: string): string | undefined;
   base: string;
   listAfterMs: number;     // send the people early once research has run this long…
@@ -34,9 +38,10 @@ export const LOOKING = "Looking for who can say yes…";
 // Live watchers per handle (a run's events → texts). In memory: after a restart the next text
 // re-attaches them from the stored run.
 type Watch = { kind: "research" | "result"; stop: () => void };
-const g = globalThis as { __bridgeWatches?: Map<string, Watch>; __bridgeQueues?: Map<string, Promise<void>>; __bridgeOn?: boolean; __bridgeVouched?: Set<string> };
+const g = globalThis as { __bridgeWatches?: Map<string, Watch>; __bridgeQueues?: Map<string, Promise<void>>; __bridgeOn?: boolean; __bridgeVouched?: Set<string>; __bridgeDeeper?: Set<string> };
 const watches: Map<string, Watch> = (g.__bridgeWatches ??= new Map());
 const queues: Map<string, Promise<void>> = (g.__bridgeQueues ??= new Map());
+const deepening: Set<string> = (g.__bridgeDeeper ??= new Set());     // senders whose go-deeper pass is running
 
 const fresh = (handle: string): Conversation => ({ handle, state: "new", updatedAt: Date.now() });
 // A fresh conversation that keeps the profile StanLead already has.
@@ -79,7 +84,9 @@ async function step(d: BridgeDeps, from: string, text: string) {
     case "researching": return onWaiting(d, c);
     case "numbers": return onNumbers(d, c, text);
     // After a result, any text that isn't a reset word is the next goal (thanks and okays aside).
-    case "done": return isAck(text) ? say(d, from, `Anytime. ${NEXT_GOAL}`) : onGoal(d, c, text);
+    case "done":
+      if (isDeeper(text) && d.deeper) return onDeeper(d, c);
+      return isAck(text) ? say(d, from, `Anytime. ${NEXT_GOAL}`) : onGoal(d, c, text);
   }
 }
 
@@ -245,7 +252,60 @@ async function sendResult(d: BridgeDeps, handle: string, h: RunHandle) {
   const card = best ? d.cardUrl(h.snap.id, best.id) : undefined;
   save({ ...c, state: "done" });
   const remembered = h.snap.ownerKey && memoryOn() ? Object.keys(h.snap.knows).map(id => h.snap.people[id]?.name).filter((n): n is string => !!n) : [];
-  for (const t of resultTexts(h.snap, card, remembered)) await d.send(handle, t);
+  for (const t of resultTexts(h.snap, card, remembered, !!d.deeper)) await d.send(handle, t);
+}
+
+// ---- Go deeper (D50) ----
+
+// "deeper" after a weak result: one bounded pass one step further out (the same as the web's button),
+// then the new people as a numbered list (a reply taps them and ranks again), or the better path it
+// found through someone already tapped, or one line saying it found nothing.
+async function onDeeper(d: BridgeDeps, c: Conversation) {
+  const h = c.runId ? d.getRun(c.runId) : undefined;
+  if (!h) return lost(d, c);
+  if (deepening.has(c.handle)) return say(d, c.handle, "Still looking one step further…");
+  if (h.snap.deeper) return say(d, c.handle, `I've already looked one step further for this goal. ${NEXT_GOAL}`);
+  const before = h.snap.paths?.[0];
+  deepening.add(c.handle);
+  const from = h.lastSeq;
+  const started = await d.deeper!(h).catch(() => false);
+  if (!started) { deepening.delete(c.handle); return say(d, c.handle, `I can't look further right now. ${NEXT_GOAL}`); }
+  await say(d, c.handle, DEEPER_WORKING);
+  void waitDeeper(h, from).then(() => enqueue(c.handle, () => afterDeeper(d, c.handle, h, before?.id, before?.score ?? 0)));
+}
+
+// Resolves once the pass's deeper.done is out (its last event, after any re-rank), even if it already is.
+function waitDeeper(h: RunHandle, from: number): Promise<void> {
+  return new Promise(resolve => {
+    let over = false;
+    let unsub: (() => void) | undefined;
+    unsub = h.subscribe(from, e => {
+      if (e.type !== "deeper.done" || over) return;
+      over = true;
+      unsub?.();
+      resolve();
+    });
+    if (over) unsub();
+  });
+}
+
+async function afterDeeper(d: BridgeDeps, handle: string, h: RunHandle, beforeId: string | undefined, beforeScore: number) {
+  deepening.delete(handle);
+  const c = current(handle, h);
+  if (!c) return;
+  const best = h.snap.paths?.[0];
+  const better = !!best && best.id !== beforeId && best.score > beforeScore;
+  if (better) {
+    const card = d.cardUrl(h.snap.id, best.id);
+    await say(d, handle, "One step further, I found a better way in:");
+    for (const t of resultTexts(h.snap, card)) await d.send(handle, t);
+  }
+  const picks = deeperList(h.snap, h.snap.deeper?.added ?? []);
+  if (picks.length) {
+    save({ ...c, state: "numbers", picks: picks.map(p => p.personId) });
+    return say(d, handle, deeperListText(picks));
+  }
+  if (!better) return say(d, handle, `${DEEPER_NOTHING} ${NEXT_GOAL}`);
 }
 
 // ---- The vouch text ----
@@ -284,6 +344,11 @@ export function bridgeDeps(t: Transport): BridgeDeps {
     getRun,
     know: applyKnow,
     rank: h => phase2(h),
+    deeper: async h => {
+      if (!canStartDeeper(h)) return false;
+      void deeper(h);
+      return true;
+    },
     cardUrl: (runId, pathId) => {
       const card = createCard(runId, pathId, base);
       return isCardError(card) ? undefined : card.bridgeUrl;

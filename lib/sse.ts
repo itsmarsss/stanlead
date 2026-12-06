@@ -14,7 +14,7 @@ export const SSE_HEADERS = {
 // the client's watchdog (lib/client/sse.ts) treats 3 missed pings as a dead connection.
 export const PING_MS = 10_000;
 
-export function sseFrom(h: RunHandle, after: number, signal: AbortSignal, endOn: "research.done" | "run.completed") {
+export function sseFrom(h: RunHandle, after: number, signal: AbortSignal, endOn: "research.done" | "run.completed" | "deeper.done") {
   const enc = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
     start(ctrl) {
