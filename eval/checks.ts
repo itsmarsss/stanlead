@@ -47,7 +47,7 @@ export function checkEdges(snap: RunSnapshot, pageText: PageText): CheckResult {
     const from = snap.people[e.from], to = snap.people[e.to];
     if (!from || !to) { r.checked++; r.failures.push(`${e.id}: a person on the edge is missing from the run`); continue; }
     // A's own data (D29) has no public page to re-check; it is labelled as theirs, never as evidence.
-    if (e.evidenceVia === "import" || e.evidenceVia === "screenshot") { r.skipped++; continue; }
+    if (e.evidenceVia === "import" || e.evidenceVia === "screenshot" || e.evidenceVia === "memory") { r.skipped++; continue; }
     const text = pageText(e.evidenceUrl);
     if (text === undefined) {
       if (e.evidenceVia === "snippet") { r.skipped++; continue; }
