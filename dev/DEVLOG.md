@@ -15,6 +15,12 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: connections CSV without a company column
+**Did:** LinkedIn's Connections.csv loses its Company and Position columns on Dec 20, 2026. The parser already read columns by name, so the new header parses; the #31 booster now glows an orbit person from a company-less row only on an exact normalised full-name match (two or more tokens, never surname-only), labelled "your LinkedIn connection (no company in export)", and never adds such a row to an org ring. Rows with a company work as before.
+**Numbers:** 423 tests (+3).
+
+---
+
 ## Sun Dec 6 — Tim + Claude: motion, typing suggestion, skeletons (D33)
 **Did:** GSAP motion across the app: screen fades, people staggering into the orbit as they arrive, path cards rising in, the research progress bar easing per step, count-ups on the honesty counter and the tap count, a press squeeze on buttons. The empty goal field types out example goals behind an iMessage-style typing bubble (Tab or click takes one); the example cards rotate through eight goals for any purpose, tilt toward the pointer and type the goal in. Skeletons for target tabs, orbit chips, the path cards while ranking, messages and the Path Card ladder.
 **Numbers:** 420 tests; offline eval PASS. Headless Chrome on a production build at 1440 × 900 and 375 × 812 (mock, pinned demo, stored no-path run): all scenes pass, no console errors beyond the expected 404s, layout shift 0 at rest. Under reduced motion the suggestion is a static example and everything is visible at once.
