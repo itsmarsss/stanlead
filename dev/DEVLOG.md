@@ -15,6 +15,11 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: earn-a-link plans that read like a friend's advice
+**Did:** The step 8 prompt now gets today's date and a past/upcoming/undated label on every hook and source (`parseDates`/`dateLabel` in `lib/hooks.ts`: Month D, YYYY · D Month YYYY · YYYY-MM-DD). Past events can only be mentioned in the past tense. Steps must start with a verb, name one sourced thing, fit a peer in A's field and stay under 30 words; "engage with their content", "add value", "get on their radar" and "as a fan" are banned. The hooks prompt keeps event dates in the hook text. New blocking eval check `checkFallbackQuality`: known url, ≤ 40 words, no banned phrase, no attending a past event.
+**Numbers:** 8 live calls (2 hooks gathers, 3 before/after pairs). Creator (Kay → Oyéta Kokoroko) and agency (Marcus → Stefan Katanic): every after-step names a dated post/episode, 27–34 words; the Nov 25 workshop is "she ran November 25", never "attend". Before: "Engages with her venture story", "Makes you visible by engaging thoughtfully".
+**Broke / learned:** The first after-prompt asked for 25-word actions and got 41-word steps; a combined "under 30 words" rule fixed it. Step 8 doesn't pass `aboutA`, so the model only knows A through the goal; a one-line follow-up in `8-fallback.ts`.
+
 ## Sun Dec 6 — Mars + Claude: Text Bridge over real iMessage, code half (#59)
 **Did:** `MESSAGING=bluebubbles` now works end to end in code. `lib/messaging/bluebubbles.ts` posts to BlueBubbles' `/api/v1/message/text` (chat `iMessage;-;<handle>`, AppleScript), falls back once to `/api/v1/chat/new` when the chat doesn't exist, splits at 600 characters like the sim, and sends ~1 text per second per chat. `POST /api/sms/inbound?secret=` takes the new-message webhook, ignores Bridge's own texts, dedupes on the message guid (new `inbound_messages` table) and hands the text to the same conversation engine as the fake phone. Mac checklist in `dev/demo/imessage-setup.md`.
 **Numbers:** 508 → 527 tests; offline eval PASS. Nothing run against a real BlueBubbles server yet.
