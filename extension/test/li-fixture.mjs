@@ -27,6 +27,8 @@ export const people = Array.from({ length: TOTAL }, (_, i) => ({
   name: `${FIRSTS[i % FIRSTS.length]} ${LASTS[Math.floor(i / FIRSTS.length) % LASTS.length]} ${i + 1}`,
   slug: `fixture-${i + 1}`,
   headline: `Role ${i + 1} at Company ${(i % 17) + 1}`,
+  // D62: a constructed LinkedIn photo url (never loaded: it sits in data-delayed-url over a data: src); every 5th has LinkedIn's ghost.
+  photo: (i + 1) % 5 === 0 ? undefined : `https://media.licdn.com/dms/image/v2/fixture-${i + 1}/profile-displayphoto-shrink_100_100/0/1`,
 }));
 
 // On every fixture page: reports each button press (real input or a script's .click()) and any press of a button Scout must never press.
@@ -65,7 +67,8 @@ function connectionsPage(stuck) {
     for (const p of PEOPLE.slice(shown, Math.min(shown + n, limit()))) {
       const li = document.createElement("li");
       li.className = "mn-connection-card";
-      li.innerHTML = '<a class="mn-connection-card__link" href="https://www.linkedin.com/in/' + p.slug + '/"><span class="mn-connection-card__name">' + p.name + '</span><span class="mn-connection-card__occupation">' + p.headline + '</span></a>' +
+      const img = p.photo ? '<img alt="" src="data:," data-delayed-url="' + p.photo + '">' : '<img class="ghost-person" alt="" src="data:,">';
+      li.innerHTML = '<a class="mn-connection-card__link" href="https://www.linkedin.com/in/' + p.slug + '/">' + img + '<span class="mn-connection-card__name">' + p.name + '</span><span class="mn-connection-card__occupation">' + p.headline + '</span></a>' +
         '<button type="button" aria-label="Send a message to ' + p.name + '">Message</button>';
       list.appendChild(li);
     }
@@ -173,7 +176,7 @@ export function startFixture(port = 47123) {
     if (u.pathname === "/api/li/jobs" && req.method === "GET") { const give = indexJob && !claimed; claimed = claimed || give; return send(res, 200, "application/json", JSON.stringify({ jobs: give ? [{ id: "lij_e2e", kind: "index", keyword: "Fixture", degree: 2, maxPages: 5 }] : [] })); }
     if (u.pathname === "/api/li/jobs" && req.method === "POST") { jobReports.push(await body(req)); return send(res, 200, "application/json", JSON.stringify({ ok: true })); }
     if (u.pathname === "/api/li/ingest" && req.method === "POST") { for (const p of (await body(req)).people ?? []) ingested.set(p.url, p); return send(res, 200, "application/json", JSON.stringify({ ok: true })); }
-    if (u.pathname === "/__stats") return send(res, 200, "application/json", JSON.stringify({ imported: imported.size, imports, stuck, violations, presses, trusted, ingested: ingested.size, job: jobReports.filter(r => r.id === "lij_e2e").at(-1) ?? null }));
+    if (u.pathname === "/__stats") return send(res, 200, "application/json", JSON.stringify({ imported: imported.size, photos: [...imported.values()].filter(p => p.photo).length, photosRight: [...imported.values()].filter(p => p.photo && p.photo.includes(`/${p.url.split("/in/")[1].replace(/\/$/, "")}/`)).length, imports, stuck, violations, presses, trusted, ingested: ingested.size, job: jobReports.filter(r => r.id === "lij_e2e").at(-1) ?? null }));
     if (u.pathname === "/__reset" && req.method === "POST") { imported.clear(); imports = 0; stuck = 0; violations = 0; presses = 0; trusted = 0; indexJob = false; claimed = false; ingested.clear(); jobReports.length = 0; return send(res, 200, "application/json", "{}"); }
     if (u.pathname === "/__mode" && req.method === "POST") { const b = await body(req); stuck = Number(b.stuck) || 0; indexJob = !!b.index; return send(res, 200, "application/json", "{}"); }
     send(res, 404, "text/plain", "not in the fixture");

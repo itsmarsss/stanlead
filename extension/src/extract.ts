@@ -24,9 +24,11 @@ export interface PageRead {
   mutualsOf?: string;
   /** On that list: every visible result card. */
   mutualCards?: MutualCard[];
+  /** A LinkedIn profile's own photo (D62): a media.licdn.com url, loaded only in her browser. */
+  photo?: string;
 }
 
-export interface MutualCard { name: string; headline?: string; location?: string; url?: string }
+export interface MutualCard { name: string; headline?: string; location?: string; url?: string; photo?: string }
 
 const MAX = { name: 80, headline: 200, org: 80, bio: 300 };
 
@@ -153,7 +155,8 @@ function readLinkedIn(doc: Document, base: Partial<PageRead>): Partial<PageRead>
     const r = parseMutuals(t);
     if (r.count !== undefined) { mutuals = r.names; mutualCount = r.count; break; }
   }
-  return { ...base, name, headline: clean(headline, MAX.headline), org: clean(org, MAX.org), mutuals, mutualCount };
+  const photo = main && base.url ? ownPhoto(main, name, base.url, base.url) : undefined;
+  return { ...base, name, headline: clean(headline, MAX.headline), org: clean(org, MAX.org), mutuals, mutualCount, ...(photo ? { photo } : {}) };
 }
 
 /** "Jane Doe (@janedoe) • Instagram photos and videos" / "Jane (@jane) | TikTok" / "Jane (@jane) / X". */
@@ -305,6 +308,53 @@ function cardLines(card: Element, name: string): { headline?: string; location?:
   return { ...(headline ? { headline } : {}), ...(location ? { location } : {}) };
 }
 
+// ---- A person's own photo (D62) ----
+//
+// Only LinkedIn's member photos (https://media.licdn.com/dms/image/…): never a data: url, never the
+// grey "ghost" avatar LinkedIn shows for people without a photo, and never another person's face
+// (the insight line's little avatars, a neighbouring card's photo).
+
+export const PHOTO_MAX = 1_000;
+const GHOST = /ghost|placeholder|default[-_]?avatar/i;
+
+/** A LinkedIn member photo url, or undefined: https, media.licdn.com, /dms/image/, ≤ PHOTO_MAX. */
+export function liPhotoUrl(raw: string | null | undefined): string | undefined {
+  const s = (raw ?? "").trim();
+  if (!s || s.length > PHOTO_MAX) return undefined;
+  try {
+    const u = new URL(s);
+    if (u.protocol !== "https:" || u.host !== "media.licdn.com" || u.username || u.password || !u.pathname.startsWith("/dms/image/")) return undefined;
+    return GHOST.test(u.pathname) ? undefined : u.href;
+  } catch { return undefined; }
+}
+
+/** The /in/{slug} a profile link names, whatever its host (the real-Chrome test build serves LinkedIn locally). */
+const inSlug = (u: string, base: string) => {
+  try { const seg = new URL(u, base).pathname.split("/").filter(Boolean); return seg[0] === "in" && seg[1] ? seg[1].toLowerCase() : undefined; } catch { return undefined; }
+};
+const personKey = (s: string) => s.split(",")[0].toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+
+/**
+ * The photo of `name` inside `root` (one card, or a profile's main): an <img> whose alt names them,
+ * or with no alt, one inside a link to their own profile (`url`). An image inside a link to anyone
+ * else, an alt naming anyone else, or LinkedIn's ghost avatar is never theirs.
+ */
+export function ownPhoto(root: Element, name: string, url: string | undefined, href: string): string | undefined {
+  const want = personKey(name), mine = url ? inSlug(url, href) : undefined;
+  if (!want) return undefined;
+  for (const img of Array.from(root.querySelectorAll("img"))) {
+    if (GHOST.test(img.getAttribute("class") ?? "")) continue;
+    const a = img.closest('a[href*="/in/"]');
+    const linked = a && root.contains(a) ? inSlug(a.getAttribute("href") ?? "", href) : undefined;
+    if (linked && linked !== mine) continue;                                 // someone else's link
+    const alt = personKey(img.getAttribute("alt") ?? "");
+    if (alt ? !` ${alt} `.includes(` ${want} `) : !(linked && linked === mine)) continue;
+    const src = liPhotoUrl(img.getAttribute("src")) ?? liPhotoUrl(img.getAttribute("data-delayed-url"));
+    if (src) return src;
+  }
+  return undefined;
+}
+
 /**
  * Every visible result card on the list: ONE person per card (its title link's name, headline,
  * location and profile url). Hidden "LinkedIn Member" cards are skipped. Names on a card's insight
@@ -328,7 +378,8 @@ export function readMutualCards(doc: Document, href: string): MutualCard[] {
     if (inRoot) done.add(inRoot);
     if (/^linkedin member$/i.test(name) || seen.has(url)) continue;
     seen.add(url);
-    out.push({ name, url, ...cardLines(inRoot ?? a.parentElement ?? a, name) });
+    const photo = ownPhoto(inRoot ?? a.parentElement ?? a, name, url, href);
+    out.push({ name, url, ...cardLines(inRoot ?? a.parentElement ?? a, name), ...(photo ? { photo } : {}) });
   }
   return out;
 }
@@ -357,6 +408,7 @@ export function extractPage(doc: Document, href: string): PageRead {
   if (read.org) out.org = read.org;
   if (read.bio) out.bio = read.bio;
   if (read.mutualCount !== undefined) out.mutualCount = read.mutualCount;
+  if (read.photo) out.photo = read.photo;
   return out;
 }
 
@@ -369,6 +421,8 @@ export interface VisibleRead {
   ogDescription?: string;
   text: string;
   links: string[];
+  /** On a LinkedIn profile: its own photo (D62). */
+  photo?: string;
 }
 
 export const VISIBLE_TEXT_MAX = 12_000;
@@ -417,5 +471,12 @@ export function readVisible(doc: Document, href: string): VisibleRead {
     } catch { /* not a URL */ }
     if (links.length >= 100) break;
   }
-  return { url: href, title: clean(doc.title, 500), ...(ogTitle ? { ogTitle } : {}), ...(ogDescription ? { ogDescription } : {}), text, links };
+  // A LinkedIn profile's own photo (D62): the top card's, for the person its h1 names.
+  let photo: string | undefined;
+  try {
+    const u = new URL(href);
+    const h1 = clean(root.querySelector("h1")?.textContent, MAX.name);
+    if (siteOf(u) === "linkedin" && /^\/in\/[^/]+\/?$/.test(u.pathname) && h1) photo = ownPhoto(root, h1, href, href);
+  } catch { /* not a URL */ }
+  return { url: href, title: clean(doc.title, 500), ...(ogTitle ? { ogTitle } : {}), ...(ogDescription ? { ogDescription } : {}), text, links, ...(photo ? { photo } : {}) };
 }

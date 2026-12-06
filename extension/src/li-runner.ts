@@ -303,7 +303,7 @@ export class LinkedInRunner {
     } else if (!mutuals.length && count) {
       note = `LinkedIn says ${count} mutual connection${count === 1 ? "" : "s"}, but Scout couldn't read the list`;
     }
-    const r = await this.deps.postMutuals(t, mutuals.map(m => ({ name: m.name, url: m.url, ...(m.headline ? { headline: m.headline } : {}) })), profile);
+    const r = await this.deps.postMutuals(t, mutuals.map(m => ({ name: m.name, url: m.url, ...(m.headline ? { headline: m.headline } : {}), ...(m.photo ? { photo: m.photo } : {}) })), profile);
     this.log({ kind: "Changed", cls: "update", text: `${who} · ${mutuals.length} mutual${mutuals.length === 1 ? "" : "s"} (${r.added} new, ${r.matched} already in the orbit), ${r.paths} warm path${r.paths === 1 ? "" : "s"}`, url: link });
     return { found: mutuals.length, paths: r.paths, mutuals, profileUrl: profile, ...(note ? { note } : {}) };
   }

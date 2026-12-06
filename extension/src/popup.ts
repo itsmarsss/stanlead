@@ -27,7 +27,7 @@ function currentForm(): SaveForm {
   const mutuals = Array.from(document.querySelectorAll<HTMLInputElement>("#mutuals input:checked")).map(i => i.value);
   return {
     name: name.value, headline: headline.value, org: org.value, url: read?.url ?? "",
-    handles: read?.handles ?? [], mutuals, choice, note: note.value, tags: tags.value,
+    handles: read?.handles ?? [], mutuals, choice, note: note.value, tags: tags.value, ...(read?.photo ? { photo: read.photo } : {}),
   };
 }
 

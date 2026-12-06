@@ -2,6 +2,7 @@
 // so fixtures and tests can validate events. The type checks at the bottom keep these in
 // lockstep with lib/types.ts and lib/events.ts: change one, the compiler makes you change the other.
 import { z } from "zod";
+import { liPhotoField } from "./li-photo";
 import type * as T from "./types";
 import type { DebugInfo, RunEvent } from "./events";
 
@@ -69,6 +70,7 @@ export const LinkedInPersonSchema = z.object({
   name: z.string().trim().min(2).max(100),
   headline: z.string().trim().max(300).optional(),
   url: z.string().trim().max(2000).url().refine(u => /^https:\/\/([a-z]+\.)?linkedin\.com\/in\/[^/?#]+/i.test(u), "must be a linkedin.com/in/ profile url"),
+  photo: liPhotoField,   // D62: their LinkedIn photo url, as her browser read it
 }).strict();
 export const LinkedInMutualsBody = z.object({
   owner: z.string().trim().min(1).max(300),
@@ -253,7 +255,7 @@ export const RunEventSchema = z.discriminatedUnion("type", [
   ev({ type: z.literal("deeper.started"), dIds: z.array(z.string()), around: z.array(z.string()), queries: z.number().int().min(0) }),
   ev({ type: z.literal("deeper.done"), added: z.number().int().min(0), paths: z.number().int().min(0), ms: z.number().min(0), partial: z.boolean().optional() }),
   ev({ type: z.literal("person.seen"), dId: z.string(), seen: SeenSchema }),
-  ev({ type: z.literal("person.suggested"), personId: z.string(), dId: z.string(), edgeId: z.string(), edge: EdgeSchema.optional() }),
+  ev({ type: z.literal("person.suggested"), personId: z.string(), dId: z.string(), edgeId: z.string(), edge: EdgeSchema.optional(), person: PersonSchema.optional() }),
   ev({ type: z.literal("people.merged"), into: z.string(), from: z.array(z.string()) }),
   ev({ type: z.literal("place.shared"), personId: z.string(), place: z.object({ name: z.string(), type: PlaceTypeSchema }).strict(),
     aQuote: z.string(), theirQuote: z.string(), urls: z.array(z.string()) }),

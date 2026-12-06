@@ -28,6 +28,8 @@ export function mergeRows(keep: CrmRow, other: CrmRow): CrmRow {
   const org = keep.org ?? other.org, headline = keep.headline ?? other.headline, note = keep.note ?? other.note;
   const lastContact = Math.max(keep.lastContact ?? 0, other.lastContact ?? 0);
   const suggested = !!keep.suggested && !!other.suggested;
+  // D62: the newer row's photo when it has one, else whichever there is.
+  const photoUrl = other.lastSeen > keep.lastSeen ? other.photoUrl ?? keep.photoUrl : keep.photoUrl ?? other.photoUrl;
   return {
     ownerKey: keep.ownerKey, personKey: keep.personKey, name: keep.name,
     source: keep.suggested && !other.suggested ? other.source : keep.source,
@@ -35,7 +37,7 @@ export function mergeRows(keep: CrmRow, other: CrmRow): CrmRow {
     ...(closeness ? { closeness: closeness as 1 | 2 | 3 } : {}), ...(org ? { org } : {}), ...(headline ? { headline } : {}), ...(note ? { note } : {}),
     ...(urls.length ? { urls } : {}), ...(handles.length ? { handles } : {}), ...(tags.length ? { tags } : {}),
     ...(keep.wantToMeet || other.wantToMeet ? { wantToMeet: true } : {}), ...(lastContact ? { lastContact } : {}),
-    ...(suggested ? { suggested: true } : {}),
+    ...(suggested ? { suggested: true } : {}), ...(photoUrl ? { photoUrl } : {}),
   };
 }
 

@@ -15,6 +15,12 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Claude: LinkedIn photos (D62) 📸
+**Did:** the extension now keeps each person's own LinkedIn photo (her connections, mutual cards, search results, profiles): only `media.licdn.com/dms/image` urls, never the ghost avatar, never an insight-line face. Stored as `photo_url` on her CRM and graph rows (newest wins), shown on People, chat cards (web and side panel) and run chips via Avatar. The server never fetches an image.
+**Next:** reload the extension and re-sync connections to backfill photos for people already imported.
+
+---
+
 ## Sun Dec 6 — Tim + Claude: messages read like a person (round eight)
 **Did:** the writing prompt asks for warm, plain messages: a "Hey Ricky," greeting (the bare name read curt; `repairMessages` now adds Hey/Hi even when A's samples have no greeting), what A is interested in and why, then "Would you be up for introducing me?". Softer easy outs, no "Are you comfortable making the intro?", no "you're at Stan with John" dossier line, one name per message, spoken sentences.
 **Broke / learned:** live demo toB was "Ricky, you're at Stan with John Hu. … Are you comfortable making the intro? Either way is fine." Tim: robotic and a little rude.

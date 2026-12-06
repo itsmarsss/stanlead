@@ -135,7 +135,7 @@ try {
   const secs = ((Date.now() - started) / 1000).toFixed(0);
   const tab = `scout tab ${sawTab ? (background ? "stayed in the background" : "WAS ACTIVE at some point") : "never seen"}; presses of Show more/Next: ${stats.presses} (${stats.trusted} real input); forbidden presses: ${stats.violations}`;
   if (INDEX) console.log(`\nRESULT ${LABEL}: indexer job ${end.state.state} (${end.state.status}); ingested ${stats.ingested} people from the paged search in ${secs}s; ${tab}`);
-  else console.log(`\nRESULT ${LABEL}: imported ${stats.imported} of ${TOTAL} fixture connections in ${secs}s (${end.state.state}); ${tab}${STUCK ? `; list stuck at ${STUCK}` : ""}`);
+  else console.log(`\nRESULT ${LABEL}: imported ${stats.imported} of ${TOTAL} fixture connections (${stats.photos} with a photo, ${stats.photosRight} their own) in ${secs}s (${end.state.state}); ${tab}${STUCK ? `; list stuck at ${STUCK}` : ""}`);
   code = end.state.state === "done" && stats.violations === 0 ? 0 : 1;
   cdp.close();
 } finally {
