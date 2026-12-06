@@ -1,0 +1,8 @@
+{
+ "continuous": true,
+ "source_take": "takes/cont_matup.mp3",
+ "model": "elevenlabs/eleven-v3",
+ "voice": "matilda (conversational v3, atempo 1.06)",
+ "note": "steps were cut from one continuous take; each dur includes the pause before the next step, so dwell = dur",
+ "total_seconds": 94.341
+}

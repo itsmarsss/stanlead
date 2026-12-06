@@ -1,0 +1,68 @@
+{
+ "model": "elevenlabs/eleven-v4",
+ "voice": "matilda",
+ "speed": 1.0,
+ "text": "Kay wants a brand deal. Maya at Glow Recipe can say yes.",
+ "words": [
+  {
+   "text": "Kay",
+   "start": 0,
+   "end": 0.32
+  },
+  {
+   "text": "wants",
+   "start": 0.36,
+   "end": 0.56
+  },
+  {
+   "text": "a",
+   "start": 0.64,
+   "end": 0.68
+  },
+  {
+   "text": "brand",
+   "start": 0.72,
+   "end": 0.96
+  },
+  {
+   "text": "deal.",
+   "start": 1.04,
+   "end": 1.52
+  },
+  {
+   "text": "Maya",
+   "start": 1.92,
+   "end": 2.32
+  },
+  {
+   "text": "at",
+   "start": 2.4,
+   "end": 2.48
+  },
+  {
+   "text": "Glow",
+   "start": 2.56,
+   "end": 2.8
+  },
+  {
+   "text": "Recipe",
+   "start": 2.88,
+   "end": 3.36
+  },
+  {
+   "text": "can",
+   "start": 3.44,
+   "end": 3.6
+  },
+  {
+   "text": "say",
+   "start": 3.68,
+   "end": 3.76
+  },
+  {
+   "text": "yes.",
+   "start": 3.92,
+   "end": 4.56
+  }
+ ]
+}

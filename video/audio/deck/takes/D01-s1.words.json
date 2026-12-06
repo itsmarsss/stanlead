@@ -1,0 +1,28 @@
+{
+ "model": "elevenlabs/eleven-v4",
+ "voice": "matilda",
+ "speed": 1.0,
+ "text": "StanLead finds that friend.",
+ "words": [
+  {
+   "text": "StanLead",
+   "start": 0,
+   "end": 0.72
+  },
+  {
+   "text": "finds",
+   "start": 0.88,
+   "end": 1.24
+  },
+  {
+   "text": "that",
+   "start": 1.28,
+   "end": 1.44
+  },
+  {
+   "text": "friend.",
+   "start": 1.52,
+   "end": 2.24
+  }
+ ]
+}

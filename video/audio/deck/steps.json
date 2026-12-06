@@ -1,0 +1,198 @@
+[
+ {
+  "deck": 1,
+  "step": 0,
+  "file": "vo/D01-s0.wav",
+  "text": "Your first brand deal is usually one friend away.",
+  "dur": 2.792
+ },
+ {
+  "deck": 1,
+  "step": 1,
+  "file": "vo/D01-s1.wav",
+  "text": "StanLead helps you find that friend.",
+  "dur": 2.219
+ },
+ {
+  "deck": 2,
+  "step": 0,
+  "file": "vo/D02-s0.wav",
+  "text": "Take Kay. She wants a brand deal, and Maya at Glow Recipe can say yes.",
+  "dur": 4.664
+ },
+ {
+  "deck": 2,
+  "step": 1,
+  "file": "vo/D02-s1.wav",
+  "text": "So Kay sends a cold DM... it gets read, and that's it.",
+  "dur": 4.651
+ },
+ {
+  "deck": 2,
+  "step": 2,
+  "file": "vo/D02-s2.wav",
+  "text": "But Kay knows Jordan. And Jordan knows Maya.",
+  "dur": 2.575
+ },
+ {
+  "deck": 3,
+  "step": 0,
+  "file": "vo/D03-s0.wav",
+  "text": "Ask her who she knows, she'd blank. Show her a face? She'd know right away.",
+  "dur": 5.503
+ },
+ {
+  "deck": 3,
+  "step": 1,
+  "file": "vo/D03-s1.wav",
+  "text": "So StanLead finds who can actually say yes, and Maya comes out on top.",
+  "dur": 4.388
+ },
+ {
+  "deck": 3,
+  "step": 2,
+  "file": "vo/D03-s2.wav",
+  "text": "Then it maps the people around her, each one with a source.",
+  "dur": 4.034
+ },
+ {
+  "deck": 3,
+  "step": 3,
+  "file": "vo/D03-s3.wav",
+  "text": "Kay spots Jordan, and taps.",
+  "dur": 2.17
+ },
+ {
+  "deck": 3,
+  "step": 4,
+  "file": "vo/D03-s4.wav",
+  "text": "And now she's got real things to talk about, straight from the page.",
+  "dur": 4.166
+ },
+ {
+  "deck": 4,
+  "step": 0,
+  "file": "vo/D04-s0.wav",
+  "text": "Most tools hand her a template.",
+  "dur": 2.294
+ },
+ {
+  "deck": 4,
+  "step": 1,
+  "file": "vo/D04-s1.wav",
+  "text": "StanLead writes the ask in Kay's own voice, and she sends it herself.",
+  "dur": 3.894
+ },
+ {
+  "deck": 4,
+  "step": 2,
+  "file": "vo/D04-s2.wav",
+  "text": "What it says about her gets checked,",
+  "dur": 2.4
+ },
+ {
+  "deck": 4,
+  "step": 3,
+  "file": "vo/D04-s3.wav",
+  "text": "so nothing made up slips through.",
+  "dur": 2.396
+ },
+ {
+  "deck": 5,
+  "step": 0,
+  "file": "vo/D05-s0.wav",
+  "text": "And here's what we care about most: every link the AI suggests gets checked against its page.",
+  "dur": 5.276
+ },
+ {
+  "deck": 5,
+  "step": 1,
+  "file": "vo/D05-s1.wav",
+  "text": "Quote on the page, both names right there? Verified.",
+  "dur": 4.297
+ },
+ {
+  "deck": 5,
+  "step": 2,
+  "file": "vo/D05-s2.wav",
+  "text": "Just a surname? That doesn't count.",
+  "dur": 2.389
+ },
+ {
+  "deck": 5,
+  "step": 3,
+  "file": "vo/D05-s3.wav",
+  "text": "And you see every rejection, with the reason. The AI suggests... the code decides.",
+  "dur": 6.398
+ },
+ {
+  "deck": 6,
+  "step": 0,
+  "file": "vo/D06-s0.wav",
+  "text": "In our live runs, it threw out twenty-nine links,",
+  "dur": 3.132
+ },
+ {
+  "deck": 6,
+  "step": 1,
+  "file": "vo/D06-s1.wav",
+  "text": "and only the nine it could prove got drawn.",
+  "dur": 2.796
+ },
+ {
+  "deck": 8,
+  "step": 0,
+  "file": "vo/D08-s0.wav",
+  "text": "So Kay sends Jordan a Path Card. He taps Intro,",
+  "dur": 3.204
+ },
+ {
+  "deck": 8,
+  "step": 1,
+  "file": "vo/D08-s1.wav",
+  "text": "records a quick voice note, and it lands with Maya, sources and all.",
+  "dur": 4.585
+ },
+ {
+  "deck": 8,
+  "step": 2,
+  "file": "vo/D08-s2.wav",
+  "text": "And Maya books a call, right from Kay's Stan page.",
+  "dur": 2.906
+ },
+ {
+  "deck": 9,
+  "step": 0,
+  "file": "vo/D09-s0.wav",
+  "text": "Don't want an app? Just text it.",
+  "dur": 2.509
+ },
+ {
+  "deck": 9,
+  "step": 1,
+  "file": "vo/D09-s1.wav",
+  "text": "A minute later, your path is there.",
+  "dur": 2.276
+ },
+ {
+  "deck": 14,
+  "step": 0,
+  "file": "vo/D14-s0.wav",
+  "text": "It works for any ask.",
+  "dur": 2.475
+ },
+ {
+  "deck": 14,
+  "step": 1,
+  "file": null,
+  "text": "",
+  "dur": 0
+ },
+ {
+  "deck": 14,
+  "step": 2,
+  "file": "vo/D14-s2.wav",
+  "text": "That's StanLead. Every link has a source, and a friend vouches for you.",
+  "dur": 3.952
+ }
+]
