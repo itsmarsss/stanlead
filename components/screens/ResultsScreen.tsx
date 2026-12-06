@@ -23,6 +23,7 @@ export type ResultsHandlers = {
   onEdit: (pathId: string, field: MessageField, value: string) => void;
   onBack: () => void;
   onNewGoal: () => void;
+  onChangeGoal?: (goal: string) => void;          // the top bar's goal field: search again for an edited goal
   onRegenerate: (pathId: string, tone: "casual" | "formal") => void;
   onCreateCard: (pathId: string) => Promise<void>;
   onTryTarget: (dId: string) => void;
@@ -47,7 +48,7 @@ export function ResultsScreen({ s, h, regen, cardError }: {
     <div className="run min-h-dvh pb-16">
       <MiniBackdrop />
       <h1 className="sr-only">Your intro paths</h1>
-      <TopBar goal={s.goal} onHome={h.onNewGoal}>
+      <TopBar goal={s.goal} onHome={h.onNewGoal} onGoal={h.onChangeGoal}>
         <button type="button" onClick={h.onBack} className="btn btn-outline btn-sm">Tap more people</button>
         <NewGoal onClick={h.onNewGoal} className="max-sm:hidden" />
       </TopBar>
