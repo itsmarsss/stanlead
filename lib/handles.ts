@@ -351,6 +351,120 @@ export function isStoreOf(url: string, handle: string): boolean {
   return !!u && isStan(u) && handleFromUrl(url) === handle;
 }
 
+// ---- A's name from A's own pages (D48) ----
+// The front door is a goal plus one link: the name is read from the link's page title in code.
+
+/** A's name until one is given or read: one word, so the A-side search never looks it up. */
+export const A_PLACEHOLDER = "You";
+
+/** True for no name and for the "You" placeholder (Text Bridge, the CLI, a nameless run). */
+export const isPlaceholderName = (name?: string) => {
+  const n = normName(name ?? "");
+  return !n || n === "you";
+};
+
+// Title pieces that are the platform or the page, never the person.
+const BRAND_SEGMENT = /^(?:stan|stan store|linktree|linktr\.ee|beacons|beacons\.ai|bio\.link|lnk\.bio|solo\.to|hoo\.be|youtube|instagram|tiktok|twitter|x|threads|twitch|github|substack|medium|home|homepage|welcome|about|about me|blog|portfolio|official site|official website|website|contact|links?)$/i;
+// Words that make a title a brand, a show or a page rather than a person's name.
+const NOT_PERSON = /^(?:co|inc|llc|ltd|studios?|agency|media|shop|store|official|podcast|show|channel|blog|academy|club|coaching|designs?|labs?|group|company|collective|beauty|skin|skincare|fitness|news|tv|radio|magazine|the|and|of|for|photos?|videos?|watch|newest|links?|music|records|productions?|creative|consulting|marketing|digital|online|world|life|daily|kitchen|team|community|newsletter|home|welcome|my|your|our|songs?|albums?|tour|tickets|merch|books?|spotify|instagram|twitter|tiktok|youtube|facebook|website|apparel|official)$/i;
+const NAME_WORD = /^\p{Lu}[\p{L}'’.-]*$/u;
+
+/** Two to four capitalised words, no brand or page words: "Erin Tremont", "Mary-Kate O'Neil". */
+export function looksLikePersonName(s: string, minWords = 2): boolean {
+  const w = s.trim().split(/\s+/).filter(Boolean);
+  if (w.length < minWords || w.length > 4 || s.length > 50) return false;
+  if (!/\p{Ll}/u.test(s)) return false;
+  return w.every(x => NAME_WORD.test(x) && !NOT_PERSON.test(x.replace(/[.'’]+$/, "")));
+}
+
+const PROFILE_HOSTS = new Set([...LINK_IN_BIO_DOMAINS, ...PATTERNS.map(p => p.domain), "youtube.com"]);
+
+/**
+ * A's name from the title of one of A's pages, or undefined. A Stan Store ("Name (@h) | Stan"),
+ * a link-in-bio page ("Name | Linktree"), a profile on a known platform ("Name (@h) • Instagram
+ * photos and videos", "Name - YouTube") give their display name; a personal site counts only when
+ * a word of the name is in its host (erintremont.com), so a business site's title isn't a name.
+ */
+export function nameFromTitle(title: string, url: string): string | undefined {
+  const u = parse(url);
+  if (!u || !title.trim()) return undefined;
+  const host = bareHost(u);
+  const profile = isLinkInBio(url) || (PROFILE_HOSTS.has(host) && !!handleFromUrl(url));
+  if (PROFILE_HOSTS.has(host) && !profile) return undefined;
+  const clean = title
+    .replace(/\(@[^)]*\)/g, " ")
+    .replace(/\bInstagram photos and videos\b/i, "Instagram")
+    .replace(/\bWatch [^|]*TikTok Videos\b/i, " ");
+  const segments = clean.split(/\s+[|•·–—:-]\s+|\s*[|•·]\s*/)
+    .map(x => x.replace(/\s+Official$/i, "").replace(/\s+/g, " ").trim())
+    .filter(x => x && !x.startsWith("@") && !BRAND_SEGMENT.test(x));
+  if (profile) {
+    // Stan's title is the display name; elsewhere the name must share a word with the handle,
+    // so a brand's Linktree ("Morning Brew | Linktree") isn't taken for A's name.
+    const h = (handleFromUrl(url) ?? u.pathname.split("/").filter(Boolean)[0] ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    return segments.map(leadingName).find((x): x is string => !!x
+      && (host === "stan.store" || nameWords(x).some(w => w.length >= 3 && h.includes(w))));
+  }
+  const site = host.replace(/\.[a-z]+$/, "").replace(/[^a-z0-9]/g, "");
+  for (const x of segments) {
+    const run = inHost(x, site);
+    if (run && looksLikePersonName(run)) return run;
+  }
+  return undefined;
+}
+
+// The name words a title piece starts with, before a comma or the first word that isn't a name:
+// "Selena Gomez Songs, Instagram & Twitter Links" is "Selena Gomez".
+function leadingName(piece: string): string | undefined {
+  const words = piece.split(",")[0].trim().split(/\s+/);
+  const n = words.findIndex(w => !NAME_WORD.test(w) || NOT_PERSON.test(w.replace(/[.'’]+$/, "")));
+  const run = words.slice(0, n < 0 ? words.length : n).join(" ");
+  return looksLikePersonName(run) ? run : undefined;
+}
+
+// The longest run of a title's words that are all in the host: "Paul Graham Essays" on
+// paulgraham.com is "Paul Graham", "Welcome to Kay Brooks" on kaybrooks.com is "Kay Brooks".
+function inHost(title: string, site: string): string | undefined {
+  const words = title.split(/\s+/);
+  const ok = words.map(w => {
+    const n = nameWords(w).join("");
+    return n.length >= 2 && site.includes(n);
+  });
+  let best: string[] = [];
+  for (let i = 0; i < words.length; i++) {
+    let j = i;
+    while (j < words.length && ok[j]) j++;
+    if (j - i > best.length) best = words.slice(i, j);
+  }
+  return best.length >= 2 ? best.join(" ") : undefined;
+}
+
+// Stan first (its title is the display name), then link-in-bio pages, platform profiles, own sites.
+const titleRank = (url: string) => {
+  const u = parse(url);
+  const host = u ? bareHost(u) : "";
+  return host === "stan.store" ? 0 : isLinkInBio(url) ? 1 : PROFILE_HOSTS.has(host) ? 2 : 3;
+};
+
+/** A's name from the first of A's pages whose title gives one (nameFromTitle), best kind first. */
+export function nameFromPages(pages: { url: string; title: string }[]): string | undefined {
+  for (const p of [...pages].sort((a, b) => titleRank(a.url) - titleRank(b.url))) {
+    const n = nameFromTitle(p.title, p.url);
+    if (n) return n;
+  }
+  return undefined;
+}
+
+const squashName = (s: string) => s.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
+
+/** The model's name for A, kept only when it is written on one of A's pages (text or title). */
+export function verifiedName(name: string | null | undefined, pages: { title: string; text: string }[]): string | undefined {
+  const n = (name ?? "").replace(/\s+/g, " ").trim();
+  if (!n || isPlaceholderName(n) || n.length > 50 || /[@\d/]|https?:/i.test(n) || n.split(" ").length > 4) return undefined;
+  const key = squashName(n);
+  return pages.some(p => squashName(`${p.title}\n${p.text}`).includes(key)) ? n : undefined;
+}
+
 // ---- A's audience when the model gives none (live round 4) ----
 // D44 promised normalized.audience, but the model left it out with two offers on the page. The
 // fallback says only what the offer titles say: the kinds A sells and the topic words in titles.
