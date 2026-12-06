@@ -12,7 +12,7 @@ export function InputScreen({ onSubmit, initial, mock }: {
 }) {
   return (
     <main className="min-h-dvh">
-      <h1 className="sr-only">Bridge: find your warm intro</h1>
+      <h1 className="sr-only">StanLead: find your warm intro</h1>
       <GoalInput onSubmit={onSubmit} initial={initial} />
       <div className="mini-corner">
         {mock && <span className="mini-mock">Mock data</span>}

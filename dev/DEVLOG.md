@@ -15,6 +15,49 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6, 4:20 AM — Mars + Claude: judge panel on the Kenny run (school places, card proof, isCreator)
+**Did:** three fixes from the judges' read of run r_dbbaeb5f713f and card zcbf-LQGr0, no live calls. A school now matches any checked place of a target's whose quote names it, through a small alias table (Waterloo, UofT, McGill, UBC, Western; D39 follow-up 2), and step 1 keeps A's school from A's own words as a labelled place. The card's proof on a company path now carries the org evidence ("Nikolai works at Shopify (Paul Neuhart's post)") and A's own Devpost places (BorderHacks 2021 win); it was empty. `isCreator` is code's call: a store or content-platform handle plus audience words (D45 follow-up).
+**Numbers:** on the real card inputs proof goes 0 → 3 items. 1054 tests, eval offline 0 blocking failures.
+**Broke / learned:** Lorinda's "Waterloo" is the Working Centre in Waterloo, a city reference, and the run's orbit model never proposed that sentence as a place, so this run still shares nothing until the orbit prompt proposes it. The 3-targets "reads 10+ pages" test is timing-flaky on main too.
+
+---
+
+## Sun Dec 6 — Mars + Claude: why a link was thrown out
+**Did:** every rejection now carries `detail`, a plain-English reason from `explainReject` in `lib/verify.ts` (pure, no model calls, at most ~20 words), filled in by `reject()`. Text Bridge results add "I threw out N links I couldn't prove, e.g. {detail}." when there are rejections. HonestyCounter needs one line from Tim: `r.detail ?? REASON[r.reason]`.
+**Numbers:** run r_dbbaeb5f713f's one rejection, re-explained from the cached transcript page: "the page spells the name 'Paul Nuhort', not Neuhart; we don't guess".
+**Broke / learned:** the rule was right to drop it: a transcript's spelling is a guess, and the edit-distance match is only ever used to explain, never to accept.
+
+---
+
+## Sun Dec 6, 3:30 AM — Mars + Claude: first real recognition test (#2)
+**Did:** a real teammate (Waterloo CS/BBA) ran his own goal, "Get a 20-minute chat with a product manager at Shopify about breaking into PM", with only his GitHub link. Run r_dbbaeb5f713f: 3 Shopify PM targets in 25 s (Cole Ashworth 0.85, Lorinda Chaney 0.75, Paul Neuhart 0.60), 10 people around them, 58 pages read, 7 links verified, 1 rejected.
+**Result:** he recognised people in the orbit. First real evidence that recognition works; issue #2 was never run before tonight.
+**Broke / learned:** the first attempt found nothing because search failed over to a fallback with no key (fixed: f9c8f11). Cole's own post says he's joining Lightspeed Golf, so the step-6 refit should flag him as stale when paths are ranked.
+
+---
+
+## Sun Dec 6 — Mars + Claude: Bridge is now StanLead
+**Did:** renamed the product to StanLead everywhere a user, judge or new developer sees it: metadata and OG images, the wordmark, card titles, the lab and fake phone, Text StanLead, scripts, eval headings, README, current docs and demo material. Kept the role word "bridge" (B on a path, `bridge_token`, the bridge view) and storage/deploy identifiers (`bridge.db`, `x-bridge-team`, the `bridge.profile` localStorage key, `__bridge*` globals). Pitch receipt reworded: the Nikolai post is one Paul shared (original author Ethan Seldner), not his own.
+**Broke / learned:** nothing that holds data was renamed; older entries below still say Bridge.
+
+---
+
+## Sun Dec 6 — Mars + Claude: hooks by goal, Your voice from the card (D38 sixth follow-up)
+**Did:** fixed the judge panel's message findings on the demo run (r_dbbaeb5f713f). Hooks for the opener are ranked by relevance to the goal, then recency, and an opener hook over 24 months old never leads while a newer one exists; a checked quote on D's own LinkedIn post is now a hook (Paul's careers and internships post wasn't one). Your voice opens "Lorinda," and drops the sign-off when the card has none; `voiceStrength: "weak"` on two short samples. Step 7 skips stale targets while a fresh one exists. New lint `ask_to_ask` (with `realAsk`) and `hook_lead`.
+**Numbers:** 8 live strong calls (Lorinda and Paul, Your voice and Generic, one regeneration each). Paul's opener: Flow API bump → his Shopify Foundations post (Oct 2025, from the careers URL), with the real ask. Lorinda: still the 2018 workshop, now told as history, because none of her three hooks is within 24 months and it's the only one that touches the goal.
+**Broke / learned:** the post the judges wanted was in the snapshot only as places and org evidence, never in `snap.hooks`, so ranking alone couldn't reach it. Paul's own post url also carried a quote in someone else's words ("I sat down with Paul Neuhart…"), so a quote that names D is not D's hook. The Results screen only lazily writes paths 4–5, so a stale path in the top 3 stays empty until `app/page.tsx` also requests it.
+
+---
+
+---
+
+## Sun Dec 6 — Mars + Claude: the target's own post naming a teammate (D42 follow-up 2)
+**Did:** an org-ring quote on the target's own page, in their own voice, naming the colleague ("I work with X", "my teammate X") is now also a `worked_with` edge with `authorMatch` (`teammateOnOwnPage`, same `acceptEdge` + D42 author check), so the pair is a direct path. Pages that say "Reshared from" / "Reposted from" get no author match at all (`ownVoice`).
+**Numbers:** offline replay of run r_dbbaeb5f713f (no LLM): You → Nikolai Garnett → Paul Neuhart stays company, link 0.12, score 0.072, old and new. The quote passes D42 by itself (Paul's byline, "how we enable", Nikolai named in it); with Paul's own voice it would be direct, link 0.8, score 0.42.
+**Broke / learned:** the post was Paul's reshare of Ethan Seldner's hiring post ("Reshared from Ethan Seldner:" at the end of the snippet); the "I'm now leading … Work with Nikolai" voice is Ethan's, so turning it into a Paul ↔ Nikolai edge would have been an invented link. The reshare guard is what keeps it org-only.
+
+---
+
 ## Sun Dec 6 — Tim + Claude: halftone theme, answers as an NPC talk scene (D34)
 **Did:** Hard UI pivot. Every question is now asked by a toon guide in a full-screen talk scene ported from Tim's own NPC dialogue: halftone shout words in hopping dots, a boiling speech bubble that types its line, quick replies plus free text, earlier answers as reply bubbles you can click to edit. Covers the input (goal, name, about, links), "Do you know them?" (pick + optional voice/text note), "Know anyone at {org}?" and the Path Card vouch. Back/Next, Enter, Alt+←/→; editing an earlier answer returns you to where you were with later answers kept. The rest of the app (orbit, results, no-path, Path Card, boosters) restyled in paper, cream and ink with halftone shadows, and the guide gives a one-line hint on the orbit and results screens.
 **Numbers:** 435 → 448 tests (dialogue reducer, limits, free-text parsers); offline eval PASS; typecheck and build clean. Drove it in headless Chrome over CDP on a production build at 1440 × 900 and 375 × 812 (mock, stored run, `/c/demo`): vouch POST 200, stored run hydrates. GIF: 57 frames, 1 MB.
@@ -24,7 +67,6 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 **Did:** when B vouches Intro or Mention me on a Path Card, Bridge texts the Text Bridge user whose run owns the card: "{B} just vouched for you ({level}). Send {D} this: {target link}", plus "{B} offered to introduce you; they'll reach out to {D}." for Intro. `textVouch()` in `lib/messaging/conversation.ts` (called at the end of `vouch()`), `vouchText()` in `text.ts`, `handlesForRun()` in `db.ts` (the run, its source and their replays) and an index on `conversations(run_id)`. Once per card per level; web runs, Advice only and Not now send nothing; a failed send is logged and the vouch still succeeds. Spec: 04 § Text Bridge states. Pitch: the 1:55 beat buzzes the presenter's phone when the run came from Text Bridge.
 **Numbers:** 8 new tests in `lib/messaging/vouchText.test.ts` on the sim transport (text run, web run, replay of a text run, conversation on a replay, transport error, duplicates and flips, advice/not now).
 **Broke / learned:** the "once" set is per process; the stored vouch level also blocks a repeat of the same level, so a restart can at most re-text a level after a flip.
-
 ## Sun Dec 6 — Mars + Claude: npm to pnpm
 **Did:** `pnpm import` from package-lock.json (same resolved versions), package-lock.json deleted, `packageManager: pnpm@10.34.9`, `engines.node` now `>=22`. pnpm 10 skips install scripts unless allowed, so `pnpm.onlyBuiltDependencies` lists better-sqlite3 and esbuild (the only two it flagged). No phantom deps, no `.npmrc`. Dockerfile uses `corepack enable` + `pnpm install --frozen-lockfile` and copies corepack's pnpm into the node user's HOME so `as-app pnpm run doctor` works in the Railway shell. Docs and script comments use pnpm commands. `scripts/cli-shared.ts` skips a leading `--`.
 **Numbers:** 1041 tests pass (76 files); `pnpm eval --no-report` 0 blocking failures; `pnpm smoke` PASS locally; image builds and goes healthy with `PORT=8080`.

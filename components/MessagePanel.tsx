@@ -125,6 +125,9 @@ export function MessagePanel({ messages, bName, dName, style, regen, ranking, on
           ))}
         </div>
       </div>
+      {style === "mine" && messages?.voiceStrength === "weak" && (
+        <p className="voice-weak px-6 pt-2 text-[13px] text-muted">Your voice is a rough guess: there were only a few short samples to learn it from.</p>
+      )}
       <div role="tablist" aria-label="Messages" className="mt-3 flex min-w-0 gap-6 overflow-x-auto border-b border-line px-6">
         {tabs.map(t => (
           <button key={t.id} type="button" role="tab" aria-selected={active === t.id} onClick={() => setTab(t.id)}
