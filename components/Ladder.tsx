@@ -19,7 +19,7 @@ export function Ladder({ rung, vouch, variant = "chips" }: {
       <Stepper at={at} />
       {vouch && (
         <p className="mt-3 text-sm text-muted">
-          Vouched: <span className="font-medium text-ink">{vouch.level.charAt(0).toUpperCase() + vouch.level.slice(1).replace("_", " ")}</span>{vouch.hasAudio ? " · with a voice note" : ""}
+          Vouched: <span className="font-medium text-ink">{vouch.level.charAt(0).toUpperCase() + vouch.level.slice(1).replace("_", " ")}</span>{vouch.hasAudio ? ", with a voice note" : ""}
         </p>
       )}
     </div>

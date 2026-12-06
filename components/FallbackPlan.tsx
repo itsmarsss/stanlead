@@ -1,10 +1,11 @@
 "use client";
-// No warm path (06 § Components → FallbackPlan): the plan is the main content (three sourced
-// steps to earn a link, as equal cards), and the other targets are one tap away, as a grid of
-// equal cards below and a link at the top.
+// No warm path (06 § Components → FallbackPlan): the plan is the main content (up to three
+// sourced steps to earn a link, as equal cards: the action and its source, the reason on hover),
+// and the other targets are one tap away below.
 import type { Fallback, Person, Target } from "@/lib/types";
 import { domainOf, firstName, pct } from "@/lib/client/labels";
 import { Avatar } from "./Avatar";
+import { Meta } from "./Meta";
 
 export function FallbackPlan({ fallback, targets, people, ranking, onTryTarget, onBack }: {
   fallback?: Fallback; targets: Target[]; people: Record<string, Person>; ranking: boolean;
@@ -16,11 +17,13 @@ export function FallbackPlan({ fallback, targets, people, ranking, onTryTarget, 
     <section aria-label="Fallback plan" className="flex w-full flex-col gap-12">
       <header className="rise flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="max-w-2xl">
-          <p className="text-[15px] font-medium text-warn">No warm path yet.</p>
           {fallback ? (
             <>
-              <h2 className="mt-2 text-[28px] font-semibold leading-tight">Here&apos;s how to earn one with {d}.</h2>
-              <p className="mt-2 text-[16px] text-muted">Three steps to get on {firstName(d)}&apos;s radar.</p>
+              <p className="text-[15px] font-medium text-warn">No warm path to {firstName(d)} yet</p>
+              <h2 className="mt-2 text-[28px] font-semibold leading-tight">
+                {fallback.steps.length ? "Earn one" : "Nothing sourced to plan from yet"}
+              </h2>
+              {fallback.note && <p className="fallback-note mt-3 text-[16px]">{fallback.note}</p>}
             </>
           ) : ranking ? (
             <div className="mt-3 flex flex-col gap-3" role="status">
@@ -31,18 +34,16 @@ export function FallbackPlan({ fallback, targets, people, ranking, onTryTarget, 
             <h2 className="mt-2 text-[22px] font-semibold leading-tight">Tap people you know, then find your path again.</h2>
           )}
         </div>
-        {others.length > 0 && fallback && <a href="#other-targets" className="btn btn-outline shrink-0 self-start sm:self-auto">Try another target</a>}
       </header>
 
-      {fallback ? (
+      {fallback?.steps.length ? (
         <ol className="grid gap-6 md:grid-cols-3">
           {fallback.steps.map((st, i) => (
-            <li key={i} className="card rise flex flex-col p-6" style={{ animationDelay: `${i * 70}ms` }}>
-              <span className="text-[14px] font-medium text-muted">Step {i + 1}</span>
-              <p className="mt-2 text-[17px] font-semibold leading-snug">{st.action}</p>
-              <p className="mt-2 text-[15px] text-muted"><span className="font-medium text-ink">{st.where}</span> · {st.why}</p>
+            <li key={i} className="card rise flex flex-col p-6" style={{ animationDelay: `${i * 70}ms` }} title={st.why}>
+              <span className="fallback-n" aria-hidden>{i + 1}</span>
+              <p className="mt-3 text-[16px] font-medium leading-snug"><span className="sr-only">Step {i + 1}: </span>{st.action}</p>
               <div className="mt-auto pt-5">
-                <a href={st.url} target="_blank" rel="noopener noreferrer" data-source
+                <a href={st.url} target="_blank" rel="noopener noreferrer" data-source title={st.where}
                   className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-ok-soft px-3 py-1 text-[13px] font-medium text-[#14532D] ring-1 ring-ok/15 hover:ring-ok/50">
                   <span aria-hidden>✓</span>{domainOf(st.url) ?? "source"}
                 </a>
@@ -61,7 +62,6 @@ export function FallbackPlan({ fallback, targets, people, ranking, onTryTarget, 
           <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <h3 id="other-targets-title" className="text-[22px] font-semibold">{others.length ? "Try another target" : "Know more people?"}</h3>
-              <p className="mt-1 text-[15px] text-muted">{others.length ? "You may know someone near them." : "Tap more people near your target."}</p>
             </div>
             {onBack && <button type="button" onClick={onBack} className="btn btn-outline self-start sm:self-auto">Tap more people</button>}
           </div>
@@ -74,7 +74,7 @@ export function FallbackPlan({ fallback, targets, people, ranking, onTryTarget, 
                     <Avatar name={t.person.name} photoUrl={t.person.photoUrl} className="h-14 w-14 rounded-full bg-soft text-[17px] font-semibold text-ink" />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[17px] font-semibold">{t.person.name}</span>
-                      <span className="block truncate text-[14px] text-muted">{[t.person.org, `${pct(t.fit)} match`].filter(Boolean).join(" · ")}</span>
+                      <span className="block truncate text-[14px] text-muted"><Meta parts={[t.person.org, `${pct(t.fit)} match`]} /></span>
                     </span>
                   </button>
                 </li>

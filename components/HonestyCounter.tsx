@@ -41,9 +41,9 @@ export function HonestyCounter({ stats, people, loadRejected }: {
       </p>
       <p className="flex flex-wrap items-center gap-x-2">
         <span aria-hidden><b className="font-semibold tabular-nums text-ink"><Count n={n.pagesRead} /></b> pages read</span>
-        <span aria-hidden>·</span>
+        <span aria-hidden className="hair" />
         <span aria-hidden><b className="font-semibold tabular-nums text-ink"><Count n={n.edgesVerified} /></b> links verified</span>
-        <span aria-hidden>·</span>
+        <span aria-hidden className="hair" />
         <button type="button" onClick={toggle} aria-expanded={open} aria-label={`${n.edgesRejected} rejected`}
           className="inline-flex min-h-6 items-center gap-1 rounded underline decoration-dotted underline-offset-4 transition hover:text-ink">
           <b className="font-semibold tabular-nums text-ink"><Count n={n.edgesRejected} /></b> rejected
@@ -59,7 +59,8 @@ export function HonestyCounter({ stats, people, loadRejected }: {
             {list?.map((r, i) => (
               <li key={i} className="min-w-0">
                 <span className="font-semibold">{r.from === "targets" ? name(r.to) : `${name(r.from)} – ${name(r.to)}`}</span>
-                <span className="text-warn"> · {REASON[r.reason]}</span>
+                <span className="ml-2 text-warn">{REASON[r.reason]}</span>
+                {r.detail && <span className="block text-ink/80">{r.detail}</span>}
                 <span className="block truncate text-muted" title={r.quote}>“{r.quote}”</span>
                 <a href={r.url} target="_blank" rel="noopener noreferrer" className="text-[13px] text-muted underline">{domainOf(r.url) ?? r.url}</a>
               </li>

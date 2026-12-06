@@ -34,7 +34,8 @@ export const RunRequest = z.object({
 }).strict();
 
 export const KnowBody = z.union([
-  z.object({ personId: z.string().min(1), closeness, voiceNote: z.string().max(1000).optional() }).strict(),
+  z.object({ personId: z.string().min(1), closeness,
+    level: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]).optional(), voiceNote: z.string().max(1000).optional() }).strict(),
   z.object({ personId: z.string().min(1), remove: z.literal(true) }).strict(),
   z.object({ personId: z.string().min(1), dismiss: z.literal(true) }).strict(),
 ]);

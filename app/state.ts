@@ -96,6 +96,17 @@ function upsertBy<T>(list: T[], item: T, id: (x: T) => string): T[] {
   return i < 0 ? [...list, item] : list.map((x, j) => j === i ? item : x);
 }
 
+// D49: a name the user gave with the goal is tapped on the server (applyKnow emits no event);
+// the feed says "Tapped {name}: you said you know them", so the chip shows as known here.
+export function markSaidKnown(s: UIState, message: string): UIState {
+  const m = /^Tapped (.+?): you said you know them/.exec(message);
+  if (!m) return s;
+  const name = m[1].trim().toLowerCase();
+  const p = Object.values(s.people).find(x => x.name.trim().toLowerCase() === name);
+  if (!p || s.knows[p.id]) return s;
+  return { ...s, knows: { ...s.knows, [p.id]: { personId: p.id, closeness: 2, at: Date.now() } } };
+}
+
 function toLine(e: Extract<RunEvent, { type: "step.progress" }>): FeedLine {
   return { seq: e.seq, step: e.step, message: e.message, url: e.url, domain: domainOf(e.url),
     kind: /^following lead/i.test(e.message) ? "lead" : "info" };
@@ -247,7 +258,7 @@ export function reducer(s: UIState, a: Action): UIState {
         case "run.started":      return { ...n, runId: e.runId, replay: e.replay, ranking: e.phase === 2 };
         case "spec.ready":       return { ...n, spec: e.spec };
         case "step.started":     return { ...n, steps: { ...n.steps, [e.step]: { status: "running" } } };
-        case "step.progress":    return { ...n, feed: push(n.feed, toLine(e)) };
+        case "step.progress":    return markSaidKnown({ ...n, feed: push(n.feed, toLine(e)) }, e.message);
         case "step.completed":   return { ...n, steps: { ...n.steps, [e.step]: { status: e.partial ? "partial" : "done", ms: e.ms } } };
         case "target.found":     return { ...n, targets: upsertBy(n.targets, e.target, t => t.person.id),
                                           people: { ...n.people, [e.target.person.id]: e.target.person },

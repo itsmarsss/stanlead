@@ -1,14 +1,15 @@
 "use client";
-// Tap a chip → "do you know them?" (06 § Components → KnowPopover): Know well / Know a bit
-// (keys 1 / 2), a hold-to-talk voice note with an editable transcript, the evidence as
-// receipts, Remove, and Dismiss for suggestions. Esc closes; an unsaved note is saved on close.
+// Tap a chip → "do you know them?" (06 § Components → KnowPopover) as one compact modal: who
+// they are, how well you know them on a 0-5 scale from strangers to close friends (keys 0-5;
+// 0 means you don't, and untaps), an optional voice or text note, and the sources. Picking saves at once; the note is saved on Done or on close. Esc closes; Tab stays
+// inside. A bottom sheet on phones.
 import { useEffect, useRef, useState } from "react";
 import type { Edge, Know, Person } from "@/lib/types";
 import { initials } from "@/lib/client/orbit";
-import { firstName } from "@/lib/client/labels";
+import { closenessOfLevel, firstName, LEVEL_LABEL, levelOf, type Level } from "@/lib/client/labels";
 import { SourceChip } from "./SourceChip";
 import { VoiceButton } from "./VoiceButton";
-import { ClosenessDots } from "./OrbitChip";
+import { Meta, Tally } from "./Meta";
 
 export type KnowPopoverProps = {
   person: Person;
@@ -17,47 +18,64 @@ export type KnowPopoverProps = {
   know?: Know;
   suggestion?: { edge?: Edge; dismissed: boolean };   // "we think you know them", with the A-side receipt
   isTarget?: boolean;
-  onKnow: (closeness: 1 | 2 | 3, voiceNote?: string) => void;
+  onKnow: (closeness: 1 | 2 | 3, voiceNote?: string, level?: 1 | 2 | 3 | 4 | 5) => void;
   onRemove: () => void;
   onDismiss: () => void;
   onClose: () => void;
 };
 
-const LEVELS = [
-  { closeness: 3 as const, key: "1", label: "Know well" },
-  { closeness: 2 as const, key: "2", label: "Know a bit" },
-];
+const LEVELS: Level[] = [0, 1, 2, 3, 4, 5];
 
 export function KnowPopover(p: KnowPopoverProps) {
   const { person, know } = p;
+  const first = firstName(person.name);
+  const [chosen, setChosen] = useState<Level | undefined>(know ? levelOf(know) : undefined);
   const [note, setNote] = useState(know?.voiceNote ?? "");
   const [listening, setListening] = useState(false);
   const [voice, setVoice] = useState(true);
+  const [error, setError] = useState("");
   const dialog = useRef<HTMLDivElement>(null);
-  const latest = useRef({ note, know, p });
-  latest.current = { note, know, p };
-  const first = firstName(person.name);
-  const dirty = !!know && note.trim() !== (know.voiceNote ?? "");
+  const latest = useRef({ note, chosen, p });
+  latest.current = { note, chosen, p };
 
+  // Closing saves a changed note for someone you know.
   const close = () => {
-    const { note: n, know: k, p: props } = latest.current;
-    if (k && n.trim() !== (k.voiceNote ?? "")) props.onKnow(k.closeness, n.trim());
+    const { note: n, chosen: c, p: props } = latest.current;
+    const saved = props.know?.voiceNote ?? "";
+    if (c && n.trim() !== saved) props.onKnow(closenessOfLevel(c), n.trim() || undefined, c);
     props.onClose();
+  };
+  const pick = (l: Level) => {
+    setChosen(l);
+    setError("");
+    const props = latest.current.p;
+    // 0: you don't know them. Untap them, or set the suggestion aside.
+    if (l === 0) { if (props.know) props.onRemove(); else if (props.suggestion && !props.suggestion.dismissed) props.onDismiss(); return; }
+    props.onKnow(closenessOfLevel(l), latest.current.note.trim() || undefined, l);
+    requestAnimationFrame(() => dialog.current?.querySelector<HTMLElement>("#voice-note")?.focus());
+  };
+  const pickRef = useRef(pick);
+  pickRef.current = pick;
+  const done = () => {
+    if (!chosen && note.trim()) { setError(`Pick how well you know ${first} first.`); return; }
+    close();
   };
 
   useEffect(() => {
-    dialog.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+    dialog.current?.querySelector<HTMLElement>('[role=radio][aria-checked=true], [role=radio]')?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") { e.preventDefault(); close(); return; }
       const typing = e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement;
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
-      const level = LEVELS.find(l => l.key === e.key);
-      if (level) { e.preventDefault(); latest.current.p.onKnow(level.closeness, latest.current.note.trim() || undefined); }
+      const level = LEVELS.find(l => String(l) === e.key);
+      if (level !== undefined) { e.preventDefault(); pickRef.current(level); }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-    // Bound once; handlers read the latest props through the ref.
-  }, []);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { window.removeEventListener("keydown", onKey); document.body.style.overflow = prev; };
+    // Bound once; handlers read the latest props through refs.
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Keep Tab inside the dialog.
   const trap = (e: React.KeyboardEvent) => {
@@ -70,88 +88,80 @@ export function KnowPopover(p: KnowPopoverProps) {
   };
 
   const suggested = p.suggestion && !p.suggestion.dismissed;
+  const hasSources = p.evidence.length > 0 || !!p.orgEvidence;
+  const sub = [person.headline, person.org].filter(Boolean) as string[];
+  if (!sub.length && person.handles[0]) sub.push(person.handles[0]);
+
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 sm:items-center sm:p-4" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}>
-      <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="know-title" onKeyDown={trap}
-        className="sheet-up flex max-h-[92dvh] w-full max-w-[480px] flex-col gap-5 overflow-y-auto rounded-t-card bg-surface p-6 pb-[max(env(safe-area-inset-bottom),24px)] shadow-lift sm:rounded-card">
-        <span aria-hidden className="mx-auto -mt-2 h-1.5 w-10 rounded-full bg-line sm:hidden" />
-        <header className="flex items-start gap-3">
-          <span aria-hidden className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-xl font-semibold ${know ? "bg-accent text-white" : "bg-soft text-ink"}`}>
-            {initials(person.name)}
-          </span>
+    <div className="modal-scrim" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}>
+      <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="know-title" aria-describedby="know-line" onKeyDown={trap} className="modal">
+        <header className="modal-head">
+          <span aria-hidden className={`modal-avatar ${know || chosen ? "on" : ""}`}>{initials(person.name)}</span>
           <div className="min-w-0 flex-1">
-            <h2 id="know-title" className="truncate text-[22px] font-semibold leading-tight">{person.name}</h2>
-            <p className="truncate text-[15px] text-muted">{[person.headline, person.org].filter(Boolean).join(" · ") || person.handles[0] || ""}</p>
+            <h2 id="know-title" className="truncate text-[18px] font-medium leading-tight">{person.name}</h2>
+            {sub.length > 0 && <p className="truncate text-[14px] text-muted"><Meta parts={sub} /></p>}
           </div>
-          <button type="button" onClick={close} aria-label="Close" className="-mr-1 -mt-1 flex h-10 w-10 items-center justify-center rounded-full text-muted transition hover:bg-soft hover:text-ink">
-            <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 4l8 8M12 4l-8 8" strokeLinecap="round" /></svg>
+          <button type="button" onClick={close} aria-label="Close" aria-keyshortcuts="Escape" className="modal-x">
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
           </button>
         </header>
 
-        {suggested && (
-          <div className="rounded-ctl border border-line p-4 text-[15px]">
-            <p className="font-medium">We think you know {first}.</p>
-            {p.suggestion?.edge && <div className="mt-2"><SourceChip edge={p.suggestion.edge} size="sm" /></div>}
+        <div className="modal-body">
+          {suggested && (
+            <p className="modal-hint">
+              <span>We think you know {first}.</span>
+              {p.suggestion?.edge && <span className="inline-flex flex-wrap items-center gap-2">Why: <SourceChip edge={p.suggestion.edge} size="sm" /></span>}
+            </p>
+          )}
+          <p id="know-line" className="text-[16px]">How well do you know {first}?</p>
+          <div role="radiogroup" aria-label={`How well do you know ${first}?`} className="scale">
+            {LEVELS.map(l => (
+              <button key={l} type="button" role="radio" aria-checked={chosen === l} aria-keyshortcuts={String(l)}
+                aria-label={`${l}: ${LEVEL_LABEL[l]}`} title={LEVEL_LABEL[l]}
+                onClick={() => pick(l)} className={chosen === l ? "on" : chosen !== undefined && l < chosen ? "fill" : ""}>
+                {l}
+              </button>
+            ))}
           </div>
-        )}
+          <p className="scale-ends" aria-hidden>
+            <span>{LEVEL_LABEL[0]}</span>
+            <b>{chosen !== undefined ? LEVEL_LABEL[chosen] : ""}</b>
+            <span>{LEVEL_LABEL[5]}</span>
+          </p>
 
-        <div>
-          <p className="mb-3 text-[16px] font-semibold">Do you know {first}?</p>
-          <div className="grid grid-cols-2 gap-3">
-            {LEVELS.map((l, i) => {
-              const on = know?.closeness === l.closeness;
-              return (
-                <button key={l.key} type="button" aria-pressed={on} data-autofocus={i === 0 ? "" : undefined}
-                  onClick={() => p.onKnow(l.closeness, note.trim() || undefined)}
-                  className={`flex min-h-14 items-center justify-between gap-2 rounded-ctl border px-4 py-3 text-left text-[16px] font-medium transition active:scale-[.98] ${on
-                    ? "border-accent bg-accent text-white" : "border-line bg-surface text-ink hover:border-ink"}`}>
-                  <span className="flex flex-col gap-1">{l.label}<ClosenessDots closeness={l.closeness} light={on} /></span>
-                  <kbd className={`hidden rounded-md px-1.5 font-mono text-xs sm:inline ${on ? "bg-white/20 text-white" : "bg-soft text-muted"}`}>{l.key}</kbd>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div>
-          <label htmlFor="voice-note" className="mb-2 flex items-center justify-between text-[15px] font-semibold">
-            <span>Voice note <span className="font-normal text-muted">(optional)</span></span>
-            {listening && <span className="shimmer text-sm font-semibold text-accent">Listening…</span>}
+          {chosen !== 0 && <>
+          <label htmlFor="voice-note" className="mt-1 flex items-center justify-between text-[14px] text-muted">
+            <span>How you know {first} <span className="opacity-60">Optional</span></span>
+            {listening && <span className="shimmer text-[13px] text-accent-strong">Listening…</span>}
           </label>
-          <div className="flex items-start gap-2">
+          <div className="modal-field">
             <VoiceButton size="sm" label="Hold to record a voice note" onAvailable={setVoice}
-              onInterim={t => { setListening(true); setNote(t); }} onFinal={t => { setListening(false); if (t) setNote(t); }} />
-            <textarea id="voice-note" value={note} onChange={e => setNote(e.target.value)} rows={2}
-              placeholder={voice ? `Hold the mic: how you know ${first}` : `How you know ${first}, last time you talked`}
-              className="field min-h-[64px] flex-1 resize-y text-[15px]" />
+              onInterim={t => { setListening(true); setNote(t); }}
+              onFinal={t => { setListening(false); if (t) setNote(t); }} />
+            <textarea id="voice-note" value={note} onChange={e => { setNote(e.target.value); setError(""); }} rows={1} maxLength={500}
+              onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); done(); } }}
+              placeholder={voice ? `Hold the mic, or type: "we did two collabs"` : `"We did two collabs last year"`} />
           </div>
-          {dirty && (
-            <button type="button" onClick={() => p.onKnow(know!.closeness, note.trim())} className="btn btn-ghost btn-sm mt-1 -ml-3 text-accent-strong">
-              Save note
-            </button>
+          </>}
+          {error && <p role="alert" className="text-[13px] text-[var(--err)]">{error}</p>}
+
+          {hasSources && (
+            <details className="modal-sources">
+              <summary>{p.isTarget ? "Why them" : "Sources"} <Tally n={p.evidence.length + (p.orgEvidence ? 1 : 0)} /></summary>
+              <ul className="mt-3 flex flex-wrap gap-1.5">
+                {p.evidence.map(e => <li key={e.id} className="max-w-full"><SourceChip edge={e} size="sm" /></li>)}
+                {p.orgEvidence && <li className="max-w-full"><SourceChip orgEvidence={p.orgEvidence} org={person.org} size="sm" /></li>}
+              </ul>
+            </details>
           )}
         </div>
 
-        {(p.evidence.length > 0 || p.orgEvidence) && (
-          <div>
-            <p className="mb-2 text-[15px] font-semibold">{p.isTarget ? "Why them" : "Sources"}</p>
-            <ul className="flex flex-wrap gap-1.5">
-              {p.evidence.map(e => <li key={e.id} className="max-w-full"><SourceChip edge={e} size="sm" /></li>)}
-              {p.orgEvidence && <li className="max-w-full"><SourceChip orgEvidence={p.orgEvidence} org={person.org} size="sm" /></li>}
-            </ul>
-          </div>
-        )}
-
-        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
-          <span className="flex gap-1">
-            {know && <button type="button" onClick={() => { p.onRemove(); p.onClose(); }} className="btn btn-ghost btn-sm -ml-3">Remove</button>}
-            {suggested && !know && (
-              <button type="button" onClick={() => { p.onDismiss(); p.onClose(); }} className="btn btn-ghost btn-sm -ml-3">
-                Not someone I know
-              </button>
-            )}
-          </span>
-          <button type="button" onClick={close} className="btn btn-ink">Done</button>
+        <footer className="modal-foot">
+          {know && <button type="button" onClick={() => { p.onRemove(); p.onClose(); }} className="btn btn-ghost btn-sm">Remove</button>}
+          {suggested && !know && (
+            <button type="button" onClick={() => { p.onDismiss(); p.onClose(); }} className="btn btn-ghost btn-sm">Not someone I know</button>
+          )}
+          <button type="button" onClick={done} className="btn btn-primary btn-sm ml-auto">{chosen && note.trim() !== (know?.voiceNote ?? "") ? "Save note" : "Done"}</button>
         </footer>
       </div>
     </div>

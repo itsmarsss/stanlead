@@ -173,7 +173,7 @@ export function freezePayload(snap: RunSnapshot, pathId: string): CardPayload | 
   const n = snap.normalized;
   return {
     a: { name: snap.profile.name, about: n?.aboutA ?? snap.profile.about ?? "", ...(n?.bookingUrl ? { bookingUrl: n.bookingUrl } : {}) },
-    goal: n?.goal.intent || snap.goal,
+    goal: (n?.goal.intent || snap.goal).trim().replace(/[.!?。]+$/, ""),   // the card writes its own full stop
     people, path: p,
     ...(m.forwardable ? { forwardable: m.forwardable } : {}),
     ...(m.forwardableToD ? { forwardableToD: m.forwardableToD } : {}),

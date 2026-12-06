@@ -47,7 +47,7 @@ describe("PathCardView", () => {
     const stan = { ...card, a: { ...card.a, bookingUrl: "https://stan.store/kaybeauty" } };
     expect(render(stan)).toContain("Book on Kay&#x27;s Stan page");
     const html = render({ ...stan, rung: "accepted", acceptedAt: 1 });
-    expect(html).toContain("Opened ✓ · Open Kay&#x27;s page again");
+    expect(html).toContain("Opened ✓, open Kay&#x27;s page again");
     expect(html).not.toContain("Booked");
   });
 

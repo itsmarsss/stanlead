@@ -1,0 +1,88 @@
+// The orbit screen's two views of one graph (06 § Orbit view). Pure: no DOM, no React.
+// - peopleRows: everyone found around any target, once each, for the "who's around them" list.
+// - pathGraph: only you, the people you said you know, and the targets each one reaches.
+import type { Edge, Know, Near, Path, Ring, Target } from "../types";
+import { edgesBetween } from "./labels";
+
+export type PersonRow = {
+  id: string;
+  ring: Ring;            // the closest ring they're on for any target: linked beats org
+  dIds: string[];        // the targets they're near, in target order
+  suggested: boolean;    // "we think you know them", not dismissed
+  known: boolean;
+};
+
+type Sug = Record<string, { dId: string; edgeId: string }[]>;
+
+// Suggested first (the likeliest taps), then linked, then org; within each, people near more
+// targets first, then the order they were found.
+export function peopleRows(
+  targets: Target[], near: Record<string, Near[]>, suggested: Sug,
+  dismissed: Record<string, true>, knows: Record<string, Know>, onlyD?: string,
+): PersonRow[] {
+  const targetIds = new Set(targets.map(t => t.person.id));
+  const rows = new Map<string, PersonRow & { seen: number }>();
+  let seen = 0;
+  const add = (id: string, dId: string, ring: Ring) => {
+    if (targetIds.has(id)) return;
+    const r = rows.get(id) ?? { id, ring, dIds: [], suggested: false, known: false, seen: seen++ };
+    if (ring === "linked") r.ring = "linked";
+    if (!r.dIds.includes(dId)) r.dIds.push(dId);
+    rows.set(id, r);
+  };
+  for (const t of targets) for (const n of near[t.person.id] ?? []) add(n.personId, t.person.id, n.ring);
+  for (const [id, list] of Object.entries(suggested))
+    for (const sg of list) if (targetIds.has(sg.dId)) add(id, sg.dId, "linked");
+  const order = targets.map(t => t.person.id);
+  const out = [...rows.values()].map(r => ({
+    ...r, dIds: [...r.dIds].sort((a, b) => order.indexOf(a) - order.indexOf(b)),
+    suggested: !!suggested[r.id]?.length && !dismissed[r.id], known: !!knows[r.id],
+  }));
+  const rank = (r: PersonRow) => (r.suggested ? 0 : r.ring === "linked" ? 1 : 2);
+  return out
+    .filter(r => !onlyD || r.dIds.includes(onlyD))
+    .sort((a, b) => rank(a) - rank(b) || b.dIds.length - a.dIds.length || a.seen - b.seen)
+    .map(({ seen: _s, ...r }) => r);
+}
+
+export type GraphNode = { id: string; dIds: string[] };
+export type PathGraph = {
+  known: GraphNode[];        // tapped people (not targets), each with the targets they reach
+  direct: string[];          // targets you said you know yourself
+  reached: string[];         // targets with at least one way in, in target order
+};
+
+// A tapped person reaches a target when they're in its orbit or a verified edge joins them.
+// Paths only go through people you tapped (rule 2), so nothing else is drawn.
+export function pathGraph(
+  targets: Target[], near: Record<string, Near[]>, edges: Record<string, Edge>, knows: Record<string, Know>,
+): PathGraph {
+  const order = targets.map(t => t.person.id);
+  const targetIds = new Set(order);
+  const known = Object.keys(knows).filter(id => !targetIds.has(id)).map(id => ({
+    id,
+    dIds: order.filter(d => (near[d] ?? []).some(n => n.personId === id) || edgesBetween(edges, id, d).length > 0),
+  }));
+  const direct = order.filter(d => knows[d]);
+  const reached = order.filter(d => direct.includes(d) || known.some(k => k.dIds.includes(d)));
+  return { known, direct, reached };
+}
+
+// ---- Results: which paths to show ----
+// The first person a path goes through: B, or the target itself on a direct path.
+const viaOf = (p: Path) => (p.kind === "known" ? p.nodes.at(-1)! : p.nodes[1]);
+
+/**
+ * The best 3, plus the best path through anyone you tapped who isn't in them, so a person you
+ * named is always answered for. The server ranks them (best first, tapped extras after the top).
+ */
+export function shownPaths(paths: Path[], top = 3): Path[] {
+  const out = paths.slice(0, top);
+  const have = new Set(out.map(viaOf));
+  for (const p of paths.slice(top)) {
+    if (have.has(viaOf(p))) continue;
+    have.add(viaOf(p));
+    out.push(p);
+  }
+  return out;
+}

@@ -9,7 +9,7 @@ import { makeTestCtx } from "../testing/ctx";
 import type { RunEvent } from "../events";
 import type { RunSnapshot } from "../types";
 import { notes } from "./5-notes";
-import { rank, templateWhy, whyInput } from "./6-rank";
+import { rank, templateWhy, whyInput, withEveryTap } from "./6-rank";
 
 const fixture = () => {
   const { _comment, ...snap } = JSON.parse(readFileSync("eval/fixtures/rank-snapshot.json", "utf8")) as RunSnapshot & { _comment: string };
@@ -281,5 +281,14 @@ describe("refit: targets re-checked against their own latest posts (D47)", () =>
     const net = fakeNet({ llm: reply });
     await runPhase2Steps(fixture());
     expect(net.llm.some(x => x.prompt.startsWith("Re-check targets"))).toBe(false);
+  });
+});
+
+describe("withEveryTap", () => {
+  const p = (id: string, nodes: string[], score: number) => ({ id, nodes, score, kind: "intro" }) as unknown as import("../types").Path;
+  it("keeps the best path through each tapped person who missed the top, best first", () => {
+    const top = [p("p1", ["a", "jordan", "maya"], .6)];
+    const rated = [...top, p("p2", ["a", "jordan", "dev"], .5), p("p3", ["a", "nina", "dev"], .2), p("p4", ["a", "nina", "maya"], .3)];
+    expect(withEveryTap(top, rated).map(x => x.id)).toEqual(["p1", "p4"]);
   });
 });

@@ -1,17 +1,20 @@
 "use client";
-// The Results screen (06 § Screens → Results, #20): the ranked paths on the left (5/12), the
-// messages and the Path Card in a sticky panel on the right (7/12). With no paths, the
+// The Results screen (06 § Screens → Results, #20): one calm column. The ranked paths, then
+// what to say for the chosen one (open) and its Path Card (folded). With no paths, the
 // earn-a-link plan.
 import type { MessageField, UIState } from "@/app/state";
 import { msgKey } from "@/app/state";
+import { shownPaths } from "@/lib/client/people-list";
 import { firstName } from "@/lib/client/labels";
 import { PathItem } from "../PathItem";
 import { MessagePanel } from "../MessagePanel";
 import type { RegenStatus } from "../MessagePanel";
 import { CardPanel } from "../CardPanel";
 import { FallbackPlan } from "../FallbackPlan";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { TopBar } from "../Brand";
+import { OutreachSteps } from "../OutreachSteps";
+import { MiniBackdrop } from "../MiniBackdrop";
 import { useStaggerIn } from "../motion";
 
 export type ResultsHandlers = {
@@ -20,6 +23,7 @@ export type ResultsHandlers = {
   onEdit: (pathId: string, field: MessageField, value: string) => void;
   onBack: () => void;
   onNewGoal: () => void;
+  onChangeGoal?: (goal: string) => void;          // the top bar's goal field: search again for an edited goal
   onRegenerate: (pathId: string, tone: "casual" | "formal") => void;
   onCreateCard: (pathId: string) => Promise<void>;
   onTryTarget: (dId: string) => void;
@@ -30,7 +34,12 @@ export function ResultsScreen({ s, h, regen, cardError }: {
   regen: Record<string, RegenStatus>;            // by message key
   cardError?: string;
 }) {
-  const path = s.paths.find(p => p.id === s.selectedPathId) ?? s.paths[0];
+  const paths = shownPaths(s.paths);
+  // Nothing is open until you pick a path; then its outreach (steps, messages, Path Card) opens
+  // inside it. Picking it again closes it.
+  const [opened, setOpened] = useState<string | undefined>();
+  const path = paths.find(p => p.id === opened);
+  const pick = (id: string) => { setOpened(o => (o === id ? undefined : id)); h.onSelect(id); };
   const key = path ? msgKey(path.id, s.style) : "";
   const msgs = path ? s.messages[key] : undefined;
   const b = path && path.kind !== "known" ? s.people[path.nodes[1]] : undefined;
@@ -38,46 +47,46 @@ export function ResultsScreen({ s, h, regen, cardError }: {
   const bName = b ? firstName(b.name) : undefined;
   const dName = firstName(d?.name);
   const list = useRef<HTMLOListElement>(null);
-  useStaggerIn(list, ":scope > li", [s.paths.length], { opacity: 0, y: 16 });
+  useStaggerIn(list, ":scope > li", [paths.length], { opacity: 0, y: 16 });
+  const best = Math.min(paths.length, 3);
 
   return (
-    <div className="min-h-dvh pb-16">
+    <div className="run min-h-dvh pb-16">
+      <MiniBackdrop />
       <h1 className="sr-only">Your intro paths</h1>
-      <TopBar goal={s.goal} onHome={h.onNewGoal}>
+      <TopBar goal={s.goal} onHome={h.onNewGoal} onGoal={h.onChangeGoal}>
         <button type="button" onClick={h.onBack} className="btn btn-outline btn-sm">Tap more people</button>
-        <button type="button" onClick={h.onNewGoal} className="btn btn-ghost btn-sm max-sm:hidden">New goal</button>
       </TopBar>
 
-      {!path ? (
+      {!paths.length ? (
         <main className="page pt-8 sm:pt-12">
           <FallbackPlan fallback={s.fallback} targets={s.targets} people={s.people} ranking={s.ranking} onTryTarget={h.onTryTarget} onBack={h.onBack} />
         </main>
       ) : (
-        <main className="page pt-6 lg:pt-8">
+        <main className="run-col pt-8 lg:pt-12">
           <div className="mb-6">
-            <h2 className="text-[22px] font-semibold leading-tight">
-              Your best {s.paths.length === 1 ? "path" : `${s.paths.length} paths`}
-            </h2>
-            <p className="mt-1 text-[15px] text-muted">via people you know</p>
+            <h2 className="run-h1">Your best {best === 1 ? "path" : `${best} paths`}</h2>
+            <p className="mt-2 text-[16px] text-muted">Pick one to see your messages and Path Card.</p>
           </div>
-          <div className="grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start">
           <section aria-label="Paths" className="min-w-0">
-            <ol ref={list} className="flex flex-col gap-4">
-              {s.paths.map((p, i) => (
-                <li key={p.id} className="flex">
-                  <PathItem path={p} people={s.people} knows={s.knows} rank={i + 1} selected={p.id === path.id} onSelect={() => h.onSelect(p.id)} />
+            <ol ref={list} className="flex flex-col gap-3">
+              {paths.map((p, i) => (
+                <li key={p.id} className={`path-li flex flex-col ${p.id === opened ? "open" : ""}`}>
+                  {i === 3 && <p className="mb-2 mt-3 text-[14px] font-medium text-muted">Through others you tapped</p>}
+                  <PathItem path={p} people={s.people} knows={s.knows} rank={i + 1} selected={p.id === opened} onSelect={() => pick(p.id)} />
+                  {path && p.id === path.id && (
+                    <div className="path-open">
+                      <OutreachSteps bName={bName} dName={dName} cardMade={!!s.cards[path.id]} />
+                      <MessagePanel key={path.id} messages={msgs} bName={bName} dName={dName} style={s.style} regen={regen[key]} ranking={s.ranking} mock={s.mock}
+                        onStyle={h.onStyle} onRegenerate={tone => h.onRegenerate(path.id, tone)} onEdit={(f, v) => h.onEdit(path.id, f, v)} />
+                      <CardPanel key={`card-${path.id}`} card={s.cards[path.id]} sendTo={bName ?? dName} target={bName ? dName : undefined} statusError={cardError}
+                        onCreate={() => h.onCreateCard(path.id)} />
+                    </div>
+                  )}
                 </li>
               ))}
             </ol>
           </section>
-
-          <div className="flex min-w-0 flex-col gap-6 lg:sticky lg:top-[104px]">
-            <MessagePanel key={path.id} messages={msgs} bName={bName} dName={dName} style={s.style} regen={regen[key]} ranking={s.ranking}
-              onStyle={h.onStyle} onRegenerate={tone => h.onRegenerate(path.id, tone)} onEdit={(f, v) => h.onEdit(path.id, f, v)} />
-            <CardPanel key={`card-${path.id}`} card={s.cards[path.id]} sendTo={bName ?? dName} statusError={cardError}
-              onCreate={() => h.onCreateCard(path.id)} />
-          </div>
-          </div>
         </main>
       )}
     </div>

@@ -101,7 +101,7 @@ export function orbitGeometry(width: number, height: number): Geometry {
   const cy = height / 2;
   const rx2 = Math.max(160, Math.min(370, width / 2 - CHIP.w / 2 - 8));
   const ry2 = Math.max(120, Math.min(330, height / 2 - CHIP.h / 2 - 8));
-  const centre: Box = { x: cx, y: cy, w: 220, h: 216 };
+  const centre: Box = { x: cx, y: cy, w: 220, h: 232 };   // the target card, centred on (cx, cy): photo, name, role, match and button
   // Ring 1 must clear the centre node at its sides and top.
   const rx = { linked: Math.round(Math.max(rx2 * 0.64, centre.w / 2 + CHIP.w / 2 + GAP)), org: Math.round(rx2) };
   const ry = { linked: Math.round(Math.max(ry2 * 0.64, centre.h / 2 + CHIP.h / 2 + GAP)), org: Math.round(ry2) };
