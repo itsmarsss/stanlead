@@ -253,7 +253,109 @@ const sfx = listAudio(path.join(AUDIO, "sfx")).map((f) => {
   return { file: rel(abs), name: f, duration: probe(abs)?.duration ?? null };
 });
 
-const result = { generatedAt: new Date().toISOString(), clips, vo, music, sfx };
+// ---------- v2 (StanLead film): audio/v2, footage/v2 ----------
+const V2A = path.join(AUDIO, "v2");
+const V2F = path.join(FOOTAGE, "v2");
+function v2scan() {
+  const out = { vo: {}, vouch: null, music: [], cues: [], sfx: [], footage: {} };
+  // VO: B02.wav … B11.wav (+ timing.json, same normalisation as v1)
+  const voDir = path.join(V2A, "vo");
+  const t2 = byShotV2(readJson(path.join(voDir, "timing.json")));
+  if (fs.existsSync(voDir)) {
+    for (const f of fs.readdirSync(voDir)) {
+      const m = /^(B\d{2})\.(wav|mp3|m4a)$/i.exec(f);
+      if (!m) continue;
+      const id = m[1].toUpperCase(), abs = path.join(voDir, f);
+      if (out.vo[id] && /\.mp3$/i.test(f)) continue; // prefer wav
+      const t = t2[id] ?? {};
+      out.vo[id] = {
+        file: rel(abs), duration: probe(abs)?.duration ?? num(t.duration) ?? null,
+        in: num(t.in, t.speech_start) ?? null, out: num(t.out, t.speech_end) ?? null,
+        // the audio agent's placement on the music edit ("1:15.6" → 75.6 s)
+        scriptIn: (() => { const m = /^(\d+):(\d+(?:\.\d+)?)$/.exec(String(t.script_in ?? t.film_in ?? "")); return m ? Number(m[1]) * 60 + Number(m[2]) : num(t.film_in) ?? null; })(),
+        text: t.text ?? null, words: normWords(t),
+        sentences: Array.isArray(t.sentences) ? t.sentences.map((x) => ({ text: String(x.text ?? ""), start: num(x.start), end: num(x.end) })).filter((x) => x.start != null) : [],
+      };
+    }
+    // the example vouch voice (scratch TTS), if the audio agent makes one
+    for (const f of fs.readdirSync(voDir)) {
+      if (/^vouch.*\.(wav|mp3)$/i.test(f)) {
+        const abs = path.join(voDir, f);
+        const vt = readJson(path.join(voDir, f.replace(/\.(wav|mp3)$/i, "") + "-timing.json")) ?? readJson(path.join(voDir, "vouch-timing.json"));
+        out.vouch = { file: rel(abs), duration: probe(abs)?.duration ?? null, words: normWords(vt ?? {}), text: vt?.text ?? null };
+        break;
+      }
+    }
+  }
+  // the example vouch voice may sit at audio/v2/vouch-example.wav (+ vouch-timing.json)
+  if (!out.vouch) {
+    for (const f of fs.existsSync(V2A) ? fs.readdirSync(V2A) : []) {
+      if (!/^vouch.*\.(wav|mp3)$/i.test(f)) continue;
+      const abs = path.join(V2A, f);
+      const vt = readJson(path.join(V2A, "vouch-timing.json"));
+      const shot = vt?.shots?.[0] ?? vt ?? {};
+      out.vouch = { file: rel(abs), duration: probe(abs)?.duration ?? null, words: normWords(shot), text: shot.text ?? null };
+      break;
+    }
+  }
+  // Music: top-level files in audio/v2/music (work/ and source/ are the audio agent's scratch)
+  const mDir = path.join(V2A, "music");
+  if (fs.existsSync(mDir)) {
+    for (const f of fs.readdirSync(mDir).sort()) {
+      if (!AUDIO_EXT.test(f)) continue;
+      const abs = path.join(mDir, f);
+      out.music.push({ file: rel(abs), name: f, duration: probe(abs)?.duration ?? null, lufs: loudness(abs) });
+    }
+    const cues = readJson(path.join(mDir, "cues.json"));
+    out.cues = normCues(cues);
+    out.cuesRaw = cues ?? null;
+  }
+  // SFX: index.json (file, duration, sync, suggested_gain_db, description)
+  const sIdx = readJson(path.join(V2A, "sfx", "index.json"));
+  if (Array.isArray(sIdx)) {
+    out.sfx = sIdx.filter((x) => x?.file && fs.existsSync(path.join(V2A, "sfx", x.file)))
+      .map((x) => ({ file: rel(path.join(V2A, "sfx", x.file)), name: x.file, duration: num(x.duration) ?? null, sync: num(x.sync) ?? 0, gainDb: num(x.suggested_gain_db, x.gain_db) ?? -12, description: x.description ?? "" }));
+  }
+  // Proof inserts: footage/v2/manifest.json (P1…P5, raw + -masked variants)
+  const fm = readJson(path.join(V2F, "manifest.json"));
+  const shots = fm ? (Array.isArray(fm) ? fm : fm.shots ?? fm.inserts ?? fm.clips ?? fm) : {};
+  const entries = Array.isArray(shots) ? shots.map((x) => [x.id ?? x.name, x]) : Object.entries(shots);
+  for (const [id, x] of entries) {
+    if (!id || !x || typeof x !== "object") continue;
+    const pick = (name) => { if (!name) return null; const abs = path.isAbsolute(name) ? name : path.join(V2F, String(name).replace(/^(video\/)?footage\/v2\//, "")); return fs.existsSync(abs) ? abs : null; };
+    const masked = pick(x.masked ?? x.fileMasked ?? x.file_masked) ?? (x.file ? pick(String(x.file).replace(/(\.\w+)$/, "-masked$1")) : null);
+    const raw = pick(x.file ?? x.src ?? x.raw);
+    const abs = masked ?? raw;
+    if (!abs) continue;
+    const info = probe(abs);
+    out.footage[id] = {
+      file: rel(abs), masked: !!masked, duration: info?.duration ?? num(x.duration) ?? null, width: info?.width ?? null, height: info?.height ?? null,
+      in: num(x.in, x.trimIn, x.start) ?? null, out: num(x.out, x.trimOut, x.end) ?? null,
+      label: x.label ?? x.caption ?? null, beat: x.beat ?? null, live: !!(x.live ?? /live/i.test(String(x.label ?? x.source ?? ""))),
+      moments: normMoments(x, info), note: x.description ?? x.note ?? null,
+    };
+  }
+  return out;
+}
+function byShotV2(json) {
+  if (!json) return {};
+  let src = Array.isArray(json) ? json : json.shots ?? json.lines ?? json.beats ?? json;
+  const o = {};
+  if (Array.isArray(src)) { for (const it of src) { const id = String(it?.id ?? "").toUpperCase(); if (/^B\d{2}$/.test(id)) o[id] = it; } }
+  else for (const [k, v] of Object.entries(src)) if (/^B\d{2}$/i.test(k) && v && typeof v === "object") o[k.toUpperCase()] = v;
+  return o;
+}
+function normCues(j) {
+  if (!j) return [];
+  let list = Array.isArray(j) ? j : j.cues ?? j.markers ?? j.beats ?? j.hits ?? null;
+  if (!list && typeof j === "object") list = Object.entries(j).filter(([, v]) => typeof v === "number" || (v && typeof v === "object")).map(([k, v]) => (typeof v === "number" ? { label: k, t: v } : { label: k, ...v }));
+  if (!Array.isArray(list)) return [];
+  return list.map((c) => (typeof c === "number" ? { t: c, label: "" } : { t: num(c.t, c.time, c.at, c.sec, c.seconds, c.start), label: String(c.label ?? c.name ?? c.beat ?? c.id ?? c.kind ?? ""), kind: c.kind ?? c.type ?? null }))
+    .filter((c) => c.t != null).sort((a, b) => a.t - b.t);
+}
+const v2 = v2scan();
+
+const result = { generatedAt: new Date().toISOString(), clips, vo, music, sfx, v2 };
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 const prev = fs.existsSync(OUT) ? fs.readFileSync(OUT, "utf8") : "";
 const next = JSON.stringify(result, null, 1) + "\n";
@@ -262,4 +364,5 @@ const strip = (s) => s.replace(/"generatedAt":[^\n]*\n/, "");
 if (strip(prev) !== strip(next)) fs.writeFileSync(OUT, next);
 
 const have = (o) => Object.entries(o).filter(([, v]) => v.file).map(([k]) => k).join(" ") || "none";
+console.log(`[scan v2] vo: ${Object.keys(v2.vo).join(" ") || "none"} | vouch: ${v2.vouch ? "yes" : "no"} | music: ${v2.music.length} | cues: ${v2.cues.length} | sfx: ${v2.sfx.length} | inserts: ${Object.keys(v2.footage).join(" ") || "none"}`);
 console.log(`[scan] footage: ${have(clips)} | vo: ${have(vo)} | timing: ${Object.values(vo).filter((v) => v.words.length).length} shots | music: ${music.length} | sfx: ${sfx.length}`);

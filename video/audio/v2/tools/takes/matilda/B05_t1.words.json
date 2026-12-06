@@ -1,0 +1,38 @@
+{
+ "model": "elevenlabs/eleven-v4",
+ "voice": "matilda",
+ "speed": 1.0,
+ "text": "If someone's moved on, it notices.",
+ "words": [
+  {
+   "text": "If",
+   "start": 0,
+   "end": 0.24
+  },
+  {
+   "text": "someone's",
+   "start": 0.32,
+   "end": 0.72
+  },
+  {
+   "text": "moved",
+   "start": 0.8,
+   "end": 1.04
+  },
+  {
+   "text": "on,",
+   "start": 1.12,
+   "end": 1.76
+  },
+  {
+   "text": "it",
+   "start": 1.84,
+   "end": 2
+  },
+  {
+   "text": "notices.",
+   "start": 2.08,
+   "end": 3.04
+  }
+ ]
+}

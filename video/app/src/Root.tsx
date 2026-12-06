@@ -3,6 +3,9 @@ import { Composition, Folder } from "remotion";
 import { Cut, cutFrames } from "./compositions/Cut";
 import { Thumbnail } from "./compositions/Thumbnail";
 import { CUTS, FPS } from "./timeline";
+import { GraphCompositions } from "./v2/graph/register";
+import { V2UIPreviews } from "./v2/ui/Previews";
+import { V2Cuts } from "./v2/edit/register";
 
 const CutHero = () => <Cut cutId="Hero" />;
 const CutBIP60 = () => <Cut cutId="BIP60" />;
@@ -18,5 +21,8 @@ export const Root: React.FC = () => (
       <Composition id="Teaser15" component={CutTeaser} durationInFrames={cutFrames("Teaser15")} fps={FPS} width={CUTS.Teaser15.width} height={CUTS.Teaser15.height} />
     </Folder>
     <Composition id="Thumbnail" component={Thumbnail} durationInFrames={1} fps={FPS} width={1280} height={720} />
+    <GraphCompositions />
+    <V2UIPreviews />
+    <V2Cuts />
   </>
 );
