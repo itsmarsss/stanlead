@@ -28,7 +28,7 @@ import { whyPrompt } from "./why";
 import { cleanTies } from "../steps/2-spec";
 import { DEFAULT_TIES } from "../steps/ties";
 
-describe("goal-agnostic research (D33)", () => {
+describe("goal-agnostic research (D34)", () => {
   it("keeps the spec's own ties, else the generic default", () => {
     expect(cleanTies(['"case study" OR client', ' "case study" OR client ', "x".repeat(90)])).toEqual(['"case study" OR client']);
     expect(cleanTies(undefined)).toEqual(DEFAULT_TIES);
@@ -47,12 +47,28 @@ describe("goal-agnostic research (D33)", () => {
 import { headlineOrgs } from "../steps/extract";
 import { waveQueries } from "../steps/4-orbit";
 
-describe("a founder's own company from the headline (D33)", () => {
+describe("a founder's own company from the headline (D34)", () => {
   it("reads the companies a headline names", () => {
     expect(headlineOrgs("Founder of Harborview Web Design")).toEqual(["Harborview Web Design"]);
+    expect(headlineOrgs("Partner at Acme & Co")).toEqual(["Acme & Co"]);
     expect(headlineOrgs("Partner at Acme & Co, advisor at Northwind")).toEqual(["Acme & Co", "Northwind"]);
     expect(headlineOrgs("Creative Director")).toEqual([]);
     expect(headlineOrgs(undefined)).toEqual([]);
+  });
+  it("never reads a job title as an org (only the employer part counts)", () => {
+    expect(headlineOrgs("Head of Partnerships at Glow Recipe")).toEqual(["Glow Recipe"]);
+    expect(headlineOrgs("Head of Growth @ Stripe")).toEqual(["Stripe"]);
+    expect(headlineOrgs("Chief of Staff at Notion")).toEqual(["Notion"]);
+    expect(headlineOrgs("Director of Brand Marketing")).toEqual([]);
+    expect(headlineOrgs("Co-founder of Acme at Northwind")).toEqual(["Northwind"]);
+    expect(headlineOrgs("CEO of Bloom | advisor @Stripe")).toEqual(["Bloom", "Stripe"]);
+  });
+  it("never runs a query without the org when the target has one", () => {
+    for (const headline of ["Head of Partnerships at Glow Recipe", "Head of Growth @ Stripe", "Director of Brand Marketing", "Chief of Staff at Notion"]) {
+      const qs = waveQueries({ name: "Maya Lee", org: "Glow Recipe", headline });
+      expect(qs.every(q => q.includes('"Glow Recipe"') || /^"Maya Lee" "(Stripe|Notion)"$/.test(q))).toBe(true);
+      expect(qs.join(" ")).not.toMatch(/"(Partnerships|Growth|Staff|Brand Marketing)"/);
+    }
   });
   it("adds a query for it when it isn't the org", () => {
     const q = waveQueries({ name: "Austin Miedler", org: "Logos", headline: "Founder of Harborview Web Design" });

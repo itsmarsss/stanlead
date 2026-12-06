@@ -20,7 +20,7 @@ import type { StepCtx } from "./types";
 export const MAX_ORG_PER_PAGE = 12;
 const NEAR = 600;
 // Roles worth keeping when a team page lists more people than the org-ring cap.
-// People who can decide or deliver, whatever the goal; the spec's own roles rank first (D33).
+// People who can decide or deliver, whatever the goal; the spec's own roles rank first (D34).
 const DECIDER = /\b(founder|owner|ceo|chief|head|director|vp|president|partner|principal|lead|manager)\b/i;
 
 export type Focal = { id: string; name: string; headline?: string; org?: string; aliases: string[]; handles: string[] };
@@ -108,14 +108,28 @@ export function linkedInColleague(title: string, url: string, snippet: string, o
 }
 
 /**
- * Organisations a headline names ("Founder of Harborview Web Design", "Partner at Acme & Co").
- * A founder's LinkedIn often lists another employer as the org (live, Dec 6: org "Logos",
- * headline "Founder of Harborview Web Design"), so a page naming either is about them.
+ * Organisations a headline names as the person's employer ("Founder of Harborview Web Design",
+ * "Partner at Acme & Co", "Head of Growth @ Stripe"). A founder's LinkedIn often lists another
+ * employer as the org (live, Dec 6: org "Logos", headline "Founder of Harborview Web Design"),
+ * so a page naming either is about them. Only the employer part counts: in each headline part
+ * (split on | , · ; / and " - "), the last "at X" / "@ X", and "of X" only after a founder,
+ * owner, CEO, president or partner. Job-title words ("Head of Partnerships at …", "Director
+ * of Brand Marketing") are never orgs: they would find namesakes (D30).
  */
+const ORG = String.raw`([A-Z0-9][\w&'.-]*(?:\s+(?:&\s+)?[A-Z0-9][\w&'.-]*){0,4})`;
+const AT_ORG = new RegExp(String.raw`(?:\bat\s+|@\s*)${ORG}`, "g");
+// Case-sensitive on purpose (org words start with a capital), so the role words spell both cases.
+const OF_ORG = new RegExp(String.raw`\b(?:[Cc]o-?[Ff]ounder|[Ff]ounder|[Oo]wner|CEO|[Cc]eo|[Pp]resident|[Pp]artner)\s+of\s+${ORG}`, "g");
+const THEN_AT = /^\s*(?:at\b|@)/;
+
 export function headlineOrgs(headline?: string): string[] {
   if (!headline) return [];
   const out: string[] = [];
-  for (const m of headline.matchAll(/\b(?:of|at|@)\s+([A-Z0-9][\w&'.-]*(?:\s+(?:&\s+)?[A-Z0-9][\w&'.-]*){0,4})/g)) out.push(m[1].trim());
+  for (const part of headline.split(/\s*(?:[|,·•;/]|\s[-–—]\s)\s*/)) {
+    const ofs = [...part.matchAll(OF_ORG)].filter(m => !THEN_AT.test(part.slice(m.index! + m[0].length)));
+    const at = [...part.matchAll(AT_ORG)].at(-1);
+    for (const m of [...ofs, ...(at ? [at] : [])]) out.push(m[1].trim());
+  }
   return [...new Set(out)];
 }
 
