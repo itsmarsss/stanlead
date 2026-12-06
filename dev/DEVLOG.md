@@ -15,6 +15,205 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Claude: one palette from #594DE5 (D63) 📸
+**Did:** collapsed four stacked palettes in `globals.css` into the one in `dev/brand/palette.md`; tokens replace every hex in app/ and components/ (except the mark, the unused `talk/Npc.tsx` illustration and dev/lab's Tailwind greys); outlines calmed to 1px/1.5px `--line` with soft shadows; dark mode now follows the system when nothing is saved.
+**Numbers:** `scripts/contrast.ts`: 46 text/UI pairs, all AA in both themes after three lightness fixes (dark accent 4.41 → 4.58:1 with white, dark accent-strong 3.24 → 5.55:1, light err on bg 4.48 → 4.78:1).
+**Broke / learned:** a saved "light" from the old `bridge.theme` key pinned light for dark-mode users; the key is now `stanlead.theme`.
+
+---
+
+## Sun Dec 6 — Claude: phone login (D65) 📸
+**Did:** `/login` texts a 6-digit code (hashed, 10 min, 5 tries, per-phone and per-IP limits) and sets an HttpOnly session; the phone's key is Text StanLead's, so texting and the web are one network. Every owner-taking route prefers the session (`ownerFrom`); signed out, claims still work for the demo, but a verified phone can't be typed in. "Link your link too" merges the old `web:` network into the phone. Partly addresses #118/#119.
+**Next:** founder: test with a real number once Pingram SMS merges.
+
+---
+
+## Sun Dec 6 — Mars + Claude: real SMS through Pingram (D64) 📸
+**Did:** `MESSAGING=pingram`: text StanLead from any phone. Signed webhook at `/api/sms/pingram` into the same conversation engine as iMessage; the number is the login (aliases resolve, so a phone linked on the web sees the same network); STOP/START/HELP handled and opt-outs stored. `sendSms()` exported for phone login codes. Tests use a fake client and locally signed webhooks.
+**Next:** founder adds the webhook in the Pingram dashboard and runs `scripts/pingram-smoke.ts` once.
+
+---
+
+## Sun Dec 6 — Claude: LinkedIn photos (D62) 📸
+**Did:** the extension now keeps each person's own LinkedIn photo (her connections, mutual cards, search results, profiles): only `media.licdn.com/dms/image` urls, never the ghost avatar, never an insight-line face. Stored as `photo_url` on her CRM and graph rows (newest wins), shown on People, chat cards (web and side panel) and run chips via Avatar. The server never fetches an image.
+**Next:** reload the extension and re-sync connections to backfill photos for people already imported.
+
+---
+
+## Sun Dec 6 — Tim + Claude: messages read like a person (round eight)
+**Did:** the writing prompt asks for warm, plain messages: a "Hey Ricky," greeting (the bare name read curt; `repairMessages` now adds Hey/Hi even when A's samples have no greeting), what A is interested in and why, then "Would you be up for introducing me?". Softer easy outs, no "Are you comfortable making the intro?", no "you're at Stan with John" dossier line, one name per message, spoken sentences.
+**Broke / learned:** live demo toB was "Ricky, you're at Stan with John Hu. … Are you comfortable making the intro? Either way is fine." Tim: robotic and a little rude.
+
+## Sun Dec 6 — Tim + Claude: the Lead carries your edited messages
+**Did:** `POST /api/cards` takes optional `edits` ({ toB, forwardable, toD }, additive). A new card freezes the edited text; an existing card takes edits until it's vouched on or accepted. The opened path is now your message plus Create Lead, which opens a modal with each stage (you send B the link, B forwards, D opens the card).
+**Broke / learned:** before this, edits in the UI never reached the card: it froze the run's original messages.
+
+## Sun Dec 6 — Tim + Claude: a named target is the goal; new demo is Kenny → Ricky Patel → John Hu
+**Did:** fixed two backend bugs found while building the Stan demo. The fit prompt now says a person the goal names *is* the goal, and code floors their fit at 0.85 (`namedFloor`, not when a must-have or an outdated source capped it). The ranking always leads with a named target's best path (`withNamed`), even when the 2-per-introducer limit spent every slot. Re-pointed `scripts/demo.sh` at "Get an intro to John Hu, the CEO of Stan", knowing Ricky Patel, and pinned the local run as `demo`.
+**Numbers:** before: John Hu fit 0.3 ("the target himself, not an intermediary") and both paths went to his staff. After (`r_ea8e10fb3018`): John Hu 0.9, path 1 is Kenny → Ricky Patel (Head of Engineering @ Stan, luma.com event page) → John Hu (CEO, stan.store blog), score 0.32.
+**Next:** run `./scripts/demo.sh pin` on the hosted db so `/?demo=demo` replays it on stage.
+
+## Sun Dec 6 — Mars + Claude: targets spread across orgs; Exa's LinkedIn results read (D61)
+**Did:** validated Tim's target-diversity proposal on our setup (Exa). Built: org decoration stripped ("Datadog 🐶" → Datadog, "- We're Hiring" never an org), bare-name LinkedIn results read with the snippet's headline (`linkedInTitle`), a per-org penalty in the pick that never applies to named people or the goal's own org, and a smaller, org-interleaved fit pool in 5 chunks. Not built: all-LinkedIn queries (fix 1) and the backstop round (fix 4).
+**Numbers:** 233 of 270 cached LinkedIn profile results (86%) had bare-name titles under the 20-character quote minimum and never became candidates. Targets step alone, cold, same spec: technology internship 7.9 → 8.2 / 7.8 s, 8 → 40 candidates, 3 orgs either way; Job referrals 5.7 → 5.7 s, 2 → 3 orgs; Shopify PM 10.8 → 12.5 / 13.4 s, still 3 at Shopify (page-hang variance; fit phase 2.6 → 2.0-3.0 s).
+**Broke / learned:** Exa's objective already makes content queries return LinkedIn profiles (120 of 136 results on the broad goals), so Tim's Tavily diagnosis doesn't carry over. The orbit's LinkedIn colleague check has the same bare-title blind spot (follow-up).
+
+## Sun Dec 6 — Mars + Claude: proper browser use for the LinkedIn tab (D59)
+**Did:** the extension drives its one LinkedIn tab over `chrome.debugger` (CDP): frames forced with screenshots so a background tab renders, real mouse-wheel scrolling in the list's own scroll container until it stops growing, real clicks on Show more / Next (D54's rules unchanged), fallback to page scripts with a log line if Chrome refuses. The sync stops at LinkedIn's own count ("Read N of ~M connections") and, if the list stops short, pages her 1st-degree people search for the rest. A local LinkedIn fixture and a real-Chrome harness (`extension/test/li-fixture.mjs`, `e2e-li-sync.mjs`) prove it.
+**Numbers:** real Chrome, scout tab in the background, 237 fixture connections: main read **30**, this build **237 in 25 s** (3 real Show-more clicks); list stuck at 60 → 237 via 24 search pages; debugger refused → 114. Indexer over a 5-page search: main 4 people / 1 page, this build 50 / 5 pages (4 real Next clicks). 0 forbidden presses.
+**Broke / learned:** a background tab never runs IntersectionObservers: `window.scrollBy` moves nothing that loads. `Page.captureScreenshot` makes Chrome render the hidden tab (~30 ms a frame), and a mouse event in a hidden tab is only acked once a frame comes, so every input is paired with one. A click at a point outside the viewport does nothing: locate, scroll into view, render, locate again, then click.
+📸 before/after: "Read 30 connections" vs "Read 237 of ~237 connections" with Chrome's debugging bar visible.
+
+## Sun Dec 6 — Mars + Claude: orbit coverage fixes 1 and 2 (D60)
+**Did:** every orbit name that leaves without a `person.near` or a rejection now says why (`debug` tag `drop:<reason>`). Names that failed only the org check, or the per-page cap, are listed as **seen** (`person.seen`, D60): unverified, last in "Tap anyone you know", never drawn, scored, counted or in a path; a tap runs the know-name check.
+**Numbers:** one live re-run of "internships in software" (`r_62f3960f865c`): 29 orbit calls, up to 1,391 output tokens each, 3 names returned in total, all 3 shown, 0 dropped, 0 seen. All 228 cached orbit outputs locally: 98 names, 177 pages with none, max 9 per page, the cap of 12 never reached. 15 local runs' rejections: at most 4 seen names in all.
+**Broke / learned:** the proposal read big output-token counts as 10 to 25 names a page; they're the model's reasoning tokens. Thin runs come from pages that name nobody near the target (job boards, guides), so page choice (fixes 3 and 4) matters more than fix 2.
+
+## Sun Dec 6 — Mars + Claude: the orbit spends its time where it's thin (D58)
+**Did:** known names are searched once per org, and against each target only when that search names them (fix 3 of Tim's orbit-coverage proposal); a target with under 3 people at 20 s gets 6 more pages, its turned-away results first, and up to 20 s more inside phase 1's 84 s; A's own links that failed get one Jina-only retry (fix 4).
+**Numbers:** demo-alt cache-warm re-run: known searches 6 → 4, Samer Fahmy still found via D3:know1, one top-up (Lorinda Chaney 2 → 6 people), orbit 36.1 s not partial, phase 1 46.1 s.
+**Broke / learned:** steric-tsui.com is a click-to-start portfolio: direct gives a 6-character Next.js shell and Jina 43 characters, so no fetcher reads it. In the original cold run Nikolai Garnett reached Paul Neuhart's org ring from Paul's last wave query ("Shopify" team OR about), not from the known-name searches; in the warm re-run that search returned the same post but it was not read inside Paul's cap (he had 4 people at 20 s, so no top-up), so Nikolai ended as declared-only. Which wave results fit under the cap depends on arrival order.
+
+## Sun Dec 6 — Mars + Claude: /people and one network across links (D57)
+**Did:** `/people`: Goals (every run, web or chat, grouped by goal, best path, Open run, Path Card), Leads (want-to-meet and Smart Scout suggestions with their goal and receipts; Met / Keep / Not anymore / Dismiss), Network (search, closeness / tag / source filters, inline closeness, note and tags, contacted, add someone, LinkedIn counts) and Add from extension (install steps with the zip served at `/api/extension`; with the extension, saves appear live within 5 s). Owner aliases: "Also me…" links another of her links, and the extension's own link (new `data-stanlead-owner-link` mark) is offered in one click.
+**Broke / learned:** live, the founder's CRM was split: the web chat keyed him `web:github.com/itsmarsss`, the extension `web:linkedin.com/in/kennyxwu`. Linking them on a copy of the database merged 3 rows into 7 → 9 people; Katy Wallin, a Smart Scout lead found under "Beast Games (Prime Video)" in one and "MysticArt Pictures (Beast Games, …)" in the other, needed Smart Scout's related-org rule to become one row (first pass left two). Linking again moved 0: idempotent.
+📸 The People page's Goals tab: "You → Nikolai Garnett → Lorinda Chaney" with its Path Card, next to the extension saving someone and them appearing under Recently saved.
+
+## Sun Dec 6 — Mars + Claude: her LinkedIn as a graph, StanLead's search net (D56)
+**Did:** StanLead now keeps the user's LinkedIn as a graph (`li_people`, `li_links`, `li_jobs`, owner-scoped): 1st degree from the connections sync, 2nd degree around what matters (LinkedIn's people search with the 2nd-degree filter for her company, school, each run's targets' orgs and names; each card's "X, Y & N other mutual connections" line becomes shared links to her connections, never results), 3rd degree on demand. The extension's service worker claims jobs from `/api/li/jobs` while StanLead is open and runs them at D54's pace (≤ 5 pages a keyword, ≤ 8 jobs a session, ≤ 60 pages a day; stops at walls). A run looks each target up the moment it's found: a 2nd-degree target's bridges are tapped with labelled `linkedin` edges ("LinkedIn shows Cole Ashworth as a connection of Maya Lee") through the mutuals booster; a 1st-degree target is a direct path. Chat tools `network_lookup` / `network_status` / `index_network`; routes `/api/li/ingest`, `/graph`, `/status`, `/jobs`; the extension marks the StanLead app (`data-stanlead-extension`) for Tim's "Build my network from LinkedIn" step (docs/06).
+**Numbers:** constructed fixtures only (2nd-degree page with four card shapes incl. a linked insight line and a hidden member; 3rd-degree page; the mutuals fix's two insight fixtures); a fake run whose target is 2nd degree with two shared links → two taps, two labelled edges, two A → B → D paths, `edgesVerified` unchanged.
+**Broke / learned:** the first card reader picked a facepile's `<li>` as a card on the classic markup; it now takes its people from the mutuals fix's `readMutualCards` (one person per card) and only reads the insight line from the same card. Real linkedin.com was never loaded.
+
+## Sun Dec 6 — Mars + Claude: the chat in the web app (`/chat`)
+**Did:** `/chat` is the D55 chat as an app page: her StanLead link once (localStorage), the hello greeting, composer, starters, one Working row, Stop, person / path / messages / nudge cards with the same buttons as the panel, New chat, history per owner. Path cards open their run at `/?run=`, messages make and open the Path Card (`/c/<id>`). Browser tools answer with "That needs the StanLead extension…" plus an install hint; handing them to an installed extension waits on the job route. Built from the teammate's run-screen tokens, `TopBar` and `MiniBackdrop` without touching his files; docs in 06 § /chat.
+**Numbers:** one live turn, "Find casting producers at MrBeast": 29 s, 6 steps, 2 sourced leads (Shelby O'Connor, Rachel Mills). 12 new unit tests (reducer, SSE parsing, card mapping, storage, owner, the no-extension answer).
+**Broke / learned:** headless Chrome killed right after a write can lose localStorage that hasn't been flushed: wait before closing when a smoke reads it back.
+
+## Sun Dec 6 — Mars + Claude: StanLead is a chat in your browser (D55), LinkedIn mutuals (D54)
+**Did:** the extension's side panel is now a chat with StanLead. One-time setup (her link + name + server auto-detected via `/api/health`; one "Allow StanLead to browse for you" that asks for `tabs`, `tabGroups`, `https://*/*`, `http://*/*` once; an optional "Use my LinkedIn too" with the D54 notice), then she just types. `POST /api/chat` runs a tool loop (strong model, ≤ 8 tool calls a turn) over the app as it is: start_run (startOrReplay, her profile from setup), tap, find_paths (phase 2), messages, go_deeper, the CRM, server Scout, web_leads (Smart Scout's search + verify on the server) and client tools in her browser (browse, LinkedIn mutuals, LinkedIn connections sync) through `client_tool` / `POST /api/chat/tool-result`. Cards (people with source links and Save / Know well / Know a bit / Dismiss, paths with the receipt and Write the messages, messages with Copy, nudges) are built from tool results, never from the model's text; buttons go to `POST /api/chat/act` with no model. Opening the panel greets her from this week's nudges (`GET /api/chat/hello`). With LinkedIn on, a new run checks her mutuals with the top two targets by itself and ranks them into paths. Salvaged the stopped LinkedIn work (D54: `/api/crm/import`, `/api/crm/targets`, the LinkedIn body of `/api/run/:id/mutuals`, `evidenceVia: "linkedin"`, the read-only LinkedIn page reader and runner) and fixed its runner, whose `read` counter shadowed its `read()` method, so every LinkedIn pass would have thrown.
+**Numbers:** live, headless Chrome for Testing against a temp copy of the database, 22 model calls in all: "Find casting producers at MrBeast" → 3 leads, each quoted from one search result (Katy Wallin from backstage.com, Rachel Mills and Meghan Gallagher from their LinkedIn result snippets), saved as people she may want to meet; "Get me a 20-minute chat with a PM at Shopify" → the model matched her earlier goal and StanLead reopened it (replay of the pinned run, no new research): Lorinda Chaney, Keith Dell, Paul Neuhart and the people around them as cards; "I know Gavin Ballard a bit. Find my paths." → tap + phase 2: You → Gavin Ballard → Paul Neuhart first (Gavin hosted Paul on Submarine's Hallway chat), then two org paths through Nikolai Garnett. Next session Gavin showed as "In your network" (memory). 1,291 tests pass, eval PASS.
+**Broke / learned:** the first live pass stored two leads with StanLead's internal results-page url as their source: after a `record`, web_leads re-sent the results page as an ordinary page, which skips the one-result check. It now re-runs the search from the cache, drops anything sourced to the results page, and a test pins it.
+📸 the side panel: "Find casting producers at MrBeast" → a Working row ticking through searches → three lead cards with their source links.
+
+## Sun Dec 6 — Mars + Claude: Smart Scout searches through StanLead (D53 follow-up)
+**Did:** Smart Scout's `search` no longer opens DuckDuckGo in a tab (it served the automated tab a bot check every time, and we don't evade those). `POST /api/crm/agent-step` takes `search` instead of an `observation`, runs StanLead's own `search(query, 8)` and shows the model a results page (numbered title, url, snippet; links = result urls), returned to the extension as `page`. The loop logs "Searched 'X': N results", opens the result the model picks in the Scout tab (LinkedIn results only if allowed in Options), and goes back to the results without moving the tab. Findings on a results page are checked inside one result's block and stored at that result's url, `via: "smart-search"`. No duckduckgo.com permission any more.
+**Numbers:** live, headless Chrome for Testing, "casting producers at MrBeast": 3 searches (6, 8, 8 results), then Katy Wallin, Head of Casting for Beast Games Seasons 1–3 (MysticArt Pictures), verified from a snippet with the credits PDF as source; then a real page opened from the results (app.joinroster.co/mrbeast). 13 model calls across two runs, ≤ 6 provider searches (repeats came from the cache). 1225 tests pass, eval PASS.
+**Broke / learned:** the fast model searches a few times before it opens a page; a snippet that states a credit verbatim is enough to verify a lead.
+
+## Sun Dec 6 — Mars + Claude: Smart Scout (D53)
+**Did:** a goal-driven browser agent in the extension (`smart.html`, `extension/src/smart/`): three missions (enrich my people, find leads for a goal, find connections around my people), a model-in-the-loop step route `POST /api/crm/agent-step` (fast tier, one action per page), and server-side verification of every finding before it's stored (`nameNearQuote`, `acceptEdge` for connections). Leads and connections land as `suggested` rows (never known, rule 2) with Save / Dismiss in the page. Refused actions (submit, buy, follow, connect, message, like, login, checkout) are hidden from the model and refused again by the extension.
+**Numbers:** live, 6 model calls: around Ben Gilbert it verified "David Rosenthal, publicly connected to Ben Gilbert" from the Acquired Wikipedia page ("Hosted by Ben Gilbert and David Rosenthal"), 5 page actions in 54 s; 0 dropped.
+**Broke / learned:** DuckDuckGo's HTML search shows headless Chrome a bot check; the agent's wall detector caught it every time and stopped without sending the page, but it means the search half needs a visible-Chrome run to verify.
+📸 the transcript scrolling while the "StanLead Scout" tab group walks from a Wikipedia page to the podcast's own site.
+
+## Sun Dec 6 — Mars + Claude: "Run Scout in this browser" fixed; extension in Stan's look
+**Did:** fixed browser Scout never starting: the panel asked Chrome for `*://*.site/*` host patterns, which aren't inside the manifest's `optional_host_permissions` (`https://*/*`, `http://*/*`), so `chrome.permissions.request` threw "Only permissions specified in the manifest may be requested" as an uncaught error and the panel did nothing. `originsFor` now asks for `https://*.site/*` and `http://*.site/*`, with a test that every origin sits inside the manifest. Every failure now shows in the panel (refused permissions, the worker restarting mid-run, a run that can't start), and an empty plan says why ("Nothing to scout: your saved people only have LinkedIn links, which Scout skips…"). The panel pings the worker every 20 s while a run is live. Popup, side panel, Options and the LinkedIn button/panel redesigned in Stan's look: open-door mark + wordmark header, violet pill primary, tint backgrounds, white cards, segmented control, switches, a log of rows with site initial, host, result and status dot, a progress bar with icon Pause/Stop; light and dark.
+**Numbers:** reproduced in a fresh Chrome for Testing profile with nothing pre-granted (the D52 smoke pre-granted the permissions, so it never hit the request); after the fix the request opens Chrome's dialog, and with the permissions granted the loop read 2 saved pages and posted both to `/api/crm/ingest`.
+**Broke / learned:** a test build with permissions pre-granted skips the one call that matters; test the real prompt path.
+
+---
+
+## Sun Dec 6 — Mars + Claude: browser Scout, LinkedIn helpers, all mutuals (D52)
+**Did:** Scout now runs in the user's Chrome: a service-worker loop started from the side panel opens each saved person's public pages in a visible "StanLead Scout" tab group, reads the visible text, closes the tab, and posts it to the new `POST /api/crm/ingest`, which runs server Scout's per-page step (`learnFromPages`) on that text and keeps only quotes found in it. Social sites are blocked unless allowed per site in Options (with the ToS warning). Opt-in "Save to StanLead" button on LinkedIn profiles; the popup saves a whole page of LinkedIn's mutual-connections list as mutuals of the person it belongs to (`mutuals` now also takes `{ name, headline, url }`).
+**Numbers:** live smoke, 1 model call: Paul Neuhart's Submarine post → 3 checked receipts. Real Chrome run (local pages): 3 pages in 20.6 s, stopped at a "Just a moment..." page without sending it. 1184 tests (86 files), eval PASS.
+**Broke / learned:** a content script's fetch comes from linkedin.com's origin, which StanLead's CORS refuses, so the LinkedIn button saves through the service worker. Permission prompts need the click's user gesture, so the panel computes the queue before Start and the permission request is the click handler's first await.
+📸 The side panel's live log scrolling while the "StanLead Scout" tab group blinks a tab open and shut.
+
+---
+
+## Sun Dec 6 — Mars + Claude: personal CRM backend (Save, People, Scout; D51)
+**Did:** `/api/crm/save`, `/api/crm/people`, `/api/crm/scout` (SSE), CORS for the extension; `known_people` grows CRM columns by an in-place `ALTER TABLE`, plus `crm_evidence` and `crm_nudges`. Saved profile urls and handles match orbit people first; saved "want to meet" people become up to 2 named targets in step 2. Scout is server-side and open-web only.
+**Numbers:** live smoke, 3 saves + scout limit 2, 5 live calls: Cole Ashworth Shopify → Lightspeed Commerce with a `job_change` nudge from his own profile snippet; Lorinda unchanged plus 2 checked receipts. A rerun was fully cached (0 calls).
+**Broke / learned:** the hooks model cited 3 of Cole's other LinkedIn posts it only saw as links inside a snippet; the page check dropped all 3. His farewell post ("Thank you, Shopify… over the past decade") isn't a `departureIn` phrasing, so the job change came from the profile's "(Current)" role instead.
+
+---
+
+## Sun Dec 6 — Mars + Claude: chain quality, no invented deeds and relations from the quote (D38, D50 follow-ups)
+**Did:** fixed the two quality problems the live go-deeper run showed. (1) `inventedDeeds` joins the BLOCKING `invented_fact`: "Kenny wrote about your Shopify Foundations role" (and "I've commented on your posts", "we met at…", "He's written about…" after A's name in a forward) is flagged unless A's own words use that verb, and `repairMessages` drops the sentence; the writing prompt and the chain's note to D say so. (2) The orbit prompt defines hosted / collaborated / worked_with by what the quote says; `groundRelation` stores a hosted / guest_of quote with no hosting word, or a collaborated / worked_with quote with no making-together word, as `other` at 0.6 × confidence (≤ 0.3). No new `Relation`: `other` already reads "is publicly linked to".
+**Numbers:** 0 live calls. 1121 tests (1 timing test, `replay.test.ts` "Find my path mid-replay", failed once at load average ~60 and passes alone twice); eval PASS.
+**Broke / learned:** the real "Every week, Nathan Bush …" quote wasn't in the local cache, so its test uses the DEVLOG wording. A quote that names "podcast" or "episode" still passes as hosted by design; the prompt is the guard there.
+
+---
+
+## Sun Dec 6 — Mars + Claude: the Save extension (08 §4)
+**Did:** a Manifest V3 extension in `extension/`: Save popup (toolbar or Alt+Shift+S) reads the open tab once with `activeTab`, shows what it found and the exact JSON it will send, and posts one record to `/api/crm/save` on Save; a Scout side panel streams `/api/crm/scout` as a live log; Options for the base URL, the owner link and Forget everything. Built with the repo's own esbuild (`pnpm ext:build`), no new dependencies.
+**Numbers:** 4 permissions (`activeTab`, `storage`, `sidePanel`, `scripting`), host access to the StanLead origin only. 15 extension tests on LinkedIn-, Instagram- and personal-site-shaped fixtures. Bundle ~26 KB.
+**Broke / learned:** a content script injected from a file can't return a value, so it parks the read on a global in the extension's isolated world and a second `executeScript` picks it up.
+📸 Alt+Shift+S on a creator's site → popup filled in → "Saved · N in your network".
+
+---
+
+## Sun Dec 6 — Mars + Claude: People tab in /dev/lab (personal CRM)
+**Did:** `/dev/lab#people` shows the CRM (08 § 9 step 4) against `/api/crm/*`: owner key (the form's first link, #119), summary strip, nudges, people table with closeness, want-to-meet, evidence and in-page Forget, an Add person form, Scout's SSE as a live log with Stop, and Seed from this run (taps keep their closeness, targets become want-to-meet). A 404 shows "CRM API not available yet". Pure helpers in `app/dev/lab/crm.ts`.
+
+---
+
+## Sun Dec 6 — Mars + Claude: up to three hops, on demand (D50)
+**Did:** chains A → B → C → D in `findPaths` (B tapped; B–C and C–D verified edges or checked shared orgs), scored with a 0.6 hop penalty; `POST /api/run/:id/deeper`, a 30 s on-demand pass (beam around each target's strongest ring-1 people, plus `"{B}" "{C}"` searches from A's people) through the unchanged extraction; ring-2 people stream as `person.near` with `via` and `depth: 2`; chain messages (ask B for C, B's note to C, C's note to D, opener) with a blocking `b_knows_d` lint; Text StanLead's "Reply 'deeper'"; CLI `--deeper`.
+**Numbers:** Kenny's goal, cache-warm replay + live pass: 24 searches, 7 ring-2 people (Victoria Beal, Nathan Bush via Gavin Ballard; Melissa Perri, Tom Occhino, Tobi Lütke, Fatima Yusuf, Glen Coates via Vanessa Lee), 30.0 s (partial). The 12 searches from Nikolai (`"Nikolai Garnett" "Shopify"` and 11 `"Nikolai Garnett" "{C}"`) found no checked Nikolai–C link, so the best path stayed 0.10 (company). A simulated tap on Victoria Beal gave You → Victoria → Gavin → Paul at 0.25 (0.6 × min(0.7, 0.95, 0.95) × 0.6), first above both 0.10 / 0.08 company paths. 1115 tests.
+**Broke / learned:** the pass is only as good as the extraction: "Every week, Nathan Bush from E Suite … will share the news" passed as Gavin Ballard hosting Nathan; a Japanese town-hall recap made Fatima Yusuf and Glen Coates "collaborated" with Vanessa Lee. C's note to D said Kenny "wrote about your Shopify Foundations role", which he didn't: the invented-claims lint doesn't cover that phrasing yet.
+
+---
+
+## Sun Dec 6 — Mars + Claude: short quotes widened to the page's sentence
+**Did:** a model quote under 20 characters is widened in code to the shortest run of whole page sentences that contains it and names both people in full (`widenQuote`, `lib/verify.ts`, ≤ 320 chars), then checked by the unchanged `acceptEdge` / `orgEvidenceOk`. No run, same `quote_too_short` rejection as before. Linked runs never cross a line break, so a roster can't become a link. Accepted edges carry `quoteWidened: true`. The orbit prompt asks for the whole sentence, at least 8 words.
+**Numbers:** run r_c8761d1d3fe9 (MrBeast video goal), 9 of 12 rejections `quote_too_short`. Replayed offline against the cached LinkedIn snippet: 9 of 9 recover as org-ring entries, each widened quote naming Kyle Rohrmann and the person (e.g. "Sinan Deriş Kyle Rohrmann", "Kyle Rohrmann Casey Redmon"). Longest: 117 chars (Mike Williams).
+**Broke / learned:** all nine were bare names off a "BEAST TEAM" roster, one name per line. Those same runs would pass `acceptEdge` as links, which is why linked widening stays inside one line.
+
+---
+
+## Sun Dec 6, 4:20 AM — Mars + Claude: judge panel on the Kenny run (school places, card proof, isCreator)
+**Did:** three fixes from the judges' read of run r_dbbaeb5f713f and card zcbf-LQGr0, no live calls. A school now matches any checked place of a target's whose quote names it, through a small alias table (Waterloo, UofT, McGill, UBC, Western; D39 follow-up 2), and step 1 keeps A's school from A's own words as a labelled place. The card's proof on a company path now carries the org evidence ("Nikolai works at Shopify (Paul Neuhart's post)") and A's own Devpost places (BorderHacks 2021 win); it was empty. `isCreator` is code's call: a store or content-platform handle plus audience words (D45 follow-up).
+**Numbers:** on the real card inputs proof goes 0 → 3 items. 1054 tests, eval offline 0 blocking failures.
+**Broke / learned:** Lorinda's "Waterloo" is the Working Centre in Waterloo, a city reference, and the run's orbit model never proposed that sentence as a place, so this run still shares nothing until the orbit prompt proposes it. The 3-targets "reads 10+ pages" test is timing-flaky on main too.
+
+---
+
+## Sun Dec 6 — Mars + Claude: why a link was thrown out
+**Did:** every rejection now carries `detail`, a plain-English reason from `explainReject` in `lib/verify.ts` (pure, no model calls, at most ~20 words), filled in by `reject()`. Text Bridge results add "I threw out N links I couldn't prove, e.g. {detail}." when there are rejections. HonestyCounter needs one line from Tim: `r.detail ?? REASON[r.reason]`.
+**Numbers:** run r_dbbaeb5f713f's one rejection, re-explained from the cached transcript page: "the page spells the name 'Paul Nuhort', not Neuhart; we don't guess".
+**Broke / learned:** the rule was right to drop it: a transcript's spelling is a guess, and the edit-distance match is only ever used to explain, never to accept.
+
+---
+
+## Sun Dec 6, 3:30 AM — Mars + Claude: first real recognition test (#2)
+**Did:** a real teammate (Waterloo CS/BBA) ran his own goal, "Get a 20-minute chat with a product manager at Shopify about breaking into PM", with only his GitHub link. Run r_dbbaeb5f713f: 3 Shopify PM targets in 25 s (Cole Ashworth 0.85, Lorinda Chaney 0.75, Paul Neuhart 0.60), 10 people around them, 58 pages read, 7 links verified, 1 rejected.
+**Result:** he recognised people in the orbit. First real evidence that recognition works; issue #2 was never run before tonight.
+**Broke / learned:** the first attempt found nothing because search failed over to a fallback with no key (fixed: f9c8f11). Cole's own post says he's joining Lightspeed Golf, so the step-6 refit should flag him as stale when paths are ranked.
+
+---
+
+## Sun Dec 6 — Mars + Claude: Bridge is now StanLead
+**Did:** renamed the product to StanLead everywhere a user, judge or new developer sees it: metadata and OG images, the wordmark, card titles, the lab and fake phone, Text StanLead, scripts, eval headings, README, current docs and demo material. Kept the role word "bridge" (B on a path, `bridge_token`, the bridge view) and storage/deploy identifiers (`bridge.db`, `x-bridge-team`, the `bridge.profile` localStorage key, `__bridge*` globals). Pitch receipt reworded: the Nikolai post is one Paul shared (original author Ethan Seldner), not his own.
+**Broke / learned:** nothing that holds data was renamed; older entries below still say Bridge.
+
+---
+
+## Sun Dec 6 — Mars + Claude: hooks by goal, Your voice from the card (D38 sixth follow-up)
+**Did:** fixed the judge panel's message findings on the demo run (r_dbbaeb5f713f). Hooks for the opener are ranked by relevance to the goal, then recency, and an opener hook over 24 months old never leads while a newer one exists; a checked quote on D's own LinkedIn post is now a hook (Paul's careers and internships post wasn't one). Your voice opens "Lorinda," and drops the sign-off when the card has none; `voiceStrength: "weak"` on two short samples. Step 7 skips stale targets while a fresh one exists. New lint `ask_to_ask` (with `realAsk`) and `hook_lead`.
+**Numbers:** 8 live strong calls (Lorinda and Paul, Your voice and Generic, one regeneration each). Paul's opener: Flow API bump → his Shopify Foundations post (Oct 2025, from the careers URL), with the real ask. Lorinda: still the 2018 workshop, now told as history, because none of her three hooks is within 24 months and it's the only one that touches the goal.
+**Broke / learned:** the post the judges wanted was in the snapshot only as places and org evidence, never in `snap.hooks`, so ranking alone couldn't reach it. Paul's own post url also carried a quote in someone else's words ("I sat down with Paul Neuhart…"), so a quote that names D is not D's hook. The Results screen only lazily writes paths 4–5, so a stale path in the top 3 stays empty until `app/page.tsx` also requests it.
+
+---
+
+---
+
+## Sun Dec 6 — Mars + Claude: the target's own post naming a teammate (D42 follow-up 2)
+**Did:** an org-ring quote on the target's own page, in their own voice, naming the colleague ("I work with X", "my teammate X") is now also a `worked_with` edge with `authorMatch` (`teammateOnOwnPage`, same `acceptEdge` + D42 author check), so the pair is a direct path. Pages that say "Reshared from" / "Reposted from" get no author match at all (`ownVoice`).
+**Numbers:** offline replay of run r_dbbaeb5f713f (no LLM): You → Nikolai Garnett → Paul Neuhart stays company, link 0.12, score 0.072, old and new. The quote passes D42 by itself (Paul's byline, "how we enable", Nikolai named in it); with Paul's own voice it would be direct, link 0.8, score 0.42.
+**Broke / learned:** the post was Paul's reshare of Ethan Seldner's hiring post ("Reshared from Ethan Seldner:" at the end of the snippet); the "I'm now leading … Work with Nikolai" voice is Ethan's, so turning it into a Paul ↔ Nikolai edge would have been an invented link. The reshare guard is what keeps it org-only.
+
+---
+
+## Sun Dec 6 — Tim + Claude: halftone theme, answers as an NPC talk scene (D34)
+**Did:** Hard UI pivot. Every question is now asked by a toon guide in a full-screen talk scene ported from Tim's own NPC dialogue: halftone shout words in hopping dots, a boiling speech bubble that types its line, quick replies plus free text, earlier answers as reply bubbles you can click to edit. Covers the input (goal, name, about, links), "Do you know them?" (pick + optional voice/text note), "Know anyone at {org}?" and the Path Card vouch. Back/Next, Enter, Alt+←/→; editing an earlier answer returns you to where you were with later answers kept. The rest of the app (orbit, results, no-path, Path Card, boosters) restyled in paper, cream and ink with halftone shadows, and the guide gives a one-line hint on the orbit and results screens.
+**Numbers:** 435 → 448 tests (dialogue reducer, limits, free-text parsers); offline eval PASS; typecheck and build clean. Drove it in headless Chrome over CDP on a production build at 1440 × 900 and 375 × 812 (mock, stored run, `/c/demo`): vouch POST 200, stored run hydrates. GIF: 57 frames, 1 MB.
+**Broke / learned:** A hidden browser pane throttles rAF, so GSAP tweens stall mid-way and screenshots look washed out; headless Chrome over CDP captures them properly. A dotted halftone shadow behind a card needs an L-shaped `clip-path` on a `::before`, or the dots show through a translucent card. "Ahead" answers at 70% opacity fell under AA, so they get a dashed border instead. On phones the results bubble was squeezed until it got a flex basis.
+📸 `dev/docs/images/halftone/dialogue-back-and-forth.gif`, `desktop-input.jpg`, `mobile-know.jpg`
+## Sun Dec 6 — Mars + Claude: a vouch texts back
+**Did:** when B vouches Intro or Mention me on a Path Card, Bridge texts the Text Bridge user whose run owns the card: "{B} just vouched for you ({level}). Send {D} this: {target link}", plus "{B} offered to introduce you; they'll reach out to {D}." for Intro. `textVouch()` in `lib/messaging/conversation.ts` (called at the end of `vouch()`), `vouchText()` in `text.ts`, `handlesForRun()` in `db.ts` (the run, its source and their replays) and an index on `conversations(run_id)`. Once per card per level; web runs, Advice only and Not now send nothing; a failed send is logged and the vouch still succeeds. Spec: 04 § Text Bridge states. Pitch: the 1:55 beat buzzes the presenter's phone when the run came from Text Bridge.
+**Numbers:** 8 new tests in `lib/messaging/vouchText.test.ts` on the sim transport (text run, web run, replay of a text run, conversation on a replay, transport error, duplicates and flips, advice/not now).
+**Broke / learned:** the "once" set is per process; the stored vouch level also blocks a repeat of the same level, so a restart can at most re-text a level after a flip.
 ## Sun Dec 6 — Mars + Claude: npm to pnpm
 **Did:** `pnpm import` from package-lock.json (same resolved versions), package-lock.json deleted, `packageManager: pnpm@10.34.9`, `engines.node` now `>=22`. pnpm 10 skips install scripts unless allowed, so `pnpm.onlyBuiltDependencies` lists better-sqlite3 and esbuild (the only two it flagged). No phantom deps, no `.npmrc`. Dockerfile uses `corepack enable` + `pnpm install --frozen-lockfile` and copies corepack's pnpm into the node user's HOME so `as-app pnpm run doctor` works in the Railway shell. Docs and script comments use pnpm commands. `scripts/cli-shared.ts` skips a leading `--`.
 **Numbers:** 1041 tests pass (76 files); `pnpm eval --no-report` 0 blocking failures; `pnpm smoke` PASS locally; image builds and goes healthy with `PORT=8080`.

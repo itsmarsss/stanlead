@@ -147,7 +147,7 @@ function sdk(): OpenAI {
       sdk: new OpenAI({
         apiKey,
         baseURL: "https://openrouter.ai/api/v1",
-        defaultHeaders: { "HTTP-Referer": getEnv().PUBLIC_BASE_URL, "X-Title": "Bridge" },
+        defaultHeaders: { "HTTP-Referer": getEnv().PUBLIC_BASE_URL, "X-Title": "StanLead" },
         maxRetries: 0,          // llm() owns retries and backoff
         fetch: httpFetch,
       }),

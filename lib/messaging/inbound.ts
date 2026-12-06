@@ -1,5 +1,5 @@
 // The BlueBubbles webhook (#59), kept out of the route file so it is unit-tested without Next.
-// Checks the shared secret, maps a "new-message" payload to (from, text), drops Bridge's own
+// Checks the shared secret, maps a "new-message" payload to (from, text), drops StanLead's own
 // texts and repeats, and hands the rest to `deliver` without waiting for the reply.
 import { createHash, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
@@ -67,7 +67,7 @@ export const MAX_BODY_BYTES = 256 * 1024;
 
 // The body as text, or null once it passes `cap` bytes (read as a stream, so a huge or chunked
 // body is never buffered whole).
-async function readUpTo(req: Request, cap: number): Promise<string | null> {
+export async function readUpTo(req: Request, cap: number): Promise<string | null> {
   if (Number(req.headers.get("content-length") ?? 0) > cap) return null;
   if (!req.body) return "";
   const reader = req.body.getReader();

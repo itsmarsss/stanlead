@@ -1,9 +1,10 @@
 "use client";
-// One ranked path (06 § Components → PathItem): the chain You → Jordan → Maya with a receipt
-// on every link, the match % (fit), the weakest link, the why sentence, and badges.
+// One ranked path (06 § Components → PathItem): the chain You → Jordan → Maya and the match %
+// (fit); opened, the why sentence, a receipt for every link, and badges.
 import type { Know, Path, Person } from "@/lib/types";
 import { edgesBetween, firstName, pct } from "@/lib/client/labels";
 import { SourceChip } from "./SourceChip";
+import { Meta } from "./Meta";
 
 const BADGE: Record<Path["flags"][number] | "company", string> = {
   unsure: "you sounded unsure", dormant: "dormant tie", company: "same company",
@@ -30,13 +31,13 @@ export function PathItem({ path, people, knows, rank, selected, onSelect }: {
   const d = people[path.nodes.at(-1)!];
   return (
     <article data-path={path.id} onClick={onSelect}
-      className={`lift group w-full cursor-pointer rounded-card border bg-surface p-5 ${selected
-        ? "border-ink shadow-[0_0_0_1px_var(--ink)]" : "border-line hover:shadow-lift"}`}>
+      className={`lift group w-full cursor-pointer rounded-card border-[1.5px] bg-cream p-5 ${selected
+        ? "border-accent shadow-[0_0_0_3px_var(--accent-soft)]" : "border-line shadow-card hover:shadow-lift"}`}>
       <div className="flex items-start justify-between gap-4">
         <h3 className="min-w-0 flex-1">
           <span className="mb-1 block text-[13px] font-medium text-muted">Path {rank}</span>
           <button type="button" aria-pressed={selected} onClick={e => { e.stopPropagation(); onSelect(); }}
-            className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded text-left text-[20px] font-semibold leading-snug">
+            className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded text-left font-display text-[22px] font-extrabold leading-snug">
             {path.nodes.map((id, i) => (
               <span key={id} className="flex items-center gap-2">
                 {i > 0 && <span aria-label="to" className={`nudge ${selected ? "text-accent" : "text-muted"}`}>→</span>}
@@ -44,32 +45,23 @@ export function PathItem({ path, people, knows, rank, selected, onSelect }: {
               </span>
             ))}
           </button>
-          {d?.org && <span className="mt-1 block text-[14px] font-normal text-muted">{[d.headline, d.org].filter(Boolean).join(" · ")}</span>}
+          {d?.org && <span className="mt-1 block text-[14px] font-normal text-muted"><Meta parts={[d.headline, d.org]} /></span>}
         </h3>
         <span className={`shrink-0 text-[15px] font-semibold ${selected ? "text-accent" : ""}`}>{pct(path.fit)} match</span>
       </div>
 
-      <ul className="mt-4 flex flex-col gap-2 border-t border-line pt-4">
-        {hops(path, people, knows).map(h => (
-          <li key={h.to} className="flex flex-wrap items-center gap-2 text-[15px]">
-            <span className="font-medium">{h.label}</span>
-            {h.from === "a" && <span className="text-muted">{h.tapped ? `you know them ${h.tapped.closeness === 3 ? "well" : "a bit"}` : "you tapped them"}</span>}
-            {h.edges.map(e => <SourceChip key={e.id} edge={e} size="sm" />)}
-            {h.org && <SourceChip orgEvidence={h.org} org={people[h.to]?.org} size="sm" />}
-          </li>
-        ))}
-      </ul>
-
-      <p className="mt-4 text-[15px]"><span className="font-semibold text-warn">Weakest link</span> <span className="text-muted">· {path.weakest.label}</span></p>
-      {path.why && <p className="mt-1 text-[15px] text-muted">{path.why}</p>}
-      {badges.length > 0 && (
-        <p className="mt-3 text-[14px] text-muted">{badges.map(b => BADGE[b]).join(" · ")}</p>
-      )}
-      {selected && (
-        <a href="#messages" onClick={e => e.stopPropagation()} className="btn btn-outline btn-sm mt-4 w-full lg:hidden">
-          Messages and Path Card
-        </a>
-      )}
+      {/* Opened: the why in one plain sentence (it names the weakest link), then the receipts as
+          one row of chips, each with its own quote on hover. */}
+      <div className="mt-3 flex flex-col gap-3">
+        {path.why && <p className="text-[15px] leading-relaxed text-muted">{path.why}</p>}
+        <div className="flex flex-wrap gap-2">
+          {hops(path, people, knows).flatMap(h => [
+            ...h.edges.map(e => <SourceChip key={e.id} edge={e} size="sm" />),
+            ...(h.org ? [<SourceChip key={`org-${h.to}`} orgEvidence={h.org} org={people[h.to]?.org} size="sm" />] : []),
+          ])}
+        </div>
+        {badges.length > 0 && <p className="text-[13px] text-muted"><Meta parts={badges.map(b => BADGE[b])} /></p>}
+      </div>
     </article>
   );
 }

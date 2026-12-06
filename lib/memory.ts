@@ -1,11 +1,12 @@
-// Bridge remembers who you know (D40). A tap is A's own data (D29): kept per owner, never
+// StanLead remembers who you know (D40). A tap is A's own data (D29): kept per owner, never
 // public, never matched across owners, and a remembered person only glows as a suggestion
-// ("you told Bridge you know them"); a path still needs a tap in this run (rule 2).
+// ("you told StanLead you know them"); a path still needs a tap in this run (rule 2).
 // Keys and matching are pure; remember / recall / forget go through lib/db.ts.
-import { deleteKnown, listKnown, upsertKnown, type KnownRow } from "./db";
+import { canonicalOwner, deleteCrmExtras, deleteKnown, listKnown, upsertKnown, type KnownRow } from "./db";
 import { getEnv } from "./env";
+import { adoptPhoto } from "./li-photo";
 import type { DistributiveOmit, RunEvent } from "./events";
-import { normName, normOrg } from "./people";
+import { normHandle, normName, normOrg, profileKey as profileUrlKey } from "./people";
 import type { RunHandle } from "./registry";
 import type { Edge, Know, Person, Profile } from "./types";
 
@@ -30,7 +31,7 @@ export function handleKey(handle: string): string | undefined {
   return `sms:${h}`;
 }
 
-// The first link as host + path ("linktr.ee/kay"), else a full name. "You" (Text Bridge's
+// The first link as host + path ("linktr.ee/kay"), else a full name. "You" (Text StanLead's
 // placeholder) and one-word names are too weak to key anyone's memory.
 export function profileKey(p: Profile): string | undefined {
   for (const link of p.links) {
@@ -45,8 +46,37 @@ export function profileKey(p: Profile): string | undefined {
   return n.split(" ").length >= 2 ? `name:${n}` : undefined;
 }
 
+/** The owner key for a run's profile or a Text StanLead handle, resolved to her canonical key (D57). */
 export function ownerKeyFor(x: Profile | { handle: string }): string | undefined {
-  return "handle" in x ? handleKey(x.handle) : profileKey(x);
+  const k = "handle" in x ? handleKey(x.handle) : profileKey(x);
+  return k && canonicalOwner(k);
+}
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * The owner key for the CRM's `owner` claim (D51): the user's own link, keyed exactly as a run
+ * keys its profile's first link ("https://github.com/itsmarsss" and "github.com/itsmarsss" are
+ * both "web:github.com/itsmarsss"), or a Text StanLead handle (phone or iMessage email). A claim,
+ * not a login (issue #119). Anything else is undefined. Pure: no alias lookup (ownerKeyForClaim).
+ */
+export function claimKey(owner: string): string | undefined {
+  const o = owner.trim();
+  if (!o) return undefined;
+  if (PHONE.test(o) || EMAIL.test(o)) return handleKey(o);
+  const link = /^https?:\/\//i.test(o) ? o : /^[\w-]+(\.[\w-]+)+(\/|$)/.test(o) ? `https://${o}` : undefined;
+  if (!link) return undefined;
+  try { if (!new URL(link).hostname.includes(".")) return undefined; } catch { return undefined; }
+  return profileKey({ name: "", links: [link] });
+}
+
+/**
+ * The owner key every route uses: the claim's key (claimKey), or the key it is linked to when she
+ * said that link is also her (D57), so her GitHub and her LinkedIn read and write one network.
+ */
+export function ownerKeyForClaim(owner: string): string | undefined {
+  const k = claimKey(owner);
+  return k && canonicalOwner(k);
 }
 
 // normName plus the org when known, so namesakes at different orgs stay apart. With the owner's
@@ -74,10 +104,10 @@ const orgsAgree = (a?: string, b?: string) => !a || !b || sameOrg(a, b);
  * an uncached model call; that gave 4 rows for 2 people. When an org-less name fits rows at two
  * different orgs, only its org-less rows count (namesakes stay apart).
  */
-export function rowFor(p: { name: string; org?: string }, existing: Known[]): Known[] {
+export function rowFor<K extends Pick<Known, "name" | "org" | "firstSeen" | "personKey">>(p: { name: string; org?: string }, existing: K[]): K[] {
   const nn = normName(p.name);
   const hits = existing.filter(k => normName(k.name) === nn && orgsAgree(k.org, p.org));
-  const orgs = hits.map(k => k.org).filter((o): o is string => !!o);
+  const orgs = hits.map(k => k.org as string | undefined).filter((o): o is string => !!o);
   const ok = orgs.every(o => sameOrg(o, orgs[0])) ? hits : hits.filter(k => !k.org);
   return ok.sort((a, b) => a.firstSeen - b.firstSeen || a.personKey.localeCompare(b.personKey));
 }
@@ -103,18 +133,40 @@ export function matchKnown(known: Known[], people: Person[]): { person: Person; 
   const out: { person: Person; known: Known }[] = [];
   for (const p of people) {
     const names = new Set([p.name, ...p.aliases].map(normName).filter(n => n.split(" ").length >= 2));
-    const k = known.find(k => names.has(normName(k.name)) && (!k.org || !p.org || sameOrg(k.org, p.org)));
+    const k = known.find(k => sameIdentity(k, p)) ??
+      known.find(k => names.has(normName(k.name)) && (!k.org || !p.org || sameOrg(k.org, p.org)));
     if (k) out.push({ person: p, known: k });
   }
   return out;
 }
 
+/** A row's identity keys: profile urls ("linkedin.com/in/cole-ashworth") and handles ("@itsmarsss"). */
+export function identityKeys(x: { urls?: string[]; handles?: string[] }): Set<string> {
+  const urls = (x.urls ?? []).map(profileUrlKey).filter((k): k is string => !!k);
+  const handles = (x.handles ?? []).map(h => normHandle(h)).filter(h => h.length >= 3).map(h => `@${h}`);
+  return new Set([...urls, ...handles]);
+}
+
+/**
+ * Saved rows match by URL or handle first (D51): one of the row's profile urls or handles is the
+ * person's too, and their names share a word, so a profile url seen on someone else's mention
+ * ("Rachel quoted on Deena's profile") never makes Rachel the saved Deena.
+ */
+export function sameIdentity(k: Pick<Known, "name" | "urls" | "handles">, p: Pick<Person, "name" | "aliases" | "urls" | "handles">): boolean {
+  const mine = identityKeys(k);
+  if (!mine.size) return false;
+  const theirs = identityKeys(p);
+  if (![...mine].some(x => theirs.has(x))) return false;
+  const words = new Set(normName(k.name).split(" ").filter(Boolean));
+  return [p.name, ...p.aliases].some(n => normName(n).split(" ").some(w => words.has(w)));
+}
+
 const dayLabel = (t: number) =>
   new Date(t).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }).replace(",", "");
 
-// "You told Bridge you know Jordan Park (Sat Dec 6), know well". The note stays out of it.
+// "You told StanLead you know Jordan Park (Sat Dec 6), know well". The note stays out of it.
 export const memoryQuote = (k: Known) =>
-  `You told Bridge you know ${k.name} (${dayLabel(k.lastSeen)}), ${k.closeness === 3 ? "know well" : "know a bit"}`;
+  `You told StanLead you know ${k.name} (${dayLabel(k.lastSeen)}), ${k.closeness === 3 ? "know well" : "know a bit"}`;
 
 // ---- Storage ----
 
@@ -126,6 +178,7 @@ export const memoryQuote = (k: Known) =>
  */
 export function remember(ownerKey: string, taps: Remembered[], source: KnownSource, opts: { refresh?: boolean; now?: number } = {}): void {
   if (!memoryOn() || !ownerKey) return;
+  ownerKey = canonicalOwner(ownerKey);   // a run started before she linked this identity (D57)
   const now = opts.now ?? Date.now();
   const refresh = opts.refresh ?? true;
   let existing = listKnown(ownerKey);
@@ -149,10 +202,10 @@ export function remember(ownerKey: string, taps: Remembered[], source: KnownSour
   upsertKnown(rows, { refresh, cap: MAX_KNOWN });
 }
 
-/** Everyone this owner told Bridge they know, newest first. Empty when memory is off. */
+/** Everyone this owner told StanLead they know, newest first. Empty when memory is off. */
 export function recall(ownerKey: string | undefined): Known[] {
   if (!memoryOn() || !ownerKey) return [];
-  return listKnown(ownerKey);
+  return listKnown(canonicalOwner(ownerKey));
 }
 
 /**
@@ -160,10 +213,11 @@ export function recall(ownerKey: string | undefined): Known[] {
  * in one run and not another can't leave a row behind. Works even with MEMORY=0.
  */
 export function forget(ownerKey: string, person?: { name: string; org?: string }): number {
-  if (!person) return deleteKnown(ownerKey);
+  ownerKey = canonicalOwner(ownerKey);
+  if (!person) { deleteCrmExtras(ownerKey); return deleteKnown(ownerKey); }
   const keys = new Set([personKeyFor(person), ...rowFor(person, listKnown(ownerKey)).map(r => r.personKey)]);
   let n = 0;
-  for (const k of keys) n += deleteKnown(ownerKey, k);
+  for (const k of keys) { deleteCrmExtras(ownerKey, k); n += deleteKnown(ownerKey, k); }
   return n;
 }
 
@@ -216,7 +270,9 @@ export function memorySuggestions(h: RunHandle, known: Known[], pairs: { pid: st
     if (list.some(s => s.dId === dId)) continue;
     const edge = memoryEdge(pid, m.known);
     list.push({ dId, edgeId: edge.id });
-    out.push({ type: "person.suggested", personId: pid, dId, edgeId: edge.id, edge });
+    // D62: the photo her LinkedIn showed for them, sent with the suggestion.
+    const photo = adoptPhoto(h.snap, pid, m.known.photoUrl);
+    out.push({ type: "person.suggested", personId: pid, dId, edgeId: edge.id, edge, ...(photo ? { person: structuredClone(p) } : {}) });
   }
   return out;
 }

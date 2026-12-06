@@ -4,7 +4,7 @@ import type { BoostEvent } from "@/lib/boosters";
 import type { DebugInfo, RunEvent } from "@/lib/events";
 import type {
   Edge, Fallback, Know, Messages, Near, Path, Person, Profile, PublicCard, RunSnapshot, RunStats,
-  StepId, Target, TargetSpec,
+  Seen, StepId, Target, TargetSpec,
 } from "@/lib/types";
 
 export type Screen = "input" | "orbit" | "results" | "error";
@@ -24,6 +24,7 @@ export type UIState = {
   edges: Record<string, Edge>;
   near: Record<string, Near[]>;
   suggested: Record<string, { dId: string; edgeId: string }[]>;
+  seen: Record<string, Seen[]>;   // D60: dId -> unverified names, listed only (never drawn, scored or in a path)
   knows: Record<string, Know>;              // optimistic; mirrors the server
   dismissed: Record<string, true>;
   stats?: RunStats; researchDone: boolean;
@@ -75,7 +76,7 @@ export const FEED_CAP = 200;
 export const initial: UIState = {
   screen: "input", mock: false, replay: false, lastSeq: -1,
   profile: { name: "", links: [] }, goal: "",
-  targets: [], people: {}, edges: {}, near: {}, suggested: {}, knows: {}, dismissed: {},
+  targets: [], people: {}, edges: {}, near: {}, suggested: {}, seen: {}, knows: {}, dismissed: {},
   researchDone: false, feed: [], steps: {}, ranking: false, paths: [], messages: {},
   style: "mine", cards: {}, errors: [], debug: [],
 };
@@ -94,6 +95,17 @@ const omit = <T,>(o: Record<string, T>, k: string) => { const { [k]: _drop, ...r
 function upsertBy<T>(list: T[], item: T, id: (x: T) => string): T[] {
   const i = list.findIndex(x => id(x) === id(item));
   return i < 0 ? [...list, item] : list.map((x, j) => j === i ? item : x);
+}
+
+// D49: a name the user gave with the goal is tapped on the server (applyKnow emits no event);
+// the feed says "Tapped {name}: you said you know them", so the chip shows as known here.
+export function markSaidKnown(s: UIState, message: string): UIState {
+  const m = /^Tapped (.+?): you said you know them/.exec(message);
+  if (!m) return s;
+  const name = m[1].trim().toLowerCase();
+  const p = Object.values(s.people).find(x => x.name.trim().toLowerCase() === name);
+  if (!p || s.knows[p.id]) return s;
+  return { ...s, knows: { ...s.knows, [p.id]: { personId: p.id, closeness: 2, at: Date.now() } } };
 }
 
 function toLine(e: Extract<RunEvent, { type: "step.progress" }>): FeedLine {
@@ -125,6 +137,15 @@ export function addNear(s: UIState, e: Extract<RunEvent, { type: "person.near" }
     edges: e.edge ? { ...s.edges, [e.edge.id]: e.edge } : s.edges,
     near: { ...s.near, [e.dId]: near },
     feed: push(s.feed, { seq: e.seq, step: "orbit", message, url, domain: domainOf(url), kind: "edge" }),
+  };
+}
+
+// D62: a suggestion may carry the person again (their LinkedIn photo): merged into people and their target card.
+export function withPerson(s: UIState, p: Person | undefined): UIState {
+  if (!p) return s;
+  return {
+    ...s, people: { ...s.people, [p.id]: { ...s.people[p.id], ...p } },
+    targets: s.targets.some(t => t.person.id === p.id) ? s.targets.map(t => (t.person.id === p.id ? { ...t, person: { ...t.person, ...p } } : t)) : s.targets,
   };
 }
 
@@ -213,7 +234,7 @@ export function fromSnapshot(snap: RunSnapshot, mock = false): UIState {
     targets: snap.targets, focusD: snap.focusD ?? snap.targets[0]?.person.id,
     people: snap.people,
     edges: Object.fromEntries(snap.edges.map(e => [e.id, e])),
-    near: snap.near, suggested: snap.suggested, knows: snap.knows,
+    near: snap.near, suggested: snap.suggested, seen: snap.seen ?? {}, knows: snap.knows,
     dismissed: Object.fromEntries(snap.dismissed.map(id => [id, true as const])),
     stats: snap.stats,
     researchDone: snap.status === "ready" || snap.status === "ranking" || snap.status === "completed",
@@ -230,7 +251,7 @@ export function applyBoost(s: UIState, events: BoostEvent[], know?: Know): UISta
   for (const e of events) {
     const ev = { ...e, seq: s.lastSeq, t: 0 } as RunEvent;
     if (ev.type === "person.near") n = addNear(n, ev);
-    else if (ev.type === "person.suggested") n = { ...n, suggested: addSuggestion(n.suggested, ev), edges: ev.edge ? { ...n.edges, [ev.edge.id]: ev.edge } : n.edges };
+    else if (ev.type === "person.suggested") n = withPerson({ ...n, suggested: addSuggestion(n.suggested, ev), edges: ev.edge ? { ...n.edges, [ev.edge.id]: ev.edge } : n.edges }, ev.person);
     else if (ev.type === "people.merged") n = applyMergeUI(n, ev);
   }
   return know ? { ...n, knows: { ...n.knows, [know.personId]: know } } : n;
@@ -247,15 +268,16 @@ export function reducer(s: UIState, a: Action): UIState {
         case "run.started":      return { ...n, runId: e.runId, replay: e.replay, ranking: e.phase === 2 };
         case "spec.ready":       return { ...n, spec: e.spec };
         case "step.started":     return { ...n, steps: { ...n.steps, [e.step]: { status: "running" } } };
-        case "step.progress":    return { ...n, feed: push(n.feed, toLine(e)) };
+        case "step.progress":    return markSaidKnown({ ...n, feed: push(n.feed, toLine(e)) }, e.message);
         case "step.completed":   return { ...n, steps: { ...n.steps, [e.step]: { status: e.partial ? "partial" : "done", ms: e.ms } } };
         case "target.found":     return { ...n, targets: upsertBy(n.targets, e.target, t => t.person.id),
                                           people: { ...n.people, [e.target.person.id]: e.target.person },
                                           focusD: n.focusD ?? e.target.person.id };
         case "person.near":      return addNear(n, e);
         case "edge.added":       return { ...n, edges: { ...n.edges, [e.edge.id]: e.edge } };
-        case "person.suggested": return { ...n, suggested: addSuggestion(n.suggested, e),
-                                          edges: e.edge ? { ...n.edges, [e.edge.id]: e.edge } : n.edges };
+        case "person.suggested": return withPerson({ ...n, suggested: addSuggestion(n.suggested, e),
+                                          edges: e.edge ? { ...n.edges, [e.edge.id]: e.edge } : n.edges }, e.person);
+        case "person.seen":      return { ...n, seen: { ...n.seen, [e.dId]: [...(n.seen[e.dId] ?? []), e.seen] } };
         case "people.merged":    return applyMergeUI(n, e);
         case "stats":
         case "research.done":    return { ...n, stats: e.stats, researchDone: n.researchDone || e.type === "research.done" };

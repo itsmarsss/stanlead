@@ -2,11 +2,12 @@
 // so fixtures and tests can validate events. The type checks at the bottom keep these in
 // lockstep with lib/types.ts and lib/events.ts: change one, the compiler makes you change the other.
 import { z } from "zod";
+import { liPhotoField } from "./li-photo";
 import type * as T from "./types";
 import type { DebugInfo, RunEvent } from "./events";
 
 const url = z.string().url().refine(u => /^https?:\/\//i.test(u), "must be an http(s) URL");
-const evidence = z.object({ url: z.string(), quote: z.string(), via: z.literal("import").optional() }).strict();
+const evidence = z.object({ url: z.string(), quote: z.string(), via: z.literal("import").optional(), quoteWidened: z.literal(true).optional() }).strict();
 
 // ---- Request bodies ----
 
@@ -34,7 +35,8 @@ export const RunRequest = z.object({
 }).strict();
 
 export const KnowBody = z.union([
-  z.object({ personId: z.string().min(1), closeness, voiceNote: z.string().max(1000).optional() }).strict(),
+  z.object({ personId: z.string().min(1), closeness,
+    level: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]).optional(), voiceNote: z.string().max(1000).optional() }).strict(),
   z.object({ personId: z.string().min(1), remove: z.literal(true) }).strict(),
   z.object({ personId: z.string().min(1), dismiss: z.literal(true) }).strict(),
 ]);
@@ -62,7 +64,25 @@ export const MutualsBody = z.object({
     .max(Math.ceil(MUTUALS_IMAGE_MAX_BYTES / 3) * 4 + 40, "image is over 4 MB"),
 }).strict();
 
+// D54: the mutuals LinkedIn showed for one target, read in the user's own browser. Each is one of
+// A's 1st-degree connections: name, headline and their /in/ profile url only.
+export const LinkedInPersonSchema = z.object({
+  name: z.string().trim().min(2).max(100),
+  headline: z.string().trim().max(300).optional(),
+  url: z.string().trim().max(2000).url().refine(u => /^https:\/\/([a-z]+\.)?linkedin\.com\/in\/[^/?#]+/i.test(u), "must be a linkedin.com/in/ profile url"),
+  photo: liPhotoField,   // D62: their LinkedIn photo url, as her browser read it
+}).strict();
+export const LinkedInMutualsBody = z.object({
+  owner: z.string().trim().min(1).max(300),
+  dId: z.string().min(1),
+  profileUrl: z.string().trim().max(2000).url().optional(),   // D's own LinkedIn profile, where the mutuals link was
+  mutuals: z.array(LinkedInPersonSchema).max(1000),
+}).strict();
+
 export const PathsBody = z.object({ focusD: z.string().min(1).optional() }).strict();
+
+// The go-deeper pass (D50): {} for every target, or one target.
+export const DeeperBody = z.object({ dId: z.string().min(1).optional() }).strict();
 
 export const MessagesBody = z.object({
   runId: z.string().min(1),
@@ -75,7 +95,10 @@ export const MessagesBody = z.object({
 export const DemoLabel = z.string().trim().min(1).max(40).regex(/^[a-z0-9][a-z0-9_-]*$/, "use a-z, 0-9, - or _");
 export const PinBody = z.object({ label: DemoLabel }).strict();
 
-export const CardCreateBody = z.object({ runId: z.string().min(1), pathId: z.string().min(1) }).strict();
+// `edits`: the owner's edited messages (additive). They replace the run's text on the card.
+const CardText = z.string().trim().min(1).max(4000);
+export const CardEdits = z.object({ toB: CardText.optional(), forwardable: CardText.optional(), toD: CardText.optional() }).strict();
+export const CardCreateBody = z.object({ runId: z.string().min(1), pathId: z.string().min(1), edits: CardEdits.optional() }).strict();
 
 export const VouchLevelSchema = z.enum(["intro", "mention", "advice", "not_now"]);
 
@@ -88,9 +111,12 @@ export const VOUCH_AUDIO_MAX_BYTES = 2 * 1024 * 1024;
 export type RunRequest = z.infer<typeof RunRequest>;
 export type KnowBody = z.infer<typeof KnowBody>;
 export type PathsBody = z.infer<typeof PathsBody>;
+export type DeeperBody = z.infer<typeof DeeperBody>;
 export type KnowNameBody = z.infer<typeof KnowNameBody>;
 export type ConnectionsBody = z.infer<typeof ConnectionsBody>;
 export type MutualsBody = z.infer<typeof MutualsBody>;
+export type LinkedInMutualsBody = z.infer<typeof LinkedInMutualsBody>;
+export type LinkedInPerson = z.infer<typeof LinkedInPersonSchema>;
 export type MessagesBody = z.infer<typeof MessagesBody>;
 export type CardCreateBody = z.infer<typeof CardCreateBody>;
 export type PinBody = z.infer<typeof PinBody>;
@@ -100,6 +126,7 @@ export type VouchFields = z.infer<typeof VouchFields>;
 
 export const StepIdSchema = z.enum(["profile", "spec", "targets", "orbit", "notes", "rank", "messages", "fallback"]);
 export const RingSchema = z.enum(["linked", "org"]);
+export const SeenSchema = z.object({ name: z.string(), role: z.string().optional(), url: z.string(), quote: z.string(), why: z.enum(["org_check", "cap"]) }).strict();
 export const RelationSchema = z.enum([
   "cofounded", "worked_with", "same_team", "hosted", "guest_of",
   "coauthored", "sponsored", "collaborated", "invested_in", "mentored", "other",
@@ -120,13 +147,14 @@ export const EdgeSchema = z.object({
   id: z.string().min(1), from: z.string().min(1), to: z.string().min(1),
   relation: RelationSchema,
   evidenceUrl: z.string(), evidenceQuote: z.string(),
-  evidenceVia: z.enum(["page", "snippet", "import", "screenshot", "memory"]),
+  evidenceVia: z.enum(["page", "snippet", "import", "screenshot", "memory", "linkedin"]),
   pageDate: z.string(),
   confidence: z.number().min(0).max(1),
   foundVia: z.array(z.string()),
   authorMatch: z.enum(["handle", "byline"]).optional(),
   alsoAt: z.array(z.string()).optional(),
   displayQuote: z.string().optional(),
+  quoteWidened: z.literal(true).optional(),
 }).strict();
 
 export const TargetSpecSchema = z.object({
@@ -144,10 +172,11 @@ export const TargetSchema = z.object({
 
 export const PathSchema = z.object({
   id: z.string().min(1),
-  kind: z.enum(["known", "direct", "company"]),
-  nodes: z.array(z.string()).min(2).max(3),
+  kind: z.enum(["known", "direct", "company", "chain"]),
+  nodes: z.array(z.string()).min(2).max(4),
   edges: z.array(EdgeSchema),
   orgEvidence: evidence.optional(),
+  orgLink: z.union([z.literal(1), z.literal(2)]).optional(),
   fit: z.number(), linkStrengths: z.array(z.number()), score: z.number(),
   weakest: z.object({ index: z.number().int(), label: z.string() }).strict(),
   flags: z.array(z.enum(["unsure", "dormant"])),
@@ -161,8 +190,10 @@ export const TalkingPointsSchema = z.object({
 
 export const MessagesSchema = z.object({
   toB: z.string().optional(), forwardable: z.string().optional(), toD: z.string(), subjectLine: z.string().optional(),
+  forwardableToD: z.string().optional(),
   talkingPoints: TalkingPointsSchema,
   style: z.enum(["mine", "generic"]),
+  voiceStrength: z.enum(["weak", "ok"]).optional(),
 }).strict();
 
 export const FallbackSchema = z.object({
@@ -192,6 +223,7 @@ export const PublicCardSchema = z.object({
   people: z.record(PersonSchema),
   path: PathSchema,
   forwardable: z.string().optional(), toD: z.string(), talkingPointsWithD: TalkingPointsSchema.shape.withD,
+  forwardableToD: z.string().optional(),
   toB: z.string().optional(),
   bridge: z.boolean(),
   vouch: z.object({ level: VouchLevelSchema, hasAudio: z.boolean(), at: z.number() }).strict().optional(),
@@ -217,9 +249,13 @@ export const RunEventSchema = z.discriminatedUnion("type", [
   ev({ type: z.literal("step.completed"), step: StepIdSchema, summary: z.string(), ms: z.number(), partial: z.boolean().optional() }),
   ev({ type: z.literal("spec.ready"), spec: TargetSpecSchema }),
   ev({ type: z.literal("target.found"), target: TargetSchema }),
-  ev({ type: z.literal("person.near"), dId: z.string(), ring: RingSchema, person: PersonSchema, edge: EdgeSchema.optional(), orgEvidence: evidence.optional() }),
-  ev({ type: z.literal("edge.added"), dId: z.string(), personId: z.string(), edge: EdgeSchema }),
-  ev({ type: z.literal("person.suggested"), personId: z.string(), dId: z.string(), edgeId: z.string(), edge: EdgeSchema.optional() }),
+  ev({ type: z.literal("person.near"), dId: z.string(), ring: RingSchema, person: PersonSchema, edge: EdgeSchema.optional(), orgEvidence: evidence.optional(),
+    via: z.string().optional(), depth: z.literal(2).optional() }),
+  ev({ type: z.literal("edge.added"), dId: z.string(), personId: z.string(), edge: EdgeSchema, via: z.string().optional(), depth: z.literal(2).optional() }),
+  ev({ type: z.literal("deeper.started"), dIds: z.array(z.string()), around: z.array(z.string()), queries: z.number().int().min(0) }),
+  ev({ type: z.literal("deeper.done"), added: z.number().int().min(0), paths: z.number().int().min(0), ms: z.number().min(0), partial: z.boolean().optional() }),
+  ev({ type: z.literal("person.seen"), dId: z.string(), seen: SeenSchema }),
+  ev({ type: z.literal("person.suggested"), personId: z.string(), dId: z.string(), edgeId: z.string(), edge: EdgeSchema.optional(), person: PersonSchema.optional() }),
   ev({ type: z.literal("people.merged"), into: z.string(), from: z.array(z.string()) }),
   ev({ type: z.literal("place.shared"), personId: z.string(), place: z.object({ name: z.string(), type: PlaceTypeSchema }).strict(),
     aQuote: z.string(), theirQuote: z.string(), urls: z.array(z.string()) }),
@@ -243,6 +279,7 @@ type Mutual<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 export type _ContractChecks = [
   Assert<Equals<z.infer<typeof PersonSchema>, T.Person>>,
   Assert<Equals<z.infer<typeof EdgeSchema>, T.Edge>>,
+  Assert<Equals<z.infer<typeof SeenSchema>, T.Seen>>,
   Assert<Equals<z.infer<typeof TargetSpecSchema>, T.TargetSpec>>,
   Assert<Equals<z.infer<typeof TargetSchema>, T.Target>>,
   Assert<Equals<z.infer<typeof PathSchema>, T.Path>>,

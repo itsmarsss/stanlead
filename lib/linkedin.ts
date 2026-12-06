@@ -24,7 +24,7 @@
 // rejected as target_no_org. "Role, Org" now reads the last comma segment as the org when the
 // part before it is a role and the segment isn't a credential, a place or a job area; "Org Role"
 // reads the first 1-3 words as the org only when they are one of `knownOrgs` (the spec's orgs).
-import { normOrg } from "./people";
+import { normName, normOrg } from "./people";
 
 type Parsed = { name: string; headline?: string; org?: string; location?: string };
 
@@ -106,7 +106,9 @@ const MAX_ORG = 60;
 // 5 words, or opens with a gerund and lowercase words) isn't an org; it stays in the headline.
 const ABBREV_END = /(?:\b(?:inc|co|corp|ltd|llc|llp|lp|plc|gmbh|ag|sa|bv|pty|bros|intl|assn)\.|\b(?:[A-Za-z]\.){2,})$/i;
 const GERUND_LEAD = /^[A-Za-z]+ing\s+[a-z]/;
-const isTagline = (s: string) => { const t = s.trim(); return (/[.!?]$/.test(t) && !ABBREV_END.test(t)) || GERUND_LEAD.test(t); };
+// "We're Hiring" (no "!") was read as the org of "Role @ Datadog - We're Hiring" (Tim, Dec 6).
+const HIRING = /^#?\s*(?:(?:we(?:'|’)?re|we\s+are|now|actively)\s+)?hiring\b|^#?\s*open\s*to\s*work\b/i;
+const isTagline = (s: string) => { const t = s.trim(); return (/[.!?]$/.test(t) && !ABBREV_END.test(t)) || GERUND_LEAD.test(t) || HIRING.test(t); };
 const isSentence = (s: string) => isTagline(s) || s.trim().split(/\s+/).length > 5;
 const notAnOrg = (raw: string) => { const s = bareOrg(raw); return !!s && (s.length > MAX_ORG || isSentence(s)); };
 
@@ -118,11 +120,28 @@ function cleanOrg(raw: string): string | undefined {
 }
 
 function bareOrg(raw: string): string | undefined {
-  const s = raw.split(SEGMENT)[0]
+  const s = stripOrgNoise(raw).split(SEGMENT)[0]
     .replace(/[,;]?\s*\bprev(?:ious(?:ly)?)?\b\.?.*$/i, "")
     .trim().replace(/[,;:]+$/, "").trim();
   if (!s || TRUNCATED.test(s) || /^linkedin$/i.test(s) || ROLE.test(s)) return undefined;
   return s;
+}
+
+// Emoji, pictographs and their joiners, skin tones and variation selectors.
+const PICTO = /[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}\u{FE0F}\u{200D}\u{20E3}]/gu;
+// A bracketed note that only says they're hiring: "HubSpot (we're hiring!)".
+const HIRING_NOTE = /\s*[([][^()[\]]*\bhiring\b[^()[\]]*[)\]]/gi;
+
+/**
+ * An org as a headline writes it, without the decoration (Tim, Dec 6): "Datadog 🐶" was stored
+ * as Roksana's org and quoted into every orbit search around her. Emoji go, a "(we're hiring!)"
+ * note goes, and a " - We're Hiring!" / " | Building the future" tail after the org goes. Only
+ * decoration is removed; the org's own words are never changed.
+ */
+export function stripOrgNoise(raw: string): string {
+  const s = raw.replace(PICTO, " ").replace(HIRING_NOTE, "").replace(/\s+/g, " ").trim();
+  const [head, ...tail] = s.split(/\s+[-–—|]\s+/);
+  return (tail.length && tail.every(isTagline) ? head : s).replace(/^[\s,;:·•|-]+|[\s,;:·•|-]+$/g, "");
 }
 
 // "Director of Brand Marketing, cocokind" -> cocokind. Not "Role, Toronto, ON", "Role, MBA" or
@@ -187,8 +206,31 @@ export function snippetHeadline(snippet: string): string {
 }
 
 function result(name: string, headline: string, org: string | undefined): Parsed {
-  const h = headline.split(SEGMENT)[0].replace(TRUNCATED, "").trim();
+  const h = headline.replace(PICTO, " ").split(SEGMENT)[0].replace(TRUNCATED, "").replace(/\s+/g, " ").trim();
   return { name, ...(h ? { headline: h } : {}), ...(org ? { org } : {}) };
+}
+
+/**
+ * A LinkedIn result's title as the parser and the quote check need it. Exa titles a profile with
+ * the bare name ("alison evans adnani") and puts the headline in the snippet ("# Alison Evans
+ * Adnani\n\nEarly Talent Leader | …"). A bare name is under the 20-character quote minimum and
+ * has no role or org, so 233 of 270 cached profile results never became candidates (D61). When
+ * the snippet opens with a heading that is the same name, the title is read as "Name - Headline"
+ * and the quote is the heading and headline lines, verbatim from the snippet. Any other title is
+ * returned as it is.
+ */
+export function linkedInTitle(title: string, snippet: string): { title: string; quote: string } {
+  const same = { title, quote: title };
+  const bare = title.replace(/\s*[|·\-–—]\s*LinkedIn\b.*$/i, "").trim();
+  if (!bare || /\s[-–—|·•]\s/.test(bare)) return same;
+  const m = /^\s*#\s+([^\n]+)\n+[ \t]*([^\n#][^\n]*)/.exec(snippet);
+  if (!m) return same;
+  const heading = m[1].trim(), headline = m[2].trim();
+  const key = normName(bare);
+  if (!key || normName(heading) !== key || !headline || isLocation(headline) || /^[\d,.]+\+?\s+(connections|followers)\b/i.test(headline)) return same;
+  // The headline is one title part: its own " - " ("Recruiting @ Clio - RnD") reads as a segment
+  // break, never as the title's separator (which would make "RnD" the org).
+  return { title: `${heading} - ${headline.replace(/\s+[-–—]\s+/g, " · ")}`, quote: `${heading}\n${headline}` };
 }
 
 // The text a LinkedIn mention's quote (its title) is verified against.

@@ -7,7 +7,7 @@ import type { MessagesInput } from "./prompts/messages";
 import type { Hook, Messages } from "./types";
 import { escapeRe, norm, tok } from "./verify";
 
-export type LintField = "toB" | "forwardable" | "toD" | "subjectLine" | "withB" | "withD";
+export type LintField = "toB" | "forwardable" | "forwardableToD" | "toD" | "subjectLine" | "withB" | "withD";
 export type LintRule = "length" | "banned" | "flattery" | "shared_ref" | "a_name" | "d_work"
   | "hook_first" | "generic_point" | "untied_point" | "instruction_point" | "unknown_url"
   | "endorsement" | "placeholder" | "double_hedge" | "jargon" | "past_as_future"
@@ -15,14 +15,17 @@ export type LintRule = "length" | "banned" | "flattery" | "shared_ref" | "a_name
   | "pronoun" | "invented_fact" | "big_org_lead"
   | "greeting" | "exclaim" | "ask_question" | "hook_year" | "few_points"
   | "double_ask" | "overstated_link" | "stale_recent" | "hook_kind" | "sign_off" | "b_third_person" | "parens"
-  | "stale_present" | "b_org" | "closeness" | "voice";
+  | "ask_to_ask" | "hook_lead"
+  | "stale_present" | "b_org" | "closeness" | "voice"
+  | "b_knows_d" | "c_name";
 export type LintIssue = { field: LintField; rule: LintRule; detail: string };
 export type LintResult = { ok: boolean; issues: LintIssue[] };
 
-export const WORD_LIMITS = { toB: 90, forwardable: 70, toD: 60 } as const;
+export const WORD_LIMITS = { toB: 90, forwardable: 70, forwardableToD: 50, toD: 60 } as const;
 
 /** Rules that never ship: still broken after the regeneration, repairMessages() rewrites the text. */
-export const BLOCKING: LintRule[] = ["pronoun", "invented_fact"];
+// b_knows_d (D50): a chain message that says B knows D invents the one link the chain doesn't have.
+export const BLOCKING: LintRule[] = ["pronoun", "invented_fact", "b_knows_d"];
 
 // The phrases that make a warm intro read like a cold template.
 export const BANNED_PHRASES: { label: string; re: RegExp }[] = [
@@ -135,6 +138,79 @@ export function hookWhen(h: Pick<Hook, "hook" | "date">, today: string): HookWhe
   return { date: a.date ?? null, when: a.label === "undated" ? "unknown" : a.label };
 }
 
+// ---- The hook to lead with (round seven, the demo run): Paul's opener used "Shopify Flow is now
+// on API version 2026-10" while his own post on product careers, internships and jobs was the
+// goal ("breaking into PM"); Lorinda's used a December 2018 workshop. Pure and deterministic.
+
+// The goal's words, plus the target roles, the career words a career goal implies, and the proper
+// nouns in A's own about ("Waterloo"). D's name and org are left out: every hook mentions them.
+const CAREER_GOAL = /\b(careers?|jobs?|intern(ship)?s?|break(ing)? into|get(ting)? into|hired|hiring|roles?|positions?|co-?ops?|new grads?|referrals?|mentor\w*|apm)\b/i;
+const CAREER_WORDS = ["career", "internship", "intern", "job", "hiring", "recruit", "recruiting", "student", "grad", "coop",
+  "cover", "letter", "resume", "interview", "mentor", "mentorship", "apm", "pm"];
+const RANKS = new Set(["senior", "sr", "junior", "jr", "associate", "group", "lead", "principal", "staff", "head", "chief", "director", "vp"]);
+const GOAL_STOP = new Set(["get", "chat", "minute", "minutes", "call", "talk", "meet", "about", "into", "breaking", "break", "someone", "person"]);
+
+export function goalTerms(g: { intent: string; domain?: string; roles?: string[]; aOwn?: string; exclude?: string[] }): string[] {
+  const skip = new Set((g.exclude ?? []).flatMap(x => tok(norm(x))).map(stem));
+  const words = (text: string) => tok(norm(text)).map(stem)
+    .filter(t => (t.length >= 3 || t === "pm") && !/^\d+$/.test(t) && !STOP.has(t) && !GOAL_STOP.has(t) && !RANKS.has(t) && !skip.has(t));
+  const proper = (g.aOwn ?? "").match(/\b\p{Lu}[\p{L}\p{N}/&-]+/gu) ?? [];
+  const career = CAREER_GOAL.test(`${g.intent} ${g.domain ?? ""}`) ? CAREER_WORDS : [];
+  return [...new Set([...words(`${g.intent} ${g.domain ?? ""}`), ...words((g.roles ?? []).join(" ")), ...career, ...words(proper.join(" "))])];
+}
+
+// The words of a hook: its text and its url's slug ("…/posts/paul-neuhart_product-careers-internships-and-jobs-activity-…").
+function hookWords(h: Pick<Hook, "hook" | "url">): Set<string> {
+  const path = h.url.replace(/^https?:\/\/[^/]+/i, "").replace(/-(?:activity|ugcPost|share)-\d+.*$/i, "").replace(/^\/posts\/[^_/]+_/i, "/");
+  return new Set(tok(norm(`${h.hook} ${path.replace(/[-_/.]+/g, " ")}`)).map(stem));
+}
+
+/** How many of the goal's terms a hook's text or url slug carries. */
+export function hookRelevance(h: Pick<Hook, "hook" | "url">, terms: string[]): number {
+  const w = hookWords(h);
+  return terms.filter(t => w.has(t)).length;
+}
+
+export const LEAD_MAX_MONTHS = 24;
+
+const monthsAgo = (date: string, today: string) => {
+  const [y, m] = date.split("-").map(Number), [ty, tm] = today.split("-").map(Number);
+  return (ty - y) * 12 + (tm - (m || 12));
+};
+
+// A job ad (unless the goal is a job), a tag in someone else's post and a reaction lead only when nothing else can.
+const weakHook = (h: Hook, intent: string) => isHiringHook(h, intent) || MENTION_HOOK.test(h.hook) || REACTION_HOOK.test(h.hook);
+
+/**
+ * The hooks in the order the opener and the first talking point should use them: relevance to the
+ * goal first, then dated within 24 months, undated, older; then the latest. A hook dated over 24
+ * months back never leads while one within 24 months exists (it stays usable as history).
+ */
+export function rankHooks(hooks: Hook[], today: string, intent: string, terms: string[]): Hook[] {
+  const day = today.slice(0, 10);
+  const info = hooks.map(h => {
+    const w = hookWhen(h, day);
+    const date = w.date && /^\d{4}/.test(w.date) ? w.date : null;
+    const age = date ? (date >= day ? 0 : monthsAgo(date, day)) : null;
+    return { h, date, band: age === null ? 1 : age <= LEAD_MAX_MONTHS ? 0 : 2, rel: hookRelevance(h, terms), weak: weakHook(h, intent) };
+  });
+  const strongExists = info.some(x => !x.weak);
+  const recentExists = info.some(x => x.band === 0 && (!x.weak || !strongExists));
+  const eligible = (x: typeof info[number]) => (!x.weak || !strongExists) && !(recentExists && x.band === 2);
+  return info.sort((x, y) => Number(eligible(y)) - Number(eligible(x)) || y.rel - x.rel || x.band - y.band
+    || (y.date ?? "").localeCompare(x.date ?? "")).map(x => x.h);
+}
+
+// A hook's distinctive words, without the people's names or D's org (which every opener has).
+function leadAnchors(h: Hook, i: Pick<MessagesInput, "aName" | "b" | "d">): Set<string> {
+  return anchors(h.hook, nameToks(i.aName, i.b?.name, i.d.name, i.d.org));
+}
+
+/** The hook to lead with, or null when there are no hooks. */
+export function leadHook(hooks: Hook[], today: string, intent: string, terms: string[] = []): Hook | null {
+  return rankHooks(hooks, today, intent, terms)[0] ?? null;
+}
+
 // A sentence ends at . ! or ? and a space, but not after an initial or an abbreviation ("Anthony L. Wolf", "Nov. 17").
 const SENTENCE_END = /(?<!\b(?:[A-Z]|Dr|Mr|Mrs|Ms|Prof|St|vs|No|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec|e\.g|i\.e)\.)(?<=[.!?])\s+/;
 const sentences = (s?: string) => (s ? s.split("\n").flatMap(l => l.split(SENTENCE_END)).filter(x => x.trim()) : []);
@@ -233,21 +309,21 @@ export function strayPrices(text: string, offers: { price?: string }[], context 
 }
 
 export function inputUrls(i: MessagesInput): string[] {
-  return [...i.edges.map(e => e.url), ...i.hooks.map(h => h.url), ...(i.org ? [i.org.url] : [])];
+  return [...i.edges.map(e => e.url), ...(i.cEdges ?? []).map(e => e.url), ...i.hooks.map(h => h.url), ...(i.org ? [i.org.url] : []), ...(i.cOrg ? [i.cOrg.url] : [])];
 }
 
 /** Checks one path's messages against the rubric and the inputs they were written from. */
 export function lintMessages(m: Messages, i: MessagesInput): LintResult {
   const issues: LintIssue[] = [];
   const add = (field: LintField, rule: LintRule, detail: string) => issues.push({ field, rule, detail });
-  const people = nameToks(i.aName, i.b?.name, i.d.name);
-  const bodies: [LintField, string | undefined][] = [["toB", m.toB], ["forwardable", m.forwardable], ["toD", m.toD], ["subjectLine", m.subjectLine]];
+  const people = nameToks(i.aName, i.b?.name, i.c?.name, i.d.name);
+  const bodies: [LintField, string | undefined][] = [["toB", m.toB], ["forwardable", m.forwardable], ["forwardableToD", m.forwardableToD], ["toD", m.toD], ["subjectLine", m.subjectLine]];
   const points: [LintField, string][] = [
     ...m.talkingPoints.withB.map(p => ["withB", p] as [LintField, string]),
     ...m.talkingPoints.withD.map(p => ["withD", p.point] as [LintField, string]),
   ];
 
-  for (const f of ["toB", "forwardable", "toD"] as const) {
+  for (const f of ["toB", "forwardable", "forwardableToD", "toD"] as const) {
     const n = words(m[f]);
     if (n > WORD_LIMITS[f]) add(f, "length", `${n} words, limit ${WORD_LIMITS[f]}: cut at least ${n - WORD_LIMITS[f]} words`);
   }
@@ -286,7 +362,7 @@ export function lintMessages(m: Messages, i: MessagesInput): LintResult {
   // A's offers (D44 follow-up): only real ones, one per message, no stray prices, and not to a B who knows A well.
   const offers = i.offers ?? [];
   const ctx = offerContext(i);
-  const evidence = [...i.edges.map(e => e.quote), ...i.hooks.map(h => h.hook), i.org?.quote ?? ""].join("\n");
+  const evidence = [...i.edges.map(e => e.quote), ...(i.cEdges ?? []).map(e => e.quote), ...i.hooks.map(h => h.hook), i.org?.quote ?? "", i.cOrg?.quote ?? ""].join("\n");
   for (const [f, text] of [...bodies, ...points]) {
     if (!text) continue;
     for (const u of unknownOffers(text, offers, ctx)) add(f, "offer_unknown", `"${u}" isn't one of A's offers`);
@@ -304,12 +380,15 @@ export function lintMessages(m: Messages, i: MessagesInput): LintResult {
   for (const [f, text] of [...bodies, ...points]) {
     if (!text) continue;
     // The forward is about A in the third person: only A's own inputs may give A a pronoun.
-    for (const p of badPronouns(text, f === "forwardable" ? src.a : src.all)) {
+    for (const p of badPronouns(text, f === "forwardable" || f === "forwardableToD" ? src.a : src.all)) {
       add(f, "pronoun", `"${p.hit}": the inputs never use ${p.set}; use the name or they`);
     }
     for (const x of inventedAudience(text, src.a, src.all)) add(f, "invented_fact", `"${x}" isn't in the inputs`);
     for (const x of inventedClaims(text, i)) {
       add(f, "invented_fact", `"${x}" claims something A never said (A watched/read/follows it, or a past conversation); say what they did: "you released…", "your episode with…"`);
+    }
+    for (const x of inventedDeeds(text, f, i)) {
+      add(f, "invented_fact", `"${x}" says ${firstName(i.aName)} did something (wrote, posted, shared, reached out, met, attended) that A's own words never say; a hook is what the other person did`);
     }
   }
 
@@ -339,6 +418,13 @@ export function lintMessages(m: Messages, i: MessagesInput): LintResult {
     for (const x of staleRecent(text, i, today)) add(f, "stale_recent", `"${x}": that was over ${RECENT_DAYS} days ago; drop "recently"/"just" and give the month and year`);
     for (const x of unbalanced(text)) add(f, "parens", `"${x}": unclosed parenthesis`);
   }
+  // Round seven: the ask is the real ask, never permission to ask ("Could I send a pitch to ask for a chat?").
+  const ata = askToAsk(m.toD);
+  if (ata) add("toD", "ask_to_ask", `"${ata}": that asks permission to ask; ask the real thing ("Would you have 20 minutes for a chat about …?")`);
+  const top = i.goalTerms?.length ? leadHook(i.hooks, today, i.intent, i.goalTerms) : null;
+  if (top && hookRelevance(top, i.goalTerms!) > 0 && !hits(opening(sentenceCore(m.toD), 30), leadAnchors(top, i))) {
+    add("toD", "hook_lead", `doesn't lead with the hook that fits the goal: "${top.hook}"`);
+  }
   const lead = sentences(sentenceCore(m.toD))[0] ?? "";
   if (HIRING.test(lead) && !JOB_GOAL.test(i.intent)) add("toD", "hook_kind", "opens on a job ad or hiring post; lead with something D made, said or did");
   for (const f of ["toB", "toD"] as const) {
@@ -367,7 +453,7 @@ export function lintMessages(m: Messages, i: MessagesInput): LintResult {
     if (hits(first, anchors(i.org!.name))) add("toB", "big_org_lead", `opens on ${i.org!.name}, which is too big to be the link`);
   }
   if (i.kind !== "known" && m.toB && !bigOrg) {
-    const ref = i.kind === "company" && i.org
+    const ref = (i.kind === "company" || (i.kind === "chain" && !i.edges.length)) && i.org
       ? anchors(i.org.name)
       : anchors(i.edges.map(e => e.quote).join(" "), new Set([...people, ...nameToks(i.d.org ?? "")]));
     if (ref.size && !hits(opening(m.toB, 45), ref)) add("toB", "shared_ref", `doesn't open with the shared thing (${[...ref].slice(0, 4).join(", ")})`);
@@ -375,12 +461,18 @@ export function lintMessages(m: Messages, i: MessagesInput): LintResult {
 
   // Forward to D: names A and ties A to D's actual work (the hooks, else the evidence and headline).
   const dWork = anchors(
-    i.hooks.length ? i.hooks.map(h => h.hook).join(" ") : [...i.edges.map(e => e.quote), i.d.headline ?? ""].join(" "),
+    i.hooks.length ? i.hooks.map(h => h.hook).join(" ") : [...i.edges.map(e => e.quote), ...(i.cEdges ?? []).map(e => e.quote), i.d.headline ?? ""].join(" "),
     people,
   );
   if (i.kind !== "known" && m.forwardable) {
     if (i.aName.trim() && !hits(m.forwardable, nameToks(i.aName))) add("forwardable", "a_name", `doesn't name ${i.aName}`);
     if (dWork.size && !hits(m.forwardable, dWork)) add("forwardable", "d_work", "doesn't say why A fits D's work");
+  }
+  // A chain (D50): the ask names C, the note C passes on names A, and nothing says B knows D.
+  if (i.kind === "chain" && i.c) {
+    if (m.toB && !hits(m.toB, nameToks(i.c.name))) add("toB", "c_name", `doesn't name ${firstName(i.c.name)}, who the intro is to`);
+    if (m.forwardableToD && i.aName.trim() && !hits(m.forwardableToD, nameToks(i.aName))) add("forwardableToD", "a_name", `doesn't name ${i.aName}`);
+    for (const [f, text] of bodies) for (const x of bKnowsD(text ?? "", f, i)) add(f, "b_knows_d", `"${x}": ${firstName(i.b!.name)} has no public link to ${firstName(i.d.name)}; only ${firstName(i.c.name)} does`);
   }
 
   // The opener leads with D's own recent thing.
@@ -392,8 +484,8 @@ export function lintMessages(m: Messages, i: MessagesInput): LintResult {
 
   // Things to talk about: concrete and tied to a source.
   const sources = anchors([
-    ...i.edges.map(e => e.quote), ...i.hooks.map(h => h.hook), i.org?.quote ?? "", i.org?.name ?? "",
-    i.sharedContext ?? "", i.aboutA, i.intent, i.d.headline ?? "", i.b?.headline ?? "",
+    ...i.edges.map(e => e.quote), ...(i.cEdges ?? []).map(e => e.quote), ...i.hooks.map(h => h.hook), i.org?.quote ?? "", i.org?.name ?? "",
+    i.cOrg?.quote ?? "", i.sharedContext ?? "", i.aboutA, i.intent, i.d.headline ?? "", i.b?.headline ?? "", i.c?.headline ?? "",
     ...(i.offers ?? []).map(o => o.title), i.audience ?? "",
   ].join(" "));
   const hookUrls = new Set(i.hooks.map(h => urlKey(h.url).full));
@@ -453,6 +545,69 @@ export function inventedClaims(text: string, i: MessagesInput): string[] {
   }).map(x => x.trim());
 }
 
+// D50 live: C's note to D said Kenny "wrote about your Shopify Foundations role". The hook was
+// D's own post; A wrote nothing. Like consuming, a deed of A's (wrote, posted, commented, shared,
+// reached out, messaged, met, spoke with, attended) is only said when A's own words say it.
+const DEEDS: { family: string; verb: string; own: RegExp }[] = [
+  { family: "wrote", verb: String.raw`wrote|written`, own: /\b(wrote|written|write|writes|writing|blog)/ },
+  { family: "posted", verb: String.raw`posted|blogged`, own: /\b(post|posted|posting|blog)/ },
+  { family: "commented", verb: String.raw`commented|replied`, own: /\b(comment|replied|reply)/ },
+  { family: "shared", verb: String.raw`shared|reshared|reposted|retweeted`, own: /\b(shared|reshared|reposted|retweeted)\b/ },
+  { family: "reached out", verb: String.raw`reached out|messaged|dm'?e?d|emailed|pinged|wrote to`, own: /\b(reached out|messaged|dm'?e?d|emailed|pinged|wrote to)\b/ },
+  { family: "met", verb: String.raw`met|spoke (?:with|to)|talked (?:with|to)|chatted (?:with|to)|caught up with|connected with`, own: /\b(met|meet|spoke|talked|chatted|caught up|connected)\b/ },
+  { family: "attended", verb: String.raw`attended|went to|showed up at`, own: /\b(attend|went to|showed up)/ },
+];
+// The aux and adverbs between the subject and the verb: "Kenny has also written", "I've just posted".
+const DEED_AUX = String.raw`(?:'s|'ve|'d|,? who|\s+(?:has|have|had|also|recently|just|actually|already|once|even|previously|personally|really|did))*`;
+// "I've written a short note below", "I shared a blurb you can forward": about this message, not a claim.
+const ABOUT_THIS = /^\s*(?:you\s+)?(?:a |an |the |this |my |our )?(?:short |quick |brief |little )?(?:note|blurb|message|intro|summary|draft|below|above|here)\b/;
+const PRONOUN_SUBJ = /\b(he|she|they)(?='s|'ve|'d|\s)/g;
+
+const voiceOfA = (f: LintField) => f === "toB" || f === "toD" || f === "subjectLine" || f === "withB" || f === "withD";
+const forwardField = (f: LintField) => f === "forwardable" || f === "forwardableToD";
+
+/**
+ * Sentences that say A did something (wrote, posted, commented, shared, reached out, met, spoke
+ * with, attended) that A's own words (aOwn, else ABOUT A; HOW A KNOWS and the voice note) don't
+ * say. A is "I"/"we" in A's own fields, A's name anywhere, and he/she/they in a forward when the
+ * last person named before it is A. Sentences come back as splitSentences gives them, trimmed.
+ */
+export function inventedDeeds(text: string, f: LintField, i: MessagesInput): string[] {
+  const own = norm(`${i.aOwn ?? i.aboutA}\n${i.sharedContext ?? ""}`);
+  const families = DEEDS.filter(d => !d.own.test(own));
+  if (!families.length || !text.trim()) return [];
+  const aNames = [...new Set([i.aName, firstName(i.aName)].map(n => norm(n)).filter(Boolean))];
+  const subjects = [...aNames.map(escapeRe), ...(voiceOfA(f) ? ["i", "we"] : [])];
+  if (!subjects.length) return [];
+  const verbs = families.map(d => d.verb).join("|");
+  const re = (subj: string) => new RegExp(`(?:^|[^\\p{L}'])(?:${subj})${DEED_AUX}\\s+(?:${verbs})\\b(.*)$`, "u");
+  const named = re(subjects.join("|"));
+  const pron = re("he|she|they");
+  const others = [i.b?.name, i.c?.name, i.d.name].filter((n): n is string => !!n).flatMap(n => [norm(n), norm(firstName(n))]);
+  const lastIsA = (before: string) => {
+    const at = (ns: string[]) => Math.max(-1, ...ns.map(n => before.lastIndexOf(n)));
+    const a = at(aNames);
+    return a >= 0 && a >= at(others);
+  };
+  const deed = (n: string, rx: RegExp) => { const m = n.match(rx); return !!m && !ABOUT_THIS.test(m[1]); };
+  const out: string[] = [];
+  let before = "";
+  for (const line of text.split("\n")) {
+    for (const s of line.split(SENTENCE_END)) {
+      const n = norm(s);
+      let bad = deed(n, named);
+      if (!bad && forwardField(f)) {
+        for (const m of n.matchAll(PRONOUN_SUBJ)) {
+          if (lastIsA(`${before} ${n.slice(0, m.index)}`) && deed(n.slice(m.index), pron)) { bad = true; break; }
+        }
+      }
+      if (bad && s.trim()) out.push(s.trim());
+      before += ` ${n}`;
+    }
+  }
+  return out;
+}
+
 const RAW_CONSUME = CONSUME.replace(/'/g, "['’]");
 
 /**
@@ -486,7 +641,7 @@ function pronounSources(i: MessagesInput): { a: string; all: string } {
   const own = i.aOwn !== undefined;
   const a = [own ? i.aOwn! : i.aboutA, i.audience ?? "", i.sharedContext ?? "", ...(i.offers ?? []).map(o => o.title)].join("\n");
   const ctx = offerContext(own ? { ...i, aboutA: "", intent: "" } : i);
-  return { a, all: [a, own ? "" : i.intent, i.b?.headline ?? "", i.d.headline ?? "", i.d.org ?? "", ctx].join("\n") };
+  return { a, all: [a, own ? "" : i.intent, i.b?.headline ?? "", i.c?.headline ?? "", i.d.headline ?? "", i.d.org ?? "", ctx].join("\n") };
 }
 
 /** The gendered pronoun sets a field may not use, with the first hit of each. */
@@ -568,7 +723,7 @@ export function sourcedPoints(points: Messages["talkingPoints"]["withD"], i: Mes
 /** Where a talking point comes from: a hook's url, "" for the evidence or the voice note, null for nowhere. */
 function pointSource(point: string, i: MessagesInput): string | null {
   // Names and D's org don't tie a point to a source: "How Glow Recipe works with a startup" is generic.
-  const people = nameToks(i.aName, i.b?.name, i.d.name, i.d.org, i.org?.name);
+  const people = nameToks(i.aName, i.b?.name, i.c?.name, i.d.name, i.d.org, i.org?.name);
   const t = new Set(tok(norm(point)).map(w => w.replace(/'s$/, "")));
   const tied = (text: string) => {
     const w = anchors(text, people);
@@ -576,7 +731,7 @@ function pointSource(point: string, i: MessagesInput): string | null {
   };
   const hook = i.hooks.find(h => tied(h.hook));
   if (hook) return hook.url;
-  if ([...i.edges.map(e => e.quote), i.org?.quote ?? ""].some(tied)) return "";
+  if ([...i.edges.map(e => e.quote), ...(i.cEdges ?? []).map(e => e.quote), i.org?.quote ?? "", i.cOrg?.quote ?? ""].some(tied)) return "";
   return hits(point, anchors(i.sharedContext ?? "", people)) ? "" : null;
 }
 
@@ -648,6 +803,14 @@ function addYears(text: string, i: MessagesInput, today: string): string {
   return out;
 }
 
+// The first talking point is the hook that fits the goal (round seven), when the model wrote one from it.
+function leadFirst(points: Messages["talkingPoints"]["withD"], i: MessagesInput, today: string): Messages["talkingPoints"]["withD"] {
+  const top = i.goalTerms?.length ? leadHook(i.hooks, today, i.intent, i.goalTerms) : null;
+  if (!top || hookRelevance(top, i.goalTerms!) === 0) return points;
+  const k = points.findIndex(p => p.url && urlKey(p.url).full === urlKey(top.url).full);
+  return k > 0 ? [points[k], ...points.slice(0, k), ...points.slice(k + 1)] : points;
+}
+
 /**
  * The deterministic pass after the regeneration (round four). Always: a greeting that names the
  * person on toB and toD, at most one "!" per message, no "?.", the year on an old hook's month.
@@ -659,25 +822,37 @@ function addYears(text: string, i: MessagesInput, today: string): string {
  */
 export function repairMessages(m: Messages, i: MessagesInput, greeting = "Hi"): Messages {
   const today = i.today ?? new Date().toISOString().slice(0, 10);
+  // Round seven: Your voice follows the card; no sign-off in A's writing: none. Generic keeps
+  // "Hi Lorinda," and "Thanks,\nKenny". Round eight: no greeting in A's writing used to mean the
+  // bare name ("Ricky,"), which read curt; now it's "Hey Ricky," to B and "Hi John," to D.
+  const card = i.style === "mine" ? i.styleCard : undefined;
+  const warm = !!card && !card.greeting;
+  const noSignOff = !!card && !card.signOff;
   const src = pronounSources(i);
-  const people = [i.aName, ...(i.b ? [i.b.name] : []), i.d.name];
+  const people = [i.aName, ...(i.b ? [i.b.name] : []), ...(i.c ? [i.c.name] : []), i.d.name];
   const invented = (s: string, f: LintField) => inventedClaims(s, i).length > 0
-    || inventedAudience(s, src.a, f === "forwardable" ? src.a : src.all).length > 0;
-  const body = (f: "toB" | "forwardable" | "toD", text: string): string => {
+    || inventedAudience(s, src.a, f === "forwardable" || f === "forwardableToD" ? src.a : src.all).length > 0
+    || bKnowsD(s, f, i).length > 0
+    || inventedDeeds(s, f, i).length > 0;
+  const body = (f: "toB" | "forwardable" | "forwardableToD" | "toD", text: string): string => {
+    const aboutA = f === "forwardable" || f === "forwardableToD";
     let t = text.split("\n").map(l => splitSentences(l).flatMap(x => unclaim(x, i) ?? []).join(" ")).join("\n");
-    t = roundSix(dropSentences(t, s => invented(s, f)), f, i);
-    const sets = badPronouns(t, f === "forwardable" ? src.a : src.all).map(x => x.set);
-    t = fixPronouns(t, sets, people, f === "forwardable" ? firstName(i.aName) : undefined);
+    // A pronoun's deed needs the sentences before it ("Kenny is… He wrote about…"), so whole-text.
+    const deeds = new Set(inventedDeeds(t, f, i));
+    t = roundSix(dropSentences(t, s => deeds.has(s.trim()) || invented(s, f)), f, i);
+    const sets = badPronouns(t, aboutA ? src.a : src.all).map(x => x.set);
+    t = fixPronouns(t, sets, people, aboutA ? firstName(i.aName) : undefined);
     t = addYears(capExclaim(t), i, today);
-    if (f === "toD") t = oneAsk(t);
+    if (f === "toD") t = realAsk(oneAsk(t));
     t = balanceParens(dropOverstated(unrecent(t, i, today), f, i));
     if (f === "forwardable") t = bFirstPerson(t, i);
-    if (f !== "forwardable") t = signOffName(t, i.aName);
+    if (f !== "forwardable" && f !== "forwardableToD") t = noSignOff ? dropSignOff(t, i.aName) : signOffName(t, i.aName);
     const to = f === "toB" ? i.b?.name : f === "toD" ? i.d.name : undefined;
+    const word = warm && f === "toB" ? "Hey" : greeting;
     if (to && t && !greetsByName(t, to)) {
       const rest = t.replace(/^\s*(hi|hey|hello|dear)\b[ \t]*[,!.]?[ \t]*\n*/i, "");
-      t = `${greeting} ${firstName(to)},\n\n${rest}`;
-    }
+      t = `${word} ${firstName(to)},\n\n${rest}`;
+    } else if (to && t && !/^\s*(hi|hey|hello|dear)\b/i.test(t)) t = `${word} ${t.trimStart()}`;   // "Ricky," → "Hey Ricky,"
     return t;
   };
   const point = (f: LintField, raw: string): string | null => {
@@ -692,6 +867,7 @@ export function repairMessages(m: Messages, i: MessagesInput, greeting = "Hi"): 
   const out: Messages = { ...m, toD: body("toD", m.toD) || m.toD };
   if (m.toB) out.toB = body("toB", m.toB) || m.toB;
   if (m.forwardable) out.forwardable = body("forwardable", m.forwardable) || m.forwardable;
+  if (m.forwardableToD) out.forwardableToD = body("forwardableToD", m.forwardableToD) || m.forwardableToD;
   if (m.subjectLine) {
     // Round six: the subject line is linted for pronouns like every field, so it is repaired like one.
     const sets = badPronouns(m.subjectLine, src.all).map(x => x.set);
@@ -701,7 +877,7 @@ export function repairMessages(m: Messages, i: MessagesInput, greeting = "Hi"): 
   }
   out.talkingPoints = {
     withB: m.talkingPoints.withB.flatMap(p => point("withB", p) ?? []),
-    withD: m.talkingPoints.withD.flatMap(p => { const t = point("withD", p.point); return t ? [{ ...p, point: t }] : []; }),
+    withD: leadFirst(m.talkingPoints.withD.flatMap(p => { const t = point("withD", p.point); return t ? [{ ...p, point: t }] : []; }), i, today),
   };
   return out;
 }
@@ -866,6 +1042,26 @@ export function doubleAsk(text: string): string | null {
   return SECOND_ASK.test(ask) || (ask.match(INTERROGATIVE) ?? []).length >= 2 ? ask.trim() : null;
 }
 
+// "Could I send a two-line pitch this week to ask for a 20-minute chat?" (round seven): the ask is
+// permission to ask. The real ask goes in the question ("Would you have 20 minutes for …?").
+const ASK_TO_ASK = /\b(?:to ask (?:you )?(?:for|about|if|whether)|(?:could|can|may|might) i (?:ask (?:you )?(?:if|whether)|(?:send|share) (?:you )?(?:a|an|my)\b[^?]{0,40}?\bpitch)|(?:would|will|is) (?:it|that) be (?:ok|okay|alright|all right|fine) (?:if i|to) (?:ask|send|pitch)|is it (?:ok|okay|alright|fine) (?:if i|to) (?:ask|send|pitch)|(?:do|would) you mind if i (?:ask|asked|send|sent|pitch)|(?:could|can|may) i pitch you)\b/i;
+
+/** The opener's ask sentence when it asks permission to ask, or null. */
+export function askToAsk(text: string): string | null {
+  const ask = [...sentences(sentenceCore(text))].reverse().find(x => x.includes("?"));
+  return ask && ASK_TO_ASK.test(norm(ask)) ? ask.trim() : null;
+}
+
+/** The ask-to-ask rewritten as the real ask, where it names one ("… to ask for a 20-minute chat?" → "Would you be open to a 20-minute chat?"). */
+export function realAsk(text: string): string {
+  const ask = askToAsk(text);
+  if (!ask) return text;
+  const want = ask.match(/\bto ask (?:you )?(?:for|about) (.+?)\s*\?\s*$/i);
+  const ifYou = ask.match(/\bask (?:you )?(?:if|whether) you(?:'d| would)? (.+?)\s*\?\s*$/i);
+  const fixed = want ? `Would you be open to ${want[1]}?` : ifYou ? `Would you ${ifYou[1]}?` : null;
+  return fixed ? text.replace(ask, fixed) : text;
+}
+
 /** Keeps the first ask: cuts the ask sentence at its second clause, drops an earlier question near the end. */
 export function oneAsk(text: string): string {
   if (!doubleAsk(text)) return text;
@@ -898,7 +1094,7 @@ const WORK_NOTE = /\b(work\w*|colleagues?|co-?workers?|team\w*|projects?|collab\
 
 /** The stored relation of each edge, as the words the messages may use ("hosted", "was a guest of"). */
 export function linkVerbs(i: MessagesInput): string {
-  const v = [...new Set(i.edges.map(e => e.says ?? e.relation.replace(/_/g, " ")))];
+  const v = [...new Set([...i.edges, ...(i.cEdges ?? [])].map(e => e.says ?? e.relation.replace(/_/g, " ")))];
   return v.length ? v.join("; ") : i.org ? `both work at ${i.org.name}` : "no public link";
 }
 
@@ -908,7 +1104,7 @@ export function overstatedLinks(text: string, f: LintField, i: MessagesInput): s
     const want = nameToks(...names.map(n => n?.replace(/["“”]/g, " ")));
     return tok(norm(x)).some(t => want.has(t.replace(/'s$/, "")));
   };
-  const collabEdge = i.edges.some(e => COLLAB_RELATIONS.has(e.relation));
+  const collabEdge = [...i.edges, ...(i.cEdges ?? [])].some(e => COLLAB_RELATIONS.has(e.relation));
   const ownHook = i.hooks.some(h => !MENTION_HOOK.test(h.hook) && UPGRADE.test(h.hook));
   const noteSays = WORK_NOTE.test(i.sharedContext ?? "");
   const you = f === "toD" || f === "forwardable";          // "you" is D there; in toB it is B
@@ -992,6 +1188,21 @@ function bareSignOff(raw: string): number {
   let k = lines.length - 1;
   while (k >= 0 && (!lines[k].trim() || /^\s*p\.?\s?s\b/i.test(lines[k]))) k--;
   return k >= 0 && SIGN_OFF.test(lines[k].trim()) ? k : -1;
+}
+
+/** Without a sign-off in A's own writing (round seven): "Thanks,\nKenny", "Best, Kenny" or "— Kenny" at the end goes. */
+export function dropSignOff(raw: string, aName: string): string {
+  const lines = ownLineSignOff(raw).split("\n");
+  const name = new RegExp(`^(?:[—–-]\\s*)?(?:${escapeRe(firstName(aName))}|${escapeRe(aName.trim())})[.!]?$`, "i");
+  const named = new RegExp(`^(?:${SIGN_WORDS})[,.!]*\\s+(?:${escapeRe(firstName(aName))}|${escapeRe(aName.trim())})[.!]?$`, "i");
+  while (lines.length && !lines.at(-1)!.trim()) lines.pop();
+  const last = () => lines.at(-1)?.trim() ?? "";
+  if (aName.trim() && name.test(last()) && lines.length > 1) {
+    lines.pop();
+    while (lines.length && !lines.at(-1)!.trim()) lines.pop();
+    if (SIGN_OFF.test(last())) lines.pop();
+  } else if (SIGN_OFF.test(last()) || (aName.trim() && named.test(last()))) lines.pop();
+  return lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
 function signOffName(raw: string, aName: string): string {
@@ -1107,4 +1318,31 @@ export function whyPronoun(text: string, p: { nodes: { role: string | null }[]; 
 /** One line per issue, for the regeneration prompt and the debug event. */
 export function lintLines(r: LintResult): string[] {
   return r.issues.map(x => `${x.field}: ${x.rule} (${x.detail})`);
+}
+
+// ---- D50: a chain A → B → C → D. B has no public link to D, so no message may say B knows D.
+
+const KNOW_VERB = String.raw`(?:know|knew|met|worked with|work with|work closely with|collaborated with|are friends with|are close with)`;
+
+/**
+ * Sentences that claim or ask for a B–D link on a chain: in the ask to B, "you know Lorinda", "your
+ * colleague Lorinda", "you and Lorinda", "introduce me to Lorinda"; in B's note, "I know Lorinda";
+ * in C's note and the opener, "{B} knows you". Empty for any other kind of path.
+ */
+export function bKnowsD(text: string, f: LintField, i: MessagesInput): string[] {
+  if (i.kind !== "chain" || !i.b || !text) return [];
+  const D = dAlts(i.d.name), B = bAlts(i.b.name);
+  const res: RegExp[] = f === "toB" ? [
+    new RegExp(String.raw`\byou(?:['’]ve| have)?\s+${KNOW_VERB}\s+(?:${D})\b`, "iu"),
+    new RegExp(String.raw`\byour (?:friend|colleague|contact|teammate|co-?worker|connection)\s+(?:${D})\b`, "iu"),
+    new RegExp(String.raw`\byou and (?:${D})\b|\b(?:${D}) and you\b`, "iu"),
+    new RegExp(String.raw`\b(?:introduce|intro|connect) me (?:directly )?(?:to|with) (?:${D})\b`, "iu"),
+  ] : f === "forwardable" ? [
+    new RegExp(String.raw`\bI(?:['’]ve| have)?\s+${KNOW_VERB}\s+(?:${D})\b`, "u"),
+    new RegExp(String.raw`\bmy (?:friend|colleague|contact|teammate|co-?worker|connection)\s+(?:${D})\b`, "iu"),
+  ] : f === "forwardableToD" || f === "toD" || f === "subjectLine" ? [
+    new RegExp(String.raw`\b(?:${B})\s+(?:knows|met|worked with|works with|is friends with|suggested|recommended)\s+you\b`, "iu"),
+    new RegExp(String.raw`\byou and (?:${B})\b|\b(?:${B}) and you\b|\byour (?:friend|colleague|contact) (?:${B})\b`, "iu"),
+  ] : [];
+  return sentences(text).filter(x => res.some(re => re.test(x))).map(x => x.trim());
 }

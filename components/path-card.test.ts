@@ -14,7 +14,7 @@ describe("PathCardView", () => {
   it("target view: the ladder, the ask, the chain with receipts, the voice, the opener, talking points and Book a call", async () => {
     const card = { ...(await loadCard()), vouch: { level: "intro" as const, hasAudio: true, at: Date.UTC(2026, 11, 5, 15) } };
     const html = render(card);
-    expect(html).toContain('aria-label="Path Card progress"');
+    expect(html).toContain('aria-label="Lead progress"');
     expect(html).toContain("Kay Brooks would like to talk with you");
     expect(html).toContain("How you&#x27;re connected");
     expect(html).toContain("creatorweek.example · collab");
@@ -25,6 +25,30 @@ describe("PathCardView", () => {
     expect(html).toContain('href="https://stan.example/kaybeauty/call"');
     expect(html).toContain("Book a call with Kay");
     expect(html).not.toContain("Intro</span>");
+  });
+
+  it("target view: what A sells (up to 3 offers with prices) and who it's for, from the card's creator", async () => {
+    const card = await loadCard();
+    const html = render(card);
+    expect(html).toContain("What Kay sells");
+    expect(html).toContain("Oily Skin Routine Course");
+    expect(html).toContain("$49");
+    expect(html).toContain("Who it&#x27;s for: people with oily, acne-prone skin");
+    const many = [1, 2, 3, 4].map(i => ({ title: `Offer ${i}`, kind: "course" as const }));
+    const capped = render({ ...card, creator: { ...card.creator!, offers: many } });
+    expect(capped).toContain("Offer 3");
+    expect(capped).not.toContain("Offer 4");
+    const { creator: _c, ...bare } = card;
+    expect(render(bare)).not.toContain("sells");
+  });
+
+  it("booking: a stan.store link reads 'Book on Kay's Stan page'; accepted never claims a booking", async () => {
+    const card = await loadCard();
+    const stan = { ...card, a: { ...card.a, bookingUrl: "https://stan.store/kaybeauty" } };
+    expect(render(stan)).toContain("Book on Kay&#x27;s Stan page");
+    const html = render({ ...stan, rung: "accepted", acceptedAt: 1 });
+    expect(html).toContain("Opened ✓, open Kay&#x27;s page again");
+    expect(html).not.toContain("Booked");
   });
 
   it("target view never shows toB, even if a card carried it without the bridge flag", async () => {

@@ -16,7 +16,7 @@ export type Person = {
   id: string;              // stable id, e.g. "maya-lee@glow-recipe"
   name: string; aliases: string[]; handles: string[];   // handles like "@jordanpark"
   headline?: string; org?: string; urls: string[];
-  orgEvidence?: { url: string; quote: string; via?: "import" };   // proof they work at org (company paths, org ring); via "import" = A's LinkedIn export (D29)
+  orgEvidence?: { url: string; quote: string; via?: "import"; quoteWidened?: true };   // proof they work at org (company paths, org ring); via "import" = A's LinkedIn export (D29); quoteWidened as on Edge
   photoUrl?: string;                                      // P1
   // D43 follow-up 2: a leading honorific the page used ("Dr."), kept out of name and id so
   // "Dr. Michael Hoffman" and "Michael Hoffman" are one person, and kept here so a message can still say "Dr. Hoffman".
@@ -32,7 +32,7 @@ export type Edge = {
   id: string; from: string; to: string;          // Person ids
   relation: Relation;
   evidenceUrl: string; evidenceQuote: string;    // the quote passed verifyQuote on that page
-  evidenceVia: "page" | "snippet" | "import" | "screenshot" | "memory";   // snippet = search result only (e.g. LinkedIn); import / screenshot = A's own data (D29); memory = A's earlier tap (D40)
+  evidenceVia: "page" | "snippet" | "import" | "screenshot" | "memory" | "linkedin";   // snippet = search result only (e.g. LinkedIn); import / screenshot = A's own data (D29); memory = A's earlier tap (D40); linkedin = a mutual LinkedIn showed in A's own browser (D54), additive
   pageDate: string | "unknown";
   confidence: number;                            // RELATION_WEIGHT × recency
   foundVia: string[];                            // query ids that surfaced the page (debug)
@@ -47,6 +47,9 @@ export type Edge = {
   // doesn't name the other person or was cut mid-word: the page's sentence(s) holding both
   // names (≤ 320 chars), or the quote trimmed to a word boundary. The UI shows displayQuote ?? evidenceQuote.
   displayQuote?: string;
+  // The model's quote was under 20 characters and evidenceQuote is the page's own sentence(s)
+  // holding it and both names (widenQuote); it passed the unchanged acceptEdge. For the eval's count.
+  quoteWidened?: true;
 };
 
 export type AuthorMatch = "handle" | "byline";
@@ -71,9 +74,20 @@ export type StaleKind = "left_org" | "stopped_segment" | "role_changed" | "other
 export type TargetStale = { reason: string; kind: StaleKind; hookUrl: string };
 
 export type Ring = "linked" | "org";
-export type Near = { personId: string; ring: Ring };
+// D50: someone found one step further out, around `via` (a ring-1 person of this target) by the
+// go-deeper pass. Stored in the target's list so the orbit can show them; their verified link is
+// to `via`, never to the target. Additive; ring-1 entries omit both.
+export type Near = { personId: string; ring: Ring; via?: string; depth?: 2 };
 
-export type Know = { personId: string; closeness: 1 | 2 | 3; voiceNote?: string; at: number };
+// D60: a name read on a fetched page about a target's org that failed only the org-evidence
+// check ("org_check") or was cut by the per-page cap ("cap"). Unverified: never a Person, never
+// near, drawn, scored, put in a path or counted in the honesty stats. Tapping one runs the
+// known-name check (#29); only what that proves joins the orbit. Additive.
+export type Seen = { name: string; role?: string; url: string; quote: string; why: "org_check" | "cap" };
+
+// closeness drives scoring; level (additive) is the 1-5 the user picked on the "how well"
+// scale, kept so the modal shows it again. 0 (strangers) is never stored: it untaps.
+export type Know = { personId: string; closeness: 1 | 2 | 3; level?: 1 | 2 | 3 | 4 | 5; voiceNote?: string; at: number };
 
 export type ParsedNote = {
   closenessAdjust: -1 | 0 | 1;
@@ -85,10 +99,11 @@ export type ParsedNote = {
 
 export type Path = {
   id: string;
-  kind: "known" | "direct" | "company";
-  nodes: string[];           // [A, D] | [A, B, D]
-  edges: Edge[];             // B–D edges (direct) or A–D edges (known); public A–B edges as receipts
-  orgEvidence?: { url: string; quote: string; via?: "import" };   // company paths
+  kind: "known" | "direct" | "company" | "chain";   // chain (D50): A → B → C → D, additive
+  nodes: string[];           // [A, D] | [A, B, D] | [A, B, C, D] (chain)
+  edges: Edge[];             // B–D edges (direct) or A–D edges (known); chain: B–C and C–D edges; public A–B edges as receipts
+  orgEvidence?: { url: string; quote: string; via?: "import"; quoteWidened?: true };   // company paths; a chain's shared-org hop
+  orgLink?: 1 | 2;           // chain only (D50): the hop that is a shared org (1 = B–C, 2 = C–D), whose person's evidence is orgEvidence
   fit: number; linkStrengths: number[]; score: number;
   weakest: { index: number; label: string };      // "Jordan → Maya: panel at Creator Week (creatorweek.com)"
   flags: ("unsure" | "dormant")[];
@@ -124,8 +139,10 @@ export type TalkingPoints = { withB: string[]; withD: { point: string; url: stri
 
 export type Messages = {
   toB?: string; forwardable?: string; toD: string; subjectLine?: string;
+  forwardableToD?: string;         // chain paths (D50): the short note C sends D; forwardable is B's note to C. Additive
   talkingPoints: TalkingPoints;
   style: "mine" | "generic";
+  voiceStrength?: "weak" | "ok";   // style "mine" with samples: "weak" from 2 or fewer, or under 200 characters (D38 follow-up 6); additive
 };
 
 // A's writing habits, derived once per run from styleSamples (D38). phrases are verbatim from the samples.
@@ -149,13 +166,17 @@ export type RejectedEdge = {
     | "target_no_org"
     // A link found on an A-side search page that names none of A's orgs, handles or own links (D35 follow-up).
     | "not_about_a";
+  // Plain-English reason, at most ~20 words (explainReject in lib/verify.ts); older runs omit it.
+  detail?: string;
 };
 
 // Shared places (D39): an event, org, school, show or campaign a page says someone took part in.
 // The quote passed verifyQuote on url, names the place, and the person is named within 600
 // characters of it. A match between A's places and someone else's is decided in code (lib/places.ts).
 export type PlaceType = "event" | "org" | "school" | "show" | "campaign";
-export type Place = { name: string; type: PlaceType; quote: string; url: string };
+// fromProfile (D39 follow-up 2): A's own words (the about line or A's linked page), not a public
+// quote; url is "" then. Only A has such places, and only schools.
+export type Place = { name: string; type: PlaceType; quote: string; url: string; fromProfile?: true };
 export type SharedPlace = {
   personId: string; place: { name: string; type: PlaceType };
   aQuote: string; theirQuote: string; urls: string[];     // [A's page, their page]
@@ -182,6 +203,7 @@ export type PublicCard = {
   people: Record<string, Person>;      // only the people on the path
   path: Path;
   forwardable?: string; toD: string; talkingPointsWithD: TalkingPoints["withD"];
+  forwardableToD?: string;             // chain paths (D50): C's note to D
   toB?: string;                        // only with a valid bridge token
   bridge: boolean;                     // true when the request had a valid token
   vouch?: { level: VouchLevel; hasAudio: boolean; at: number };
@@ -237,4 +259,9 @@ export type RunSnapshot = {
   places?: Places;                                     // shared places (D39); older runs omit it
   knowsGiven?: KnownName[];                            // names A said they know, from the request (D49)
   knowsUnmatched?: string[];                           // of those, the ones step 4 found near no target (D49)
+  deeper?: DeeperRecord;                               // the last go-deeper pass (D50); older runs omit it
+  seen?: Record<string, Seen[]>;                       // dId -> unverified names (D60); older runs omit it
 };
+
+// The last go-deeper pass on a run (D50): when it ran, who it added (ring 2), and how long it took.
+export type DeeperRecord = { at: number; added: string[]; queries: number; ms: number; partial?: true };

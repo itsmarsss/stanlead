@@ -3,7 +3,7 @@
 // bridge (B) sees the ask, the path with receipts, the four vouch levels and the recorder;
 // without it the target (D) sees the ladder, the path, B's voice, the opener, the talking
 // points and Book a call. The target view polls every 3 s so the ladder stays current.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { makeApi } from "@/lib/client/api";
 import { domainOf, edgesBetween, firstName } from "@/lib/client/labels";
 import type { Path, Person, PublicCard, VouchLevel } from "@/lib/types";
@@ -13,6 +13,9 @@ import { CopyButton, copyText } from "./MessagePanel";
 import { SourceChip } from "./SourceChip";
 import { VouchRecorder } from "./VouchRecorder";
 import { Logo } from "./Brand";
+import { TalkScene } from "./talk/TalkScene";
+import { DialogueNav, QuickReplies, StepDots, Transcript, useDialogueKeys } from "./Dialogue";
+import { dialogueReducer, parseVouch, startDialogue, transcript, type DialogueStep } from "@/lib/client/dialogue";
 
 const api = makeApi({ mock: false });
 const POLL_MS = 3000;
@@ -23,6 +26,10 @@ const LEVELS: { id: VouchLevel; label: string; sub: string; voice: boolean }[] =
   { id: "advice", label: "Advice only", sub: "Tips, no intro", voice: false },
   { id: "not_now", label: "Not now", sub: "I'd rather not", voice: false },
 ];
+
+const MAX_OFFERS = 3;
+
+const isStanStore = (url: string) => domainOf(url) === "stan.store";
 
 const shortDate = (ms: number) => new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
@@ -35,16 +42,19 @@ function cast(card: PublicCard) {
 
 export function PathCardView({ initial, token }: { initial: PublicCard; token?: string }) {
   const [card, setCard] = useState(initial);
+  // Both views sit in the app's .run palette (our Stan colours), not the root theme's.
+  // The bridge is asked in the guide's talk scene (D34), full screen.
+  if (card.bridge && token) return <div className="run min-h-dvh"><main className="min-h-dvh"><BridgeView card={card} token={token} onCard={setCard} /></main></div>;
   return (
+    <div className="run min-h-dvh">
     <main className="mx-auto flex min-h-dvh w-full max-w-[520px] flex-col gap-8 px-4 pb-36 pt-4 sm:px-6">
       <header className="flex h-12 items-center justify-between border-b border-line pb-4 -mx-4 px-4 sm:-mx-6 sm:px-6 box-content">
         <Logo />
-        <span className="text-[14px] font-medium text-muted">Path Card</span>
+        <span className="font-display text-[15px] font-extrabold">Lead</span>
       </header>
-      {card.bridge && token
-        ? <BridgeView card={card} token={token} onCard={setCard} />
-        : <TargetView card={card} onCard={setCard} />}
+      <TargetView card={card} onCard={setCard} />
     </main>
+    </div>
   );
 }
 
@@ -53,7 +63,7 @@ export function PathCardView({ initial, token }: { initial: PublicCard; token?: 
 function Avatar({ person, accent }: { person: Person; accent?: boolean }) {
   const initials = person.name.split(/\s+/).map(w => w[0]).slice(0, 2).join("").toUpperCase();
   return (
-    <span aria-hidden className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[15px] font-semibold ${accent ? "bg-ink text-white" : "bg-soft text-ink"}`}>
+    <span aria-hidden className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[15px] font-semibold ${accent ? "bg-ink text-bg" : "bg-soft text-ink"}`}>
       {initials}
     </span>
   );
@@ -83,7 +93,7 @@ function Chain({ card, me }: { card: PublicCard; me?: string }) {
             <div className={`min-w-0 flex-1 ${isLast ? "" : "pb-4"}`}>
               <p className="text-[18px] font-semibold leading-tight">{name(id)}</p>
               {person && (person.headline || person.org) && id !== me && (
-                <p className="text-[14px] text-muted">{[person.headline, person.org].filter(Boolean).join(" · ")}</p>
+                <p className="text-[14px] text-muted">{[person.headline, person.org].filter(Boolean).join(", ")}</p>
               )}
               {next && (
                 <div className="mt-2 flex flex-col gap-1.5">
@@ -131,85 +141,173 @@ async function share(url: string, title: string) {
 
 // ---- Bridge view ----
 
+const VOUCH_STEPS: DialogueStep[] = [
+  { id: "level", validate: v => (LEVELS.some(l => l.id === v) ? null : "Pick one, or say it in words: intro, mention, advice or not now.") },
+  { id: "voice", optional: true, dependsOn: ["level"] },
+];
+const vouchReduce = dialogueReducer(VOUCH_STEPS);
+
 function BridgeView({ card, token, onCard }: { card: PublicCard; token: string; onCard: (c: PublicCard) => void }) {
   const { a, b, d } = cast(card);
-  const [level, setLevel] = useState<VouchLevel>();
+  const [s, dispatch] = useReducer(vouchReduce, undefined, () => startDialogue(VOUCH_STEPS));
   const [audio, setAudio] = useState<Blob>();
+  const [typed, setTyped] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string>();
   const [editing, setEditing] = useState(!card.vouch);
+  const level = s.values.level as VouchLevel | "";
   const chosen = LEVELS.find(l => l.id === level);
+  const step = VOUCH_STEPS[s.index];
   const targetUrl = typeof window === "undefined" ? `/c/${card.id}` : new URL(`/c/${card.id}`, window.location.origin).toString();
+  const aFirst = firstName(a.name), dFirst = firstName(d.name);
+  const root = useRef<HTMLDivElement>(null);
+  const moved = useRef(false);
 
   const send = async () => {
-    if (!level) return;
+    if (!chosen) return;
     setSending(true); setError(undefined);
     try {
-      onCard(await api.vouch(card.id, token, level, chosen?.voice ? audio : undefined));
+      onCard(await api.vouch(card.id, token, chosen.id, chosen.voice ? audio : undefined));
       setEditing(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally { setSending(false); }
   };
 
-  const aFirst = firstName(a.name), dFirst = firstName(d.name);
-  return (
-    <>
-      <section className="rise flex flex-col gap-3">
-        <h1 className="text-[26px] font-semibold leading-tight">
-          {a.name} is asking you for an intro to {d.name}{d.org ? <span className="font-normal text-muted"> ({d.org})</span> : null}.
-        </h1>
-        {card.a.about && <p className="text-[15px] text-muted">{card.a.about}</p>}
-      </section>
+  const move = (act: Parameters<typeof dispatch>[0]) => { moved.current = true; dispatch(act); };
+  useEffect(() => {
+    if (!moved.current) return;
+    requestAnimationFrame(() => root.current?.querySelector<HTMLElement>("[role=radio][aria-checked=true], [data-answer], [role=radio]")?.focus());
+  }, [s.index]);
 
+  // Picking a level: levels with a voice note go on to the recorder; the others can send.
+  const pick = (id: VouchLevel) => {
+    moved.current = true;
+    setError(undefined);
+    dispatch({ type: "set", id: "level", value: id });
+    if (LEVELS.find(l => l.id === id)?.voice) dispatch({ type: "next" });
+  };
+  const pickRef = useRef(pick);
+  pickRef.current = pick;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (e.altKey || e.ctrlKey || e.metaKey || el?.closest("input, textarea")) return;
+      const n = Number(e.key);
+      if (n >= 1 && n <= LEVELS.length && root.current?.querySelector("[data-step=level]")) { e.preventDefault(); pickRef.current(LEVELS[n - 1].id); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const primary = () => {
+    if (step.id === "level") {
+      if (typed.trim()) {
+        const v = parseVouch(typed);
+        if (!v) { dispatch({ type: "error", message: "I didn't catch that. Try intro, mention, advice or not now." }); return; }
+        setTyped("");
+        pick(v);
+        if (!LEVELS.find(l => l.id === v)?.voice) void sendAs(v);
+        return;
+      }
+      if (chosen && !chosen.voice) { void send(); return; }
+      move({ type: "next" });
+      return;
+    }
+    void send();
+  };
+  // A typed "not now" sends at once, like picking it and pressing Send.
+  const sendAs = async (id: VouchLevel) => {
+    setSending(true); setError(undefined);
+    try { onCard(await api.vouch(card.id, token, id, undefined)); setEditing(false); }
+    catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    finally { setSending(false); }
+  };
+  useDialogueKeys(() => move({ type: "back" }), () => { if (step.id === "level" && chosen?.voice) move({ type: "next" }); });
+
+  const top = (
+    <header className="talk-top">
+      <Logo />
+      <span className="rounded-full border-[1.5px] border-line bg-cream px-3 py-0.5 font-display text-[15px] font-extrabold">Lead</span>
+    </header>
+  );
+  const context = (
+    <div className="flex flex-col gap-4">
+      {card.a.about && (
+        <section className="talk-panel flex flex-col gap-1 p-4">
+          <h2 className="font-display text-[18px] font-extrabold">About {aFirst}</h2>
+          <p className="text-[15px] text-muted">{card.a.about}</p>
+        </section>
+      )}
       {card.toB && (
-        <Section title={`${aFirst}'s ask`}>
+        <section className="talk-panel flex flex-col gap-2 p-4">
+          <h2 className="font-display text-[18px] font-extrabold">{aFirst}&apos;s ask</h2>
           <Quote text={card.toB} />
-        </Section>
+        </section>
       )}
+      <section className="talk-panel flex flex-col gap-3 p-4">
+        <h2 className="font-display text-[18px] font-extrabold">How you&apos;re connected</h2>
+        <Chain card={card} me={b?.id} />
+      </section>
+    </div>
+  );
 
-      <Section title="How you're connected">
-        <Panel><Chain card={card} me={b?.id} /></Panel>
-      </Section>
+  if (!editing && card.vouch) {
+    const forward = card.vouch.level === "intro" || card.vouch.level === "mention";
+    return (
+      <TalkScene top={top} shout="THANKS!" lineId="vouch-line" stepKey="sent"
+        line={forward ? `Thanks! Now send **${dFirst}** this link.` : `Thanks. **${aFirst}** will see your answer.`}
+        aside={context}>
+        <Sent card={card} dName={d.name} dFirst={dFirst} aFirst={aFirst} targetUrl={targetUrl}
+          onChange={() => { setEditing(true); setAudio(undefined); }} />
+      </TalkScene>
+    );
+  }
 
-      {!editing && card.vouch ? (
-        <Sent card={card} dName={d.name} dFirst={dFirst} aFirst={aFirst} targetUrl={targetUrl} onChange={() => { setEditing(true); setLevel(undefined); setAudio(undefined); }} />
-      ) : (
-        <Section title="Your answer">
-          <div role="radiogroup" aria-label="How would you like to help?" className="grid grid-cols-2 gap-3">
-            {LEVELS.map(l => {
-              const on = l.id === level;
-              return (
-                <button key={l.id} type="button" role="radio" aria-checked={on} onClick={() => { setLevel(l.id); setError(undefined); }}
-                  className={`flex min-h-[72px] flex-col items-start justify-center rounded-ctl border px-4 py-3 text-left transition active:scale-[.98] ${on
-                    ? "border-ink bg-soft shadow-[0_0_0_1px_var(--ink)]" : "border-line bg-surface hover:border-ink"}`}>
-                  <span className="text-[16px] font-semibold">{l.label}</span>
-                  <span className="text-[13px] leading-snug text-muted">{l.sub}</span>
-                </button>
-              );
-            })}
+  const line = step.id === "level"
+    ? `**${a.name}** is asking you for an intro to **${d.name}**${d.org ? ` (${d.org})` : ""}. How would you like to help?`
+    : `Say **10 seconds** about ${aFirst}, for ${dFirst}. Or send it without one.`;
+  const items = transcript(VOUCH_STEPS, s).map(t => ({ key: t.id, question: "How you'll help", answer: chosen?.label ?? "", onJump: () => move({ type: "jump", index: t.index }) }));
+
+  return (
+    <div ref={root} className="contents">
+      <TalkScene top={top} shout={step.id === "level" ? "VOUCH?" : "SAY HI!"} line={line} stepKey={`${step.id}:${s.dir}`} dir={s.dir} lineId="vouch-line"
+        transcript={
+          <div className="flex flex-col gap-3">
+            <StepDots index={s.index} total={chosen && !chosen.voice ? 1 : 2} furthest={Math.min(s.furthest, chosen && !chosen.voice ? 0 : 1)}
+              labels={["How you'll help", "Voice note"]} onJump={i => move({ type: "jump", index: i })} />
+            <Transcript items={items} />
           </div>
-
-          {chosen?.voice && (
-            <div className="rise flex flex-col gap-2">
-              <VouchRecorder prompt={`Say 10 seconds about ${aFirst}, for ${dFirst}.`} onChange={setAudio} />
-            </div>
-          )}
-
-          {error && <p role="alert" className="rounded-ctl bg-warn-soft px-4 py-3 text-[15px] font-medium text-warn">Couldn&apos;t send: {error}</p>}
-
-          {chosen && (
-            <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface px-4 pb-[max(env(safe-area-inset-bottom),16px)] pt-3">
-              <div className="mx-auto max-w-[520px] sm:px-2">
-                <button type="button" onClick={send} disabled={sending} className="btn btn-primary btn-lg w-full">
-                  {sending ? "Sending…" : chosen.voice ? (audio ? `Send ${chosen.label} + voice note` : `Send ${chosen.label}, no voice note`) : `Send “${chosen.label}”`}
-                </button>
-              </div>
-            </div>
-          )}
-        </Section>
-      )}
-    </>
+        }
+        footer={
+          <>
+            {(s.error || error) && <p role="alert" className="talk-panel px-4 py-2.5 text-[15px] font-extrabold text-warn">{error ? `Couldn't send: ${error}` : s.error}</p>}
+            <DialogueNav canBack={s.index > 0} onBack={() => move({ type: "back" })} onPrimary={primary} busy={sending} hint={false}
+              primary={sending ? "Sending…" : step.id === "voice" ? (audio ? `Send ${chosen?.label} + voice note` : `Send ${chosen?.label}, no voice note`)
+                : chosen && !chosen.voice ? `Send “${chosen.label}”` : "Next"} />
+          </>
+        }
+        aside={context}>
+        {step.id === "level" ? (
+          <div data-step="level" className="flex flex-col gap-3">
+            <QuickReplies stepKey={`level:${s.dir}`} label="How would you like to help?" role="radiogroup" options={LEVELS.map(l => ({
+              key: l.id, label: l.label, sub: l.sub, pressed: l.id === level, onPick: () => pick(l.id),
+            }))} />
+            <label className="composer flex items-center gap-2 px-4 py-2">
+              <span className="sr-only">Or answer in words</span>
+              <input value={typed} onChange={e => { setTyped(e.target.value); if (s.error) dispatch({ type: "error" }); }}
+                onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); primary(); } }}
+                aria-describedby="vouch-line" maxLength={200} placeholder={`Or type it: "happy to introduce them"`}
+                className="min-w-0 flex-1 bg-transparent py-1.5 text-[17px] font-semibold outline-none focus-visible:outline-none placeholder:text-muted" />
+            </label>
+          </div>
+        ) : (
+          <div data-answer tabIndex={-1} className="talk-panel p-4 outline-none">
+            <VouchRecorder prompt={`Say 10 seconds about ${aFirst}, for ${dFirst}.`} onChange={setAudio} />
+          </div>
+        )}
+      </TalkScene>
+    </div>
   );
 }
 
@@ -222,10 +320,6 @@ function Sent({ card, dName, dFirst, aFirst, targetUrl, onChange }: {
   return (
     <section className="rise flex flex-col gap-3" aria-live="polite">
       <Panel className="flex flex-col gap-3">
-        <p className="flex items-center gap-3 text-[20px] font-semibold leading-tight">
-          <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ok text-white">✓</span>
-          {forward ? "Thanks! Now send " + dFirst + " this link:" : `Thanks. ${aFirst} will see your answer.`}
-        </p>
         <p className="text-[14px] text-muted">
           You chose <span className="font-semibold text-ink">{label}</span>{v.hasAudio ? " with a voice note" : ""} on <span suppressHydrationWarning>{shortDate(v.at)}</span>.
         </p>
@@ -258,6 +352,31 @@ function Sent({ card, dName, dFirst, aFirst, targetUrl, onChange }: {
   );
 }
 
+// What A sells and who it's for (D45's media kit), frozen on the card; KIT_LINE in a Text StanLead
+// result promises this block. Nothing shows when the run found no offers and no audience.
+function Sells({ card, aFirst }: { card: PublicCard; aFirst: string }) {
+  const offers = card.creator?.offers?.slice(0, MAX_OFFERS) ?? [];
+  const audience = card.creator?.audience;
+  if (!offers.length && !audience) return null;
+  return (
+    <Section title={`What ${aFirst} sells`}>
+      <Panel className="flex flex-col gap-3">
+        {offers.length > 0 && (
+          <ul className="flex flex-col gap-2">
+            {offers.map((o, i) => (
+              <li key={i} className="flex items-baseline justify-between gap-3 text-[16px]">
+                <span className="min-w-0">{o.title}</span>
+                {o.price && <span className="shrink-0 text-[14px] font-medium text-muted">{o.price}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+        {audience && <p className="text-[14px] text-muted">Who it&apos;s for: {audience}</p>}
+      </Panel>
+    </Section>
+  );
+}
+
 function CopyButtonLarge({ text }: { text: string }) {
   const [done, setDone] = useState(false);
   const copy = async () => {
@@ -271,6 +390,20 @@ function CopyButtonLarge({ text }: { text: string }) {
 }
 
 // ---- Target view ----
+
+// A's goal, said to D. The goal is in A's words for A ("get an introduction to John Hu, the CEO of
+// Stan"), so: none when it names D (meeting D is the goal; the note says the rest), "{A} is hoping
+// to …" when it starts with a verb, and "about …" otherwise ("about skincare brand deals").
+const GOAL_VERB = /^(get|land|find|meet|learn|break|join|start|build|grow|raise|hire|pitch|partner|work|apply|secure|explore|talk|connect|ask|understand|launch|sell|move|switch|become)\b/i;
+export function goalForD(goal: string, aFirst: string, dName: string): { lead: string; goal: string } | null {
+  const g = goal.trim().replace(/[.!?]+$/, "");
+  if (!g) return null;
+  const names = dName.split(/\s+/).filter(t => t.length > 1).map(t => t.toLowerCase());
+  const words = new Set(g.toLowerCase().split(/[^\p{L}']+/u));
+  if (names.some(n => words.has(n)) || /\bintro(duction)?\b/i.test(g)) return null;
+  const low = g.charAt(0).toLowerCase() + g.slice(1);
+  return GOAL_VERB.test(g) ? { lead: `${aFirst} is hoping to `, goal: low } : { lead: "about ", goal: low };
+}
 
 function TargetView({ card, onCard }: { card: PublicCard; onCard: (c: PublicCard) => void }) {
   const { a, b, d } = cast(card);
@@ -304,16 +437,20 @@ function TargetView({ card, onCard }: { card: PublicCard; onCard: (c: PublicCard
   };
 
   const aFirst = firstName(a.name), bFirst = b ? firstName(b.name) : undefined;
+  // Accepting records the tap and opens A's page; nothing is booked until D books there.
+  const bookLabel = bookingUrl && isStanStore(bookingUrl) ? `Book on ${aFirst}'s Stan page` : `Book a call with ${aFirst}`;
   const vouchLine = card.vouch && b && (card.vouch.level === "intro" || card.vouch.level === "mention");
+  const goalLine = goalForD(card.goal, aFirst, d.name);
   return (
     <>
       <Ladder rung={card.rung} variant="stepper" />
 
       <section className="rise flex flex-col gap-2">
         <h1 className="text-[26px] font-semibold leading-tight">{a.name} would like to talk with you</h1>
-        <p className="text-[17px] leading-snug">about <span className="font-semibold">{card.goal.charAt(0).toLowerCase() + card.goal.slice(1)}</span>.</p>
+        {goalLine && <p className="text-[17px] leading-snug">{goalLine.lead}<span className="font-semibold">{goalLine.goal}</span>.</p>}
         {card.a.about && <p className="text-[15px] text-muted">{card.a.about}</p>}
       </section>
+
 
       <Section title="How you're connected">
         <Panel><Chain card={card} me={d.id} /></Panel>
@@ -334,6 +471,8 @@ function TargetView({ card, onCard }: { card: PublicCard; onCard: (c: PublicCard
         <Quote text={card.toD} />
       </Section>
 
+      <Sells card={card} aFirst={aFirst} />
+
       {card.talkingPointsWithD.length > 0 && (
         <Section title="Things to talk about">
           <ul className="flex flex-col gap-2">
@@ -342,7 +481,7 @@ function TargetView({ card, onCard }: { card: PublicCard; onCard: (c: PublicCard
                 {t.point}
                 {t.url && (
                   <a href={t.url} target="_blank" rel="noopener noreferrer"
-                    className="inline-flex min-h-8 items-center gap-1 self-start rounded-full bg-ok-soft px-3 py-0.5 text-[13px] font-medium text-[#14532D] ring-1 ring-ok/15 hover:ring-ok/50">
+                    className="inline-flex min-h-8 items-center gap-1 self-start rounded-full bg-ok-soft px-3 py-0.5 text-[13px] font-medium text-ok ring-1 ring-ok/15 hover:ring-ok/50">
                     <span className="text-ok" aria-hidden>✓</span>{domainOf(t.url) ?? "source"}
                   </a>
                 )}
@@ -358,20 +497,20 @@ function TargetView({ card, onCard }: { card: PublicCard; onCard: (c: PublicCard
         <div className="mx-auto flex max-w-[520px] flex-col gap-2 sm:px-2">
           {booked === "error" && <p role="alert" className="text-center text-[14px] text-warn">Couldn&apos;t record that. Try again.</p>}
           {accepted && !bookingUrl ? (
-            <p className="rounded-ctl bg-ok-soft px-4 py-3 text-center text-[15px] font-medium text-[#14532D]">
+            <p className="rounded-ctl bg-ok-soft px-4 py-3 text-center text-[15px] font-medium text-ok">
               {aFirst} will reach out.{bFirst ? ` Reply to ${bFirst}'s message to say yes.` : ""}
             </p>
           ) : bookingUrl ? (
             <a href={bookingUrl} target="_blank" rel="noopener noreferrer" onClick={onBook}
               className={`btn btn-lg w-full ${accepted ? "btn-outline" : "btn-primary"}`}>
-              {accepted ? "Booked ✓ · Open booking page" : `Book a call with ${aFirst}`}
+              {accepted ? `Opened ✓, open ${aFirst}'s page again` : bookLabel}
             </a>
           ) : (
             <button type="button" onClick={onBook} className="btn btn-primary btn-lg w-full">
               Book a call with {aFirst}
             </button>
           )}
-          {booked === "done" && bookingUrl && <p className="text-center text-[13px] text-muted">{aFirst} knows. Booking opened in a new tab.</p>}
+          {booked === "done" && bookingUrl && <p className="text-center text-[13px] text-muted">{aFirst} knows. Their page opened in a new tab.</p>}
         </div>
       </div>
     </>

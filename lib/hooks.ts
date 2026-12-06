@@ -157,9 +157,63 @@ export function placeHooks(snap: Pick<RunSnapshot, "places" | "people">, pid: st
     .map(s => ({ hook: `You and ${name} both took part in ${s.place.name} (${s.place.type})`, url: s.urls.at(-1)!, date: "unknown" as const }));
 }
 
-/** What the talking points read for a target: the gathered hooks, then the places A shares with them. */
+// Live demo run (Dec 6): Paul Neuhart's own post on "product careers, internships and jobs" was
+// read (places found a quote on it) but never became a hook, so the opener for "breaking into PM"
+// led on a Flow API version bump. A checked quote from D's own LinkedIn post is a hook too.
+const LI_POST = /linkedin\.com\/posts\/([^/_]+)_([^/?#]*?)-(?:activity|ugcPost|share)-(\d{15,})/i;
+const compact = (s: string) => s.normalize("NFKD").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
+
+/** The day a LinkedIn post was made, from its activity id (the top bits are a millisecond timestamp). */
+export function linkedinPostDate(url: string): string | undefined {
+  const m = url.match(LI_POST);
+  if (!m) return undefined;
+  const t = Number(BigInt(m[3]) >> 22n);
+  return t > Date.UTC(2010, 0, 1) && t < Date.UTC(2100, 0, 1) ? new Date(t).toISOString().slice(0, 10) : undefined;
+}
+
+/** A LinkedIn post url's author is this person (the slug starts with their name, "paul-neuhart-11a6a34"). */
+export function isOwnPost(url: string, name: string): boolean {
+  const m = url.match(LI_POST);
+  const who = compact(name);
+  return !!m && who.length >= 4 && compact(m[1]).startsWith(who);
+}
+
+/**
+ * Hooks from D's own LinkedIn posts that places found a checked quote on (D39) but the hooks step
+ * didn't keep: "Posted about product careers, internships and jobs: "I'm now leading…"". The
+ * topic is the post's url slug, the words are the quote, the date comes from the activity id.
+ */
+export function ownPostHooks(snap: Pick<RunSnapshot, "hooks" | "places" | "people">, dId: string): Hook[] {
+  const name = snap.people[dId]?.name;
+  if (!name) return [];
+  const have = new Set((snap.hooks[dId] ?? []).map(h => canonicalUrl(h.url)));
+  const out: Hook[] = [];
+  for (const p of snap.places?.found[dId] ?? []) {
+    const url = canonicalUrl(p.url);
+    // A quote naming D is someone else's words reposted there ("I sat down with Paul Neuhart…").
+    if (have.has(url) || !isOwnPost(p.url, name) || namesPerson(p.quote, name)) continue;
+    have.add(url);
+    const topic = (p.url.match(LI_POST)![2] ?? "").split("-").filter(Boolean);
+    const about = topic.length >= 2 ? ` about ${topic.join(" ")}` : "";
+    const quote = firstSentence(p.quote);
+    out.push({ hook: `Posted${about}: "${quote}"`, url: p.url, date: linkedinPostDate(p.url) ?? "unknown" });
+  }
+  return out;
+}
+
+const namesPerson = (text: string, name: string) => {
+  const last = name.trim().split(/\s+/).at(-1) ?? "";
+  return last.length >= 3 && new RegExp(`\\b${last.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(text);
+};
+
+const firstSentence = (q: string) => {
+  const s = q.trim().split(/(?<=[.!?])\s+/)[0] ?? q.trim();
+  return s.length <= 220 ? s : `${s.slice(0, 217).replace(/\s+\S*$/, "")}…`;
+};
+
+/** What the talking points read for a target: the gathered hooks, D's own posts, then the places A shares with them. */
 export function hooksWithPlaces(snap: Pick<RunSnapshot, "hooks" | "places" | "people">, dId: string): Hook[] {
-  return [...(snap.hooks[dId] ?? []), ...placeHooks(snap, dId)];
+  return [...(snap.hooks[dId] ?? []), ...ownPostHooks(snap, dId), ...placeHooks(snap, dId)];
 }
 
 // ---- Hook age (round-three live run: "Comment on his March 2020 #OpenForBusiness post" and a

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { knownOrgIn, parseLinkedInTitle, snippetHeadline } from "./linkedin";
+import { knownOrgIn, linkedInEvidenceText, linkedInTitle, parseLinkedInTitle, snippetHeadline, stripOrgNoise } from "./linkedin";
+import { verifyQuote } from "./verify";
 
 describe("parseLinkedInTitle", () => {
   it("parses name - headline - org", () => {
@@ -190,5 +191,47 @@ describe("parseLinkedInTitle rejects taglines as the org (live run, Dec 6)", () 
     expect(knownOrgIn("well versed in skincare", ["Versed"])).toBeUndefined();
     expect(knownOrgIn("Partnerships at cocokind", ["cocokind"])).toBe("cocokind");
     expect(knownOrgIn("Partnerships at Tower 28", ["Tower 28 Beauty"])).toBeUndefined();
+  });
+});
+
+describe("org decoration and Exa's bare-name titles (D61)", () => {
+  it("strips emoji and hiring taglines from the org (Tim's runs, Dec 6)", () => {
+    const url = "https://www.linkedin.com/in/x";
+    expect(parseLinkedInTitle("Roksana Rozek - Datadog 🐶 | LinkedIn", url)).toEqual({ name: "Roksana Rozek", org: "Datadog" });
+    expect(parseLinkedInTitle("Roksana Rozek - University Recruiter at Datadog 🐶 | LinkedIn", url)).toEqual({ name: "Roksana Rozek", headline: "University Recruiter", org: "Datadog" });
+    for (const t of ["Vlada Smith - Senior Technical Recruiter @ Datadog - We're Hiring! | LinkedIn", "Vlada Smith - Senior Technical Recruiter @ Datadog - We're Hiring | LinkedIn"]) {
+      expect(parseLinkedInTitle(t, url)).toEqual({ name: "Vlada Smith", headline: "Senior Technical Recruiter", org: "Datadog" });
+    }
+    expect(parseLinkedInTitle("Ann Lee - 🚀 Recruiter at HubSpot ✨ | LinkedIn", url)).toEqual({ name: "Ann Lee", headline: "Recruiter", org: "HubSpot" });
+    expect(parseLinkedInTitle("Ann Lee - Recruiting @HubSpot (we're hiring!) | LinkedIn", url)?.org).toBe("HubSpot");
+  });
+  it("only removes decoration, never the org's own words", () => {
+    expect(stripOrgNoise("Datadog 🐶")).toBe("Datadog");
+    expect(stripOrgNoise("🇨🇦 Shopify")).toBe("Shopify");
+    expect(stripOrgNoise("Datadog - We're Hiring!")).toBe("Datadog");
+    expect(stripOrgNoise("Datadog | Now hiring")).toBe("Datadog");
+    expect(stripOrgNoise("Ernst & Young")).toBe("Ernst & Young");
+    expect(stripOrgNoise("Tower 28 Beauty")).toBe("Tower 28 Beauty");
+    expect(stripOrgNoise("Smith - Jones Law")).toBe("Smith - Jones Law");
+  });
+  it("reads a bare-name title with the snippet's headline, and the quote is verbatim from the snippet", () => {
+    const snippet = "# Edna Delgado\n\nRecruitment Lead @Shopify 🚀\n\nToronto, Ontario, Canada (CA)\n\n500 connections • 9,892 followers\n\n## About\n\nMaking Commerce Better";
+    const t = linkedInTitle("Edna Delgado", snippet);
+    expect(t.quote).toBe("Edna Delgado\nRecruitment Lead @Shopify 🚀");
+    expect(verifyQuote(t.quote, linkedInEvidenceText("Edna Delgado", snippet)).how).toBe("exact");
+    expect(parseLinkedInTitle(t.title, "https://linkedin.com/in/ednadelgado")).toEqual({ name: "Edna Delgado", headline: "Recruitment Lead", org: "Shopify" });
+    // A lowercase title and a capitalised heading are the same person.
+    expect(linkedInTitle("alison evans adnani", "# Alison Evans Adnani\n\nEarly Talent Leader | Program Management").title).toBe("Alison Evans Adnani - Early Talent Leader | Program Management");
+    // The headline's own " - " is a segment break, not the title's separator.
+    const clio = linkedInTitle("Lindsey Cavanagh", "# Lindsey Cavanagh\n\n🔎 Recruiting @ Clio - RnD 🚀\n\nHalifax, Nova Scotia, Canada (CA)");
+    expect(parseLinkedInTitle(clio.title, "https://linkedin.com/in/lindsey-cavanagh")?.org).toBe("Clio");
+  });
+  it("leaves every other title as it is", () => {
+    const full = "Maya Lee - Creator Partnerships at Glow Recipe | LinkedIn";
+    expect(linkedInTitle(full, "# Maya Lee\n\nSomething else")).toEqual({ title: full, quote: full });
+    expect(linkedInTitle("Maya Lee", "# Someone Else\n\nRecruiter at Acme").title).toBe("Maya Lee");   // another name
+    expect(linkedInTitle("Maya Lee", "# Maya Lee\n\nToronto, Ontario, Canada").title).toBe("Maya Lee");   // a place, not a headline
+    expect(linkedInTitle("Maya Lee", "# Maya Lee\n\n500 connections • 1,690 followers").title).toBe("Maya Lee");
+    expect(linkedInTitle("Maya Lee", "Recruiter at Acme").title).toBe("Maya Lee");   // no heading
   });
 });

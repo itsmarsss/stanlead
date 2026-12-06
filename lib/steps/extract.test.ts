@@ -7,8 +7,10 @@ import { profile } from "./1-profile";
 import { spec } from "./2-spec";
 import { targets } from "./3-targets";
 import { orbit } from "./4-orbit";
-import { exactCounts } from "../graph";
-import { directedEdge, displayQuoteFor, hostOf, notAName, orient, rosterNotLink, trimCut } from "./extract";
+import { buildGraph, exactCounts, findPaths, makePath } from "../graph";
+import { RELATION_WEIGHT, ratePath } from "../score";
+import { DOWNGRADE_FACTOR, directedEdge, displayQuoteFor, focalOf, groundRelation, hostOf, notAName, orient, ownVoice, rosterNotLink, teammateOnOwnPage, trimCut } from "./extract";
+import type { Person } from "../types";
 
 beforeEach(() => stubKeys());
 afterEach(() => resetNet());
@@ -189,6 +191,91 @@ describe("first-person quotes on the other person's own page (D42 follow-up)", (
   }
 });
 
+// Live, Dec 6 (run r_dbbaeb5f713f): Nikolai Garnett was in Paul Neuhart's org ring from Paul's own
+// LinkedIn post ("Work with Nikolai Garnett on our analytics product and how we enable
+// developers …"), so You → Nikolai → Paul scored as a same-company path at a very large org
+// (0.12). The target's own voice naming a colleague is a direct link (D42 follow-up 2).
+const org = (name: string, quote: string) => ({ name, handle: null, role: null, org: "Glow Recipe", ring: "org", relation: "other", quote });
+
+describe("the target's own post naming a teammate (D42 follow-up 2)", () => {
+  const post = "https://www.linkedin.com/posts/maya-lee-4b2a1c9_hiring-activity-7387914975073431552-kFMd";
+  const team = "https://glowrecipe.example/our-team";
+  const blog = "https://beautynews.example/glow-recipe-hiring";
+  const OWN = "Work with Nikolai Garnett on our analytics product and how we enable creators to leverage it for great launches.";
+  const ROSTER = "Nikolai Garnett, Analytics Lead";
+  const ownWorld = (url: string, title: string, lines: string[], quote: string): FakeWorld => ({
+    ...world,
+    search: (q, d) => (q === '"Maya Lee" "Glow Recipe"' ? [{ url, title, text: lines.join("\n") }] : world.search!(q, d)),
+    pages: { ...PAGES, [url]: htmlPage(title, lines) },
+    llm: p => (orbitKey(p)?.url === url ? { people: [org("Nikolai Garnett", quote)] } : llmReply(p)),
+  });
+  const hiring = ["We're hiring PMs across the Glow Recipe creator team, so I'm turning to my network first.", OWN];
+  const ids = (ctx: Awaited<ReturnType<typeof research>>["ctx"]) => ({
+    maya: ctx.snap.targets.find(t => t.person.name === "Maya Lee")!.person.id,
+    nico: Object.values(ctx.snap.people).find(p => p.name === "Nikolai Garnett")?.id,
+  });
+
+  it("stores worked_with with authorMatch, keeps the org evidence, and puts them in the linked ring", async () => {
+    const { ctx } = await research(ownWorld(post, "We're hiring | Maya Lee", hiring, OWN));
+    const { maya, nico } = ids(ctx);
+    const edge = ctx.snap.edges.find(e => e.evidenceUrl === post)!;
+    expect(edge).toMatchObject({ from: maya, to: nico, relation: "worked_with", authorMatch: "byline", evidenceQuote: OWN });
+    expect(ctx.snap.people[nico!].orgEvidence).toEqual({ url: post, quote: OWN });
+    expect(ctx.snap.near[maya].filter(n => n.personId === nico)).toEqual([{ personId: nico, ring: "linked" }]);
+  });
+
+  it("the direct path outranks the same-org path for the same pair", async () => {
+    const { ctx } = await research(ownWorld(post, "We're hiring | Maya Lee", hiring, OWN));
+    const { maya, nico } = ids(ctx);
+    const knows = { [nico!]: { personId: nico!, closeness: 2 as const, at: 0 } };
+    const g = buildGraph(ctx.snap.people, ctx.snap.edges);
+    const rate = (p: ReturnType<typeof makePath>) => ratePath(p, { fit: .6, people: ctx.snap.people, knows });
+    const [path] = findPaths(g, "a", [maya], knows).filter(p => p.nodes[1] === nico).map(rate);
+    const company = rate(makePath(g, "company", ["a", nico!, maya]));
+    expect(path.kind).toBe("direct");
+    expect(path.score).toBeGreaterThan(company.score);
+    expect(path.linkStrengths[1]).toBe(.8);
+  });
+
+  const stays: [string, string, string, string[], string][] = [
+    ["a team page roster line", team, "Our team | Glow Recipe", ["Meet the Glow Recipe team.", "Maya Lee, Creator Partnerships Manager", ROSTER], ROSTER],
+    ["the same first-person line on a page Maya didn't write", blog, "Glow Recipe is hiring", hiring, OWN],
+    ["a reshare of someone else's post", post, "We're hiring | Maya Lee", [...hiring, "Reshared from Jane Roe:"], OWN],
+  ];
+  for (const [label, url, title, lines, quote] of stays) {
+    it(`${label} stays org-ring only`, async () => {
+      const { ctx } = await research(ownWorld(url, title, lines, quote));
+      const { maya, nico } = ids(ctx);
+      expect(ctx.snap.edges.some(e => e.evidenceUrl === url && [e.from, e.to].includes(nico!))).toBe(false);
+      expect(ctx.snap.near[maya]).toContainEqual({ personId: nico, ring: "org" });
+    });
+  }
+});
+
+describe("teammateOnOwnPage on the real post (run r_dbbaeb5f713f)", () => {
+  const POST = {"url": "https://www.linkedin.com/posts/paul-neuhart-11a6a34_product-careers-internships-and-jobs-activity-7387914975073431552-kFMd", "title": "Come join the wider team that I’m part of …I am excited to share that I'm now leading the Shopify Foundations team, building the next generation of our developer platform, Shopify App … | Paul Neuhart", "text": "# Come join the wider team that I’m part of …I am excited to share that I'm now leading the Shopify Foundations team, building the next generation of our developer platform, Shopify App … | Paul Neuhart · LinkedIn · 2025-10-25\n\n...\n\n---\n\nCome join the wider team that I’m part of …I am excited to share that I'm now leading the Shopify Foundations team, building the next generation of our developer platform, Shopify App Store, admin experiences across web + mobile, and merchant essentials like Flow and Analytics! If you're a product manager who wants to do your best work and really hone your product craft in a place that's laser-focused on the singular mission of making commerce better for everyone —we should talk!\n\nWe're hiring several PMs across the team, so naturally I'm turning to my network first. Know someone who'd crush it here? Send them my way!\n\n𝗗𝗲𝘃𝗲𝗹𝗼𝗽𝗲𝗿 𝗣𝗹𝗮𝘁𝗳𝗼𝗿𝗺 & 𝗜𝗻𝗳𝗿𝗮𝘀𝘁𝗿𝘂𝗰𝘁𝘂𝗿𝗲\nPartner with Darius Gai on APIs, data, and eventing system -- the building blocks that power Shopify's developer platform\n\n𝗔𝗻𝗮𝗹𝘆𝘁𝗶𝗰𝘀\nWork with Nikolai Garnett on our analytics product and how we enable developers to leverage it for great merchant experiences.\n\n𝗔𝗱𝗺𝗶𝗻 & 𝗔𝗽𝗽 𝗦𝘁𝗼𝗿𝗲\n- Join Jonathan Zazove's team working on merchant-facing features in the Shopify admin\n- Build the future of the Shopify App Store experience to help merchants find apps and solutions for commerce challenges (also with Jonathan's team)\n\nIf you are looking for a product role or know someone great drop me a note or apply online at: https://lnkd.in/eDci4jxp\n\n**Reshared from Ethan Seldner:**"};
+  const paul: Person = { id: "paul-neuhart", name: "Paul Neuhart", aliases: [], handles: [], urls: ["https://unofficialshopifypodcast.com/episodes/shopify-flow-pmflpn67"], headline: "Senior Product Lead", org: "Shopify" };
+  const NICO = { name: "Nikolai Garnett", aliases: [] };
+  const QUOTE = "Work with Nikolai Garnett on our analytics product and how we enable developers to leverage it for great merchant experiences.";
+
+  it("the quote itself passes D42 on Paul's byline (\"we\", Nikolai named in it)", () => {
+    const own = { ...POST, text: POST.text.replace(/\*\*Reshared from[^\n]*/, "") };
+    expect(pageAuthorMatch(own, { ...paul })).toBe("byline");
+    expect(teammateOnOwnPage(QUOTE, focalOf(paul), NICO, own)).toBe("byline");
+  });
+
+  it("but the page is a reshare of Ethan Seldner's post, so its voice isn't Paul's: no edge", () => {
+    expect(ownVoice(POST)).toBe(false);
+    expect(teammateOnOwnPage(QUOTE, focalOf(paul), NICO, POST)).toBeNull();
+  });
+
+  it("the other names on the post stay org-only: no first person, or no name in the quote", () => {
+    const own = { ...POST, text: POST.text.replace(/\*\*Reshared from[^\n]*/, "") };
+    expect(teammateOnOwnPage("Partner with Darius Gai on APIs, data, and eventing system -- the building blocks that power Shopify's developer platform", focalOf(paul), { name: "Darius Gai", aliases: [] }, own)).toBeNull();
+    expect(teammateOnOwnPage("Join Jonathan Zazove's team working on merchant-facing features in the Shopify admin", focalOf(paul), { name: "Jonathan Zazove", aliases: [] }, own)).toBeNull();
+  });
+});
+
 // Live round 4 (Dec 6): 6 of 8 distinct hosted edges were stored backwards (D43 follow-up 2).
 // [quote, stored from, stored to, who really hosts]
 const R = (name: string, aliases: string[] = []) => ({ name, aliases });
@@ -298,5 +385,31 @@ describe("direction, mirrors and receipts at store time (live round 4)", () => {
     const { ctx } = await research({ ...qw, pages: { ...PAGES, [captivate]: qpage, [vimmi]: qpage }, llm: p => (orbitKey(p)?.url?.includes("/episode/126-") ? { people: [{ ...linked("Eitan Koter", quiet, "hosted"), direction: "other_to_focal" }] } : llmReply(p)) });
     const eitan = Object.values(ctx.snap.people).find(p => p.name === "Eitan Koter")!.id;
     expect(ctx.snap.edges.find(e => [e.from, e.to].includes(eitan))).toMatchObject({ from: eitan, to: ctx.snap.targets[0].person.id, relation: "hosted" });
+  });
+});
+
+// D50 live: a weekly news line became Gavin hosting Nathan; a Japanese town-hall recap became
+// "collaborated". The quote must carry the verb for the relation.
+describe("groundRelation (D50 follow-up)", () => {
+  it("downgrades a hosted with no hosting word and a collaborated with no making-together word", () => {
+    expect(groundRelation("hosted", "Every week, Nathan Bush from E Suite and Gavin Ballard will share the news shaping ecommerce."))
+      .toEqual({ relation: "other", downgraded: true });
+    expect(groundRelation("guest_of", "Nathan Bush from E Suite will share the news with Gavin Ballard every week.")).toEqual({ relation: "other", downgraded: true });
+    expect(groundRelation("collaborated", "Shopifyのタウンホールでは、Vanessa Lee、Fatima Yusuf、Glen Coatesが今後の製品計画について話しました。"))
+      .toEqual({ relation: "other", downgraded: true });
+    expect(groundRelation("worked_with", "Vanessa Lee and Glen Coates both attended the Shopify town hall in Tokyo.")).toEqual({ relation: "other", downgraded: true });
+  });
+
+  it("keeps true positives and relations it doesn't check", () => {
+    expect(groundRelation("hosted", "Jane Roe sat down with Sam Lee to talk about building a creator business.")).toEqual({ relation: "hosted", downgraded: false });
+    expect(groundRelation("hosted", "In this episode, Carlos Gonzalez de Villaumbrosia interviews Glen Coates, Vice President of Product at Shopify.").downgraded).toBe(false);
+    expect(groundRelation("collaborated", "Victoria Beal co-founded Disco Labs with Gavin Ballard in 2019.")).toEqual({ relation: "collaborated", downgraded: false });
+    expect(groundRelation("collaborated", "Kay Brooks and Jordan Park filmed a nighttime skincare routine together for both channels.").downgraded).toBe(false);
+    expect(groundRelation("worked_with", "Maya Lee worked with Jordan Park on the Glow Recipe launch campaign.").downgraded).toBe(false);
+    expect(groundRelation("cofounded", "Victoria Beal and Gavin Ballard started Disco Labs.")).toEqual({ relation: "cofounded", downgraded: false });
+  });
+
+  it("a downgraded link weighs at most 0.3", () => {
+    expect(RELATION_WEIGHT.other * DOWNGRADE_FACTOR).toBeLessThanOrEqual(0.3);
   });
 });

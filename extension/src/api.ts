@@ -1,0 +1,174 @@
+// The StanLead CRM API, exactly as the server defines it. Every call here is the result of a
+// button the user pressed; nothing runs in the background.
+
+export type Closeness = 1 | 2 | 3 | null;
+
+/** A mutual: a name from a profile's mutuals line, or a card from LinkedIn's mutual-connections list. */
+export type MutualOut = string | { name: string; headline?: string; url?: string; photo?: string };
+
+export interface SaveBody {
+  owner: string;
+  person: { name: string; headline?: string; org?: string; url: string; handles?: string[]; mutuals?: MutualOut[]; photo?: string };
+  closeness?: Closeness;
+  wantToMeet?: boolean;
+  note?: string;
+  tags?: string[];
+}
+
+export interface SaveResult { ok: boolean; personKey: string; merged: boolean }
+
+export interface CrmPerson {
+  personKey: string; name: string; org?: string; headline?: string; closeness?: number | null;
+  wantToMeet: boolean; note?: string; tags: string[]; source: string; urls: string[]; handles: string[];
+  lastSeen: number; photoUrl?: string; evidence: unknown[]; nudges: unknown[];
+}
+
+export type ScoutEvent = { event: string; data: unknown };
+
+export class HttpError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
+
+async function errorText(res: Response): Promise<string> {
+  try {
+    const j = await res.json();
+    return typeof j?.error === "string" ? j.error : `HTTP ${res.status}`;
+  } catch {
+    return `HTTP ${res.status}`;
+  }
+}
+
+export async function savePerson(base: string, body: SaveBody): Promise<SaveResult> {
+  const res = await fetch(`${base}/api/crm/save`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(await errorText(res));
+  return res.json();
+}
+
+export async function listPeople(base: string, owner: string): Promise<CrmPerson[]> {
+  const res = await fetch(`${base}/api/crm/people?owner=${encodeURIComponent(owner)}`);
+  if (!res.ok) throw new Error(await errorText(res));
+  return ((await res.json()).people ?? []) as CrmPerson[];
+}
+
+export async function forgetEverything(base: string, owner: string): Promise<void> {
+  const res = await fetch(`${base}/api/crm/people?owner=${encodeURIComponent(owner)}&all=1`, { method: "DELETE" });
+  if (!res.ok) throw new Error(await errorText(res));
+}
+
+/** Parses an SSE byte stream into events. Pure over the text chunks; exported for tests. */
+export function sseParser(onEvent: (e: ScoutEvent) => void): (chunk: string) => void {
+  let buf = "";
+  return chunk => {
+    buf += chunk.replace(/\r\n/g, "\n");
+    let i: number;
+    while ((i = buf.indexOf("\n\n")) >= 0) {
+      const block = buf.slice(0, i); buf = buf.slice(i + 2);
+      let event = "message"; const data: string[] = [];
+      for (const line of block.split("\n")) {
+        if (line.startsWith("event:")) event = line.slice(6).trim();
+        else if (line.startsWith("data:")) data.push(line.slice(5).replace(/^ /, ""));
+      }
+      if (!data.length) continue;
+      const raw = data.join("\n");
+      let parsed: unknown = raw;
+      try { parsed = JSON.parse(raw); } catch { /* plain text data */ }
+      // Servers that send only `data:` put the type inside the payload.
+      if (event === "message" && parsed && typeof parsed === "object" && typeof (parsed as { type?: unknown }).type === "string") {
+        event = (parsed as { type: string }).type;
+      }
+      onEvent({ event, data: parsed });
+    }
+  };
+}
+
+export async function runScout(base: string, owner: string, onEvent: (e: ScoutEvent) => void, signal?: AbortSignal, limit?: number): Promise<void> {
+  const res = await fetch(`${base}/api/crm/scout`, {
+    method: "POST", headers: { "content-type": "application/json", accept: "text/event-stream" },
+    body: JSON.stringify(limit ? { owner, limit } : { owner }), signal,
+  });
+  if (!res.ok || !res.body) throw new Error(await errorText(res));
+  const feed = sseParser(onEvent);
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    feed(dec.decode(value, { stream: true }));
+  }
+  feed("\n\n");
+}
+
+export interface IngestBody { owner: string; personKey: string; url: string; title: string; text: string; links?: string[]; photo?: string }
+export interface IngestReply { updated: boolean; changes: string[]; nudges: { kind: string; text: string; url: string }[]; skipped?: string }
+
+/** Browser Scout: one page's visible text, for StanLead's per-page Scout step (D52). */
+export async function ingestPage(base: string, body: IngestBody, signal?: AbortSignal): Promise<IngestReply> {
+  const res = await fetch(`${base}/api/crm/ingest`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal,
+  });
+  if (!res.ok) throw new HttpError(await errorText(res), res.status);
+  return res.json();
+}
+
+// ---- LinkedIn Scout (D54): her own LinkedIn, read in her own browser ----
+
+export interface LiPersonOut { name: string; headline?: string; url: string; photo?: string }
+
+/** Exactly the fields the import and mutuals routes take (a search card's location isn't one). */
+export const liPersonOut = (p: LiPersonOut): LiPersonOut =>
+  ({ name: p.name, url: p.url, ...(p.headline ? { headline: p.headline } : {}), ...(p.photo ? { photo: p.photo } : {}) });
+
+/** POST /api/crm/import: one batch (≤ 200) of her LinkedIn connections. */
+export async function importConnections(base: string, owner: string, people: LiPersonOut[]): Promise<{ saved: number; added: number; merged: number }> {
+  const res = await fetch(`${base}/api/crm/import`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ owner, people: people.map(liPersonOut), source: "linkedin" }),
+  });
+  if (!res.ok) throw new HttpError(await errorText(res), res.status);
+  return res.json();
+}
+
+export interface RunTargets { runId: string; goal: string; status: string; createdAt: number; targets: { dId: string; name: string; org?: string; linkedinUrl?: string }[] }
+
+/** GET /api/crm/targets: her 3 newest runs and their targets. */
+export async function listTargets(base: string, owner: string): Promise<RunTargets[]> {
+  const res = await fetch(`${base}/api/crm/targets?owner=${encodeURIComponent(owner)}`);
+  if (!res.ok) throw new HttpError(await errorText(res), res.status);
+  return ((await res.json()).runs ?? []) as RunTargets[];
+}
+
+/** POST /api/run/:id/mutuals with the mutuals LinkedIn showed for one target. */
+export async function postMutuals(base: string, owner: string, runId: string, body: { dId: string; profileUrl?: string; mutuals: LiPersonOut[] }):
+  Promise<{ ok: boolean; added: number; matched: number; tapped: number; paths: number; saved: number }> {
+  const res = await fetch(`${base}/api/run/${encodeURIComponent(runId)}/mutuals`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ owner, ...body }),
+  });
+  if (!res.ok) throw new HttpError(await errorText(res), res.status);
+  return res.json();
+}
+
+// ---- Her LinkedIn graph (D56): jobs from StanLead, pages read in her browser ----
+
+export interface LiJobOut { id: string; kind: "sync_connections" | "index"; keyword?: string; degree?: 2 | 3; target?: string; maxPages?: number; state?: string }
+
+/** GET /api/li/jobs?claim=n: claims her oldest waiting jobs. */
+export async function claimLiJobs(base: string, owner: string, n: number): Promise<LiJobOut[]> {
+  const res = await fetch(`${base}/api/li/jobs?owner=${encodeURIComponent(owner)}&claim=${n}`);
+  if (!res.ok) throw new HttpError(await errorText(res), res.status);
+  return ((await res.json()).jobs ?? []) as LiJobOut[];
+}
+
+/** POST /api/li/jobs: a new job ({ kind, keyword?, degree?, source }) or a job's progress ({ id, state, pages?, found?, note? }). */
+export async function postLiJob(base: string, owner: string, body: Record<string, unknown>): Promise<unknown> {
+  const res = await fetch(`${base}/api/li/jobs`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ owner, ...body }) });
+  if (!res.ok) throw new HttpError(await errorText(res), res.status);
+  return res.json();
+}
+
+/** POST /api/li/ingest: one page's people and shared links. */
+export async function ingestLi(base: string, owner: string, body: { people: unknown[]; links: unknown[]; jobId?: string }): Promise<unknown> {
+  const res = await fetch(`${base}/api/li/ingest`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ owner, ...body }) });
+  if (!res.ok) throw new HttpError(await errorText(res), res.status);
+  return res.json();
+}

@@ -11,5 +11,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ label: 
   const label = DemoLabel.safeParse(decodeURIComponent((await params).label));
   const snap = label.success ? findPinned(label.data) : undefined;
   if (!snap) return Response.json({ error: "No pinned demo with that label" }, { status: 404 });
-  return Response.json({ profile: snap.profile, goal: snap.goal });
+  // The names A said they know (additive): they're part of the run key, so the Mock data switch
+  // can fill them and a submit replays this run instead of starting a live one.
+  const knows = Object.keys(snap.knows ?? {}).map(id => snap.people[id]?.name).filter((n): n is string => !!n);
+  return Response.json({ profile: snap.profile, goal: snap.goal, knows });
 }

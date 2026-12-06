@@ -14,7 +14,7 @@ export const SSE_HEADERS = {
 // the client's watchdog (lib/client/sse.ts) treats 3 missed pings as a dead connection.
 export const PING_MS = 10_000;
 
-export function sseFrom(h: RunHandle, after: number, signal: AbortSignal, endOn: "research.done" | "run.completed") {
+export function sseFrom(h: RunHandle, after: number, signal: AbortSignal, endOn: "research.done" | "run.completed" | "deeper.done") {
   const enc = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
     start(ctrl) {
@@ -45,4 +45,31 @@ export function sseFrom(h: RunHandle, after: number, signal: AbortSignal, endOn:
 export function sseList(events: RunEvent[]) {
   const body = events.map(ev => `id: ${ev.seq}\ndata: ${JSON.stringify(ev)}\n\n`).join("");
   return new Response(body, { headers: SSE_HEADERS });
+}
+
+/**
+ * Streams the events `work` emits as SSE (no ids: nothing to resume), with the same pings, and
+ * closes when it settles. A client that leaves (or a cancelled body) aborts `work`'s signal.
+ */
+export function sseWork<E>(signal: AbortSignal, work: (emit: (e: E) => void, signal: AbortSignal) => Promise<unknown>) {
+  const enc = new TextEncoder();
+  const stop = new AbortController();
+  const stream = new ReadableStream<Uint8Array>({
+    start(ctrl) {
+      let closed = false;
+      const send = (s: string) => { if (!closed) try { ctrl.enqueue(enc.encode(s)); } catch {} };
+      send(`: open\n\n`);
+      const ping = setInterval(() => send(`: ping\n\n`), PING_MS);
+      const close = () => {
+        if (closed) return;
+        closed = true;
+        clearInterval(ping);
+        try { ctrl.close(); } catch {}
+      };
+      signal.addEventListener("abort", () => { stop.abort(); close(); }, { once: true });
+      work(e => send(`data: ${JSON.stringify(e)}\n\n`), stop.signal).catch(() => {}).finally(close);
+    },
+    cancel() { stop.abort(); },
+  });
+  return new Response(stream, { headers: SSE_HEADERS });
 }

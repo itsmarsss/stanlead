@@ -5,7 +5,7 @@ import { makeTestCtx } from "../testing/ctx";
 import { fakeNet, htmlPage, peopleUrl, resetNet, stubKeys, type FakeWorld } from "../testing/fakeNet";
 import type { RunSnapshot, TargetSpec } from "../types";
 import { cleanSpec } from "./2-spec";
-import { applyViolation, budgets, choose, fitChunks, knownOrgs, mentionOrg, mustHaves, queriesFor, retryBudget, retryQueries, searchSources, targetOrg, targets, weakPicks } from "./3-targets";
+import { applyViolation, budgets, byOrgTurns, choose, fitChunks, focusOrgs, knownOrgs, mentionOrg, mustHaves, queriesFor, retryBudget, retryQueries, searchSources, spread, targetOrg, targets, weakPicks } from "./3-targets";
 
 const BUDGETS = { ...budgets };
 beforeEach(() => stubKeys());
@@ -124,7 +124,8 @@ describe("step 3 · targets", () => {
     const nina = Object.values(ctx.snap.people).find(p => p.name === "Nina Volkova")!;
     expect(nina).toBeDefined();
     expect(ctx.snap.rejected.filter(r => r.to === nina.id)).toEqual([
-      { url: URL.team, from: "targets", to: nina.id, quote: "Nina Volkova leads global partnerships for the brand.", reason: "target_no_org" },
+      { url: URL.team, from: "targets", to: nina.id, quote: "Nina Volkova leads global partnerships for the brand.", reason: "target_no_org",
+        detail: "no org on the page to tell Nina Volkova from namesakes" },
     ]);
     const fit = net.llm.filter(c => c.prompt.includes("Score each person 0-1"));
     expect(fit.length).toBeGreaterThan(0);
@@ -232,10 +233,12 @@ describe("step 3 is deterministic (D41)", () => {
     // The last search takes 900 ms of a 1 s extraction window. With one clock from the round's
     // start, reading began only when every search was in, and most pages missed the cut (live
     // round 3). Now the other searches' 10 pages are read while it's still out.
-    Object.assign(budgets, { searchMs: 2_000, extractMs: 1_000, round1Ms: 3_000 });
+    // Every duration is 4x the original 2 s / 1 s / 3 s, 900 ms: same ratios, so the same property,
+    // with room for event-loop lag when the machine is loaded (it flaked under parallel suites).
+    Object.assign(budgets, { searchMs: 8_000, extractMs: 4_000, round1Ms: 12_000 });
     const { world: w, spec } = many(12);
     let searches = 0;
-    const latency = (url: string) => (url === "https://api.exa.ai/search" ? (++searches === 3 ? 900 : 10) : /agency/.test(url) ? 40 : 5);
+    const latency = (url: string) => (url === "https://api.exa.ai/search" ? (++searches === 3 ? 3_600 : 40) : /agency/.test(url) ? 160 : 20);
     const { ctx, net } = await run(w, { spec }, latency);
     // People go in only when their page is applied, and every page is applied before the fit call.
     const orgs = new Set(Object.values(ctx.snap.people).flatMap(p => (p.org ? [p.org] : [])));
@@ -351,6 +354,12 @@ describe("step 3 · must-haves and orgs (D41)", () => {
     expect(targetOrg(undefined)).toBeUndefined();
   });
 
+  it("strips emoji and hiring taglines from a target org (D61)", () => {
+    expect(targetOrg("Datadog 🐶")).toBe("Datadog");
+    expect(targetOrg("Datadog - We're Hiring!")).toBe("Datadog");
+    expect(targetOrg("HubSpot (we're hiring!)")).toBe("HubSpot");
+  });
+
   it("gives a target from a page with an annotated org a short id", async () => {
     const { world: w, spec } = many();
     const long = "University of Toronto (Donnelly Centre for Cellular and Biomedical Research; Department of Molecular Genetics)";
@@ -362,5 +371,63 @@ describe("step 3 · must-haves and orgs (D41)", () => {
     const ana = Object.values(ctx.snap.people).find(p => p.name === "Ana Acmeson")!;
     expect(ana.org).toBe("University of Toronto");
     expect(ana.id.length).toBeLessThan(40);
+  });
+});
+
+describe("step 3 · org spread (D61)", () => {
+  const c = (pid: string, org: string, src: number, extra: object = {}) => ({ pid, name: pid, role: "Recruiter", org, url: "u", quote: "q", named: -1, src, ...extra });
+  const fits = (xs: [string, number][]) => new Map(xs.map(([id, fit]) => [id, { fit, reason: "" }]));
+  const BROAD = { ...SPEC, mustHave: ["hires software interns"], namedTargets: [] };
+
+  it("takes another org over a close second at the same org, but not over a much weaker one", () => {
+    const cs = [c("a", "Wealthsimple", 0), c("b", "Wealthsimple", 1), c("d", "Pinterest", 2)];
+    const ids = (s: Map<string, { fit: number; reason: string }>) => choose(cs, s, BROAD, 2, "Job referrals").map(x => x.c.pid);
+    expect(ids(fits([["a", 0.72], ["b", 0.7], ["d", 0.6]]))).toEqual(["a", "d"]);
+    expect(ids(fits([["a", 0.9], ["b", 0.88], ["d", 0.55]]))).toEqual(["a", "b"]);
+  });
+
+  it("still fills every slot when one org is all there is, and returns picks named first then by fit", () => {
+    const cs = [c("a", "Datadog", 0), c("b", "Datadog", 1), c("d", "HubSpot", 2), c("n", "Datadog", 3, { named: 0 })];
+    const s = fits([["a", 0.8], ["b", 0.75], ["d", 0.6]]);
+    expect(choose(cs, s, BROAD, 3, "technology internship").map(x => x.c.pid)).toEqual(["n", "a", "d"]);
+    expect(choose(cs.filter(x => x.pid !== "d" && x.pid !== "n"), s, BROAD, 3, "technology internship").map(x => x.c.pid)).toEqual(["a", "b"]);
+  });
+
+  it("never spreads away from an org the goal is about (Shopify PM, MrBeast)", () => {
+    const cs = [c("a", "Shopify", 0), c("b", "Shopify", 1), c("e", "Shopify", 2), c("d", "Wealthsimple", 3)];
+    const s = fits([["a", 0.9], ["b", 0.8], ["e", 0.7], ["d", 0.69]]);
+    const shopify = { ...SPEC, mustHave: ["works as a product manager at Shopify"], namedTargets: [] };
+    expect(choose(cs, s, shopify, 3, "Get a 20-minute chat with a product manager at Shopify").map(x => x.c.pid)).toEqual(["a", "b", "e"]);
+    const focus = focusOrgs({ mustHave: ["works on MrBeast videos or Beast Industries"] }, "Get featured in a MrBeast video");
+    expect([focus("MrBeast"), focus("MrBeast Youtube"), focus("Beast Industries"), focus("Spotter")]).toEqual([true, true, true, false]);
+    expect(focusOrgs({ namedTargets: [{ name: "Jane Roe", org: "Acme", why: "" }] }, "")("Acme Inc")).toBe(true);
+  });
+
+  it("is order-independent, and weak picks spread the same way", () => {
+    const cs = [c("a", "X", 0), c("b", "X", 1), c("d", "Y", 2), c("e", "Z", 3)];
+    const s = fits([["a", 0.45], ["b", 0.44], ["d", 0.3], ["e", 0.1]]);
+    const ids = (xs: typeof cs) => weakPicks(xs, s, BROAD, 3, "Job referrals").map(x => x.c.pid);
+    expect(ids(cs)).toEqual(["a", "b", "d"]);   // b (0.44 - 0.25) still beats e (0.1)
+    expect(ids([...cs].reverse())).toEqual(["a", "b", "d"]);
+  });
+
+  it("sends the fit call one org at a time", () => {
+    const cs = [c("a1", "A", 0), c("a2", "A", 1), c("a3", "A Corp", 2), c("b1", "B", 3), c("n", "A", 4, { named: 0 }), c("c1", "C", 5)];
+    expect(byOrgTurns(cs).map(x => x.pid)).toEqual(["a1", "b1", "n", "c1", "a2", "a3"]);
+    expect(spread(cs, 0, () => 1, () => false)).toEqual([]);
+  });
+
+  it("turns Exa's bare-name LinkedIn results into candidates, with the snippet's headline as role and org", async () => {
+    const li = "https://www.linkedin.com/in/ednadelgado";
+    const w: FakeWorld = {
+      search: () => [{ url: li, title: "Edna Delgado", text: "# Edna Delgado\n\nRecruitment Lead @Shopify 🚀\n\nToronto, Ontario, Canada (CA)\n\n500 connections" }],
+      llm: p => (p.includes("Score each person 0-1")
+        ? { scores: [...p.matchAll(/"id":"([^"]+)"/g)].map(m => ({ id: m[1], fit: 0.8, reason: "Recruits for Shopify" })) }
+        : { people: [] }),
+    };
+    const { net, events } = await run(w, { spec: { ...SPEC, namedTargets: [], exampleOrgs: ["Shopify"], queries: ['site:linkedin.com/in "recruiter" "Shopify"'] } });
+    expect(net.all.some(u => /linkedin\.com/.test(u))).toBe(false);
+    expect(found(events).map(t => [t.person.name, t.person.org, t.person.headline, t.sourceQuote]))
+      .toEqual([["Edna Delgado", "Shopify", "Recruitment Lead", "Edna Delgado\nRecruitment Lead @Shopify 🚀"]]);
   });
 });

@@ -14,6 +14,10 @@ export interface OrbitQueue {
 export type Queue = OrbitQueue & {
   /** Reserves one page of `key`'s budget, keeping `reserve` pages back (for the lead round). */
   takePage(key: string, reserve?: number): boolean;
+  /** Adds `n` pages to `key`'s budget (the orbit's top-up for a thin target, D58). */
+  grant(key: string, n: number): void;
+  /** Drops waiting work that fails `keep`, and refuses such work from now on; the rest runs on. */
+  keepOnly(keep: (w: OrbitWork) => boolean): void;
   /** No new work starts after this; work already running finishes. */
   stop(): void;
   stopped(): boolean;
@@ -27,6 +31,9 @@ export type Queue = OrbitQueue & {
 export function createQueue(o: { concurrency: number; caps: Record<string, number>; isFatal?: (e: unknown) => boolean; onSettled?: (w: OrbitWork) => void }): Queue {
   const waiting: OrbitWork[] = [];
   const used = new Map<string, number>();
+  const extra = new Map<string, number>();
+  const cap = (key: string) => (o.caps[key] ?? 0) + (extra.get(key) ?? 0);
+  let keep: ((w: OrbitWork) => boolean) | undefined;
   let active = 0, halted = false, fatalErr: unknown;
   let waiters: (() => void)[] = [];
 
@@ -48,19 +55,25 @@ export function createQueue(o: { concurrency: number; caps: Record<string, numbe
 
   return {
     push(w) {
-      if (halted) return;
+      if (halted || (keep && !keep(w))) return;
       // Stable: equal priorities keep their push order.
       let i = waiting.length;
       while (i > 0 && waiting[i - 1].priority < w.priority) i--;
       waiting.splice(i, 0, w);
       queueMicrotask(pump);
     },
-    pagesLeft: key => Math.max(0, (o.caps[key] ?? 0) - (used.get(key) ?? 0)),
+    pagesLeft: key => Math.max(0, cap(key) - (used.get(key) ?? 0)),
     takePage(key, reserve = 0) {
       const n = used.get(key) ?? 0;
-      if (n >= (o.caps[key] ?? 0) - reserve) return false;
+      if (n >= cap(key) - reserve) return false;
       used.set(key, n + 1);
       return true;
+    },
+    grant(key, n) { extra.set(key, (extra.get(key) ?? 0) + n); },
+    keepOnly(fn) {
+      keep = fn;
+      for (let i = waiting.length - 1; i >= 0; i--) if (!fn(waiting[i])) waiting.splice(i, 1);
+      settle();
     },
     stop() { halted = true; waiting.length = 0; settle(); },
     stopped: () => halted,

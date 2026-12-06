@@ -1,22 +1,23 @@
-// Pure helpers for Text Bridge (#58): reading the user's texts and writing Bridge's replies.
+// Pure helpers for Text StanLead (#58): reading the user's texts and writing StanLead's replies.
 // No I/O, so the parsing and formatting are unit-tested on their own.
 import { RELATION_LABEL, domainOf, firstName } from "../client/labels";
 import { RELATION_VERB } from "../prompts/why";
 import type { RunEvent } from "../events";
-import type { Edge, KnownName, Person, Profile, Ring, RunSnapshot, Target } from "../types";
+import type { Edge, KnownName, Person, Profile, Ring, RunSnapshot, Target, VouchLevel } from "../types";
 
 export const MAX_TEXT = 600;
 
 // Creator-first copy (D45): the engine takes any goal, but the questions are asked the way a
-// creator thinks about it, and a Stan Store link is the best profile Bridge can get.
+// creator thinks about it, and a Stan Store link is the best profile StanLead can get.
 export const ASK_GOAL = "What do you want to land: a brand deal, a podcast slot, a collab? Tell me the goal in one line.";
 export const ASK_PROFILE = "On it. Send your Stan Store or link-in-bio, or tell me who you are in one line.";
+// True because the Path Card's target view shows "What {A} sells" (PathCardView Sells).
 export const KIT_LINE = "Your Path Card shows what you sell and who it's for.";
 export const NEXT_GOAL = "Text me your next goal anytime.";
 export const ASK_PROFILE_AGAIN = "Send your Stan Store or link-in-bio, or tell me who you are in one line.";
 // D49: asked once, after a new profile. Optional: "skip" moves on.
-export const ASK_KNOWS = "Anyone you already know in this world? Send names, or 'skip'.";
-export const ASK_KNOWS_AGAIN = `Send full names separated by commas (e.g. "Arina Hemati, Sam Lee"), or "skip".`;
+export const ASK_KNOWS = "Anyone you already know in this area? Send names, or 'skip'.";
+export const ASK_KNOWS_AGAIN = `Send full names separated by commas (e.g. "Alex Chen, Sam Lee"), or "skip".`;
 const RESET = new Set(["new", "reset", "start over"]);
 const PROFILE_WORDS = new Set(["profile", "change profile", "new profile", "update profile"]);
 // Thanks and okays after a result are not a new goal.
@@ -25,6 +26,13 @@ const ACKS = new Set(["thanks", "thank you", "thx", "ty", "ok", "okay", "cool", 
 const norm = (text: string) => text.trim().toLowerCase().replace(/[.!?]+$/, "").replace(/\s+/g, " ");
 export const isReset = (text: string) => RESET.has(norm(text));
 export const isProfileWord = (text: string) => PROFILE_WORDS.has(norm(text));
+// D50: after a weak result, one more step out on request.
+export const DEEPER_BELOW = 0.2;      // offer "deeper" when the best path scores under this (or there is none)
+export const DEEPER_LINE = "Reply 'deeper' and I'll look one step further.";
+export const DEEPER_WORKING = "Looking one step further out. This takes about 30 seconds…";
+export const DEEPER_NOTHING = "I looked one step further and found nobody new with a link I could prove.";
+const DEEPER_WORDS = new Set(["deeper", "go deeper", "look deeper", "dig deeper", "further", "go further", "look further"]);
+export const isDeeper = (text: string) => DEEPER_WORDS.has(norm(text));
 export const isAck = (text: string) => ACKS.has(norm(text).replace(/[!.]+$/, "").replace(/\s*(so much|a lot|!)+$/, ""));
 
 // Live round 4: a goal texted after the card was dropped, and "new" asked for the profile again.
@@ -201,6 +209,7 @@ export function relationLabel(edge: { from: string; to: string; relation: Edge["
 
 function labelOf(x: NearInfo, personId: string, targetName: string | undefined, res: (id: string) => string): string {
   if (x.edge) {
+    if (x.edge.evidenceVia === "linkedin") return "LinkedIn mutual";   // D54: from her own LinkedIn, never a public source
     const where = domainOf(x.edge.evidenceUrl);
     return clip(`${relationLabel(x.edge, personId, targetName, res)}${where ? ` (${where})` : ""}`, 48);
   }
@@ -253,7 +262,7 @@ export function listText(l: OrbitList): string {
 
 const nameIn = (snap: RunSnapshot, id: string) => (id === "a" ? "You" : snap.people[id]?.name ?? id);
 
-// "I'll remember you know Jordan and Sam next time." for the people Bridge remembered (D40).
+// "I'll remember you know Jordan and Sam next time." for the people StanLead remembered (D40).
 export function rememberLine(names: string[]): string | undefined {
   const first = [...new Set(names.map(n => firstName(n)).filter(Boolean))];
   if (!first.length) return undefined;
@@ -263,26 +272,60 @@ export function rememberLine(names: string[]): string | undefined {
 
 // The best path, why, 3 things to talk about, the ask (ready to forward) and the card link.
 // With no path: the earn-a-link steps. `remembered` adds one line before the sign-off.
-export function resultTexts(snap: RunSnapshot, cardUrl?: string, remembered: string[] = []): string[] {
+/** Whether a result should end by offering the go-deeper pass: a weak or missing path, targets to look around, and no pass yet. */
+export const offersDeeper = (snap: RunSnapshot) =>
+  !snap.deeper && snap.targets.length > 0 && (snap.paths?.[0]?.score ?? 0) < DEEPER_BELOW;
+
+// With `deeper`, a weak result (offersDeeper) gets DEEPER_LINE just before the sign-off.
+export function resultTexts(snap: RunSnapshot, cardUrl?: string, remembered: string[] = [], deeper = false): string[] {
+  const out = baseResultTexts(snap, cardUrl, remembered);
+  return deeper && offersDeeper(snap) ? [...out.slice(0, -1), DEEPER_LINE, ...out.slice(-1)] : out;
+}
+
+function baseResultTexts(snap: RunSnapshot, cardUrl?: string, remembered: string[] = []): string[] {
   const memo = rememberLine(remembered);
   const best = snap.paths?.[0];
   if (!best) return memo ? [...fallbackTexts(snap), memo] : fallbackTexts(snap);
   const m = snap.messages[best.id] ?? snap.messages[`${best.id}#generic`];
   const d = nameIn(snap, best.nodes.at(-1)!);
-  const b = best.nodes.length === 3 ? nameIn(snap, best.nodes[1]) : undefined;
+  const b = best.nodes.length >= 3 ? nameIn(snap, best.nodes[1]) : undefined;
+  const c = best.kind === "chain" ? nameIn(snap, best.nodes[2]) : undefined;
   const out = [`${best.nodes.map(id => nameIn(snap, id)).join(" → ")}\n\n${best.why}`];
   if (m) {
     const points = m.talkingPoints.withD.length ? m.talkingPoints.withD.map(p => p.point) : m.talkingPoints.withB;
     if (points.length) out.push(`Things to talk about with ${firstName(d)}:\n${points.slice(0, 3).map((p, i) => `${i + 1}. ${p}`).join("\n")}`);
-    if (b && m.toB) out.push(`Your ask to ${firstName(b)} (ready to forward):\n\n${m.toB}`);
+    if (b && m.toB) out.push(`Your ask to ${firstName(b)}${c ? `, for an intro to ${firstName(c)}` : ""} (ready to forward):\n\n${m.toB}`);
     else out.push(`Your message to ${firstName(d)}:\n\n${m.toD}`);
   }
   if (cardUrl) {
     const kit = snap.normalized?.offers?.length ? `\n${KIT_LINE}` : "";
     out.push(`Path Card${b ? ` (send it to ${firstName(b)} to vouch for you)` : ""}: ${cardUrl}${kit}`);
   }
+  const why = snap.rejected?.find(r => r.detail)?.detail; if (why) out.push(`I threw out ${snap.rejected.length} link${snap.rejected.length === 1 ? "" : "s"} I couldn't prove, e.g. ${why}.`);
   out.push(memo ? `${memo} ${NEXT_GOAL}` : NEXT_GOAL);
   return out.flatMap(t => splitText(t));
+}
+
+/**
+ * The go-deeper pass's people (D50), numbered for a reply: "1. Priya Shah: co-authored with Nikolai,
+ * near Lorinda". The label reads from the stored edge to the ring-1 person they were found around.
+ */
+export function deeperList(snap: RunSnapshot, added: string[], max = 8): Pick[] {
+  const near = Object.entries(snap.near).flatMap(([dId, list]) => list.filter(n => n.depth === 2).map(n => ({ dId, ...n })));
+  return added.slice(0, max).flatMap(id => {
+    const n = near.find(x => x.personId === id);
+    const p = snap.people[id];
+    if (!n || !p) return [];
+    const via = snap.people[n.via ?? ""];
+    const e = snap.edges.find(x => (x.from === id && x.to === n.via) || (x.to === id && x.from === n.via));
+    const link = !e || !via ? "linked" : PASSIVE[e.relation] ? relationLabel(e, id, via.name) : `${RELATION_VERB[e.relation]} ${firstName(via.name)}`;
+    return [{ personId: id, name: p.name, label: clip(`${link}, near ${firstName(nameIn(snap, n.dId))}`, 60) }];
+  });
+}
+
+export function deeperListText(picks: Pick[]): string {
+  const rows = picks.map((p, i) => `${i + 1}. ${p.name}: ${p.label}`).join("\n");
+  return `One step further out:\n${rows}\n\nReply with the numbers of anyone you know, or "none".`;
 }
 
 function fallbackTexts(snap: RunSnapshot): string[] {
@@ -291,4 +334,18 @@ function fallbackTexts(snap: RunSnapshot): string[] {
   const d = nameIn(snap, f.dId);
   const steps = f.steps.map((s, i) => `${i + 1}. ${s.action}${s.where ? ` (${s.where})` : ""}${s.url ? ` ${s.url}` : ""}`).join("\n");
   return splitText(`No warm path to ${d} yet. Ways to earn a link:\n${steps}\n\n${NEXT_GOAL}`);
+}
+
+// ---- The vouch text ----
+
+// Only the levels that make the card Vouched get a text: Advice only and Not now are not a
+// vouch D should see. The link is the target view (never the bridge's `?k=` link).
+const VOUCH_LABEL: Partial<Record<VouchLevel, string>> = { intro: "intro", mention: "mention me" };
+
+export function vouchText(bName: string, dName: string, level: VouchLevel, targetUrl: string): string | undefined {
+  const label = VOUCH_LABEL[level];
+  if (!label) return undefined;
+  const b = firstName(bName), d = firstName(dName);
+  const line = `${b} just vouched for you (${label}). Send ${d} this: ${targetUrl}`;
+  return level === "intro" ? `${line}\n${b} offered to introduce you; they'll reach out to ${d}.` : line;
 }

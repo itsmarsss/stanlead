@@ -33,6 +33,27 @@ export function timeoutSignal(ms: number): AbortSignal {
   return c.signal;
 }
 
+/**
+ * A timeout signal whose deadline can be pushed back while it hasn't fired (the orbit's top-up,
+ * D58). Same timer-holds-the-controller shape as timeoutSignal, so it can't be collected early.
+ */
+export function extendableTimeout(ms: number): { signal: AbortSignal; extend(by: number): void } {
+  const c = new AbortController();
+  let end = Date.now() + ms;
+  const fire = () => c.abort(new DOMException("The operation timed out.", "TimeoutError"));
+  let id = setTimeout(fire, ms);
+  c.signal.addEventListener("abort", () => clearTimeout(id), { once: true });
+  return {
+    signal: c.signal,
+    extend(by) {
+      if (c.signal.aborted || by <= 0) return;
+      clearTimeout(id);
+      end += by;
+      id = setTimeout(fire, Math.max(0, end - Date.now()));
+    },
+  };
+}
+
 export function anySignal(...signals: (AbortSignal | undefined)[]): AbortSignal {
   const list = signals.filter((s): s is AbortSignal => !!s);
   const c = new AbortController();
@@ -144,9 +165,9 @@ export async function publicUrlBlockReason(raw: string): Promise<string | undefi
 // IP and route group; a team allowlist (RATE_LIMIT_ALLOW_IPS) or header secret (x-bridge-team:
 // TEAM_SECRET) skips the buckets and the stream cap.
 
-export type Bucket = "run" | "paths" | "know" | "cards" | "llm" | "sms";
+export type Bucket = "run" | "paths" | "know" | "cards" | "llm" | "sms" | "crm";
 // Per-minute budgets as multiples of RATE_LIMIT_PER_MIN (the run budget). Taps come in bursts.
-const BUCKET_SCALE: Record<Bucket, number> = { run: 1, paths: 1, llm: 2, cards: 3, sms: 3, know: 12 };
+const BUCKET_SCALE: Record<Bucket, number> = { run: 1, paths: 1, llm: 2, cards: 3, sms: 3, know: 12, crm: 12 };
 
 const intEnv = (name: string, dflt: number) => {
   const n = Number(process.env[name]?.trim() || NaN);

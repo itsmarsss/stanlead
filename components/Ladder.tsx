@@ -19,7 +19,7 @@ export function Ladder({ rung, vouch, variant = "chips" }: {
       <Stepper at={at} />
       {vouch && (
         <p className="mt-3 text-sm text-muted">
-          Vouched: <span className="font-medium text-ink">{vouch.level.charAt(0).toUpperCase() + vouch.level.slice(1).replace("_", " ")}</span>{vouch.hasAudio ? " · with a voice note" : ""}
+          Vouched: <span className="font-medium text-ink">{vouch.level.charAt(0).toUpperCase() + vouch.level.slice(1).replace("_", " ")}</span>{vouch.hasAudio ? ", with a voice note" : ""}
         </p>
       )}
     </div>
@@ -29,7 +29,7 @@ export function Ladder({ rung, vouch, variant = "chips" }: {
 // Four equal columns so all four rungs fit at 375 px without scrolling.
 function Stepper({ at }: { at: number }) {
   return (
-    <ol aria-label="Path Card progress" className="grid grid-cols-4">
+    <ol aria-label="Lead progress" className="grid grid-cols-4">
       {RUNGS.map((r, i) => {
         const done = i < at, current = i === at;
         return (
@@ -38,7 +38,7 @@ function Stepper({ at }: { at: number }) {
               style={{ left: "calc(-50% + 18px)", right: "calc(50% + 18px)" }} />}
             <span key={current ? `${r.id}-now` : r.id}
               className={`relative z-10 flex h-7 w-7 items-center justify-center rounded-full text-[13px] font-semibold ${current
-                ? "chip-in bg-accent text-white" : done ? "bg-accent-soft text-accent-strong" : "border border-line bg-surface text-muted"}`}>
+                ? "chip-in bg-accent text-on-accent" : done ? "bg-accent-soft text-accent-text" : "border border-line bg-surface text-muted"}`}>
               {done || current ? "✓" : i + 1}
             </span>
             <span className={`text-[13px] ${current ? "font-semibold text-ink" : done ? "text-ink" : "text-muted"}`}>{r.label}</span>

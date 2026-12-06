@@ -67,7 +67,7 @@ export function checkEdges(snap: RunSnapshot, pageText: PageText, pageTitle: Pag
     const from = snap.people[e.from], to = snap.people[e.to];
     if (!from || !to) { r.checked++; r.failures.push(`${e.id}: a person on the edge is missing from the run`); continue; }
     // A's own data (D29) has no public page to re-check; it is labelled as theirs, never as evidence.
-    if (e.evidenceVia === "import" || e.evidenceVia === "screenshot" || e.evidenceVia === "memory") { r.skipped++; continue; }
+    if (e.evidenceVia === "import" || e.evidenceVia === "screenshot" || e.evidenceVia === "memory" || e.evidenceVia === "linkedin") { r.skipped++; continue; }
     const text = pageText(e.evidenceUrl);
     if (text === undefined) {
       if (e.evidenceVia === "snippet") { r.skipped++; continue; }
@@ -122,6 +122,13 @@ export function checkOrgEvidence(snap: RunSnapshot, pageText: PageText): CheckRe
   };
   for (const p of Object.values(snap.people)) if (p.orgEvidence) one(p.name, p, p.org, p.orgEvidence);
   for (const path of snap.paths ?? []) {
+    if (path.kind === "chain" && path.orgLink) {
+      // D50: the chain's shared-org hop; its evidence is nodes[orgLink]'s, re-checked like a company path's.
+      const x = snap.people[path.nodes[path.orgLink]], y = snap.people[path.nodes[path.orgLink + 1]];
+      if (!path.orgEvidence || !x) { r.checked++; r.failures.push(`chain ${path.id}: no org evidence`); continue; }
+      one(`chain via ${x.name}`, x, x.org ?? y?.org, path.orgEvidence);
+      continue;
+    }
     if (path.kind !== "company") continue;
     const b = snap.people[path.nodes[1]], d = snap.people[path.nodes.at(-1)!];
     if (!path.orgEvidence || !b) { r.checked++; r.failures.push(`company path ${path.id}: no org evidence`); continue; }
@@ -327,7 +334,7 @@ export function checkOfferMentions(snap: RunSnapshot): CheckResult {
       if (!m) continue;
       r.checked++;
       const ctx = offerContext(messagesInput(snap, path, style));
-      const texts = [m.toB, m.forwardable, m.toD, m.subjectLine, ...m.talkingPoints.withB, ...m.talkingPoints.withD.map(p => p.point)];
+      const texts = [m.toB, m.forwardable, m.forwardableToD, m.toD, m.subjectLine, ...m.talkingPoints.withB, ...m.talkingPoints.withD.map(p => p.point)];
       const bad = texts.flatMap(t => (t ? unknownOffers(t, offers, ctx) : []));
       if (bad.length) r.failures.push(`${path.id} (${style}): ${[...new Set(bad)].map(b => `"${b}"`).join(", ")}`);
     }

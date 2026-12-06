@@ -4,17 +4,22 @@ import { fitInsert, LIMITS, showCounter } from "./limit";
 
 describe("suggestGoal (inline goal autocomplete)", () => {
   it("completes the starters from a template, keeping the user's casing", () => {
-    expect(suggestGoal("Find a ")).toBe("small web design agency to rebuild our website");
-    expect(suggestGoal("Hire a ")).toBe("contractor to renovate my kitchen in Austin");
-    expect(suggestGoal("Meet a ")).toBe("seed investor who backs consumer apps");
-    expect(suggestGoal("Get a guest spot on ")).toBe("a small-business podcast");
+    // The creator examples come first.
+    expect(suggestGoal("Find a ")).toBe("designer to build my coaching website");
+    expect(suggestGoal("Hire a ")).toBe("video editor for my YouTube channel");
+    expect(suggestGoal("Meet a ")).toBe("nutritionist to co-create a meal plan guide");
+    expect(suggestGoal("Get a guest spot on ")).toBe("a wellness podcast");
+    expect(suggestGoal("Land a ")).toBe("paid brand deal with an activewear brand");
+    // The rest of the templates still complete once the user's words diverge.
+    expect(suggestGoal("Find a small ")).toBe("web design agency to rebuild our website");
     expect(suggestGoal("Find a research mentor ")).toBe("in computational biology");
     expect(suggestGoal("Get my first ")).toBe("paid brand deal with an indie skincare brand");
-    expect(suggestGoal("hire a ")).toBe("contractor to renovate my kitchen in Austin");
+    expect(suggestGoal("hire a c")).toBe("ontractor to renovate my kitchen in Austin");
   });
 
   it("narrows as the user types", () => {
-    expect(suggestGoal("Find a d")).toBe("esigner for our coffee brand's packaging");
+    expect(suggestGoal("Find a d")).toBe("esigner to build my coaching website");
+    expect(suggestGoal("Find a designer f")).toBe("or our coffee brand's packaging");
     expect(suggestGoal("Hire a f")).toBe("ractional CFO for our startup");
   });
 

@@ -42,7 +42,7 @@ export function flagParts(text: string, flagged: string[]): { text: string; flag
 }
 
 // A textarea over a mirrored backdrop that draws a red wavy underline under flagged words.
-function FlaggedTextarea({ value, flagged, onChange, label }: { value: string; flagged: string[]; onChange: (v: string) => void; label: string }) {
+export function FlaggedTextarea({ value, flagged, onChange, label }: { value: string; flagged: string[]; onChange: (v: string) => void; label: string }) {
   const back = useRef<HTMLDivElement>(null);
   const shared = "w-full whitespace-pre-wrap break-words rounded-ctl border px-4 py-3 text-[16px] leading-relaxed";
   return (
@@ -55,7 +55,7 @@ function FlaggedTextarea({ value, flagged, onChange, label }: { value: string; f
       </div>
       <textarea aria-label={label} value={value} onChange={e => onChange(e.target.value)}
         onScroll={e => { if (back.current) back.current.scrollTop = e.currentTarget.scrollTop; }}
-        className={`field-bare ${shared} relative h-full min-h-[220px] resize-y border-[#B0B0B0] bg-transparent outline-none transition focus:border-ink focus:shadow-[0_0_0_1px_var(--ink)]`} />
+        className={`field-bare ${shared} relative h-full min-h-[160px] resize-y border-ink/25 bg-transparent outline-none transition focus:border-accent focus:shadow-[0_0_0_3px_var(--accent-soft)]`} />
     </div>
   );
 }
@@ -79,7 +79,7 @@ export function TalkingPoints({ points, bName, dName }: { points: TP; bName?: st
               {t.point}
               {t.url && (
                 <a href={t.url} target="_blank" rel="noopener noreferrer"
-                  className="ml-2 inline-flex min-h-7 items-center gap-1 rounded-full bg-ok-soft px-2.5 py-0.5 align-middle text-[13px] font-medium text-[#14532D] ring-1 ring-ok/15 hover:ring-ok/50">
+                  className="ml-2 inline-flex min-h-7 items-center gap-1 rounded-full bg-ok-soft px-2.5 py-0.5 align-middle text-[13px] font-medium text-ok ring-1 ring-ok/15 hover:ring-ok/50">
                   <span className="text-ok" aria-hidden>✓</span>{domainOf(t.url) ?? "source"}
                 </a>
               )}
@@ -91,12 +91,13 @@ export function TalkingPoints({ points, bName, dName }: { points: TP; bName?: st
   );
 }
 
-export function MessagePanel({ messages, bName, dName, style, regen, ranking, onStyle, onRegenerate, onEdit }: {
+export function MessagePanel({ messages, bName, dName, style, regen, ranking, mock, onStyle, onRegenerate, onEdit }: {
   messages?: Messages & { flagged?: string[] };
   bName?: string; dName: string;
   style: "mine" | "generic";
   regen?: RegenStatus;
   ranking: boolean;
+  mock?: boolean;            // mock data: rewrites need the model, so they are live-only
   onStyle: (s: "mine" | "generic") => void;
   onRegenerate: (tone: "casual" | "formal") => void;
   onEdit: (field: MessageField, value: string) => void;
@@ -104,9 +105,11 @@ export function MessagePanel({ messages, bName, dName, style, regen, ranking, on
   const [tab, setTab] = useState<MessageTab>("talk");
   const tabs: { id: MessageTab; label: string }[] = [
     { id: "talk", label: "Things to talk about" },
+    // Labels say who sends each one. On an intro you only ever message B: B forwards their note,
+    // and D reads yours on the card B sends. Only a direct path is an opener you send D yourself.
     ...(messages?.toB !== undefined || bName ? [{ id: "toB" as const, label: `Ask ${bName ?? "them"}` }] : []),
-    ...(messages?.forwardable !== undefined || bName ? [{ id: "forwardable" as const, label: `Forward to ${dName}` }] : []),
-    { id: "toD", label: `Opener for ${dName}` },
+    ...(messages?.forwardable !== undefined || bName ? [{ id: "forwardable" as const, label: `${bName ?? "They"} forwards` }] : []),
+    { id: "toD", label: bName ? "Your note on the card" : `Opener for ${dName}` },
   ];
   const active = tabs.some(t => t.id === tab) ? tab : "talk";
   const flagged = messages?.flagged ?? [];
@@ -119,17 +122,20 @@ export function MessagePanel({ messages, bName, dName, style, regen, ranking, on
         <div role="group" aria-label="Writing style" className="flex rounded-full border border-line p-1 text-[14px]">
           {(["mine", "generic"] as const).map(st => (
             <button key={st} type="button" aria-pressed={style === st} onClick={() => onStyle(st)}
-              className={`min-h-8 rounded-full px-3 font-medium transition ${style === st ? "bg-ink text-white" : "text-muted hover:text-ink"}`}>
+              className={`min-h-8 rounded-full px-3 font-medium transition ${style === st ? "bg-accent text-on-accent" : "text-muted hover:text-ink"}`}>
               {st === "mine" ? "Your voice" : "Generic"}
             </button>
           ))}
         </div>
       </div>
+      {style === "mine" && messages?.voiceStrength === "weak" && (
+        <p className="voice-weak px-6 pt-2 text-[13px] text-muted">Your voice is a rough guess: there were only a few short samples to learn it from.</p>
+      )}
       <div role="tablist" aria-label="Messages" className="mt-3 flex min-w-0 gap-6 overflow-x-auto border-b border-line px-6">
         {tabs.map(t => (
           <button key={t.id} type="button" role="tab" aria-selected={active === t.id} onClick={() => setTab(t.id)}
             className={`-mb-px min-h-11 shrink-0 border-b-2 text-[15px] font-medium transition ${active === t.id
-              ? "border-ink text-ink" : "border-transparent text-muted hover:border-line hover:text-ink"}`}>
+              ? "border-accent text-ink" : "border-transparent text-muted hover:border-line hover:text-ink"}`}>
             {t.label}
           </button>
         ))}
@@ -137,13 +143,16 @@ export function MessagePanel({ messages, bName, dName, style, regen, ranking, on
 
       <FadeIn key={`${active}-${style}-${!!messages}`} className="flex flex-col gap-4 p-6">
         {!messages ? (
-          <div className="flex min-h-[220px] flex-col gap-3 text-muted">
+          <div className={`flex flex-col items-start gap-3 text-muted ${regen === "loading" || (ranking && style === "mine") ? "min-h-[220px]" : ""}`}>
             {regen === "loading" || (ranking && style === "mine")
-              ? <div role="status" className="flex flex-col gap-3">
+              ? <div role="status" className="flex w-full flex-col gap-3">
                   <span className="sr-only">{style === "generic" ? "Rewriting in a generic style…" : "Writing your messages…"}</span>
                   <p aria-hidden className="text-[15px]">{style === "generic" ? "Rewriting in a generic style…" : "Writing your messages…"}</p>
                   {[90, 75, 82, 50].map((w, i) => <span key={i} aria-hidden className="skeleton h-4" style={{ width: `${w}%` }} />)}
                 </div>
+              : mock && style === "generic"
+                ? <><p className="text-[16px]">The generic version is written on a live run. Mock data only has your voice.</p>
+                    <button type="button" onClick={() => onStyle("mine")} className="btn btn-outline btn-sm">Back to your voice</button></>
               : regen === "error"
                 ? <><p className="text-[16px]">Couldn&apos;t write {style === "generic" ? "the generic version" : "these messages"}.</p>
                     {style === "generic" && <button type="button" onClick={() => onStyle("mine")} className="btn btn-outline btn-sm">Back to your voice</button>}</>
@@ -168,9 +177,10 @@ export function MessagePanel({ messages, bName, dName, style, regen, ranking, on
               <span className="flex items-center gap-2 text-[14px] font-medium text-muted">
                 Rewrite
                 {(["casual", "formal"] as const).map(t => (
-                  <button key={t} type="button" onClick={() => onRegenerate(t)} disabled={regen === "loading"}
-                    className="btn btn-outline btn-sm capitalize">{t}</button>
+                  <button key={t} type="button" onClick={() => onRegenerate(t)} disabled={regen === "loading" || mock}
+                    title={mock ? "Rewrites run live, not on mock data" : undefined} className="btn btn-outline btn-sm capitalize">{t}</button>
                 ))}
+                {mock && <span className="text-[13px] font-normal">Live runs only</span>}
                 {regen === "loading" && <span className="shimmer">Rewriting…</span>}
               </span>
               <CopyButton text={value ?? ""} />

@@ -2,12 +2,12 @@
 // Mock mode (`/?mock=1`) is a single switch: it streams the recorded fixtures instead.
 import type { RunEvent } from "../events";
 import type { BoostEvent } from "../boosters";
-import type { Connection, Know, Messages, Near, Person, Profile, PublicCard, RunSnapshot, VouchLevel } from "../types";
+import type { Connection, Know, KnownName, Messages, Near, Person, Profile, PublicCard, RunSnapshot, VouchLevel } from "../types";
 import { streamEvents } from "./sse";
 
 export type RunMode = "auto" | "live" | "replay";
 export type KnowBody =
-  | { personId: string; closeness: 1 | 2 | 3; voiceNote?: string }
+  | { personId: string; closeness: 1 | 2 | 3; level?: 1 | 2 | 3 | 4 | 5; voiceNote?: string }
   | { personId: string; remove: true }
   | { personId: string; dismiss: true };
 export type CardLinks = { id: string; bridgeUrl: string; targetUrl: string };
@@ -54,10 +54,10 @@ export function makeApi(opts: ApiOptions) {
   return {
     mock: opts.mock,
 
-    startRun(profile: Profile, goal: string, mode: RunMode, onEvent: OnEvent, signal: AbortSignal) {
+    startRun(profile: Profile, goal: string, mode: RunMode, onEvent: OnEvent, signal: AbortSignal, knows?: KnownName[]) {
       return opts.mock
         ? streamEvents(mockRun(1), null, onEvent, signal)
-        : streamEvents(`${b}/api/run`, { profile, goal, mode }, onEvent, signal);
+        : streamEvents(`${b}/api/run`, { profile, goal, mode, ...(knows?.length ? { knows } : {}) }, onEvent, signal);
     },
 
     async know(runId: string, body: KnowBody): Promise<{ ok: true }> {
@@ -97,7 +97,7 @@ export function makeApi(opts: ApiOptions) {
       return json(await fetch(run(runId)));
     },
 
-    async demo(label: string): Promise<{ profile: Profile; goal: string; runId: string }> {
+    async demo(label: string): Promise<{ profile: Profile; goal: string; knows?: string[] }> {
       return json(await fetch(`${b}/api/demo/${encodeURIComponent(label)}`));
     },
 
@@ -106,9 +106,9 @@ export function makeApi(opts: ApiOptions) {
       return json(await post(`${b}/api/messages`, { runId, pathId, ...o }));
     },
 
-    async createCard(runId: string, pathId: string): Promise<CardLinks> {
+    async createCard(runId: string, pathId: string, edits?: { toB?: string; forwardable?: string; toD?: string }): Promise<CardLinks> {
       if (opts.mock) return MOCK_CARD;
-      return json(await post(`${b}/api/cards`, { runId, pathId }));
+      return json(await post(`${b}/api/cards`, { runId, pathId, ...(edits ? { edits } : {}) }));
     },
 
     // The owner's links for this path's existing card (after a reload), or null when there's none.
@@ -142,4 +142,4 @@ export function makeApi(opts: ApiOptions) {
 export type Api = ReturnType<typeof makeApi>;
 
 export const knowBody = (k: Know): KnowBody =>
-  ({ personId: k.personId, closeness: k.closeness, ...(k.voiceNote ? { voiceNote: k.voiceNote } : {}) });
+  ({ personId: k.personId, closeness: k.closeness, ...(k.level ? { level: k.level } : {}), ...(k.voiceNote ? { voiceNote: k.voiceNote } : {}) });
