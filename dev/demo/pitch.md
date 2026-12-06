@@ -1,14 +1,14 @@
-# Pitch script: Bridge at HackAI 3.0
+# Pitch script: StanLead at HackAI 3.0
 
-Rebuilt on the real demo run (Sun Dec 6). Submission is **Sun Dec 6, 4 PM**; room judging is 4 minutes. This script runs **3:00**. The minute left over is for the judge's own text to Bridge (the Text Bridge beat starts it at 2:15, and its replies land during the close and the first questions).
+Rebuilt on the real demo run (Sun Dec 6). Submission is **Sun Dec 6, 4 PM**; room judging is 4 minutes. This script runs **3:00**. The minute left over is for the judge's own text to StanLead (the Text StanLead beat starts it at 2:15, and its replies land during the close and the first questions).
 
 **Every line on stage is backed by one real run:** `r_dbbaeb5f713f`, pinned with `./scripts/demo.sh pin`. Our teammate Kenny Wu (Waterloo CS/BBA) ran his own goal with his GitHub link, recognised someone in the orbit, and that person vouched by voice on the Path Card. Don't say a number that isn't in [Numbers we can say](#numbers-we-can-say).
 
 **`[BRACKETS]` that may change:** the backend fixes merging at 6 AM are followed by a **re-pin** (demo-day-checklist.md). Path scores, which target ranks first and which path is Path 1 can move. They are marked **[PATH 1 TARGET]** (Leonice Cheung in the run as pinned now), **[PATH 2 TARGET]** (Paul Nuschke) and **[PATH SCORES]**. Re-read them from `./scripts/demo.sh show` and the replay after the re-pin, then fill them in.
 
-**Who it's for.** Bridge lets you **reach anyone through people you already know**. It's built for creators, Stan's world: our first real user is a student, and the same engine runs a creator's brand deal. The creator use case is one moment in the close ("for creators"), not the story of the demo.
+**Who it's for.** StanLead lets you **reach anyone through people you already know**. It's built for creators, Stan's world: our first real user is a student, and the same engine runs a creator's brand deal. The creator use case is one moment in the close ("for creators"), not the story of the demo.
 
-**The one-line version:** you give a goal and one link; Bridge finds the people who can say yes and the people around them, each link backed by a public quote that code checks, and throws out what it can't prove; you tap who you recognise; it writes the path, what to say and the ask, and makes a Path Card your friend vouches on by voice.
+**The one-line version:** you give a goal and one link; StanLead finds the people who can say yes and the people around them, each link backed by a public quote that code checks, and throws out what it can't prove; you tap who you recognise; it writes the path, what to say and the ask, and makes a Path Card your friend vouches on by voice.
 
 **The real run, in numbers** (source: the run's snapshot, `sqlite3 data/bridge.db "select snapshot from runs where id='r_dbbaeb5f713f'"`):
 
@@ -20,7 +20,7 @@ Rebuilt on the real demo run (Sun Dec 6). Submission is **Sun Dec 6, 4 PM**; roo
 | The rejected link | the Shopify Flow podcast transcript spells him "Paul Nushka": `name_missing`, thrown out |
 | Recognised | **Nicolas Grasset**, in Paul's org ring, tapped **Know a bit** (closeness 2) |
 | Paths | You → Nicolas → Leonice, You → Nicolas → Paul (Cole's paths drop below: stale) |
-| Receipt on the Nicolas hop | Paul's own post: "Work with Nicolas Grasset on our analytics product…" |
+| Receipt on the Nicolas hop | A post Paul shared (original author Eytan Seidman) names Nicolas on the Shopify Foundations team: "Work with Nicolas Grasset on our analytics product…" |
 | Path Card | `zcbf-LQGr0` on the Leonice path, Nicolas's recorded voice vouch, level **Intro**, not yet accepted |
 
 ---
@@ -29,8 +29,8 @@ Rebuilt on the real demo run (Sun Dec 6). Submission is **Sun Dec 6, 4 PM**; roo
 
 1. **Proof, not plausibility.** Every link is quote-checked against its source; the rejected count is on screen. "The podcast spelled him 'Paul Nushka', so we threw the link out. We don't guess."
 2. **It worked for a real person last night.** Kenny recognised Nicolas, and Nicolas vouched by voice.
-3. **It catches stale facts.** Cole was the best fit on paper; his own farewell post says he left. Bridge flagged him.
-4. **The judge participates.** They text Bridge from their own phone and get a path back.
+3. **It catches stale facts.** Cole was the best fit on paper; his own farewell post says he left. StanLead flagged him.
+4. **The judge participates.** They text StanLead from their own phone and get a path back.
 5. **Recognition, not import.** We never ask for contacts; you recognise people in the orbit.
 
 Voice input and written-for-you messages are not on this list on purpose: everyone has them. On voice, the line is "he sends it himself; his friend's voice vouches."
@@ -39,7 +39,7 @@ Voice input and written-for-you messages are not on this list on purpose: everyo
 
 - Tab 1: `https://[HOST]/?demo=demo`. The pinned run (`./scripts/demo.sh pin`, on the hosted DB). The profile shows Kenny's GitHub link, the goal field holds his goal.
 - Tab 2: Nicolas's Path Card link (`/c/zcbf-LQGr0?k=…`, or the re-pinned card's link), open on the stage phone, volume up.
-- The judge's phone or the stage phone for Text Bridge: the Bridge number on a card ([BRIDGE TEXT ADDRESS]). Default: `/dev/phone` on the sim deploy. Real iMessage only if the BlueBubbles smoke test passed (demo-day-checklist.md).
+- The judge's phone or the stage phone for Text StanLead: the StanLead number on a card ([STANLEAD TEXT ADDRESS]). Default: `/dev/phone` on the sim deploy. Real iMessage only if the BlueBubbles smoke test passed (demo-day-checklist.md).
 - Chrome zoom 110%, notifications off.
 
 ---
@@ -56,7 +56,7 @@ Voice input and written-for-you messages are not on this list on purpose: everyo
 | 1:20 | Know-tap: Nicolas, **Know a bit** (press 2) | |
 | 1:30 | Results: the three parts named, receipt on the hop, messages | |
 | 1:55 | Path Card: play Nicolas's real vouch | |
-| 2:15 | Text Bridge: a judge texts it | [SPEAKER 2] hands over the phone |
+| 2:15 | Text StanLead: a judge texts it | [SPEAKER 2] hands over the phone |
 | 2:40 | Close: for creators, the across-runs line, next | [SPEAKER 1] |
 
 ### 0:00 · Hook (15 s)
@@ -71,7 +71,7 @@ Voice input and written-for-you messages are not on this list on purpose: everyo
 
 **Screen:** Tab 1, the input with Kenny's GitHub link.
 
-> "Bridge lets you reach anyone through people you already know. We built it for creators; our first real user is a student, and the same engine runs a creator's brand deal. Cold messages get ignored. You probably know someone who knows the person, you just can't remember who. The web says little about your friendships and a lot about their side: team pages, podcasts, posts. So we research their side and let you *recognise* names instead of recalling them."
+> "StanLead lets you reach anyone through people you already know. We built it for creators; our first real user is a student, and the same engine runs a creator's brand deal. Cold messages get ignored. You probably know someone who knows the person, you just can't remember who. The web says little about your friendships and a lot about their side: team pages, podcasts, posts. So we research their side and let you *recognise* names instead of recalling them."
 
 ### 0:30 · Demo: input (10 s)
 
@@ -84,7 +84,7 @@ Voice input and written-for-you messages are not on this list on purpose: everyo
 
 > "His GitHub link and his goal. That's it."
 
-[CHECK at rehearsal: the pinned run also has his name and a one-line about (`demo.sh pin` passes `--name` and `--about`). Don't say "he typed nothing else" unless you show D48 live: a run with only the link, where the feed reads "Reading your page… you're Kenny Wu". If you do, add: "Bridge reads his name off the page."]
+[CHECK at rehearsal: the pinned run also has his name and a one-line about (`demo.sh pin` passes `--name` and `--about`). Don't say "he typed nothing else" unless you show D48 live: a run with only the link, where the feed reads "Reading your page… you're Kenny Wu". If you do, add: "StanLead reads his name off the page."]
 
 ### 0:40 · Demo: targets and the stale catch (20 s)
 
@@ -95,7 +95,7 @@ Voice input and written-for-you messages are not on this list on purpose: everyo
 2. Click between two tabs (make the *pick* visible: it's the prompt's first part).
 3. On Cole's tab, point at the stale flag / his farewell post as the source.
 
-> "Part one: who can say yes. Three Shopify product people, each with a source. Cole was the best fit on paper, but his own farewell post says he left Shopify in April. Bridge caught it and moved him down. Nobody told it to look."
+> "Part one: who can say yes. Three Shopify product people, each with a source. Cole was the best fit on paper, but his own farewell post says he left Shopify in April. StanLead caught it and moved him down. Nobody told it to look."
 
 Source: run snapshot, `targets[0].stale` (`left_org`, "Farewell post says he left Shopify…", hook dated 2026-04-27); DEVLOG "a target's own farewell or new-job post marks them stale" (4f37a62). **[CHECK at rehearsal: the web target tab may not render "may no longer fit" yet (PRODUCT-NOTES §10; only `/dev/lab` shows `stale`). If it doesn't, point at the results instead, where Cole has no path above [PATH 1 TARGET], and say the same line.]** **[PATH 1 TARGET]**: if the re-pin changes the order, keep the line about Cole and update which target you point at next.
 
@@ -132,9 +132,9 @@ If a judge asks "why so strict?": the quote must be on the page, both full names
 1. Point at the path, then the receipt on the You → Nicolas → Shopify hop.
 2. Open **Things to talk about**, then the ask to Nicolas.
 
-> "Three parts, all on one screen. One: who can say yes, [PATH 1 TARGET]. Two: who can introduce you, Nicolas. Here's the proof: Paul's own post names Nicolas on his team. Three: what to say: things to talk about from [PATH 1 TARGET]'s own posts, the ask to Nicolas and a note he can forward. Kenny sends it himself. Bridge never sends anything."
+> "Three parts, all on one screen. One: who can say yes, [PATH 1 TARGET]. Two: who can introduce you, Nicolas. Here's the proof: a post Paul shared names Nicolas on the Shopify Foundations team. Three: what to say: things to talk about from [PATH 1 TARGET]'s own posts, the ask to Nicolas and a note he can forward. Kenny sends it himself. StanLead never sends anything."
 
-Source: run snapshot, `paths[0].orgEvidence`: Paul Nuschke's LinkedIn post, "Work with Nicolas Grasset on our analytics product…"; `messages["p_nicolas-grasset_leonice-cheung"]` (talking points: the Dec 2018 Shopify Hack Days cover-letter workshop with Waterloo partners, and two more, each with a source). **[PATH SCORES]**: don't read scores aloud; if a judge asks, read them off the screen after the re-pin. The weakest link on screen is "both at Shopify, a large organisation": say so if asked, it's honest.
+Source: run snapshot, `paths[0].orgEvidence`: a LinkedIn post Paul Nuschke reshared (original author Eytan Seidman; Paul's own words: "Come join the wider team that I'm part of"), "Work with Nicolas Grasset on our analytics product…"; `messages["p_nicolas-grasset_leonice-cheung"]` (talking points: the Dec 2018 Shopify Hack Days cover-letter workshop with Waterloo partners, and two more, each with a source). **[PATH SCORES]**: don't read scores aloud; if a judge asks, read them off the screen after the re-pin. The weakest link on screen is "both at Shopify, a large organisation": say so if asked, it's honest.
 
 ### 1:55 · Demo: Path Card and the real vouch (20 s)
 
@@ -149,11 +149,11 @@ Source: run snapshot, `paths[0].orgEvidence`: Paul Nuschke's LinkedIn post, "Wor
 
 Source: `cards` row `zcbf-LQGr0` (status `vouched`), `vouches` row (level `intro`, audio recorded). After the re-pin the card id changes only if the path changes; [CHECK the card opens with the vouch from the re-pinned run's results].
 
-**Vouch text (Text Bridge runs only):** the demo run was started on the web, so a vouch sends no text. If you rehearse a Text Bridge run instead, the vouch texts the presenter's phone at once ("Nicolas just vouched for you (intro). Send Leonice this: …/c/{id}"): keep the phone unmuted. Each level texts once per card, so rehearse on a copy or vouch at another level first and flip to Intro live.
+**Vouch text (Text StanLead runs only):** the demo run was started on the web, so a vouch sends no text. If you rehearse a Text StanLead run instead, the vouch texts the presenter's phone at once ("Nicolas just vouched for you (intro). Send Leonice this: …/c/{id}"): keep the phone unmuted. Each level texts once per card, so rehearse on a copy or vouch at another level first and flip to Intro live.
 
-### 2:15 · Text Bridge: a judge texts it (25 s, then it runs on)
+### 2:15 · Text StanLead: a judge texts it (25 s, then it runs on)
 
-**Screen:** hand a judge their own phone (or the stage phone) with [BRIDGE TEXT ADDRESS] on a card. **Default: our simulated phone at `/dev/phone`.** Real iMessage only if the BlueBubbles smoke test passed.
+**Screen:** hand a judge their own phone (or the stage phone) with [STANLEAD TEXT ADDRESS] on a card. **Default: our simulated phone at `/dev/phone`.** Real iMessage only if the BlueBubbles smoke test passed.
 
 **What happens (measured on the sim, warm cache):**
 
@@ -165,7 +165,7 @@ Source: `cards` row `zcbf-LQGr0` (status `vouched`), `vouches` row (level `intro
 | ~30 s | they reply "1": "Got it: [name]. Finding your best path…" |
 | 43.3 s | the path, things to talk about, the forward-ready ask, the Path Card link |
 
-> "No app, no login. Text Bridge a goal and your link, reply with the numbers of people you know, and the path and the ask come back. On our simulated phone, under a minute. Go ahead, try it."
+> "No app, no login. Text StanLead a goal and your link, reply with the numbers of people you know, and the path and the ask come back. On our simulated phone, under a minute. Go ahead, try it."
 
 If the BlueBubbles smoke test passed: "Text this number from your own phone. [REAL IMESSAGE TIME]." Otherwise don't say "iMessage".
 
@@ -175,11 +175,11 @@ Source: `/tmp/live2-report.md`, "Text Bridge": 43.3 s end to end on the sim (`ME
 
 **Screen:** the judge's phone, or back to the results.
 
-> "Reach anyone through people you already know. For creators, it's the same engine: a brand deal instead of a PM chat. [BACKUP-CREATOR: only if a `backup-creator` run is pinned, open `/?demo=backup-creator` and say 'this is a pinned creator run'.] Across four cold runs last night, Bridge threw out 29 of 38 links its own model proposed. A source for every link, and a real person vouching for you."
+> "Reach anyone through people you already know. For creators, it's the same engine: a brand deal instead of a PM chat. [BACKUP-CREATOR: only if a `backup-creator` run is pinned, open `/?demo=backup-creator` and say 'this is a pinned creator run'.] Across four cold runs last night, StanLead threw out 29 of 38 links its own model proposed. A source for every link, and a real person vouching for you."
 
-Then take questions while the judge's texts arrive; read the last one aloud when it lands. If a judge asks what's next for creators: "the Path Card becomes her media kit, with Book a call on her Stan page; and with her permission, Bridge reads her collaborations through the platforms' creator APIs, never by logging in as her." Say "next", never "we have".
+Then take questions while the judge's texts arrive; read the last one aloud when it lands. If a judge asks what's next for creators: "the Path Card becomes her media kit, with Book a call on her Stan page; and with her permission, StanLead reads her collaborations through the platforms' creator APIs, never by logging in as her." Say "next", never "we have".
 
-**Cut from the earlier draft:** the creator persona as the main story (40k followers, skincare, her Stan link), the names-field beat (no UI field yet), the Your voice / Generic flip, shared places (the real run has no `place.shared`), and "Bridge remembers". Bridge remembers comes back only as [REHEARSE: a second goal from the same GitHub link whose orbit brings Nicolas back with "You told Bridge you know Nicolas Grasset"; replays drop memory suggestions (D40), so it must be a live run. Cut unless it works twice in rehearsal.]
+**Cut from the earlier draft:** the creator persona as the main story (40k followers, skincare, her Stan link), the names-field beat (no UI field yet), the Your voice / Generic flip, shared places (the real run has no `place.shared`), and "StanLead remembers". StanLead remembers comes back only as [REHEARSE: a second goal from the same GitHub link whose orbit brings Nicolas back with "You told StanLead you know Nicolas Grasset"; replays drop memory suggestions (D40), so it must be a live run. Cut unless it works twice in rehearsal.]
 
 ---
 
@@ -190,8 +190,8 @@ For the final Build in Public video, a hallway, or a finalist stage that runs sh
 | Clock | Screen | Say |
 |---|---|---|
 | 0:00 | Phone: Nicolas's Path Card, the ask | "Last night our teammate Kenny reached Shopify's product team through someone he already knew. Here's the ask and the vouch." |
-| 0:08 | Input: GitHub link + goal; **Find who can say yes** | "Bridge lets you reach anyone through people you already know. His GitHub and a goal." |
-| 0:15 | Target tabs; Cole's farewell post | "Three people who can say yes. Cole fit best, but his own post says he left. Bridge caught it." |
+| 0:08 | Input: GitHub link + goal; **Find who can say yes** | "StanLead lets you reach anyone through people you already know. His GitHub and a goal." |
+| 0:15 | Target tabs; Cole's farewell post | "Three people who can say yes. Cole fit best, but his own post says he left. StanLead caught it." |
 | 0:24 | Orbit; source chip; **rejected** | "58 pages, 7 links kept, 1 thrown out: the podcast spelled him 'Paul Nushka'. We don't guess." |
 | 0:33 | Tap Nicolas, **Know a bit**, **Find my path** | "He doesn't remember his network. He recognises it." |
 | 0:40 | Results: path, receipt, messages | "Who can say yes, who can introduce you, what to say. He sends it himself." |
@@ -201,8 +201,8 @@ For the final Build in Public video, a hallway, or a finalist stage that runs sh
 
 | Clock | Screen | Say |
 |---|---|---|
-| 0:00 | Orbit around Shopify's product people, the counter | "Bridge lets you reach anyone through people you already know. It finds who can say yes, shows the people around them with a checked source for every link, and throws out what it can't prove." |
-| 0:12 | Tap Nicolas → results | "Our teammate Kenny recognised Nicolas. Bridge wrote the path and the ask." |
+| 0:00 | Orbit around Shopify's product people, the counter | "StanLead lets you reach anyone through people you already know. It finds who can say yes, shows the people around them with a checked source for every link, and throws out what it can't prove." |
+| 0:12 | Tap Nicolas → results | "Our teammate Kenny recognised Nicolas. StanLead wrote the path and the ask." |
 | 0:21 | Phone: Nicolas's vouch plays | "And Nicolas vouched by voice. Built for creators, first used by a student." |
 
 ---
@@ -220,8 +220,8 @@ Only these. Each one is measured, and the source is given.
 | Across runs (the close only) | 4 cold first runs, one per goal: **29 of 38** candidate links thrown out (215 pages, 9 verified, 29 rejected) | `/tmp/live4-report.md`, "Pitch numbers" |
 | Live testing | several live rounds overnight | DEVLOG (round numbering differs between entries: don't give a count) |
 | Time from goal to people | median about 60 s, with 4 runs at once | `/tmp/live2-report.md` |
-| Text Bridge end to end | 43.3 s from first text to Path Card link (sim, warm cache; cold about +10 s): "under a minute" | `/tmp/live2-report.md`, "Text Bridge" |
-| Text Bridge over real iMessage | [TIME] | **BlueBubbles smoke test 3, not measured yet** |
+| Text StanLead end to end | 43.3 s from first text to Path Card link (sim, warm cache; cold about +10 s): "under a minute" | `/tmp/live2-report.md`, "Text Bridge" |
+| Text StanLead over real iMessage | [TIME] | **BlueBubbles smoke test 3, not measured yet** |
 | Messages got shorter and passed the rubric | before: 4 of 4 drafts failed (openers 91–114 words); after: 4 of 4 passed, openers 49–58 words | DEVLOG "messages pass a rubric" (D38, PR #89) |
 | Same inputs, same targets | agency goal, warm runs 2 and 3: identical targets and reasons | DEVLOG D41 |
 | Namesakes and the surname rule | 0 user-side edges in 9 runs and 14 correct `not_about_a` rejections after D35 | DEVLOG D35 entries |
