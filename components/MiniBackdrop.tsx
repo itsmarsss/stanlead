@@ -13,7 +13,9 @@ export function MiniBackdrop() {
       <div className="mini-spin">
         <GrainGradient style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }} colorBack="#101118"
           colors={["#161B45", "#3B32A8", "#1F2238", "#4C58B0"]}
-          shape="corners" softness={1} intensity={0.35} noise={0.5} speed={still ? 0 : 0.25} scale={1.1} />
+          shape="corners" softness={1} intensity={0.35} noise={0.5} speed={still ? 0 : 0.25} scale={1.1}
+          // The square is 150vmax a side: cap the pixels so phones (DPR 3) don't render ~13 MP a frame.
+          maxPixelCount={1600 * 1600} />
         <div className="mini-light" />
       </div>
       <div className="mini-veil" />

@@ -53,6 +53,29 @@ const COPY: Record<string, { line: string; short: string; hint: string; shout: s
     hint: "Optional. So we can write in your voice and spot people you've worked with.", shout: "LINKS", x: 0.68 },
 };
 
+// The question, swapped in place: the outgoing line lifts and fades while the new one rises in
+// (reversed going back). Both sit in one grid cell, bottom-aligned, so the field never moves.
+function SwapQuestion({ text, id, dir }: { text: string; id: string; dir: 1 | -1 }) {
+  const [lines, setLines] = useState([{ text, n: 0, out: false }]);
+  useEffect(() => {
+    setLines(prev => {
+      const cur = prev[prev.length - 1];
+      if (cur.text === text) return prev;
+      return [{ ...cur, out: true }, { text, n: cur.n + 1, out: false }];
+    });
+    const t = setTimeout(() => setLines(prev => prev.filter(l => !l.out)), 450);
+    return () => clearTimeout(t);
+  }, [text]);
+  return (
+    <div className="mini-qbox" data-dir={dir}>
+      {lines.map(l => (
+        <h2 key={l.n} id={l.out ? undefined : id} aria-hidden={l.out || undefined} className={`mini-q ${l.out ? "q-out" : l.n ? "q-in" : ""}`}>{l.text}</h2>
+      ))}
+      <span className="sr-only" aria-live="polite">{text}</span>
+    </div>
+  );
+}
+
 export function GoalInput({ onSubmit, initial, busy, top }: {
   onSubmit: (profile: Profile, goal: string) => void;
   initial?: { profile?: Profile; goal?: string };
@@ -192,9 +215,10 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
   return (
     <form ref={stage} className="mini" onSubmit={e => { e.preventDefault(); go(); }} noValidate>
       <MiniBackdrop />
-      <div className="mini-col" key={stepKey} data-dir={s.dir}>
-
-        <h2 id={lineId} className="mini-q">{plain}</h2>
+      {/* The column stays put between steps: only the question swaps (the old one lifts and
+          fades, the new one rises in), the field's contents fade, and the step bar fills on. */}
+      <div className="mini-col">
+        <SwapQuestion text={plain} id={lineId} dir={s.dir} />
         <div data-composer className={`mini-field ${errClass}`}>
           {step.id === "goal" ? (
             <span className="relative grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)]">
@@ -202,7 +226,7 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
                 <span className="text-transparent">{goal}</span>
                 {completion ? <>{/^\s/.test(completion) ? " " : ""}<span className="sugg">{completion.trimStart()}</span></> : "​"}
               </span>
-              <textarea ref={field} data-answer name="goal" value={goal} rows={1} autoFocus {...goalLimit.inputProps}
+              <textarea key="goal" ref={field} data-answer name="goal" value={goal} rows={1} autoFocus {...goalLimit.inputProps}
                 aria-describedby={lineId} aria-label={plain}
                 placeholder="An investor, a mentor, a first customer…"
                 onChange={e => { stopTyping(); setGoal(e.target.value); trackCaret(e.currentTarget); }}
@@ -218,15 +242,15 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
               {!goal && ghost && <span aria-hidden className="mini-ghost">{ghost}</span>}
             </span>
           ) : step.id === "links" ? (
-            <input data-answer name="links" value={draft} onChange={e => { setDraft(e.target.value); if (s.error) dispatch({ type: "error" }); }} onKeyDown={enter} autoFocus
+            <input key="links" data-answer name="links" value={draft} onChange={e => { setDraft(e.target.value); if (s.error) dispatch({ type: "error" }); }} onKeyDown={enter} autoFocus
               inputMode="url" autoComplete="off" spellCheck={false}
-              aria-label={plain} aria-describedby={lineId} placeholder={list.length ? "Add another" : "Your site, portfolio or socials (optional)"} className="mini-input" />
+              aria-label={plain} aria-describedby={lineId} placeholder={list.length ? "Add another" : "Optional · your site, portfolio, socials"} className="mini-input" />
           ) : (
-            <input data-answer name={step.id} value={value} autoFocus
+            <input key={step.id} data-answer name={step.id} value={value} autoFocus
               {...(step.id === "name" ? nameLimit.inputProps : aboutLimit.inputProps)}
               onChange={e => set(step.id)(e.target.value)} onKeyDown={enter} aria-label={plain} aria-describedby={lineId}
               autoComplete={step.id === "name" ? "name" : "off"}
-              placeholder={step.id === "name" ? "First and last name" : "Skincare, early-stage startups, design… (optional)"} className="mini-input" />
+              placeholder={step.id === "name" ? "First and last name" : "Optional · skincare, startups, design…"} className="mini-input" />
           )}
           {step.id === "links" && draft.trim()
             ? <button type="submit" className="mini-go final add" aria-label="Add this link"><span>Add</span></button>
