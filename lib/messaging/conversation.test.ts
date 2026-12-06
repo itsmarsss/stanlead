@@ -265,7 +265,7 @@ describe("conversation", () => {
     await handleText(f.deps, "+1", "get a skincare brand deal");
     await handleText(f.deps, "+1", "Kay Brooks, beauty creator");
     expect(loadConversation("+1")).toMatchObject({ state: "profile", profile: { name: "Kay Brooks", about: "beauty creator", links: [] } });
-    expect(textsTo(f, "+1").at(-1)).toBe("Anyone you already know in this world? Send names, or 'skip'.");
+    expect(textsTo(f, "+1").at(-1)).toBe("Anyone you already know in this area? Send names, or 'skip'.");
     await handleText(f.deps, "+1", "maybe a couple people");
     expect(textsTo(f, "+1").at(-1)).toBe(ASK_KNOWS_AGAIN);
     expect(f.reqs).toEqual([]);

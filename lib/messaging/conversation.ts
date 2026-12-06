@@ -105,7 +105,7 @@ async function onGoal(d: BridgeDeps, c: Conversation, text: string) {
 // conversations table's states are fixed in lib/db.ts. A saved profile there means "asked".
 const askingKnows = (c: Conversation) => c.state === "profile" && !!c.profile;
 
-// A new profile, then one optional question: who do you already know in this world?
+// A new profile, then one optional question: who do you already know in this area?
 async function onProfile(d: BridgeDeps, c: Conversation, text: string) {
   save({ ...c, state: "profile", profile: parseProfile(text) });
   return say(d, c.handle, ASK_KNOWS);
