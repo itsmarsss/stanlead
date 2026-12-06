@@ -14,7 +14,7 @@ import { styleCardPrompt, type StyleCardOut } from "./prompts/styleCard";
 import type { RunHandle } from "./registry";
 import { finalCloseness } from "./score";
 import { canonicalUrl } from "./search";
-import type { Hook, Messages, Path, RunSnapshot, StyleCard } from "./types";
+import type { Hook, Messages, Offer, Path, RunSnapshot, StyleCard } from "./types";
 import { norm, tok } from "./verify";
 
 export const WRITE_TEMPERATURE = 0.4;
@@ -81,7 +81,17 @@ export function messagesInput(
     styleSamples: mine ? samples.slice(0, VOICE_SAMPLES) : [],
     ...(mine && n?.styleCard ? { styleCard: n.styleCard } : {}),
     style: mine ? "mine" : "generic", tone,
+    ...(n?.offers?.length ? { offers: topOffers(n.offers) } : {}),
+    ...(n?.audience?.trim() ? { audience: n.audience!.trim() } : {}),
   };
+}
+
+export const MAX_OFFERS = 3;
+
+/** A's offers for a prompt (D44): at most 3, title, kind and price, freebies last. */
+export function topOffers(offers: Offer[]): Pick<Offer, "title" | "kind" | "price">[] {
+  return [...offers].sort((x, y) => Number(x.kind === "freebie") - Number(y.kind === "freebie"))
+    .slice(0, MAX_OFFERS).map(o => ({ title: o.title, kind: o.kind, ...(o.price ? { price: o.price } : {}) }));
 }
 
 /** Whether "Your voice" has anything to go on: A's links gave verified writing samples. */

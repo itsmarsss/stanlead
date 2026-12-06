@@ -2,7 +2,7 @@
 // recorded demo messages passing the rules that need no inputs.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { citedUrls, dateIn, hookWhen, jargonIn, lintMessages, type LintRule } from "./messages.lint";
+import { citedUrls, dateIn, hookWhen, jargonIn, lintMessages, offersIn, offerTitlesIn, unknownOffers, type LintRule } from "./messages.lint";
 import type { MessagesInput } from "./prompts/messages";
 import type { Messages } from "./types";
 
@@ -151,6 +151,62 @@ describe("lintMessages", () => {
   });
 });
 
+describe("A's offers (D44 follow-up)", () => {
+  const OFFERS = [{ title: "4-week oily-skin routine course", kind: "course" as const, price: "$49" }, { title: "routine call", kind: "coaching" as const, price: "$35" }];
+  const withOffers = (over: Partial<MessagesInput> = {}) => input({ offers: OFFERS, audience: "people with acne-prone skin", ...over });
+  const toD = "Hi Maya, your creator fund for long-term reviews is why I'm writing.";
+
+  it("one real offer, in the title's words or a shorter piece, passes", () => {
+    for (const p of ["I run a 4-week oily-skin routine course for people with acne-prone skin.", "I teach a routine course for acne-prone skin.", "My Routine Course is for acne-prone skin."]) {
+      const m = good();
+      m.toD = `${toD} ${p}`;
+      expect(rules(m, withOffers()), p).toEqual([]);
+    }
+  });
+
+  it("an offer A doesn't sell fails, Title Case or quoted; D's own titled things from the hooks don't", () => {
+    for (const p of ["I also run the Glass Skin Masterclass.", 'My "Acne Reset Bootcamp" sold out.', "Kay's Dewy Skin Course is for oily skin."]) {
+      const m = good();
+      m.toD = `${toD} ${p}`;
+      expect(rules(m, withOffers()), p).toEqual(["toD:offer_unknown"]);
+    }
+    const m = good();
+    m.toD = `${toD} Your Creator Program sounds like a fit.`;
+    expect(rules(m, withOffers({ hooks: [{ hook: "Opened the Glow Creator Program to long-term reviewers", url: "https://glowrecipe.example/blog/creator-fund", date: "2026-01-20" }] }))).toEqual([]);
+    expect(unknownOffers("I run the Glass Skin Masterclass and a Routine Call.", OFFERS)).toEqual(["Glass Skin Masterclass"]);
+  });
+
+  it("two offers in one message fail", () => {
+    const m = good();
+    m.toD = `${toD} I run a routine course and a routine call for acne-prone skin.`;
+    expect(rules(m, withOffers())).toEqual(["toD:offer_count"]);
+    expect(offersIn("my routine course and 1:1 routine calls", OFFERS)).toEqual(["4-week oily-skin routine course"]);
+  });
+
+  it("a dollar amount must be an offer's price (or in the evidence)", () => {
+    const m = good();
+    m.toD = `${toD} My routine course is $49.`;
+    expect(rules(m, withOffers())).toEqual([]);
+    expect(has(m, "offer_price")).toBe(true);          // no offers given: no price to match
+    m.toD = `${toD} My routine course is $99.`;
+    expect(rules(m, withOffers())).toEqual(["toD:offer_price"]);
+    m.toD = `${toD} Your $50,000 fund fits.`;
+    expect(rules(m, withOffers({ hooks: [{ hook: "Launched a $50,000 creator fund for long-term reviews", url: "https://glowrecipe.example/blog/creator-fund", date: "2026-01-20" }] }))).toEqual([]);
+  });
+
+  it("the ask to a B who knows A well leaves the offer out", () => {
+    const m = good();
+    m.toB = `${good().toB} I also run a routine course now.`;
+    expect(rules(m, withOffers())).toEqual(["toB:offer_to_b"]);
+    expect(rules(m, withOffers({ closeness: 2 }))).toEqual([]);
+  });
+
+  it("ordinary messages name no offers", () => {
+    expect(offerTitlesIn(`${good().toB} ${good().forwardable} ${good().toD}`)).toEqual([]);
+    expect(offerTitlesIn("Could I send you a sample review? Happy to hop on a call.")).toEqual([]);
+  });
+});
+
 describe("hook dates", () => {
   it("reads explicit dates from the text", () => {
     expect(dateIn("hosting a workshop on November 25, 2026")).toBe("2026-11-25");
@@ -173,7 +229,7 @@ describe("the recorded demo messages", () => {
     const events = readFileSync("eval/fixtures/demo-phase2.jsonl", "utf8").trim().split("\n").map(l => JSON.parse(l));
     const ready = events.filter(e => e.type === "messages.ready");
     expect(ready.length).toBeGreaterThan(0);
-    const inputFree: LintRule[] = ["length", "banned", "flattery", "endorsement", "placeholder", "double_hedge", "jargon", "generic_point", "instruction_point"];
+    const inputFree: LintRule[] = ["length", "banned", "flattery", "endorsement", "placeholder", "double_hedge", "jargon", "generic_point", "instruction_point", "offer_unknown", "offer_price", "offer_count"];
     for (const e of ready) {
       const bad = lintMessages(e.messages, input({ hooks: [], edges: [], b: undefined, kind: "known" })).issues.filter(x => inputFree.includes(x.rule));
       expect(bad, e.pathId).toEqual([]);
