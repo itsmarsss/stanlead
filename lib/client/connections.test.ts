@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ConnectionsBody } from "../schemas";
 import { makeApi } from "./api";
-import { parseConnections, parseCsv } from "./connections";
+import { NO_COMPANY, parseConnections, parseCsv } from "./connections";
 
 // Synthetic, shaped like LinkedIn's export: a "Notes:" preamble, a blank line, then the header.
 const CSV = [
@@ -32,6 +32,14 @@ describe("parseConnections (#31)", () => {
       { name: "Lee", connectedOn: "01 Feb 2020", url: "https://www.linkedin.com/in/lee-example" },
     ]);
     expect(JSON.stringify(connections)).not.toMatch(/@mail\.example|email/i);
+  });
+
+  it("says so when no row has a company (no column, or the column is empty), since nothing could match", () => {
+    const noColumn = "First Name,Last Name,URL,Connected On\r\nSam,Ortiz,https://www.linkedin.com/in/sam-ortiz-example,15 Mar 2023";
+    const emptyColumn = "First Name,Last Name,Company\r\nSam,Ortiz,\r\nPriya,Shah,";
+    expect(() => parseConnections(noColumn)).toThrow(NO_COMPANY);
+    expect(() => parseConnections(emptyColumn)).toThrow(NO_COMPANY);
+    expect(parseConnections("First Name,Last Name,Company\r\nSam,Ortiz,\r\nPriya,Shah,Topicals").connections).toHaveLength(2);
   });
 
   it("rejects a file that isn't a connections export", () => {

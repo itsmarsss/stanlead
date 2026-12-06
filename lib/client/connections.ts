@@ -51,5 +51,10 @@ export function parseConnections(text: string): ParsedConnections {
     add("url", get(r, url), 300);
     out.push(c);
   }
+  // Matching is by company (lib/boosters.ts), so an export without it would match no one,
+  // silently. LinkedIn may drop the column from the export; say so instead.
+  if (out.length && !out.some(c => c.company)) throw new Error(NO_COMPANY);
   return { connections: out, skipped };
 }
+
+export const NO_COMPANY = "This export has no company for anyone, so we can't match your connections to these people. Newer LinkedIn exports may leave it out.";
