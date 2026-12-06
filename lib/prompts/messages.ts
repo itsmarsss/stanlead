@@ -2,17 +2,18 @@
 // temperature 0.4. Variants: known / direct / company path, style mine / generic, tone.
 // The rubric here is the one lib/messages.lint.ts checks; keep them in step.
 import { z } from "zod";
-import { BIG_ORG, hookWhen, isHiringHook, MENTION_HOOK, RECENT_DAYS, YEAR_MONTHS } from "../messages.lint";
+import { BIG_ORG, bWorksAt, hookWhen, isHiringHook, MENTION_HOOK, REACTION_HOOK, RECENT_DAYS, stalePast, YEAR_MONTHS } from "../messages.lint";
 import type { Hook, Offer, StyleCard } from "../types";
 
 export type MessagesInput = {
   pathId?: string;                                     // seeds the structure patterns (round three)
   aName: string; aboutA: string; intent: string;
+  aOwn?: string;                                       // A's own words (about + goal as typed): the only source of a pronoun for A (round six)
   domain?: string;                                     // goal.domain: picks the kind of ask
   today?: string;                                      // YYYY-MM-DD: hooks before it are past tense
   kind: "known" | "direct" | "company";
-  b?: { name: string; headline?: string };
-  d: { name: string; headline?: string; org?: string };
+  b?: { name: string; headline?: string; org?: string };   // org: where B works, the only one the messages may name (round six)
+  d: { name: string; headline?: string; org?: string; stale?: { kind: string; reason: string } };   // stale: Target.stale (D47)
   sharedContext: string | null;                        // how A knows B (or D, on a known path), from A
   closeness?: 1 | 2 | 3;                               // from A's tap (and voice note): 3 = know well
   edges: { relation: string; quote: string; url: string; says?: string }[];   // B–D evidence, or A–D on a known path; says: "Janice Figov hosted Graydon Moffat" (round five)
@@ -145,7 +146,23 @@ const seedOf = (i: MessagesInput) => i.pathId ?? `${i.aName}|${i.b?.name ?? ""}|
 const firstOf = (name: string) => name.replace(/["“”][^"“”]*["“”]/g, " ").split(/\s+/)
   .find(p => p && !/^(dr|prof|mr|mrs|ms|mx|sir)\.?$/i.test(p)) ?? name;
 
-const hl = (p: { name: string; headline?: string }) => `${p.name} (${p.headline || "no headline"})`;
+const hl = (p: { name: string; headline?: string; org?: string }) =>
+  `${p.name} (${p.headline || "no headline"}${p.org && !(p.headline ?? "").toLowerCase().includes(p.org.toLowerCase()) ? `, at ${p.org}` : ""})`;
+
+// Round six: Dina was flagged stale ("Brand Manager at Province Apothecary until November 2025"),
+// yet the ask said "You're at Province Apothecary with Dina Lipton". A stale D is told in the past tense.
+function staleLines(i: MessagesInput): string[] {
+  const s = i.d.stale;
+  if (!s) return [];
+  const first = firstOf(i.d.name);
+  const at = i.d.org ? ` at ${i.d.org}` : "";
+  return [
+    `D MAY HAVE MOVED ON (from ${first}'s own latest post): ${s.reason}`,
+    stalePast(i)
+      ? `  Tell ${first}'s role${at} only in the past tense, with that reason ("${first} was ${i.d.headline || "there"}${at} until …"); never say ${first} works there now, never "you're at ${i.d.org ?? "the company"} with ${first}" or "you both work at ${i.d.org ?? "the company"}".`
+      : `  Never say ${first} still does what that reason says ${first} stopped; tell it in the past tense, with the reason.`,
+  ];
+}
 
 function card(c: StyleCard): string {
   return [
@@ -187,7 +204,8 @@ const OPENER = [
   "  agency will be agentic within 12 months.\"). Then who A is in one clause, the ask in one",
   "  sentence. Lead with the hook marked NEWEST when there is one; an OLD hook may only be history",
   "  (\"back in 2020 you…\").",
-  "  Never open on a job ad or a hiring post (marked JOB AD). A hook marked TAGGED is someone else's post:",
+  "  Never open on a job ad or a hiring post (marked JOB AD), or on a hook marked REACTION (D only liked or commented on",
+  "  someone else's post). A hook marked TAGGED is someone else's post:",
   "  never say D made, led or did what it is about. Put words in D's mouth (\"you said…\") only when the hook",
   "  says D said them; in an episode D hosted, the words may be the guest's.",
   "  No flattery adjectives (amazing, incredible, inspiring...).",
@@ -206,6 +224,7 @@ const POINTS_D = [
   "  instruction, from a hook or the evidence (\"Glow Recipe's creator fund for long-term reviews\"),",
   "  never generic (\"your journey\", \"their work\", \"the industry\"). Use every hook before the evidence;",
   "  the first point is the hook marked NEWEST, if any. An OLD hook is history, never framed as current.",
+  "  A hook marked REACTION (D liked or commented on a post) is never a point: liking something is not a topic.",
   `  [{"point","url"}] with the hook's url when it comes from a hook, url null when it comes from the evidence or`,
   "  HOW A KNOWS. A point you can't source, leave out:",
   "  two sourced points beat three with a generic one (\"How the agency works with a 12-person startup\" is generic).",
@@ -235,6 +254,8 @@ const RULES = [
   `Time: "recently", "just", "lately", "last week" and "this month" only for a hook marked RECENT (${RECENT_DAYS} days or less).`,
   "Courtesy, whatever A's style: toB and toD open with a greeting that names the person (\"Hi Glen,\", \"Hey Glen,\" or",
   "\"Glen,\" as A's style has it; the name is always there), and at most one exclamation mark per message.",
+  "How well A knows B sets the tone only: never state it (\"I know you well\", \"since we're close\", \"I know you a bit\").",
+  "Nobody speaks as D's company: never \"like ours\", \"our brand\" or \"we\" for D's organisation; name it (\"a brand like Glow Recipe\").",
 ];
 
 // A goal about pricing is the only time a price belongs in a message.
@@ -290,7 +311,9 @@ function hookLine(h: Hook, today: string, newest: boolean, intent: string): stri
   const year = dated && dated < monthsBefore(today, YEAR_MONTHS)
     ? `; over ${YEAR_MONTHS} months ago: say the year with its month ("in ${MONTHS[Number(dated.slice(5, 7)) - 1]} ${dated.slice(0, 4)}")` : "";
   const recent = dated && w.when === "past" && dated >= daysBefore(today, RECENT_DAYS) ? ", RECENT" : "";
-  const kind = isHiringHook(h, intent) ? ", JOB AD: never the opener" : MENTION_HOOK.test(h.hook) ? ", TAGGED: someone else's post, not D's work" : "";
+  const kind = isHiringHook(h, intent) ? ", JOB AD: never the opener"
+    : MENTION_HOOK.test(h.hook) ? ", TAGGED: someone else's post, not D's work"
+    : REACTION_HOOK.test(h.hook) ? ", REACTION: D only liked or commented on it; never the opener or a talking point" : "";
   return `${h.hook} (${h.url}, ${when}${year}${recent}${kind}${newest ? ", NEWEST: lead with this one" : ""})`;
 }
 
@@ -301,7 +324,7 @@ function hookLine(h: Hook, today: string, newest: boolean, intent: string): stri
  * a job ad (unless the goal is a job) or a post D was only tagged in leads only when nothing else can.
  */
 export function newestHook(hooks: Hook[], today: string, intent = ""): Hook | null {
-  const weak = (h: Hook) => isHiringHook(h, intent) || MENTION_HOOK.test(h.hook);
+  const weak = (h: Hook) => isHiringHook(h, intent) || MENTION_HOOK.test(h.hook) || REACTION_HOOK.test(h.hook);
   const strong = hooks.filter(h => !weak(h));
   const w = (strong.some(h => ["upcoming", "past"].includes(hookWhen(h, today).when)) ? strong : hooks)
     .map(h => ({ h, ...hookWhen(h, today) }));
@@ -341,6 +364,7 @@ export function build(i: MessagesInput): string {
       ...head,
       `PATH: ${i.aName} -> ${hl(i.d)}`,
       `HOW A KNOWS D (from A, verbatim): ${shared}`,
+      ...staleLines(i),
       `A and D have a public connection: ${evidence}. Write as a re-connection; no intro is needed.`,
       ...(links ? [links] : []),
       `HOOKS ABOUT D: ${hooks}`,
@@ -361,9 +385,17 @@ export function build(i: MessagesInput): string {
 
   const b = i.b!;
   const company = i.kind === "company" && i.org;
+  const past = company && stalePast(i);
+  // Round six: "You're at Province Apothecary" to a B whose own headline says another company.
+  const bAt = company && bWorksAt(i, i.org!.name);
   const bd = company
-    ? `${b.name} and ${i.d.name} both work at ${i.org!.name}: "${i.org!.quote}" (${i.org!.url}). This is NOT a personal relationship.`
+    ? past
+      ? `${b.name} is at ${i.org!.name} ("${i.org!.quote}", ${i.org!.url}); ${i.d.name} was there too: ${i.d.stale!.reason}. This is NOT a personal relationship.`
+      : `${b.name} and ${i.d.name} both work at ${i.org!.name}: "${i.org!.quote}" (${i.org!.url}). This is NOT a personal relationship.`
     : evidence;
+  const where = b.org || b.headline
+    ? `WHERE B WORKS (the only employer the messages may give ${firstOf(b.name)}): ${[b.org, b.headline].filter(Boolean).join("; ")}`
+    : `WHERE B WORKS: not given; never say where ${firstOf(b.name)} works.`;
   // Round three: "Hi Ivy, I know you're at University of Toronto, in the same university as Hannes
   // Röst." Sharing a university, hospital or bank with D is not a link worth opening on.
   const big = company && BIG_ORG.test(i.org!.name);
@@ -371,15 +403,20 @@ export function build(i: MessagesInput): string {
     ? [`  Do NOT open on ${i.org!.name}: it is a large institution, so being there is not a link. Within the first two`,
       `  sentences, say why A wants to meet ${i.d.name}, from the hook marked NEWEST (else another hook), by name. Mention`,
       `  ${i.org!.name} only later, as context ("since you're both at ${i.org!.name}"), never "you're at ${i.org!.name} with ${i.d.name}".`]
-    : [`  Within the first two sentences, name the shared thing: ${company
-      ? `that ${b.name} is at ${i.org!.name} with ${i.d.name}`
-      : `what the HOW B KNOWS D evidence is about, by name (e.g. "your Creator Week panel with Maya")`}`,
-      "  (A's note can come first, in a few words)."];
+    : company && !bAt
+      ? [`  ${b.name}'s own profile doesn't say ${firstOf(b.name)} works at ${i.org!.name}: never "you're at ${i.org!.name}" or "you're both at`,
+        `  ${i.org!.name}". Within the first two sentences, say only what the evidence shows ("${i.org!.quote.slice(0, 120)}"), in plain words.`]
+      : [`  Within the first two sentences, name the shared thing: ${company
+        ? past ? `that ${b.name} is at ${i.org!.name}, where ${i.d.name} used to work` : `that ${b.name} is at ${i.org!.name} with ${i.d.name}`
+        : `what the HOW B KNOWS D evidence is about, by name (e.g. "your Creator Week panel with Maya")`}`,
+        "  (A's note can come first, in a few words)."];
   return [
     ...head,
     `PATH: ${i.aName} -> ${hl(b)} -> ${hl(i.d)}`,
     `HOW A KNOWS B (from A, verbatim): ${shared}`,
     `HOW B KNOWS D (evidence): ${bd}`,
+    where,
+    ...staleLines(i),
     ...(links && !company ? [links] : []),
     `HOOKS ABOUT D: ${hooks}`,
     ...voice(i),

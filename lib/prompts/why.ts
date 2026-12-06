@@ -15,6 +15,7 @@ export type WhyPath = {
   sharedContext: string | null;
   weakest?: string;                 // the path's weakest-link label, e.g. "Jordan → Maya: collaborated (creatorweek.com)"
   weakOrg?: true;                   // D46: a company path through a very large org (step 6 sets it)
+  stale?: { kind: string; reason: string };   // D47: the last person's own latest post says they may have moved on
 };
 
 // Round five: "the thinnest link is …" closed 10 of 10 whys. Each path gets one of these, picked
@@ -114,6 +115,12 @@ from its quote ("Jordan Park collaborated with Maya Lee on a Creator Week panel"
 connects exactly those two people; never say the user worked or collaborated with anyone unless
 an edge between "You" and them says so. State each edge once.
 For a company path, say both work at the org; never call it a personal link.
+A path with "stale" ends at someone whose own latest post says they may have moved on ("reason"):
+tell that person's role in the past tense with the reason ("Dina Lipton was Brand Manager at
+Province Apothecary until November 2025"); never say they work there now, "also works at" or
+"both work at". On such a company path, say the second person works at the org, where the last
+person used to work. When "kind" is "stopped_segment", they may still be there: say only that,
+per the reason, they stopped what the goal needs.
 Never write he, she, his, her, him or hers for anyone unless an evidence quote or the shared
 context uses that word for that person: repeat the name instead ("both Jennifer and Aleksandrina
 work at…", never "both she and Aleksandrina").
