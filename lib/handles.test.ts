@@ -61,7 +61,7 @@ const STORE = "https://stan.store/kaybeauty";
 describe("Stan Store offers (D43)", () => {
   it("parses the fixture page as fetchPage reads it: name, two offers, the template card skipped", async () => {
     const page = await parseHtml(STAN_HTML, STORE);
-    expect(page.text).toContain("$49$791:1 Routine Call");       // the real shape: no breaks between cards
+    expect(page.text).toMatch(/Oily Skin Routine Course\s+A 4-week video course[^$]+\$49\$79\s+1:1 Routine Call/);
     expect(parseStorefront(page, STORE)).toEqual({
       name: "Kay Brooks",
       offers: [
@@ -84,6 +84,16 @@ describe("Stan Store offers (D43)", () => {
         { title: "Starter Guide", kind: "freebie", price: "$0", url: "https://stan.store/Kay/p/starter-guide" },
       ],
     });
+  });
+
+  it("finds a card whose slug was renamed by its layout: a line of prices under its title and description", () => {
+    const text = "Kay B\nWork With Me\nGlow Plan\nA plan$19\nMonthly Glow Coaching\nWe meet every week on Zoom.\n$500$900\nNew Section\nPresets\n$9\n";
+    const links = ["https://stan.store/kay/p/glow-plan", "https://stan.store/kay/p/old-name-x1y2z"];
+    expect(parseStorefront({ title: "", text, links }, "https://stan.store/kay").offers).toEqual([
+      { title: "Glow Plan", kind: "digital product", price: "$19", url: "https://stan.store/kay/p/glow-plan" },
+      { title: "Monthly Glow Coaching", kind: "coaching", price: "$500" },
+      { title: "Presets", kind: "digital product", price: "$9" },
+    ]);
   });
 
   it("keeps the first offer of each kind when a store has more than 8", () => {
