@@ -25,7 +25,7 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, them
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${body.variable} ${round.variable} ${shout.variable} ${serif.variable}`}>
+    <html lang="en" data-theme="light" className={`${body.variable} ${round.variable} ${shout.variable} ${serif.variable}`}>
       <body className="min-h-screen antialiased"><div aria-hidden className="page-ht" />{children}</body>
     </html>
   );
