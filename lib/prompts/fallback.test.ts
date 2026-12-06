@@ -75,7 +75,7 @@ describe("goal-agnostic research (D34)", () => {
   });
   it("tells the path writer who each edge connects", () => {
     const p = whyPrompt.build([{ pathId: "p1", kind: "known", nodes: [], edges: [{ between: ["Lorraine Lee", "Alanah Joseph"], relation: "collaborated", quote: "q" }], orgEvidence: null, sharedContext: null }]);
-    expect(p).toContain('"between":["Lorraine Lee","Alanah Joseph"]');
+    expect(p).toContain('"between":["Lorraine Lee","Alanah Joseph"],"relation":"collaborated","verb":"collaborated with","says":"Lorraine Lee collaborated with Alanah Joseph"');
     expect(p).toContain("never say the user worked");
   });
 });
