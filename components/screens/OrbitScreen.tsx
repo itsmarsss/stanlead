@@ -1,15 +1,15 @@
 "use client";
-// The Orbit screen (06 § Screens → Orbit, #19): a sticky top bar with the goal, a calm progress
-// line while research runs, the target tabs, then the orbit beside a sticky action panel (who
-// you know, Find my path, the honesty counter). Below, two equal cards: the boosters and the
-// sources checked. On phones Find my path sits in a bar pinned to the bottom. Tapping a chip
-// opens the KnowPopover.
+// The Orbit screen (06 § Screens → Orbit, #19): a sticky top bar with the goal and a calm
+// progress line while research runs. Then two views of one graph: your paths (You → the people
+// you know → the people who can say yes, drawn as you tap) and the list of everyone found around
+// the targets, filterable by target. Below, folds for the boosters and the sources checked.
+// Find my path is pinned to the bottom. Tapping a person opens the KnowPopover.
 import { useRef, useState } from "react";
 import type { UIState } from "@/app/state";
 import type { Connection, Edge, RejectedEdge, StepId } from "@/lib/types";
-import { edgesBetween, firstName, LEVEL_LABEL, levelOf } from "@/lib/client/labels";
-import { OrbitView } from "../OrbitView";
-import { TargetTabs } from "../TargetTabs";
+import { edgesBetween, firstName } from "@/lib/client/labels";
+import { PathsGraph } from "../PathsGraph";
+import { PeopleList } from "../PeopleList";
 import { HonestyCounter } from "../HonestyCounter";
 import { ResearchFeed } from "../ResearchFeed";
 import { KnowPopover } from "../KnowPopover";
@@ -18,7 +18,7 @@ import { MiniBackdrop } from "../MiniBackdrop";
 import { Boosters } from "../Boosters";
 import { NewGoal } from "../NewGoal";
 import { TopBar } from "../Brand";
-import { gsap, reducedMotion, useCountUp, useGSAP, useStaggerIn, EASE } from "../motion";
+import { gsap, reducedMotion, useGSAP, EASE } from "../motion";
 import { Meta } from "../Meta";
 
 export type OrbitHandlers = {
@@ -65,7 +65,10 @@ export function findLabel(s: UIState): string {
 }
 
 export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
-  const target = s.targets.find(t => t.person.id === s.focusD) ?? s.targets[0];
+  // The list's target filter; picking one also makes it the focus for a no-path plan.
+  const [only, setOnly] = useState<string | undefined>();
+  const onOnly = (d?: string) => { setOnly(d); if (d) h.onFocus(d); };
+  const target = s.targets.find(t => t.person.id === (only ?? s.focusD)) ?? s.targets[0];
   const dId = target?.person.id;
   const [openId, setOpenId] = useState<string | null>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -95,7 +98,6 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
     );
   })() : null;
 
-  const nearCount = dId ? (s.near[dId] ?? []).length : 0;
   const findButton = (cls: string) => (
     <button type="button" onClick={h.onFindPaths} disabled={s.ranking || !s.runId} data-find className={`btn btn-primary ${cls}`}>
       {s.ranking && <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden />}
@@ -114,11 +116,7 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
       <Progress s={s} />
 
       <main className="run-col run-col-wide flex flex-col gap-6 pt-6 lg:pt-8">
-        <div>
-          {s.targets.length
-            ? <TargetTabs targets={s.targets} focusD={dId} knowsByD={byD} direct={Object.fromEntries(s.targets.map(t => [t.person.id, !!s.knows[t.person.id]]))} onFocus={h.onFocus} />
-            : <SpecLine s={s} />}
-        </div>
+        {!s.targets.length && <SpecLine s={s} />}
 
         {s.connectionLost && (
           <div role="alert" className="flex items-center justify-between gap-3 rounded-ctl bg-warn-soft px-4 py-3 text-[15px] font-medium text-warn">
@@ -127,39 +125,29 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
           </div>
         )}
 
-        <div className="flex min-w-0 flex-col gap-4">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <h2 className="run-h2">{s.ranking ? "Ranking your warmest paths…" : "Tap anyone you know"}</h2>
-            {Object.values(s.suggested).length > 0 && (
-              <span className="flex items-center gap-2 text-[14px] text-muted">
-                <span className="h-2.5 w-2.5 rounded-full bg-accent/70 shadow-[0_0_8px_rgb(107_92_255/.8)]" aria-hidden />
-                Glow = you may know them
-              </span>
-            )}
-          </div>
-          <section aria-label="Orbit" className="orbit-card card relative flex min-w-0 flex-col overflow-hidden max-[899px]:p-4">
-            {target ? (
-              <>
-                <OrbitView target={target} people={s.people} near={s.near[target.person.id] ?? []} edges={s.edges}
-                  knows={s.knows} suggested={s.suggested} dismissed={s.dismissed} loading={!s.researchDone}
-                  onChip={open} onCentre={() => open(target.person.id)} />
-                {!nearCount && (
-                  s.researchDone
-                    ? <p className="pointer-events-none text-center text-[15px] text-muted min-[900px]:absolute min-[900px]:bottom-6 min-[900px]:inset-x-0 max-[899px]:py-6">No one found around {firstName(target.person.name)}. Try another target.</p>
-                    : <ListSkeleton className="min-[900px]:hidden" />
-                )}
-              </>
-            ) : <Waiting s={s} />}
-          </section>
-        </div>
+        {s.targets.length ? (
+          <>
+            <section aria-label="Your paths" className="card flex min-w-0 flex-col gap-3 p-5">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <h2 className="run-h2">{s.ranking ? "Ranking your warmest paths…" : "Your paths"}</h2>
+              </div>
+              <PathsGraph targets={s.targets} people={s.people} near={s.near} edges={s.edges} knows={s.knows} onPerson={open} />
+            </section>
+            <section aria-label="People around them" className="card flex min-w-0 flex-col gap-4 p-5">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <h2 className="run-h2">Tap anyone you know</h2>
+              </div>
+              <PeopleList targets={s.targets} people={s.people} near={s.near} edges={s.edges} knows={s.knows}
+                suggested={s.suggested} dismissed={s.dismissed} loading={!s.researchDone}
+                only={only} onOnly={onOnly} onPerson={open} />
+            </section>
+          </>
+        ) : (
+          <section aria-label="Orbit" className="card flex min-w-0 flex-col"><Waiting s={s} /></section>
+        )}
 
         {/* Everything else folds away: one quiet row each, opened only when wanted. */}
         <div className="flex flex-col gap-2">
-          {taps > 0 && (
-            <Fold title={<>People you know <TapCount n={taps} /></>} meta={knownIds.map(id => firstName(s.people[id]?.name)).join(", ")}>
-              {s.ranking ? <PathSkeleton /> : <YouKnow s={s} knownIds={knownIds} open={open} />}
-            </Fold>
-          )}
           {target && !s.ranking && (
             <Fold title="Help us find more" meta="Each one can open a warmer path" open={!!target.person.org && s.researchDone && !byD[dId!]}>
               <Boosters key={dId} targetName={target.person.name} org={target.person.org}
@@ -184,7 +172,7 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
           {taps > 0 && (
             <p className="min-w-0 flex-1 truncate text-[15px]">
               <span className="font-semibold">{taps} {taps === 1 ? "person" : "people"} you know</span>
-              <span className="block truncate text-[14px] text-muted">{knownIds.map(id => firstName(s.people[id]?.name)).join(", ")}, we&rsquo;ll route through them</span>
+              <span className="block truncate text-[14px] text-muted">{knownIds.map(id => firstName(s.people[id]?.name)).join(", ")}</span>
             </p>
           )}
           {findButton(taps ? "shrink-0" : "w-full")}
@@ -196,27 +184,6 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
 }
 
 const RESEARCH: StepId[] = ["profile", "spec", "targets", "orbit"];
-
-function TapCount({ n }: { n: number }) {
-  return <span className="tabular-nums">{useCountUp(n, 0.3)}</span>;
-}
-
-// While paths are ranked: the shape of the path cards that are coming.
-function PathSkeleton() {
-  const ref = useRef<HTMLUListElement>(null);
-  useStaggerIn(ref, "li", []);
-  return (
-    <ul ref={ref} className="flex flex-col gap-3" aria-hidden>
-      {[0, 1, 2].map(i => (
-        <li key={i} className="rounded-ctl border border-line p-4">
-          <span className="skeleton block h-3 w-12" />
-          <span className="skeleton mt-2 block h-5" style={{ width: `${85 - i * 12}%` }} />
-          <span className="skeleton mt-3 block h-3 w-2/5" />
-        </li>
-      ))}
-    </ul>
-  );
-}
 
 // A calm progress line under the top bar while research runs: one label and a thin bar. The
 // bar eases to each step with GSAP.
@@ -244,33 +211,6 @@ function Progress({ s }: { s: UIState }) {
           : <div ref={bar} className="h-full w-[8%] rounded-full bg-ink" />}
       </div>
     </div>
-  );
-}
-
-function ListSkeleton({ className = "" }: { className?: string }) {
-  return (
-    <ul className={`flex flex-col gap-3 ${className}`} aria-hidden>
-      {[0, 1, 2, 3].map(i => (
-        <li key={i} className="flex items-center gap-3"><span className="skeleton h-11 w-11 !rounded-full" /><span className="flex flex-1 flex-col gap-2"><span className="skeleton h-4 w-1/2" /><span className="skeleton h-3 w-1/3" /></span></li>
-      ))}
-    </ul>
-  );
-}
-
-function YouKnow({ s, knownIds, open }: { s: UIState; knownIds: string[]; open: (id: string) => void }) {
-  if (!knownIds.length) return null;
-  return (
-    <ul className="flex flex-col divide-y divide-line rounded-ctl border border-line">
-      {knownIds.map(id => (
-        <li key={id}>
-          <button type="button" onClick={() => open(id)}
-            className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-[15px] transition hover:bg-soft">
-            <span className="truncate font-medium">{s.people[id]?.name ?? id}</span>
-            <span className="shrink-0 text-[14px] text-muted">{s.knows[id] ? LEVEL_LABEL[levelOf(s.knows[id])] : ""}</span>
-          </button>
-        </li>
-      ))}
-    </ul>
   );
 }
 
