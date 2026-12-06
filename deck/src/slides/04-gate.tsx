@@ -1,140 +1,228 @@
 import { useRef, type CSSProperties, type ReactNode } from "react";
 import type { SlideDef, SlideProps } from "../deck/types";
-import { useStepTimeline, SplitText } from "../deck/timeline";
-import { live } from "../content/numbers";
-import { GateScene } from "./gate/GateScene";
-import { COLS, FLOOR_TOP, GATE_TOP, R, RINGS, PX } from "./gate/layout";
+import { useStepTimeline } from "../deck/timeline";
+import { CHECKS, PAGE_OK, PAGE_BAD, PROPOSAL_OK, PROPOSAL_BAD, REASON_BAD } from "./gate/example";
 
-// Slide 4, the honesty gate. Light, between two dark slides. The 3D stream (gate/GateScene.tsx)
-// carries the story; the DOM layer labels it and holds the live counters from content/numbers.ts.
-const CHECKS = [
-  ["Quote is on", "the page"],
-  ["Both full names", "near it"],
-  ["Page names", "the company"],
-];
+// Slide 4, the honesty gate, shown on one concrete (mock) example: a proposed link, the page
+// it cites, the three checks from lib/verify.ts. One passes, one fails. Light, between dark slides.
+// s0 a proposal · s1 its page, three ticks, VERIFIED · s2 a second proposal fails, REJECTED ·
+// s3 both land in their trays: verified is shown as a connection, rejected is only listed.
+
+const CARD = { left: 144, top: 272, w: 660, h: 206 };
+const TRAY_TOP = 800;
+const MINI = 0.55;
+const TRAY_L = 144, TRAY_R = 990, TRAY_W = 786;
 
 function Slide({ step }: SlideProps) {
   const root = useRef<HTMLDivElement>(null);
   useStepTimeline(root, step, tl => {
-    const el = root.current!;
-    const split = SplitText.create(el.querySelector(".g-h")!, { type: "words" });
-    tl.from(".g-kicker", { y: 16, opacity: 0, duration: 0.5 })
-      .from(split.words, { yPercent: 70, opacity: 0, filter: "blur(10px)", duration: 0.8, stagger: 0.07, ease: "power4.out" }, "<0.1")
-      .from(".g-src", { x: -40, opacity: 0, duration: 0.7 }, "-=0.4")
-      .from(".g-src-line", { drawSVG: "0%", duration: 0.9, ease: "power2.inOut" }, "<")
+    // s0: headline, the first proposal.
+    tl.from(".g-kicker, .g-mock", { y: 14, opacity: 0, duration: 0.5 })
+      .from(".g-h > span", { yPercent: 60, opacity: 0, filter: "blur(10px)", stagger: 0.12, duration: 0.8, ease: "power4.out" }, "<0.05")
+      .from(".g-card1", { y: 40, opacity: 0, duration: 0.7, ease: "power3.out" }, "-=0.35")
+      .from(".g-card1 .g-arrow", { scaleX: 0, transformOrigin: "0% 50%", duration: 0.6 }, "-=0.3")
       .addLabel("s0");
 
-    tl.from(".g-check", { y: 24, opacity: 0, stagger: 0.12, duration: 0.6, ease: "back.out(1.6)" })
-      .from(".g-tick", { scaleY: 0, transformOrigin: "50% 0%", stagger: 0.12, duration: 0.4 }, "<0.15")
-      .from(".g-tray", { scaleX: 0, duration: 0.7, ease: "power3.inOut" }, "<0.2")
-      .from(".g-lab-rej, .g-lab-ver", { y: 16, opacity: 0, stagger: 0.1, duration: 0.5 }, "<0.2")
-      .from(".g-chip", { x: -24, opacity: 0, scale: 0.9, stagger: 0.15, duration: 0.55, ease: "back.out(1.8)" }, "<0.25")
+    // s1: the page opens, the quote is found, three checks tick, VERIFIED.
+    tl.from(".g-browser", { x: 60, opacity: 0, scale: 0.97, duration: 0.6 })
+      .from(".g-p1 .g-line", { opacity: 0, y: 8, stagger: 0.04, duration: 0.3 }, "-=0.25")
+      .from(".g-checks1 .g-row", { opacity: 0, x: -16, stagger: 0.06, duration: 0.35 }, "<")
+      .from(".g-p1 .g-mark", { backgroundSize: "0% 100%", duration: 0.55, ease: "power2.inOut" })
+      .from(".g-checks1 .g-ok1", { scale: 0, duration: 0.35, ease: "back.out(2.5)" }, "-=0.1")
+      .from(".g-p1 .g-name", { scaleX: 0, transformOrigin: "0% 50%", stagger: 0.08, duration: 0.3 })
+      .from(".g-checks1 .g-ok2", { scale: 0, duration: 0.35, ease: "back.out(2.5)" }, "-=0.05")
+      .from(".g-p1 .g-org", { scaleX: 0, transformOrigin: "0% 50%", duration: 0.3 })
+      .from(".g-checks1 .g-ok3", { scale: 0, duration: 0.35, ease: "back.out(2.5)" }, "-=0.05")
+      .to(".g-card1", { backgroundColor: "#6355FF", borderColor: "#6355FF", color: "#FFFFFF", duration: 0.4 }, "+=0.05")
+      .to(".g-card1 .g-tag, .g-card1 .g-src, .g-card1 .g-rel", { color: "rgb(255 255 255 / .8)", duration: 0.4 }, "<")
+      .to(".g-card1 .g-arrow", { backgroundColor: "#FFFFFF", duration: 0.4 }, "<")
+      .from(".g-card1 .g-stamp", { scale: 2.2, opacity: 0, rotate: -24, duration: 0.45, ease: "back.out(1.6)" }, "<0.1")
       .addLabel("s1");
 
-    tl.to(".g-chip", { opacity: 0, x: -16, duration: 0.3, stagger: 0.05 })
-      .from(".g-lab-pages", { y: 16, opacity: 0, duration: 0.5 }, "<")
-      .from(".g-num", { y: 30, opacity: 0, stagger: 0.12, duration: 0.6 }, "<0.1")
-      .from(".g-n-pages", { textContent: 0, snap: { textContent: 1 }, duration: 1.1, ease: "power2.out" }, "<")
-      .from(".g-n-rej", { textContent: 0, snap: { textContent: 1 }, duration: 1.2, ease: "power2.out" }, "<0.12")
-      .from(".g-n-ver", { textContent: 0, snap: { textContent: 1 }, duration: 0.9, ease: "power2.out" }, "<0.12")
-      .from(".g-rej-num", { scale: 0.7, duration: 0.9, ease: "elastic.out(1, 0.5)" }, "<")
-      .from(".g-cap", { y: 14, opacity: 0, duration: 0.6 }, "-=0.6")
+    // s2: the verified card goes to its tray; a second proposal fails check 2.
+    tl.from(".g-tray", { opacity: 0, y: 30, stagger: 0.08, duration: 0.5 })
+      .to(".g-card1", { x: TRAY_L + 24 - CARD.left, y: TRAY_TOP + 70 - CARD.top, scale: MINI, duration: 0.7, ease: "power3.inOut" }, "<")
+      .to(".g-checks1", { opacity: 0, duration: 0.3 }, "<")
+      .to(".g-p1, .g-url1", { opacity: 0, duration: 0.3 }, "<0.2")
+      .from(".g-p2, .g-url2", { opacity: 0, duration: 0.35 }, ">-0.05")
+      .from(".g-card2", { y: 40, opacity: 0, duration: 0.55 }, "<")
+      .from(".g-checks2 .g-row", { opacity: 0, x: -16, stagger: 0.06, duration: 0.3 }, "<0.15")
+      .from(".g-p2 .g-mark", { backgroundSize: "0% 100%", duration: 0.5, ease: "power2.inOut" })
+      .from(".g-checks2 .g-ok1", { scale: 0, duration: 0.3, ease: "back.out(2.5)" }, "-=0.1")
+      .from(".g-p2 .g-chen", { scale: 0.4, opacity: 0, duration: 0.4, ease: "back.out(2)" })
+      .from(".g-checks2 .g-no2", { scale: 0, duration: 0.35, ease: "back.out(2.5)" }, "<0.1")
+      .from(".g-checks2 .g-why", { opacity: 0, y: -8, duration: 0.35 }, "<0.1")
+      .to(".g-checks2 .g-row3", { opacity: 0.35, duration: 0.3 }, "<")
+      .to(".g-card2", { backgroundColor: "#FFF1F1", borderColor: "#FF5050", duration: 0.35 })
+      .to(".g-card2 .g-arrow", { backgroundColor: "#FF5050", duration: 0.35 }, "<")
+      .from(".g-card2 .g-strike", { scaleX: 0, transformOrigin: "0% 50%", duration: 0.35 }, "<")
+      .from(".g-card2 .g-stamp", { scale: 2.2, opacity: 0, rotate: 20, duration: 0.45, ease: "back.out(1.6)" }, "<0.1")
       .addLabel("s2");
 
-    tl.from(".g-close", { y: 30, opacity: 0, duration: 0.7 })
-      .from(".g-close-u", { scaleX: 0, transformOrigin: "0% 50%", duration: 0.6, ease: "power3.inOut" }, "-=0.25")
-      .from(".g-foot", { opacity: 0, duration: 0.5 }, "<")
+    // s3: the reject goes to its tray, listed with its reason, never drawn as a connection.
+    tl.to(".g-card2", { x: TRAY_R + 24 - CARD.left, y: TRAY_TOP + 70 - CARD.top, scale: MINI, duration: 0.75, ease: "power3.inOut" })
+      .to(".g-checks2, .g-browser", { opacity: 0.25, duration: 0.4 }, "<")
+      .from(".g-reason", { opacity: 0, x: -16, duration: 0.45 }, "-=0.2")
+      .from(".g-close", { opacity: 0, y: 24, duration: 0.6 }, "<0.1")
       .addLabel("s3");
   });
 
-  const ringTop = GATE_TOP - R * PX;
   return (
     <div ref={root} className="slide" style={{ padding: 0 }}>
       <div className="kicker g-kicker" style={{ position: "absolute", left: 144, top: 72 }}>Proof, not plausibility</div>
+      <div className="mono g-mock" style={{ position: "absolute", right: 144, top: 76, fontSize: 20, color: "var(--muted)",
+        border: "1.5px solid var(--mist)", borderRadius: 999, padding: "6px 16px", background: "var(--mist)" }}>mock data · example</div>
       <h2 className="h2 g-h" style={{ position: "absolute", left: 144, top: 112, fontSize: 92, whiteSpace: "nowrap" }}>
-        The model proposes. <span className="hl">Code decides.</span>
+        <span style={{ display: "inline-block" }}>The model proposes.</span>{" "}
+        <span className="hl" style={{ display: "inline-block" }}>Code decides.</span>
       </h2>
 
-      {/* Source of the stream */}
-      <div className="g-src" style={{ position: "absolute", left: 144, top: 300 }}>
-        <div className="mono" style={{ fontSize: 24, fontWeight: 600, letterSpacing: ".12em", textTransform: "uppercase", color: "var(--muted)" }}>
-          Model proposes
-        </div>
-        <div style={{ fontSize: 30, fontWeight: 600, color: "var(--navy)", marginTop: 6 }}>a link between two people</div>
-      </div>
-      <svg width={1920} height={1080} style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
-        <path className="g-src-line" d={`M144 372 H ${960 + RINGS[0] * PX - 150}`} stroke="var(--purple-soft)" strokeWidth={2}
-          strokeDasharray="2 10" strokeLinecap="round" fill="none" />
-      </svg>
+      <Checks cls="g-checks1" fail={false} />
+      <Checks cls="g-checks2" fail />
 
-      {/* Three checks, one per ring */}
-      {RINGS.map((x, k) => (
-        <div key={k} className="g-check" style={{ position: "absolute", left: 960 + x * PX - 130, width: 260, top: 222, textAlign: "center" }}>
-          <div style={{ display: "inline-grid", placeItems: "center", width: 40, height: 40, borderRadius: 99, background: "var(--purple)",
-            color: "#fff", fontWeight: 800, fontSize: 22 }}>{k + 1}</div>
-          <div style={{ fontSize: 27, lineHeight: 1.15, fontWeight: 700, color: "var(--navy)", marginTop: 8 }}>
-            {CHECKS[k][0]}<br />{CHECKS[k][1]}
-          </div>
-          <div className="g-tick" style={{ width: 2, height: ringTop - 222 - 118, background: "var(--purple-soft)", margin: "10px auto 0" }} />
-        </div>
-      ))}
+      <Browser />
 
-      {/* Rejected tray and reasons */}
-      <div className="g-tray" style={{ position: "absolute", left: 960 - 360, width: 720, top: FLOOR_TOP + 2, height: 3, borderRadius: 3,
-        background: "linear-gradient(90deg, transparent, rgb(255 80 80 / .55) 15%, rgb(255 80 80 / .55) 85%, transparent)" }} />
-      <div style={{ position: "absolute", left: 200, top: 560, display: "grid", gap: 14, justifyItems: "end", width: 440 }}>
-        <Chip>quote not on the page</Chip>
-        <Chip>surname only</Chip>
+      {/* Trays */}
+      <Tray cls="g-tray" left={TRAY_L} color="var(--purple)" bg="var(--lavender-2)" icon="✓"
+        title="Verified" sub="shown as a connection" />
+      <Tray cls="g-tray" left={TRAY_R} color="var(--no)" bg="#FFF5F5" icon="✕"
+        title="Rejected" sub="listed on screen, never shown as a connection" />
+      <div className="g-reason" style={{ position: "absolute", left: TRAY_R + 24 + CARD.w * MINI + 24, top: TRAY_TOP + 84, width: 370 }}>
+        <div className="mono" style={{ fontSize: 18, color: "var(--muted)", letterSpacing: ".08em", textTransform: "uppercase" }}>Reason shown</div>
+        <div style={{ fontSize: 26, fontWeight: 700, color: "#D93636", marginTop: 6, lineHeight: 1.2, whiteSpace: "nowrap" }}>✕ {REASON_BAD}</div>
       </div>
 
-      {/* Counters: pages read · rejected · verified */}
-      <Col x={COLS[0]} labelClass="g-lab-pages" label="Pages read">
-        <div className="g-num" style={num(110, "var(--navy)")}><span className="g-n-pages">{live.pagesRead}</span></div>
-      </Col>
-      <Col x={COLS[1]} labelClass="g-lab-rej" label="Rejected" color="var(--no)">
-        <div className="g-num g-rej-num" style={{ ...num(128, "var(--no)"), transformOrigin: "50% 70%" }}><span className="g-n-rej">{live.rejected}</span></div>
-        <div className="g-cap" style={{ fontSize: 30, fontWeight: 600, color: "var(--navy)", whiteSpace: "nowrap", marginTop: 4 }}>
-          {cap(live.thrownOutShare)} links our own model proposed were thrown out
-        </div>
-      </Col>
-      <Col x={COLS[2]} labelClass="g-lab-ver" label="Verified" color="var(--purple)">
-        <div className="g-num" style={num(110, "var(--purple)")}><span className="g-n-ver">{live.verified}</span></div>
-      </Col>
+      <Card cls="g-card1" p={PROPOSAL_OK} stamp="Verified" stampColor="#FFFFFF" />
+      <Card cls="g-card2" p={PROPOSAL_BAD} stamp="Rejected" stampColor="var(--no)" />
 
-      {/* Closing line */}
-      <div className="g-close" style={{ position: "absolute", left: 0, right: 0, top: 958, textAlign: "center", fontSize: 40, fontWeight: 800,
-        letterSpacing: "-.015em", color: "var(--navy)" }}>
-        Rejects are counted and listed on screen.{" "}
-        <span style={{ position: "relative", color: "var(--purple)", whiteSpace: "nowrap" }}>
-          Never shown as connections.
-          <span className="g-close-u" style={{ position: "absolute", left: 0, right: 0, bottom: -6, height: 5, borderRadius: 4, background: "var(--grad)" }} />
+      <div className="g-close" style={{ position: "absolute", left: 144, right: 144, top: 1002, fontSize: 30, fontWeight: 700, color: "var(--navy)" }}>
+        Every link is checked like this, in code. <span style={{ color: "var(--purple)" }}>Rejects are counted and listed on screen.</span>
+      </div>
+    </div>
+  );
+}
+
+type P = typeof PROPOSAL_OK;
+
+function Card({ cls, p, stamp, stampColor }: { cls: string; p: P; stamp: string; stampColor: string }) {
+  return (
+    <div className={cls} style={{ position: "absolute", left: CARD.left, top: CARD.top, width: CARD.w, height: CARD.h, transformOrigin: "0 0",
+      background: "var(--paper)", border: "2.5px dashed var(--purple-soft)", borderRadius: 24, padding: "24px 30px",
+      boxShadow: "var(--shadow)", color: "var(--navy)" }}>
+      <div className="mono g-tag" style={{ fontSize: 19, fontWeight: 700, letterSpacing: ".12em", textTransform: "uppercase", color: "var(--muted)" }}>
+        Proposed by the model
+      </div>
+      <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 18, marginTop: 18, fontSize: 40, fontWeight: 800, letterSpacing: "-.02em" }}>
+        <span>{p.a}</span>
+        <span style={{ position: "relative", width: 150, display: "grid", placeItems: "center" }}>
+          <span className="g-rel" style={{ fontSize: 18, fontWeight: 600, color: "var(--muted)", letterSpacing: 0, position: "absolute", top: -24, whiteSpace: "nowrap" }}>{p.rel}</span>
+          <span className="g-arrow" style={{ display: "block", width: "100%", height: 4, borderRadius: 4, background: "var(--purple)",
+            clipPath: "polygon(0 0, 92% 0, 92% -300%, 100% 50%, 92% 400%, 92% 100%, 0 100%)" }} />
         </span>
+        <span>{p.b}</span>
+        {cls === "g-card2" && <span className="g-strike" style={{ position: "absolute", left: -6, right: -6, top: "52%", height: 4, background: "var(--no)", borderRadius: 4 }} />}
       </div>
-      <div className="foot g-foot" style={{ textAlign: "right", bottom: 22 }}>Live numbers, real pages: four cold live runs, Dec 6</div>
+      <div className="mono g-src" style={{ fontSize: 20, color: "var(--muted)", marginTop: 22 }}>source ↗ {p.url}</div>
+      <div className="g-stamp" style={{ position: "absolute", right: -22, top: -26, transform: "rotate(-8deg)", background: stampColor === "var(--no)" ? "var(--paper)" : "var(--ok)", boxShadow: "0 8px 20px rgb(19 31 96 / .18)", border: `4px solid ${stampColor}`,
+        color: stampColor, borderRadius: 12, padding: "4px 14px", fontSize: 30, fontWeight: 900, letterSpacing: ".08em", textTransform: "uppercase" }}>
+        {stamp}
+      </div>
     </div>
   );
 }
 
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const num = (size: number, color: string): CSSProperties => ({ fontSize: size, fontWeight: 800, lineHeight: 1, letterSpacing: "-.04em",
-  color, fontVariantNumeric: "tabular-nums", display: "inline-block" });
-
-function Col({ x, label, labelClass, color = "var(--muted)", children }: { x: number; label: string; labelClass: string; color?: string; children: ReactNode }) {
+function Checks({ cls, fail }: { cls: string; fail: boolean }) {
   return (
-    <div style={{ position: "absolute", left: x - 520, width: 1040, top: FLOOR_TOP + 24, textAlign: "center" }}>
-      <div className={`mono ${labelClass}`} style={{ fontSize: 24, fontWeight: 700, letterSpacing: ".14em", textTransform: "uppercase", color }}>{label}</div>
-      <div style={{ marginTop: 6 }}>{children}</div>
+    <div className={cls} style={{ position: "absolute", left: CARD.left, top: 512, width: 720, display: "grid", gap: 20 }}>
+      {CHECKS.map((c, i) => {
+        const bad = fail && i === 1;
+        return (
+          <div key={i} className={`g-row g-row${i + 1}`} style={{ display: "grid", gridTemplateColumns: "48px 1fr", gap: 18, alignItems: "start" }}>
+            <span style={{ position: "relative", width: 44, height: 44, borderRadius: 99, border: "3px solid var(--purple-soft)" }}>
+              {(!fail || i === 0) && <Icon cls={`g-ok${i + 1}`} bg="var(--purple)">✓</Icon>}
+              {bad && <Icon cls="g-no2" bg="var(--no)">✕</Icon>}
+            </span>
+            <div style={{ fontSize: 30, fontWeight: 650, lineHeight: 1.25, color: "var(--navy)", paddingTop: 3 }}>
+              {c}
+              {bad && <div className="g-why" style={{ fontSize: 23, fontWeight: 700, color: "#D93636", marginTop: 4 }}>
+                Page says only “Chen”: a bare surname never counts.</div>}
+              {fail && i === 2 && <div className="mono" style={{ fontSize: 18, color: "var(--muted)", marginTop: 2 }}>not reached: one failed check is enough</div>}
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
 
-function Chip({ children }: { children: ReactNode }) {
+function Icon({ cls, bg, children }: { cls: string; bg: string; children: ReactNode }) {
+  return <span className={cls} style={{ position: "absolute", inset: -3, borderRadius: 99, background: bg, color: "#fff", display: "grid",
+    placeItems: "center", fontSize: 24, fontWeight: 900 }}>{children}</span>;
+}
+
+const BR = { left: 880, top: 272, w: 896, h: 470 };
+const markStyle: CSSProperties = { backgroundImage: "linear-gradient(transparent 8%, #DCD8FF 8%, #DCD8FF 92%, transparent 92%)",
+  backgroundRepeat: "no-repeat", backgroundSize: "100% 100%", backgroundPosition: "0 0", color: "var(--navy)", fontWeight: 700,
+  padding: "0 4px", borderRadius: 4, boxDecorationBreak: "clone", WebkitBoxDecorationBreak: "clone" };
+
+function Browser() {
   return (
-    <div className="g-chip" style={{ display: "inline-flex", alignItems: "center", gap: 12, padding: "10px 22px 10px 14px", borderRadius: 999,
-      background: "rgb(255 80 80 / .08)", border: "2px solid rgb(255 80 80 / .45)", color: "#D93636", fontSize: 28, fontWeight: 700 }}>
-      <span style={{ display: "grid", placeItems: "center", width: 30, height: 30, borderRadius: 99, background: "var(--no)", color: "#fff",
-        fontSize: 18, fontWeight: 800 }}>✕</span>
-      {children}
+    <div className="g-browser" style={{ position: "absolute", left: BR.left, top: BR.top, width: BR.w, height: BR.h, borderRadius: 22,
+      background: "var(--paper)", boxShadow: "var(--shadow)", outline: "1.5px solid var(--mist)", overflow: "hidden" }}>
+      <div style={{ height: 58, background: "var(--mist)", display: "flex", alignItems: "center", gap: 10, padding: "0 22px" }}>
+        {["#FF5F57", "#FEBC2E", "#28C840"].map(c => <span key={c} style={{ width: 14, height: 14, borderRadius: 99, background: c, opacity: 0.8 }} />)}
+        <div className="mono" style={{ position: "relative", marginLeft: 18, flex: 1, height: 36, borderRadius: 10, background: "var(--paper)", fontSize: 19, color: "var(--muted)" }}>
+          <span className="g-url1" style={{ position: "absolute", left: 16, top: 7 }}>{PAGE_OK.url}</span>
+          <span className="g-url2" style={{ position: "absolute", left: 16, top: 7 }}>{PAGE_BAD.url}</span>
+        </div>
+      </div>
+      <Page cls="g-p1" page={PAGE_OK}>
+        <span className="g-mark" style={markStyle}>
+          Panel: Building brand-creator trust, with <Name cls="g-name">Maya Lee</Name>{" "}<span style={{ whiteSpace: "nowrap" }}>(<Name cls="g-org" org>Glow Recipe</Name>)</span> and <Name cls="g-name">Jordan Park</Name>
+        </span>
+      </Page>
+      <Page cls="g-p2" page={PAGE_BAD}>
+        <span className="g-mark" style={markStyle}>
+          Maya Lee (Glow Recipe) thanked{" "}
+          <span style={{ position: "relative", display: "inline-block" }}>Chen
+            <span className="g-chen" style={{ position: "absolute", left: -12, right: -12, top: -6, bottom: -6, border: "3.5px solid var(--no)", borderRadius: 999 }} />
+          </span>{" "}and the crew for a packed launch night
+        </span>
+      </Page>
+    </div>
+  );
+}
+
+function Name({ cls, org, children }: { cls: string; org?: boolean; children: ReactNode }) {
+  return (
+    <span style={{ position: "relative", display: "inline-block" }}>{children}
+      <span className={cls} style={{ position: "absolute", left: 0, right: 0, bottom: 1, height: 4, borderRadius: 3,
+        background: org ? "var(--ok)" : "var(--purple)" }} />
+    </span>
+  );
+}
+
+function Page({ cls, page, children }: { cls: string; page: typeof PAGE_OK; children: ReactNode }) {
+  const bar = (w: number) => <div className="g-line" style={{ height: 14, width: w, borderRadius: 7, background: "var(--mist)" }} />;
+  return (
+    <div className={cls} style={{ position: "absolute", left: 0, right: 0, top: 58, padding: "34px 48px", display: "grid", gap: 16 }}>
+      <div className="mono g-line" style={{ fontSize: 18, fontWeight: 700, letterSpacing: ".14em", color: "var(--purple)", textTransform: "uppercase" }}>{page.site}</div>
+      <div className="g-line" style={{ fontSize: 36, fontWeight: 800, color: "var(--navy)", letterSpacing: "-.02em" }}>{page.title}</div>
+      <div className="g-line" style={{ fontSize: 22, color: "var(--muted)" }}>{page.before}</div>
+      <div className="g-line" style={{ fontSize: 29, lineHeight: 1.45, color: "var(--navy)" }}>{children}</div>
+      {bar(720)}{bar(640)}{bar(500)}
+    </div>
+  );
+}
+
+function Tray({ cls, left, color, bg, icon, title, sub }: { cls: string; left: number; color: string; bg: string; icon: string; title: string; sub: string }) {
+  return (
+    <div className={cls} style={{ position: "absolute", left, top: TRAY_TOP, width: TRAY_W, height: 196, borderRadius: 24, background: bg,
+      border: `2px solid ${color}`, borderColor: `color-mix(in srgb, ${color} 35%, transparent)` }}>
+      <div style={{ position: "absolute", left: 24, top: 14, display: "flex", alignItems: "baseline", gap: 12 }}>
+        <span style={{ fontSize: 24, fontWeight: 800, color }}>{icon} {title}</span>
+        <span style={{ fontSize: 22, fontWeight: 600, color: "var(--muted)" }}>{sub}</span>
+      </div>
     </div>
   );
 }
@@ -144,12 +232,11 @@ const def: SlideDef = {
   title: "The honesty gate",
   steps: 4,
   notes: [
-    "The model proposes. Code decides. Every link our model suggests between two people starts here, unproven.",
-    "Three checks, in code, not in the prompt: the quote has to be on the page, both full names have to be near it, and the page has to name the target's company. Fail any one and the link is rejected, like 'surname only'.",
-    `Across four cold live runs we read ${live.pagesRead} pages. ${live.verified} links passed. ${live.rejected} were rejected: ${live.thrownOutShare} links our own model proposed were thrown out.`,
-    "And the rejects are counted and listed on screen. They are never shown as connections. That's proof, not plausibility.",
+    "The model proposes. Code decides. Here's a link our model proposed (mock example): Jordan Park collaborated with Maya Lee, with the page it says proves it.",
+    "Code opens that page. Check one: is the quote actually on the page? Check two: are both full names close to it? Check three: does the page name the target's company, Glow Recipe? All three pass. Verified.",
+    "A second proposal: Alex Chen and Maya Lee. The quote is on the page, but the page only says 'Chen'. A bare surname never counts, because that's exactly how a namesake sneaks in. Rejected.",
+    "Verified links become connections. Rejects are counted and listed on screen with the reason. They are never drawn as a connection.",
   ].join("\n\n"),
   Slide,
-  Scene: GateScene,
 };
 export default def;
