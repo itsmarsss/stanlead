@@ -284,8 +284,8 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
           {limit && <MiniCounter key={`count-${step.id}`} length={value.length} max={limit[1]} tick={limit[0].tick} />}
           {step.id === "links" && draft.trim()
             ? <button type="submit" className="mini-go final add" aria-label="Add this link"><span>Add</span></button>
-            : <button type="submit" className={`mini-go ${canSubmit ? "final" : ""}`} disabled={busy} aria-label={canSubmit ? "Find who can say yes" : "Next"}>
-            {canSubmit && <span>Find</span>}
+            : <button type="submit" className={`mini-go ${canSubmit ? "final" : ""}`} disabled={busy} aria-label={canSubmit ? "Done, find who can say yes" : "Next"}>
+            {canSubmit && <span>Done</span>}
             <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden><path d="M4 10h11M11 5l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </button>}
         </div>

@@ -90,7 +90,7 @@ function Chain({ card, me }: { card: PublicCard; me?: string }) {
             <div className={`min-w-0 flex-1 ${isLast ? "" : "pb-4"}`}>
               <p className="text-[18px] font-semibold leading-tight">{name(id)}</p>
               {person && (person.headline || person.org) && id !== me && (
-                <p className="text-[14px] text-muted">{[person.headline, person.org].filter(Boolean).join(" · ")}</p>
+                <p className="text-[14px] text-muted">{[person.headline, person.org].filter(Boolean).join(", ")}</p>
               )}
               {next && (
                 <div className="mt-2 flex flex-col gap-1.5">
@@ -478,7 +478,7 @@ function TargetView({ card, onCard }: { card: PublicCard; onCard: (c: PublicCard
           ) : bookingUrl ? (
             <a href={bookingUrl} target="_blank" rel="noopener noreferrer" onClick={onBook}
               className={`btn btn-lg w-full ${accepted ? "btn-outline" : "btn-primary"}`}>
-              {accepted ? `Opened ✓ · Open ${aFirst}'s page again` : bookLabel}
+              {accepted ? "Booked ✓, open booking page" : `Book a call with ${aFirst}`}
             </a>
           ) : (
             <button type="button" onClick={onBook} className="btn btn-primary btn-lg w-full">
