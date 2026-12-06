@@ -97,7 +97,7 @@ export function makeApi(opts: ApiOptions) {
       return json(await fetch(run(runId)));
     },
 
-    async demo(label: string): Promise<{ profile: Profile; goal: string; runId: string }> {
+    async demo(label: string): Promise<{ profile: Profile; goal: string; knows?: string[] }> {
       return json(await fetch(`${b}/api/demo/${encodeURIComponent(label)}`));
     },
 

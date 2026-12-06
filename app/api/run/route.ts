@@ -2,6 +2,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 import { parseBody } from "@/lib/apiUtil";
+import { sessionFrom } from "@/lib/auth/session";
 import { guard, limitStream } from "@/lib/http";
 import { startOrReplay } from "@/lib/runner";
 import { RunRequest } from "@/lib/schemas";
@@ -14,7 +15,8 @@ export async function POST(req: Request) {
   if (limited) return limited;
   const body = await parseBody(req, RunRequest);
   if ("res" in body) return body.res;
-  const handle = await startOrReplay(body.data);
+  // Signed in (D65), the run's network memory is her session's, not her profile's first link.
+  const handle = await startOrReplay(body.data, sessionFrom(req)?.ownerKey);
   if (!handle) return Response.json({ error: "No cached run to replay" }, { status: 404 });
   return limitStream(req, () => sseFrom(handle, -1, req.signal, "research.done"));
 }

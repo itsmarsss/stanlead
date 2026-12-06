@@ -4,9 +4,9 @@ export const dynamic = "force-dynamic";
 import { forgetPeople, listPeople } from "@/lib/crm";
 import { badOwner, preflight, withCors } from "@/lib/crm-http";
 import { guard } from "@/lib/http";
-import { ownerKeyForClaim } from "@/lib/memory";
+import { ownerFrom } from "@/lib/auth/session";
 
-const ownerOf = (req: Request) => ownerKeyForClaim(new URL(req.url).searchParams.get("owner") ?? "");
+const ownerOf = (req: Request) => ownerFrom(req, new URL(req.url).searchParams.get("owner") ?? "");
 
 // GET ?owner=… → { people: CrmPerson[] } (D51).
 export async function GET(req: Request) {

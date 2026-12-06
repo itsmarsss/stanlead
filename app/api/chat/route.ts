@@ -6,7 +6,7 @@ import { awaitClient, CHAT_BODY_BYTES, ChatBody, chatTurn, type ChatEvent } from
 import { defaultDeps, TOOLS } from "@/lib/chat-tools";
 import { badOwner, preflight, withCors } from "@/lib/crm-http";
 import { guard, limitStream } from "@/lib/http";
-import { ownerKeyForClaim } from "@/lib/memory";
+import { ownerFrom } from "@/lib/auth/session";
 import "@/lib/runner";   // registers the SQLite run loader
 import { sseWork } from "@/lib/sse";
 
@@ -19,7 +19,7 @@ export async function POST(req: Request) {
   if (limited) return withCors(req, limited);
   const body = await parseBody(req, ChatBody);
   if ("res" in body) return withCors(req, body.res);
-  const ownerKey = ownerKeyForClaim(body.data.owner);
+  const ownerKey = ownerFrom(req, body.data.owner);
   if (!ownerKey) return withCors(req, badOwner());
   const { owner, name, linkedin } = body.data;
   return withCors(req, limitStream(req, () => sseWork<ChatEvent>(req.signal, async (emit, signal) => {
