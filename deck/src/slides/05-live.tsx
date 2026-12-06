@@ -3,16 +3,11 @@ import type { SlideDef, SlideProps } from "../deck/types";
 import { useStepTimeline, SplitText } from "../deck/timeline";
 import "./live/live.css";
 
-// The hosted demo URL, shown under the caption. Leave empty until the host is final
-// (dev/demo/pitch.md still says [HOST]); the pill hides itself when it is empty.
-const DEMO_URL = "";
-
-const WATCH = [
-  { h: "Who can say yes", p: "three named people at the brand" },
-  { h: "The orbit fills", p: "people around each, from public pages" },
-  { h: "The rejected count", p: "links the gate threw out, on screen" },
-  { h: "Tap who you know", p: "her taps decide the path" },
-  { h: "The path + the ask", p: "in her own voice, ready to send" },
+// The hackathon brief's three parts, as one goal's three answers.
+const PARTS = [
+  { h: "Pick who you want to reach", p: "3 named people who can say yes" },
+  { h: "See who can introduce you", p: "the people around them, each with a source, and your taps" },
+  { h: "Get things to talk about", p: "sourced talking points and the ask, in her voice" },
 ];
 
 // Orbit rings around the wordmark: [radius x, radius y, tilt, dots on the ring (angles)].
@@ -34,18 +29,16 @@ function Slide({ step }: SlideProps) {
         stagger: 0.07, ease: "power4.out" }, 0.15)
       .from(".lv-dot", { scale: 0, duration: 0.8, ease: "elastic.out(1, 0.45)" }, 0.45)
       .from(".lv-cap", { y: 24, opacity: 0, duration: 0.7 }, 0.7)
-      .from([".lv-kicker", ".lv-tag"], { y: -16, opacity: 0, duration: 0.6, stagger: 0.08 }, 0.3)
-      .from(".lv-foot > *", { y: 12, opacity: 0, duration: 0.6, stagger: 0.1 }, 0.9)
+      .from(".lv-kicker", { y: -16, opacity: 0, duration: 0.6 }, 0.3)
       .addLabel("s0");
-    if (DEMO_URL) tl.from(".lv-url", { y: 16, opacity: 0, duration: 0.6 }, 0.85).to(".lv-url", { opacity: 0, duration: 0.3 }, "s0");
 
-    // s1: what to watch for. The hero lifts and shrinks; the five beats line up underneath.
+    // s1: one goal, three answers (the brief's three parts). The hero lifts and shrinks; three columns line up.
     tl.to(".lv-hero", { y: -50, scale: 0.66, duration: 0.8, ease: "power3.inOut" }, "s0")
       .to(".lv-rings", { opacity: 0.45, duration: 0.8 }, "s0")
       .from(".lv-watch h3", { y: 16, opacity: 0, duration: 0.5 }, "s0+=0.3")
       .from(".lv-line path", { drawSVG: 0, duration: 1.0, ease: "power2.inOut" }, "s0+=0.35")
-      .from(".lv-num", { scale: 0, duration: 0.6, stagger: 0.11, ease: "back.out(2.4)" }, "s0+=0.35")
-      .from(".lv-item h4, .lv-item p", { y: 20, opacity: 0, duration: 0.55, stagger: 0.055 }, "s0+=0.45")
+      .from(".lv-num", { scale: 0, duration: 0.6, stagger: 0.14, ease: "back.out(2.4)" }, "s0+=0.35")
+      .from(".lv-item h4, .lv-item p", { y: 20, opacity: 0, duration: 0.55, stagger: 0.07 }, "s0+=0.45")
       .addLabel("s1");
   });
 
@@ -82,26 +75,24 @@ function Slide({ step }: SlideProps) {
         })}
       </div>
 
-      <div className="lv-kicker"><div className="kicker">Demo · switching to the app</div></div>
-      <div className="lv-tag"><i />ON AIR</div>
+      <div className="lv-kicker"><div className="kicker">Bridge, running live</div></div>
 
       <div className="lv-hero">
         <div className="lv-mark">
           <div className="lv-dot"><b /><s /><s /></div>
           <div className="lv-word">Live</div>
         </div>
-        <div className="lv-cap"><em>Real web. Real pages.</em> Nothing pre-recorded.</div>
-        {DEMO_URL && <div className="lv-url"><span className="lk" />{DEMO_URL}</div>}
+        <div className="lv-cap"><em>Real web. Real pages.</em> Every link has a source.</div>
       </div>
 
       <div className="lv-watch">
-        <h3>What to watch for</h3>
+        <h3>One goal. Three answers.</h3>
         <div className="lv-steps">
           <svg className="lv-line" height="4" style={{ width: "calc(100% - 72px)" }}
             viewBox="0 0 1000 4" preserveAspectRatio="none" aria-hidden>
             <path d="M0 2 H1000" stroke="#30FFB4" strokeOpacity={0.45} strokeWidth={4} />
           </svg>
-          {WATCH.map((w, i) => (
+          {PARTS.map((w, i) => (
             <div key={i} className="lv-item">
               <div className="lv-num">{i + 1}</div>
               <h4>{w.h}</h4>
@@ -110,22 +101,15 @@ function Slide({ step }: SlideProps) {
           ))}
         </div>
       </div>
-
-      <div className="lv-foot">
-        <div>Built on Stan</div>
-        <div className="lv-fall">fallback
-          <span className="on">live</span>→<span>pinned run</span>→<span>mock replay</span>
-        </div>
-      </div>
     </div>
   );
 }
 
 const def: SlideDef = {
   id: "live", title: "Live demo", steps: 2, dark: true,
-  notes: "Step 0: \"Enough slides. This is live: real web, real pages, nothing pre-recorded.\" Switch to the laptop now; this slide can sit. " +
-    "Step 1 (optional, while it loads): \"Five things to watch: who can say yes, the orbit filling in, the rejected count, " +
-    "her tapping who she knows, then the path and the ask.\" Fallback if anything breaks: live, then the pinned run (?demo=demo), then mock replay (?mock=1, say mock data).",
+  notes: "Step 0: \"This is Bridge, running live: real web, real pages, and every link has a source.\" Switch to the laptop now; this slide can sit. " +
+    "Step 1 (optional, while it loads): \"One goal, three answers, the brief's three parts: who to reach, who can introduce you, and what to talk about.\" " +
+    "If anything breaks: live, then the saved real run (?demo=demo), then the example replay (?mock=1, say the names are illustrative).",
   Slide,
 };
 export default def;

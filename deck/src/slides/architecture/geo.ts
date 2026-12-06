@@ -1,12 +1,12 @@
 // Layout of the architecture diagram, in 1920x1080 slide pixels. One place for every box and
 // edge so the DOM nodes, the SVG connectors and the packet paths always line up.
 
-export const SRV = { x: 430, y: 330, w: 920, h: 450 };
-export const CY = SRV.y + SRV.h / 2 + 10;                // the spine's centre line (565)
+export const SRV = { x: 430, y: 330, w: 920, h: 470 };
+export const CY = SRV.y + SRV.h / 2 + 10;                // the spine's centre line
 
-export const INPUT = { x: 60, y: CY - 135, w: 290, h: 270 };
-export const GATE = { x: 1440, top: SRV.y + 20, bot: SRV.y + SRV.h - 20 };   // verify.ts
-export const OUT = { x: 1530, w: 330 };
+export const INPUT = { x: 64, y: CY - 135, w: 286, h: 270 };
+export const GATE = { x: 1440, top: SRV.y + 20, bot: SRV.y + SRV.h - 24 };   // verify.ts
+export const OUT = { x: 1526, w: 330 };
 export const RES = { y: CY - 65, h: 130 };               // s0..s2: one "Results" node
 export const OUTS = [                                    // s3: three outputs
   { y: SRV.y, h: 130 },
@@ -14,16 +14,23 @@ export const OUTS = [                                    // s3: three outputs
   { y: SRV.y + SRV.h - 130, h: 130 },
 ];
 
-// The eight steps (lib/steps/index.ts: PHASE1, PHASE2). `ai`: the model does the main work
-// (llm() drafts it, code checks it). Rank is scored in code (fit x weakest link, 6-rank.ts);
-// the model only adds a one-line reason.
-export const STEPS = [
-  { name: "Profile", ai: true }, { name: "Spec", ai: true }, { name: "Targets", ai: true }, { name: "Orbit", ai: true },
-  { name: "Notes", ai: true }, { name: "Rank", ai: false }, { name: "Messages", ai: true }, { name: "Fallback", ai: true },
+// The eight steps (lib/steps/index.ts: PHASE1, PHASE2). The model drafts in every one (each
+// calls llm()); `check` is where code then governs what it drafted, verified in lib/:
+//   Profile  style samples kept only if verifyQuote finds them on her pages (1-profile.ts)
+//   Targets  deterministic pick and scoring from candidates and scores (3-targets.ts, D41)
+//   Orbit    every link through the verify.ts gate (4-orbit.ts, extract.ts)
+//   Rank     paths scored in code, fit x weakest link; the model adds a reason (6-rank.ts)
+//   Messages messages.lint.ts, then deterministic repairMessages (messages.ts, D38)
+//   Fallback a step whose url wasn't given to the model is dropped (8-fallback.ts)
+// Spec (cleaned up in code, but no hard check) and Notes (voice-note parse) carry no bar.
+export const STEPS: { name: string; check?: string }[] = [
+  { name: "Profile", check: "quote-checked" }, { name: "Spec" }, { name: "Targets", check: "scored in code" },
+  { name: "Orbit", check: "quote-checked" }, { name: "Notes" }, { name: "Rank", check: "scored in code" },
+  { name: "Messages", check: "linted" }, { name: "Fallback", check: "links checked" },
 ];
 
-export const CHIP = { w: 204, h: 100, gap: 16, pad: 28 };
-export const ROW_Y = [SRV.y + 140, SRV.y + 310];          // chip tops, phase 1 and phase 2
+export const CHIP = { w: 204, h: 116, gap: 16, pad: 28 };
+export const ROW_Y = [SRV.y + 138, SRV.y + 318];          // chip tops, phase 1 and phase 2
 export const PHASE_DY = 48;                               // phase label sits this far above its chips
 export const chipX = (i: number) => SRV.x + CHIP.pad + (i % 4) * (CHIP.w + CHIP.gap);
 export const chipCX = (i: number) => chipX(i) + CHIP.w / 2;
