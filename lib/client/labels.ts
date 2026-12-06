@@ -25,7 +25,7 @@ export function edgesBetween(edges: Record<string, Edge>, a: string, b: string):
     .sort((x, y) => y.confidence - x.confidence);
 }
 
-// A chip's sub-line: "collab · creatorweek.com" for a linked person, the role for an org
+// A chip's sub-line: "collab · creatorweek.com" (drawn with a hairline, see Meta) for a linked person, the role for an org
 // person, else a handle.
 export function chipLabel(p: Person, dId: string, edges: Record<string, Edge>): string {
   const e = edgesBetween(edges, p.id, dId)[0];
@@ -37,3 +37,15 @@ export function chipLabel(p: Person, dId: string, edges: Record<string, Edge>): 
   if (p.handles[0]) return p.handles[0];
   return p.org ? `at ${p.org}` : "";
 }
+
+// ---- "How well do you know them?": 0 (strangers) to 5 (close friends) ----
+
+export type Level = 0 | 1 | 2 | 3 | 4 | 5;
+export const LEVEL_LABEL: Record<Level, string> = {
+  0: "Strangers", 1: "Met once", 2: "Acquaintances", 3: "Friendly", 4: "Friends", 5: "Close friends",
+};
+/** The scale onto the 1-3 closeness the scoring uses: 1-2 slightly, 3 a bit, 4-5 well. */
+export const closenessOfLevel = (l: 1 | 2 | 3 | 4 | 5): 1 | 2 | 3 => (l <= 2 ? 1 : l === 3 ? 2 : 3);
+/** A tap's level: as picked, or from its closeness for taps saved before the scale. */
+export const levelOf = (k: { closeness: 1 | 2 | 3; level?: 1 | 2 | 3 | 4 | 5 }): 1 | 2 | 3 | 4 | 5 =>
+  k.level ?? ({ 1: 2, 2: 3, 3: 5 } as const)[k.closeness];

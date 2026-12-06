@@ -5,6 +5,15 @@
 
 // Whole goals, matched as a prefix of what's typed. Order is priority.
 export const GOAL_TEMPLATES = [
+  // The example goals first (components/Examples.tsx), so a started example completes to itself.
+  "Land a paid brand deal with an activewear brand",
+  "Get a guest spot on a wellness podcast",
+  "Hire a video editor for my YouTube channel",
+  "Find a designer to build my coaching website",
+  "Meet a nutritionist to co-create a meal plan guide",
+  "Find a studio to host my first in-person workshop",
+  "Meet an investor who backs creator businesses",
+  "Find a lawyer to review my first sponsorship contract",
   "Find a small web design agency to rebuild our website",
   "Find a research mentor in computational biology",
   "Find a designer for our coffee brand's packaging",

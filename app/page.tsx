@@ -154,14 +154,21 @@ export default function Home() {
     }
   }
 
-  const submit = (profile: Profile, goal: string) => {
+  // Names the user said they already know (D49), kept so an edited goal searches with them too.
+  const saidKnown = useRef<string[]>([]);
+  const submit = (profile: Profile, goal: string, knows?: string[]) => {
     if (!api || !opts) return;
+    if (knows) saidKnown.current = knows;
     const signal = newStream();
     seq.current = -1;
     runId.current = undefined;
     dispatch({ type: "submit", profile, goal });
-    void follow(api, (on, sg) => api.startRun(profile, goal, opts.live ? "live" : "auto", on, sg), signal);
+    const names = saidKnown.current.map(name => ({ name }));
+    void follow(api, (on, sg) => api.startRun(profile, goal, opts.live ? "live" : "auto", on, sg, names), signal);
   };
+
+  // An edited goal from the top bar: a new search for it, with the same profile.
+  const changeGoal = (goal: string) => { if (latest.current.profile.name) submit(latest.current.profile, goal); };
 
   const findPaths = () => {
     if (!api || !runId.current) return;
@@ -200,10 +207,11 @@ export default function Home() {
   };
 
   // voiceNote: undefined keeps the saved note; "" clears it.
-  const onKnow = (personId: string, closeness: 1 | 2 | 3, voiceNote?: string) => {
+  const onKnow = (personId: string, closeness: 1 | 2 | 3, voiceNote?: string, level?: 1 | 2 | 3 | 4 | 5) => {
     const prev = latest.current.knows[personId];
     const note = voiceNote === undefined ? prev?.voiceNote : voiceNote || undefined;
-    const know: Know = { personId, closeness, voiceNote: note, at: Date.now() };
+    const lv = level ?? (prev && prev.closeness === closeness ? prev.level : undefined);
+    const know: Know = { personId, closeness, ...(lv ? { level: lv } : {}), voiceNote: note, at: Date.now() };
     dispatch({ type: "know", know });
     sendKnow(knowBody(know), () => dispatch(prev ? { type: "know", know: prev } : { type: "unknow", personId }));
   };
@@ -261,14 +269,15 @@ export default function Home() {
   const onStyle = (style: "mine" | "generic") => {
     dispatch({ type: "setStyle", style });
     const id = latest.current.selectedPathId;
-    if (style === "generic" && id && !latest.current.messages[msgKey(id, "generic")]) regenerate(id, "generic");
+    // Mock data has no generic set and can't write one: the panel says so instead of erroring.
+    if (style === "generic" && id && !latest.current.mock && !latest.current.messages[msgKey(id, "generic")]) regenerate(id, "generic");
   };
   const onSelect = (id: string) => {
     dispatch({ type: "selectPath", id });
     const st = latest.current;
     const index = st.paths.findIndex(p => p.id === id);
     // Messages are written for the top 3 only; paths 4–5 get theirs on first open.
-    if (index >= 3 && !st.ranking && !st.messages[msgKey(id, st.style)]) regenerate(id, st.style);
+    if (index >= 3 && !st.ranking && !st.mock && !st.messages[msgKey(id, st.style)]) regenerate(id, st.style);
   };
   const onEdit = (pathId: string, field: MessageField, value: string) =>
     dispatch({ type: "editMessage", pathId, style: latest.current.style, field, value });
@@ -324,17 +333,28 @@ export default function Home() {
     // Re-run only when the card, the screen or "accepted" changes, not on every status.
   }, [s.screen, api, selCard?.id, cardDone]);
 
+  // The question screen's Mock data switch: on puts ?mock=1 in the URL (kept for later runs
+  // until switched off), off takes it out, so real searches never run on recorded data by accident.
+  const setMockMode = (on: boolean) => {
+    const q = new URLSearchParams(window.location.search);
+    if (on) q.set("mock", "1"); else q.delete("mock");
+    const qs = q.toString();
+    window.history.replaceState(null, "", qs ? `/?${qs}` : "/");
+    setOpts(o => o && { ...o, mock: on });
+    dispatch({ type: "setMock", mock: on });
+  };
+
   const useDemo = () => { window.location.href = opts?.mock ? "/?mock=1" : `/?demo=${DEMO_LABEL}`; };
 
   let screen: React.ReactNode = null;
   if (!opts || loading) screen = <Loading text={loading ? "Opening your run…" : undefined} />;
-  else if (s.screen === "input") screen = <InputScreen onSubmit={submit} initial={prefill} mock={opts.mock} />;
+  else if (s.screen === "input") screen = <InputScreen onSubmit={submit} initial={prefill} mock={opts.mock} onMock={setMockMode} />;
   else if (s.screen === "orbit") screen = (
-    <OrbitScreen s={s} h={{ onKnow, onUnknow, onDismiss, onFocus: dId => dispatch({ type: "focusTarget", dId }), onFindPaths: findPaths, onRetry: retry, onLoadRejected: loadRejected, onNewGoal: newGoal, onKnowName, onConnections, onMutuals }} />
+    <OrbitScreen s={s} h={{ onKnow, onUnknow, onDismiss, onFocus: dId => dispatch({ type: "focusTarget", dId }), onFindPaths: findPaths, onRetry: retry, onLoadRejected: loadRejected, onNewGoal: newGoal, onChangeGoal: changeGoal, onKnowName, onConnections, onMutuals }} />
   );
   else if (s.screen === "results") screen = (
     <ResultsScreen s={s} regen={regen} cardError={cardError}
-      h={{ onSelect, onStyle, onEdit, onBack: () => dispatch({ type: "backToOrbit" }), onNewGoal: newGoal, onRegenerate, onCreateCard, onTryTarget }} />
+      h={{ onSelect, onStyle, onEdit, onBack: () => dispatch({ type: "backToOrbit" }), onNewGoal: newGoal, onChangeGoal: changeGoal, onRegenerate, onCreateCard, onTryTarget }} />
   );
   else screen = <ErrorScreen message={s.fatal} onUseDemo={useDemo} onRetry={newGoal} />;
 

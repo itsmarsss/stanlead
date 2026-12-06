@@ -5,10 +5,9 @@ import { EXAMPLES, ExampleCards } from "./Examples";
 import { EXAMPLE_GOALS, GoalInput } from "./GoalInput";
 
 describe("Example goals (D33)", () => {
-  it("cover goals beyond creators, each with a category", () => {
-    for (const g of ["Find a small web design agency to rebuild our website", "Hire a contractor to renovate my kitchen",
-      "Meet a seed investor who backs consumer apps", "Get a guest spot on a small-business podcast",
-      "Find a research mentor in computational biology", "Get my first paid brand deal with an indie skincare brand"]) expect(EXAMPLE_GOALS).toContain(g);
+  it("speak to creators, each with its own category", () => {
+    for (const g of ["Land a paid brand deal with an activewear brand", "Get a guest spot on a wellness podcast",
+      "Hire a video editor for my YouTube channel", "Find a designer to build my coaching website"]) expect(EXAMPLE_GOALS).toContain(g);
     expect(new Set(EXAMPLES.map(e => e.cat)).size).toBe(EXAMPLES.length);
   });
 
@@ -26,8 +25,7 @@ describe("Example goals (D33)", () => {
 
   it("keeps the goal field's placeholder for screen readers while the suggestion plays", () => {
     const html = renderToStaticMarkup(h(GoalInput, { onSubmit: () => {} }));
-    expect(html).toContain('placeholder="What do you want this year?"');
-    expect(html).toContain("Try an example");
+    expect(html).toContain('placeholder="First name"');   // the first step is the first name
   });
 });
 
