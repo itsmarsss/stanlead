@@ -92,7 +92,7 @@ Five promises, enforced in code and tests:
 4. **Your own data is labelled as yours.** Anything you told StanLead is shown as "you told StanLead", never as public evidence, and never counted as a verified link.
 5. **No fake demo output.** No hard-coded people, links, paths or messages in app code; fixtures live only in tests and mock mode.
 
-**Privacy.** No contact import and no OAuth into your accounts. StanLead never requests a linkedin.com page: it sees public search results (title and snippet) like anyone using a search engine, and cites them as such. People-data brokers are never a source. Memory of who you know is per user and forgettable (an untap forgets a person; `MEMORY=0` turns it off). No login agents: StanLead will never log in as you to read your network. Next: with your permission, reading your collaborations through the platforms' official creator APIs.
+**Privacy.** No contact import and no OAuth into your accounts. StanLead never requests a linkedin.com page: it sees public search results (title and snippet) like anyone using a search engine, and cites them as such. People-data brokers are never a source. Memory of who you know is per user and forgettable: on the web it's keyed to your link (a claim, not a login, so anyone who enters the same link sees the names it remembers), on Text StanLead to your number. An untap forgets a person; `MEMORY=0` turns it off. No login agents: StanLead will never log in as you to read your network. Next: with your permission, reading your collaborations through the platforms' official creator APIs.
 
 ## Architecture
 

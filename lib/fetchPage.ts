@@ -181,8 +181,9 @@ async function fetchDirect(url: string, signal?: AbortSignal): Promise<Parsed | 
 async function readDirect(url: string, sig: AbortSignal, gotHeaders: () => void): Promise<Parsed | null> {
   let current = url;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    // Redirects are followed by hand so a hop to linkedin.com is dropped, never requested.
-    if (hop > 0 && isSnippetOnly(current)) return null;
+    // Redirects are followed by hand so a hop to linkedin.com or a people-data broker (D31) is
+    // dropped, never requested.
+    if (hop > 0 && (isSnippetOnly(current) || isBlocked(current))) return null;
     assertFetchable(current);
     // SSRF guard: every hop, the first included, must be a public http(s) host (lib/http.ts).
     if (await publicUrlBlockReason(current)) return null;
