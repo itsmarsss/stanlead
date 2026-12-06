@@ -1,0 +1,12 @@
+out/
+audio/tools/takes/
+audio/auditions/
+capture/node_modules/
+audio/music/*.wav
+footage/*.mp4
+assets/run/
+audio/v2/music/source/
+audio/v2/music/work/
+audio/v2/music/*.wav
+audio/v2/auditions/
+footage/**/*.mp4

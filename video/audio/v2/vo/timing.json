@@ -1,0 +1,960 @@
+{
+ "engine": "ElevenLabs via OpenRouter /api/v1/audio/speech (elevenlabs/eleven-v4)",
+ "voice": "matilda",
+ "sample_rate": 48000,
+ "channels": 1,
+ "format": "WAV PCM 24-bit",
+ "loudness_target_lufs": -16.0,
+ "head_tail_pad_s": 0.08,
+ "timestamps": "word-level from the TTS engine's alignment, shifted onto the final trimmed file; seconds from file start",
+ "total_vo_seconds": 44.88,
+ "srt_assumption": "captions.srt places each shot at its script.md v2 in-time, or 0.3 s after the previous VO ends if that is later (shot.srt_start); re-time in the editor if shots move",
+ "overlap_warnings": [],
+ "shots": [
+  {
+   "id": "B02",
+   "file": "vo/B02.wav",
+   "script_in": "0:07",
+   "duration": 4.74,
+   "text": "Cold DMs get ignored. Deals go to creators someone vouched for.",
+   "words_per_minute": 139,
+   "source_take": "matilda/B02_t1",
+   "pause_added_s": 0.04,
+   "sentences": [
+    {
+     "text": "Cold DMs get ignored.",
+     "start": 0.0,
+     "end": 1.76
+    },
+    {
+     "text": "Deals go to creators someone vouched for.",
+     "start": 2.28,
+     "end": 4.74
+    }
+   ],
+   "captions": [
+    {
+     "text": "Cold DMs get ignored.",
+     "start": 0.0,
+     "end": 1.76
+    },
+    {
+     "text": "Deals go to creators someone vouched for.",
+     "start": 2.28,
+     "end": 4.74
+    }
+   ],
+   "words": [
+    {
+     "text": "Cold",
+     "start": 0.0,
+     "end": 0.32
+    },
+    {
+     "text": "DMs",
+     "start": 0.4,
+     "end": 0.96
+    },
+    {
+     "text": "get",
+     "start": 1.04,
+     "end": 1.12
+    },
+    {
+     "text": "ignored.",
+     "start": 1.4,
+     "end": 1.76
+    },
+    {
+     "text": "Deals",
+     "start": 2.28,
+     "end": 2.52
+    },
+    {
+     "text": "go",
+     "start": 2.6,
+     "end": 2.68
+    },
+    {
+     "text": "to",
+     "start": 2.76,
+     "end": 2.84
+    },
+    {
+     "text": "creators",
+     "start": 2.96,
+     "end": 3.4
+    },
+    {
+     "text": "someone",
+     "start": 3.48,
+     "end": 3.8
+    },
+    {
+     "text": "vouched",
+     "start": 3.88,
+     "end": 4.2
+    },
+    {
+     "text": "for.",
+     "start": 4.28,
+     "end": 4.74
+    }
+   ],
+   "srt_start": 7.0
+  },
+  {
+   "id": "B03",
+   "file": "vo/B03.wav",
+   "script_in": "0:13",
+   "duration": 2.06,
+   "text": "StanLead finds that someone.",
+   "words_per_minute": 117,
+   "source_take": "matilda/B03_t1",
+   "pause_added_s": 0.0,
+   "sentences": [
+    {
+     "text": "StanLead finds that someone.",
+     "start": 0.0,
+     "end": 2.06
+    }
+   ],
+   "captions": [
+    {
+     "text": "StanLead finds that someone.",
+     "start": 0.0,
+     "end": 2.06
+    }
+   ],
+   "words": [
+    {
+     "text": "StanLead",
+     "start": 0.0,
+     "end": 0.72
+    },
+    {
+     "text": "finds",
+     "start": 0.88,
+     "end": 1.2
+    },
+    {
+     "text": "that",
+     "start": 1.32,
+     "end": 1.44
+    },
+    {
+     "text": "someone.",
+     "start": 1.68,
+     "end": 2.06
+    }
+   ],
+   "srt_start": 13.0
+  },
+  {
+   "id": "B04",
+   "file": "vo/B04.wav",
+   "script_in": "0:19",
+   "duration": 6.4,
+   "text": "Paste your Stan Store link and a goal. It reads their side of the web, and finds who can say yes.",
+   "words_per_minute": 197,
+   "source_take": "matilda/B04_t1",
+   "pause_added_s": 0.1,
+   "sentences": [
+    {
+     "text": "Paste your Stan Store link and a goal.",
+     "start": 0.0,
+     "end": 2.52
+    },
+    {
+     "text": "It reads their side of the web, and finds who can say yes.",
+     "start": 2.8,
+     "end": 6.4
+    }
+   ],
+   "captions": [
+    {
+     "text": "Paste your Stan Store link and a goal.",
+     "start": 0.0,
+     "end": 2.52
+    },
+    {
+     "text": "It reads their side of the web,",
+     "start": 2.8,
+     "end": 4.655
+    },
+    {
+     "text": "and finds who can say yes.",
+     "start": 4.735,
+     "end": 6.4
+    }
+   ],
+   "words": [
+    {
+     "text": "Paste",
+     "start": 0.0,
+     "end": 0.32
+    },
+    {
+     "text": "your",
+     "start": 0.4,
+     "end": 0.48
+    },
+    {
+     "text": "Stan",
+     "start": 0.56,
+     "end": 0.8
+    },
+    {
+     "text": "Store",
+     "start": 0.88,
+     "end": 1.12
+    },
+    {
+     "text": "link",
+     "start": 1.2,
+     "end": 1.44
+    },
+    {
+     "text": "and",
+     "start": 1.6,
+     "end": 1.68
+    },
+    {
+     "text": "a",
+     "start": 1.76,
+     "end": 1.8
+    },
+    {
+     "text": "goal.",
+     "start": 1.84,
+     "end": 2.52
+    },
+    {
+     "text": "It",
+     "start": 2.8,
+     "end": 2.88
+    },
+    {
+     "text": "reads",
+     "start": 2.96,
+     "end": 3.28
+    },
+    {
+     "text": "their",
+     "start": 3.4,
+     "end": 3.52
+    },
+    {
+     "text": "side",
+     "start": 3.6,
+     "end": 3.76
+    },
+    {
+     "text": "of",
+     "start": 3.84,
+     "end": 3.92
+    },
+    {
+     "text": "the",
+     "start": 3.96,
+     "end": 4.0
+    },
+    {
+     "text": "web,",
+     "start": 4.08,
+     "end": 4.655
+    },
+    {
+     "text": "and",
+     "start": 4.735,
+     "end": 4.815
+    },
+    {
+     "text": "finds",
+     "start": 4.895,
+     "end": 5.255
+    },
+    {
+     "text": "who",
+     "start": 5.295,
+     "end": 5.375
+    },
+    {
+     "text": "can",
+     "start": 5.455,
+     "end": 5.535
+    },
+    {
+     "text": "say",
+     "start": 5.615,
+     "end": 5.775
+    },
+    {
+     "text": "yes.",
+     "start": 5.855,
+     "end": 6.4
+    }
+   ],
+   "srt_start": 19.0
+  },
+  {
+   "id": "B05",
+   "file": "vo/B05.wav",
+   "script_in": "0:34",
+   "duration": 2.935,
+   "text": "If someone's moved on, it notices.",
+   "words_per_minute": 123,
+   "source_take": "matilda/B05_t1",
+   "pause_added_s": 0.06,
+   "sentences": [
+    {
+     "text": "If someone's moved on, it notices.",
+     "start": 0.0,
+     "end": 2.935
+    }
+   ],
+   "captions": [
+    {
+     "text": "If someone's moved on, it notices.",
+     "start": 0.0,
+     "end": 2.935
+    }
+   ],
+   "words": [
+    {
+     "text": "If",
+     "start": 0.0,
+     "end": 0.235
+    },
+    {
+     "text": "someone's",
+     "start": 0.315,
+     "end": 0.715
+    },
+    {
+     "text": "moved",
+     "start": 0.795,
+     "end": 1.035
+    },
+    {
+     "text": "on,",
+     "start": 1.115,
+     "end": 1.815
+    },
+    {
+     "text": "it",
+     "start": 1.895,
+     "end": 2.055
+    },
+    {
+     "text": "notices.",
+     "start": 2.135,
+     "end": 2.935
+    }
+   ],
+   "srt_start": 34.0
+  },
+  {
+   "id": "B06",
+   "file": "vo/B06.wav",
+   "script_in": "0:40",
+   "duration": 6.14,
+   "text": "Every link must prove itself. Quote not on the page? Thrown out, and shown to you.",
+   "words_per_minute": 156,
+   "source_take": "matilda/B06_t1",
+   "pause_added_s": 0.12,
+   "sentences": [
+    {
+     "text": "Every link must prove itself.",
+     "start": 0.0,
+     "end": 2.16
+    },
+    {
+     "text": "Quote not on the page?",
+     "start": 2.64,
+     "end": 3.88
+    },
+    {
+     "text": "Thrown out, and shown to you.",
+     "start": 4.205,
+     "end": 6.14
+    }
+   ],
+   "captions": [
+    {
+     "text": "Every link must prove itself.",
+     "start": 0.0,
+     "end": 2.16
+    },
+    {
+     "text": "Quote not on the page?",
+     "start": 2.64,
+     "end": 3.88
+    },
+    {
+     "text": "Thrown out, and shown to you.",
+     "start": 4.205,
+     "end": 6.14
+    }
+   ],
+   "words": [
+    {
+     "text": "Every",
+     "start": 0.0,
+     "end": 0.32
+    },
+    {
+     "text": "link",
+     "start": 0.4,
+     "end": 0.64
+    },
+    {
+     "text": "must",
+     "start": 0.88,
+     "end": 1.2
+    },
+    {
+     "text": "prove",
+     "start": 1.28,
+     "end": 1.52
+    },
+    {
+     "text": "itself.",
+     "start": 1.6,
+     "end": 2.16
+    },
+    {
+     "text": "Quote",
+     "start": 2.64,
+     "end": 2.8
+    },
+    {
+     "text": "not",
+     "start": 2.88,
+     "end": 2.96
+    },
+    {
+     "text": "on",
+     "start": 3.04,
+     "end": 3.12
+    },
+    {
+     "text": "the",
+     "start": 3.16,
+     "end": 3.2
+    },
+    {
+     "text": "page?",
+     "start": 3.28,
+     "end": 3.88
+    },
+    {
+     "text": "Thrown",
+     "start": 4.205,
+     "end": 4.525
+    },
+    {
+     "text": "out,",
+     "start": 4.605,
+     "end": 4.965
+    },
+    {
+     "text": "and",
+     "start": 5.085,
+     "end": 5.245
+    },
+    {
+     "text": "shown",
+     "start": 5.405,
+     "end": 5.645
+    },
+    {
+     "text": "to",
+     "start": 5.685,
+     "end": 5.725
+    },
+    {
+     "text": "you.",
+     "start": 5.805,
+     "end": 6.14
+    }
+   ],
+   "srt_start": 40.0
+  },
+  {
+   "id": "B07",
+   "file": "vo/B07.wav",
+   "script_in": "0:53",
+   "duration": 3.865,
+   "text": "In live runs, it threw out twenty-nine of thirty-eight.",
+   "words_per_minute": 140,
+   "source_take": "matilda/B07_t1",
+   "pause_added_s": 0.1,
+   "sentences": [
+    {
+     "text": "In live runs, it threw out twenty-nine of thirty-eight.",
+     "start": 0.0,
+     "end": 3.865
+    }
+   ],
+   "captions": [
+    {
+     "text": "In live runs,",
+     "start": 0.0,
+     "end": 1.12
+    },
+    {
+     "text": "it threw out twenty-nine of thirty-eight.",
+     "start": 1.295,
+     "end": 3.865
+    }
+   ],
+   "words": [
+    {
+     "text": "In",
+     "start": 0.0,
+     "end": 0.16
+    },
+    {
+     "text": "live",
+     "start": 0.24,
+     "end": 0.48
+    },
+    {
+     "text": "runs,",
+     "start": 0.56,
+     "end": 1.12
+    },
+    {
+     "text": "it",
+     "start": 1.295,
+     "end": 1.455
+    },
+    {
+     "text": "threw",
+     "start": 1.495,
+     "end": 1.695
+    },
+    {
+     "text": "out",
+     "start": 1.775,
+     "end": 2.015
+    },
+    {
+     "text": "twenty-nine",
+     "start": 2.095,
+     "end": 2.815
+    },
+    {
+     "text": "of",
+     "start": 2.935,
+     "end": 3.055
+    },
+    {
+     "text": "thirty-eight.",
+     "start": 3.095,
+     "end": 3.865
+    }
+   ],
+   "srt_start": 53.0
+  },
+  {
+   "id": "B08",
+   "file": "vo/B08.wav",
+   "script_in": "0:58",
+   "duration": 3.52,
+   "text": "You don't remember your network. You recognise it.",
+   "words_per_minute": 136,
+   "source_take": "matilda/B08_t1",
+   "pause_added_s": 0.07,
+   "sentences": [
+    {
+     "text": "You don't remember your network.",
+     "start": 0.0,
+     "end": 2.0
+    },
+    {
+     "text": "You recognise it.",
+     "start": 2.315,
+     "end": 3.52
+    }
+   ],
+   "captions": [
+    {
+     "text": "You don't remember your network.",
+     "start": 0.0,
+     "end": 2.0
+    },
+    {
+     "text": "You recognise it.",
+     "start": 2.315,
+     "end": 3.52
+    }
+   ],
+   "words": [
+    {
+     "text": "You",
+     "start": 0.0,
+     "end": 0.16
+    },
+    {
+     "text": "don't",
+     "start": 0.24,
+     "end": 0.4
+    },
+    {
+     "text": "remember",
+     "start": 0.48,
+     "end": 0.96
+    },
+    {
+     "text": "your",
+     "start": 1.04,
+     "end": 1.2
+    },
+    {
+     "text": "network.",
+     "start": 1.48,
+     "end": 2.0
+    },
+    {
+     "text": "You",
+     "start": 2.315,
+     "end": 2.475
+    },
+    {
+     "text": "recognise",
+     "start": 2.675,
+     "end": 3.115
+    },
+    {
+     "text": "it.",
+     "start": 3.235,
+     "end": 3.52
+    }
+   ],
+   "srt_start": 58.0
+  },
+  {
+   "id": "B09",
+   "file": "vo/B09.wav",
+   "script_in": "1:07",
+   "duration": 6.155,
+   "text": "Then the path, with a source behind it, and the ask in your voice. You send it yourself.",
+   "words_per_minute": 175,
+   "source_take": "matilda/B09_t6",
+   "pause_added_s": 0.09,
+   "sentences": [
+    {
+     "text": "Then the path, with a source behind it, and the ask in your voice.",
+     "start": 0.0,
+     "end": 4.64
+    },
+    {
+     "text": "You send it yourself.",
+     "start": 4.97,
+     "end": 6.155
+    }
+   ],
+   "captions": [
+    {
+     "text": "Then the path, with a source behind it,",
+     "start": 0.0,
+     "end": 2.48
+    },
+    {
+     "text": "and the ask in your voice.",
+     "start": 2.88,
+     "end": 4.64
+    },
+    {
+     "text": "You send it yourself.",
+     "start": 4.97,
+     "end": 6.155
+    }
+   ],
+   "words": [
+    {
+     "text": "Then",
+     "start": 0.0,
+     "end": 0.32
+    },
+    {
+     "text": "the",
+     "start": 0.4,
+     "end": 0.48
+    },
+    {
+     "text": "path,",
+     "start": 0.56,
+     "end": 1.16
+    },
+    {
+     "text": "with",
+     "start": 1.28,
+     "end": 1.36
+    },
+    {
+     "text": "a",
+     "start": 1.44,
+     "end": 1.52
+    },
+    {
+     "text": "source",
+     "start": 1.6,
+     "end": 1.84
+    },
+    {
+     "text": "behind",
+     "start": 1.92,
+     "end": 2.16
+    },
+    {
+     "text": "it,",
+     "start": 2.24,
+     "end": 2.48
+    },
+    {
+     "text": "and",
+     "start": 2.88,
+     "end": 2.96
+    },
+    {
+     "text": "the",
+     "start": 3.04,
+     "end": 3.12
+    },
+    {
+     "text": "ask",
+     "start": 3.28,
+     "end": 3.6
+    },
+    {
+     "text": "in",
+     "start": 3.68,
+     "end": 3.76
+    },
+    {
+     "text": "your",
+     "start": 3.8,
+     "end": 3.84
+    },
+    {
+     "text": "voice.",
+     "start": 3.92,
+     "end": 4.64
+    },
+    {
+     "text": "You",
+     "start": 4.97,
+     "end": 5.05
+    },
+    {
+     "text": "send",
+     "start": 5.13,
+     "end": 5.29
+    },
+    {
+     "text": "it",
+     "start": 5.33,
+     "end": 5.37
+    },
+    {
+     "text": "yourself.",
+     "start": 5.45,
+     "end": 6.155
+    }
+   ],
+   "srt_start": 67.0
+  },
+  {
+   "id": "B10",
+   "file": "vo/B10.wav",
+   "script_in": "1:15.6",
+   "duration": 5.015,
+   "text": "A friend vouches by voice. The brand books a call on your Stan page.",
+   "words_per_minute": 167,
+   "source_take": "matilda/B10_t1",
+   "pause_added_s": 0.0,
+   "sentences": [
+    {
+     "text": "A friend vouches by voice.",
+     "start": 0.0,
+     "end": 1.92
+    },
+    {
+     "text": "The brand books a call on your Stan page.",
+     "start": 2.48,
+     "end": 5.015
+    }
+   ],
+   "captions": [
+    {
+     "text": "A friend vouches by voice.",
+     "start": 0.0,
+     "end": 1.92
+    },
+    {
+     "text": "The brand books a call on your Stan page.",
+     "start": 2.48,
+     "end": 5.015
+    }
+   ],
+   "words": [
+    {
+     "text": "A",
+     "start": 0.0,
+     "end": 0.16
+    },
+    {
+     "text": "friend",
+     "start": 0.32,
+     "end": 0.48
+    },
+    {
+     "text": "vouches",
+     "start": 0.56,
+     "end": 1.12
+    },
+    {
+     "text": "by",
+     "start": 1.2,
+     "end": 1.28
+    },
+    {
+     "text": "voice.",
+     "start": 1.36,
+     "end": 1.92
+    },
+    {
+     "text": "The",
+     "start": 2.48,
+     "end": 2.56
+    },
+    {
+     "text": "brand",
+     "start": 2.64,
+     "end": 2.96
+    },
+    {
+     "text": "books",
+     "start": 3.04,
+     "end": 3.28
+    },
+    {
+     "text": "a",
+     "start": 3.32,
+     "end": 3.36
+    },
+    {
+     "text": "call",
+     "start": 3.44,
+     "end": 3.76
+    },
+    {
+     "text": "on",
+     "start": 3.84,
+     "end": 3.92
+    },
+    {
+     "text": "your",
+     "start": 4.0,
+     "end": 4.08
+    },
+    {
+     "text": "Stan",
+     "start": 4.16,
+     "end": 4.4
+    },
+    {
+     "text": "page.",
+     "start": 4.48,
+     "end": 5.015
+    }
+   ],
+   "srt_start": 75.6
+  },
+  {
+   "id": "B11",
+   "file": "vo/B11.wav",
+   "script_in": "1:33",
+   "duration": 4.055,
+   "text": "StanLead. Reach anyone through people you already know.",
+   "words_per_minute": 118,
+   "source_take": "matilda/B11_t1",
+   "pause_added_s": 0.0,
+   "sentences": [
+    {
+     "text": "StanLead.",
+     "start": 0.0,
+     "end": 0.8
+    },
+    {
+     "text": "Reach anyone through people you already know.",
+     "start": 1.28,
+     "end": 4.055
+    }
+   ],
+   "captions": [
+    {
+     "text": "StanLead.",
+     "start": 0.0,
+     "end": 0.8
+    },
+    {
+     "text": "Reach anyone through",
+     "start": 1.28,
+     "end": 2.4
+    },
+    {
+     "text": "people you already know.",
+     "start": 2.48,
+     "end": 4.055
+    }
+   ],
+   "words": [
+    {
+     "text": "StanLead.",
+     "start": 0.0,
+     "end": 0.8
+    },
+    {
+     "text": "Reach",
+     "start": 1.28,
+     "end": 1.52
+    },
+    {
+     "text": "anyone",
+     "start": 1.68,
+     "end": 2.16
+    },
+    {
+     "text": "through",
+     "start": 2.24,
+     "end": 2.4
+    },
+    {
+     "text": "people",
+     "start": 2.48,
+     "end": 2.8
+    },
+    {
+     "text": "you",
+     "start": 2.88,
+     "end": 3.04
+    },
+    {
+     "text": "already",
+     "start": 3.12,
+     "end": 3.52
+    },
+    {
+     "text": "know.",
+     "start": 3.6,
+     "end": 4.055
+    }
+   ],
+   "srt_start": 93.0
+  }
+ ]
+}

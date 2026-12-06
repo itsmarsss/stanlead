@@ -2,7 +2,7 @@
 // A person's face or initials (06 § Orbit view, #27). The box has a fixed size set by the
 // caller's className and the initials are always laid out underneath, so a photo that loads,
 // fails or never arrives can't shift the layout: on error the <img> is removed and the
-// initials show through.
+// initials show through. Always a circle, so photos and initials crop the same everywhere.
 import { useState, type ReactNode } from "react";
 import { initials } from "@/lib/client/orbit";
 
@@ -19,7 +19,7 @@ export function Avatar({ name, photoUrl, className, children, showPhoto = true }
   const photo = showPhoto && photoUrl && failed !== photoUrl ? photoUrl : undefined;
   return (
     <span aria-hidden data-avatar={photo ? "photo" : "initials"}
-      className={`relative flex shrink-0 items-center justify-center overflow-hidden ${className}`}>
+      className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-full ${className}`}>
       {children ?? initials(name)}
       {photo && (
         // A plain <img>: next/image would proxy third-party faces through our server.

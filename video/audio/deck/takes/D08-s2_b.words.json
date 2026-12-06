@@ -1,0 +1,48 @@
+{
+ "model": "elevenlabs/eleven-v4",
+ "voice": "matilda",
+ "speed": 1.0,
+ "text": "Maya books a call on Kay's Stan page.",
+ "words": [
+  {
+   "text": "Maya",
+   "start": 0,
+   "end": 0.4
+  },
+  {
+   "text": "books",
+   "start": 0.48,
+   "end": 0.72
+  },
+  {
+   "text": "a",
+   "start": 0.773,
+   "end": 0.827
+  },
+  {
+   "text": "call",
+   "start": 0.88,
+   "end": 1.2
+  },
+  {
+   "text": "on",
+   "start": 1.28,
+   "end": 1.44
+  },
+  {
+   "text": "Kay's",
+   "start": 1.52,
+   "end": 1.92
+  },
+  {
+   "text": "Stan",
+   "start": 2.08,
+   "end": 2.24
+  },
+  {
+   "text": "page.",
+   "start": 2.32,
+   "end": 3.04
+  }
+ ]
+}

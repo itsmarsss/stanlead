@@ -1,0 +1,63 @@
+{
+ "model": "elevenlabs/eleven-v4",
+ "voice": "matilda",
+ "speed": 1.0,
+ "text": "StanLead writes the ask in her voice. She sends it herself.",
+ "words": [
+  {
+   "text": "StanLead",
+   "start": 0,
+   "end": 0.64
+  },
+  {
+   "text": "writes",
+   "start": 0.72,
+   "end": 0.96
+  },
+  {
+   "text": "the",
+   "start": 1.04,
+   "end": 1.12
+  },
+  {
+   "text": "ask",
+   "start": 1.2,
+   "end": 1.52
+  },
+  {
+   "text": "in",
+   "start": 1.6,
+   "end": 1.68
+  },
+  {
+   "text": "her",
+   "start": 1.76,
+   "end": 1.92
+  },
+  {
+   "text": "voice.",
+   "start": 2,
+   "end": 2.68
+  },
+  {
+   "text": "She",
+   "start": 2.88,
+   "end": 3.04
+  },
+  {
+   "text": "sends",
+   "start": 3.12,
+   "end": 3.28
+  },
+  {
+   "text": "it",
+   "start": 3.36,
+   "end": 3.44
+  },
+  {
+   "text": "herself.",
+   "start": 3.48,
+   "end": 4.32
+  }
+ ]
+}

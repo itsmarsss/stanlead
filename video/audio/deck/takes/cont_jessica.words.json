@@ -1,0 +1,1288 @@
+{
+ "model": "elevenlabs/eleven-v3",
+ "voice": "jessica",
+ "speed": 1.0,
+ "text": "[warm] Your first brand deal is one friend away. [excited] StanLead finds that friend. [pause] [thoughtful] Kay wants a brand deal. And Maya, at Glow Recipe, can say yes. So... a cold DM. Read. [short pause] No reply. But Kay knows Jordan. And Jordan knows Maya. [pause] Ask her who she knows? Blank. Show her a face, and she knows at once. Part one: three people who can say yes. Maya's the best fit. Part two: who can introduce her, each with a source. [warm] She recognises Jordan... and taps. Part three: what to talk about, straight from the page. [pause] Now, a template writes the same note for everyone. StanLead writes the ask in her voice. And she sends it herself. Code checks what it says about her. Invented claims? Cut. [pause] Every link the AI proposes gets checked against the page it cites. Quote on the page, both full names near it. Verified. A surname alone? Never counts. Rejected. Rejects are listed with a reason, never drawn. The AI proposes; [excited] code decides. [pause] Across four real runs, the gate rejected twenty-nine links. Only the nine verified links get drawn. [pause] Then she sends a Path Card. Jordan taps Intro. His voice note lands with Maya, sources attached. And Maya books a call, right on Kay's Stan page. [pause] No app needed. She can just text it. A minute later, the path is there. [pause] Same engine, any ask. [pause] [excited] That's StanLead. A source for every public link, and a friend who vouches.",
+ "words": [
+  {
+   "text": "[warm]",
+   "start": 0,
+   "end": 0.08
+  },
+  {
+   "text": "Your",
+   "start": 0.112,
+   "end": 0.24
+  },
+  {
+   "text": "first",
+   "start": 0.293,
+   "end": 0.56
+  },
+  {
+   "text": "brand",
+   "start": 0.627,
+   "end": 0.96
+  },
+  {
+   "text": "deal",
+   "start": 1.024,
+   "end": 1.28
+  },
+  {
+   "text": "is",
+   "start": 1.44,
+   "end": 1.76
+  },
+  {
+   "text": "one",
+   "start": 1.84,
+   "end": 2.08
+  },
+  {
+   "text": "friend",
+   "start": 2.137,
+   "end": 2.48
+  },
+  {
+   "text": "away.",
+   "start": 2.576,
+   "end": 3.04
+  },
+  {
+   "text": "[excited]",
+   "start": 3.48,
+   "end": 4.22
+  },
+  {
+   "text": "StanLead",
+   "start": 4.24,
+   "end": 4.64
+  },
+  {
+   "text": "finds",
+   "start": 4.747,
+   "end": 5.28
+  },
+  {
+   "text": "that",
+   "start": 5.312,
+   "end": 5.44
+  },
+  {
+   "text": "friend.",
+   "start": 5.497,
+   "end": 5.92
+  },
+  {
+   "text": "[pause]",
+   "start": 6.68,
+   "end": 7.509
+  },
+  {
+   "text": "[thoughtful]",
+   "start": 7.526,
+   "end": 7.646
+  },
+  {
+   "text": "Kay",
+   "start": 7.654,
+   "end": 7.68
+  },
+  {
+   "text": "wants",
+   "start": 7.733,
+   "end": 8
+  },
+  {
+   "text": "a",
+   "start": 8.04,
+   "end": 8.08
+  },
+  {
+   "text": "brand",
+   "start": 8.133,
+   "end": 8.4
+  },
+  {
+   "text": "deal.",
+   "start": 8.464,
+   "end": 9
+  },
+  {
+   "text": "And",
+   "start": 9.07,
+   "end": 9.28
+  },
+  {
+   "text": "Maya,",
+   "start": 9.36,
+   "end": 9.84
+  },
+  {
+   "text": "at",
+   "start": 9.867,
+   "end": 9.92
+  },
+  {
+   "text": "Glow",
+   "start": 9.968,
+   "end": 10.16
+  },
+  {
+   "text": "Recipe,",
+   "start": 10.24,
+   "end": 10.8
+  },
+  {
+   "text": "can",
+   "start": 10.84,
+   "end": 10.96
+  },
+  {
+   "text": "say",
+   "start": 11.02,
+   "end": 11.2
+  },
+  {
+   "text": "yes.",
+   "start": 11.34,
+   "end": 12.24
+  },
+  {
+   "text": "So...",
+   "start": 12.373,
+   "end": 13.12
+  },
+  {
+   "text": "a",
+   "start": 13.2,
+   "end": 13.28
+  },
+  {
+   "text": "cold",
+   "start": 13.344,
+   "end": 13.6
+  },
+  {
+   "text": "DM.",
+   "start": 13.76,
+   "end": 14.16
+  },
+  {
+   "text": "Read.",
+   "start": 14.368,
+   "end": 15.28
+  },
+  {
+   "text": "[short",
+   "start": 15.72,
+   "end": 16.18
+  },
+  {
+   "text": "pause]",
+   "start": 16.183,
+   "end": 16.22
+  },
+  {
+   "text": "No",
+   "start": 16.227,
+   "end": 16.24
+  },
+  {
+   "text": "reply.",
+   "start": 16.333,
+   "end": 17.04
+  },
+  {
+   "text": "But",
+   "start": 17.32,
+   "end": 18.16
+  },
+  {
+   "text": "Kay",
+   "start": 18.22,
+   "end": 18.4
+  },
+  {
+   "text": "knows",
+   "start": 18.44,
+   "end": 18.64
+  },
+  {
+   "text": "Jordan.",
+   "start": 18.709,
+   "end": 19.44
+  },
+  {
+   "text": "And",
+   "start": 19.52,
+   "end": 19.76
+  },
+  {
+   "text": "Jordan",
+   "start": 19.84,
+   "end": 20.32
+  },
+  {
+   "text": "knows",
+   "start": 20.413,
+   "end": 20.88
+  },
+  {
+   "text": "Maya.",
+   "start": 20.976,
+   "end": 21.96
+  },
+  {
+   "text": "[pause]",
+   "start": 22.26,
+   "end": 22.72
+  },
+  {
+   "text": "Ask",
+   "start": 22.74,
+   "end": 22.8
+  },
+  {
+   "text": "her",
+   "start": 22.84,
+   "end": 22.96
+  },
+  {
+   "text": "who",
+   "start": 23,
+   "end": 23.12
+  },
+  {
+   "text": "she",
+   "start": 23.16,
+   "end": 23.28
+  },
+  {
+   "text": "knows?",
+   "start": 23.347,
+   "end": 24.08
+  },
+  {
+   "text": "Blank.",
+   "start": 24.24,
+   "end": 25.12
+  },
+  {
+   "text": "Show",
+   "start": 25.328,
+   "end": 26.16
+  },
+  {
+   "text": "her",
+   "start": 26.2,
+   "end": 26.32
+  },
+  {
+   "text": "a",
+   "start": 26.36,
+   "end": 26.4
+  },
+  {
+   "text": "face,",
+   "start": 26.48,
+   "end": 27.04
+  },
+  {
+   "text": "and",
+   "start": 27.08,
+   "end": 27.2
+  },
+  {
+   "text": "she",
+   "start": 27.24,
+   "end": 27.36
+  },
+  {
+   "text": "knows",
+   "start": 27.4,
+   "end": 27.6
+  },
+  {
+   "text": "at",
+   "start": 27.627,
+   "end": 27.68
+  },
+  {
+   "text": "once.",
+   "start": 27.792,
+   "end": 28.56
+  },
+  {
+   "text": "Part",
+   "start": 28.704,
+   "end": 29.28
+  },
+  {
+   "text": "one:",
+   "start": 29.36,
+   "end": 29.68
+  },
+  {
+   "text": "three",
+   "start": 29.827,
+   "end": 30.56
+  },
+  {
+   "text": "people",
+   "start": 30.617,
+   "end": 30.96
+  },
+  {
+   "text": "who",
+   "start": 31.04,
+   "end": 31.28
+  },
+  {
+   "text": "can",
+   "start": 31.34,
+   "end": 31.52
+  },
+  {
+   "text": "say",
+   "start": 31.56,
+   "end": 31.68
+  },
+  {
+   "text": "yes.",
+   "start": 31.8,
+   "end": 32.24
+  },
+  {
+   "text": "Maya's",
+   "start": 32.464,
+   "end": 33.44
+  },
+  {
+   "text": "the",
+   "start": 33.46,
+   "end": 33.52
+  },
+  {
+   "text": "best",
+   "start": 33.584,
+   "end": 33.84
+  },
+  {
+   "text": "fit.",
+   "start": 33.92,
+   "end": 34.24
+  },
+  {
+   "text": "Part",
+   "start": 34.48,
+   "end": 35.44
+  },
+  {
+   "text": "two:",
+   "start": 35.52,
+   "end": 36.48
+  },
+  {
+   "text": "who",
+   "start": 36.5,
+   "end": 36.56
+  },
+  {
+   "text": "can",
+   "start": 36.62,
+   "end": 36.8
+  },
+  {
+   "text": "introduce",
+   "start": 36.848,
+   "end": 37.28
+  },
+  {
+   "text": "her,",
+   "start": 37.32,
+   "end": 37.52
+  },
+  {
+   "text": "each",
+   "start": 37.648,
+   "end": 38.16
+  },
+  {
+   "text": "with",
+   "start": 38.224,
+   "end": 38.48
+  },
+  {
+   "text": "a",
+   "start": 38.52,
+   "end": 38.56
+  },
+  {
+   "text": "source.",
+   "start": 38.629,
+   "end": 39.12
+  },
+  {
+   "text": "[warm]",
+   "start": 39.64,
+   "end": 40.267
+  },
+  {
+   "text": "She",
+   "start": 40.28,
+   "end": 40.32
+  },
+  {
+   "text": "recognises",
+   "start": 40.377,
+   "end": 41.04
+  },
+  {
+   "text": "Jordan...",
+   "start": 41.12,
+   "end": 42.16
+  },
+  {
+   "text": "and",
+   "start": 42.2,
+   "end": 42.32
+  },
+  {
+   "text": "taps.",
+   "start": 42.432,
+   "end": 43.2
+  },
+  {
+   "text": "Part",
+   "start": 43.376,
+   "end": 44.08
+  },
+  {
+   "text": "three:",
+   "start": 44.133,
+   "end": 44.48
+  },
+  {
+   "text": "what",
+   "start": 44.624,
+   "end": 45.2
+  },
+  {
+   "text": "to",
+   "start": 45.227,
+   "end": 45.28
+  },
+  {
+   "text": "talk",
+   "start": 45.328,
+   "end": 45.52
+  },
+  {
+   "text": "about,",
+   "start": 45.573,
+   "end": 45.92
+  },
+  {
+   "text": "straight",
+   "start": 45.982,
+   "end": 46.48
+  },
+  {
+   "text": "from",
+   "start": 46.512,
+   "end": 46.64
+  },
+  {
+   "text": "the",
+   "start": 46.68,
+   "end": 46.8
+  },
+  {
+   "text": "page.",
+   "start": 46.88,
+   "end": 47.28
+  },
+  {
+   "text": "[pause]",
+   "start": 47.72,
+   "end": 48.32
+  },
+  {
+   "text": "Now,",
+   "start": 48.34,
+   "end": 48.48
+  },
+  {
+   "text": "a",
+   "start": 48.52,
+   "end": 48.56
+  },
+  {
+   "text": "template",
+   "start": 48.613,
+   "end": 49.04
+  },
+  {
+   "text": "writes",
+   "start": 49.086,
+   "end": 49.36
+  },
+  {
+   "text": "the",
+   "start": 49.38,
+   "end": 49.44
+  },
+  {
+   "text": "same",
+   "start": 49.504,
+   "end": 49.76
+  },
+  {
+   "text": "note",
+   "start": 49.824,
+   "end": 50.08
+  },
+  {
+   "text": "for",
+   "start": 50.12,
+   "end": 50.24
+  },
+  {
+   "text": "everyone.",
+   "start": 50.311,
+   "end": 50.96
+  },
+  {
+   "text": "StanLead",
+   "start": 51.184,
+   "end": 52.32
+  },
+  {
+   "text": "writes",
+   "start": 52.377,
+   "end": 52.72
+  },
+  {
+   "text": "the",
+   "start": 52.74,
+   "end": 52.8
+  },
+  {
+   "text": "ask",
+   "start": 52.94,
+   "end": 53.36
+  },
+  {
+   "text": "in",
+   "start": 53.413,
+   "end": 53.52
+  },
+  {
+   "text": "her",
+   "start": 53.58,
+   "end": 53.76
+  },
+  {
+   "text": "voice.",
+   "start": 53.84,
+   "end": 54.32
+  },
+  {
+   "text": "And",
+   "start": 54.48,
+   "end": 54.96
+  },
+  {
+   "text": "she",
+   "start": 55,
+   "end": 55.12
+  },
+  {
+   "text": "sends",
+   "start": 55.173,
+   "end": 55.44
+  },
+  {
+   "text": "it",
+   "start": 55.467,
+   "end": 55.52
+  },
+  {
+   "text": "herself.",
+   "start": 55.59,
+   "end": 56.16
+  },
+  {
+   "text": "Code",
+   "start": 56.368,
+   "end": 57.2
+  },
+  {
+   "text": "checks",
+   "start": 57.257,
+   "end": 57.6
+  },
+  {
+   "text": "what",
+   "start": 57.616,
+   "end": 57.68
+  },
+  {
+   "text": "it",
+   "start": 57.707,
+   "end": 57.76
+  },
+  {
+   "text": "says",
+   "start": 57.808,
+   "end": 58
+  },
+  {
+   "text": "about",
+   "start": 58.04,
+   "end": 58.24
+  },
+  {
+   "text": "her.",
+   "start": 58.32,
+   "end": 58.88
+  },
+  {
+   "text": "Invented",
+   "start": 58.987,
+   "end": 59.44
+  },
+  {
+   "text": "claims?",
+   "start": 59.531,
+   "end": 60.4
+  },
+  {
+   "text": "Cut.",
+   "start": 60.48,
+   "end": 60.8
+  },
+  {
+   "text": "[pause]",
+   "start": 61.28,
+   "end": 61.92
+  },
+  {
+   "text": "Every",
+   "start": 61.933,
+   "end": 62
+  },
+  {
+   "text": "link",
+   "start": 62.048,
+   "end": 62.24
+  },
+  {
+   "text": "the",
+   "start": 62.3,
+   "end": 62.48
+  },
+  {
+   "text": "AI",
+   "start": 62.587,
+   "end": 62.8
+  },
+  {
+   "text": "proposes",
+   "start": 62.871,
+   "end": 63.44
+  },
+  {
+   "text": "gets",
+   "start": 63.536,
+   "end": 63.92
+  },
+  {
+   "text": "checked",
+   "start": 63.97,
+   "end": 64.32
+  },
+  {
+   "text": "against",
+   "start": 64.36,
+   "end": 64.64
+  },
+  {
+   "text": "the",
+   "start": 64.66,
+   "end": 64.72
+  },
+  {
+   "text": "page",
+   "start": 64.784,
+   "end": 65.04
+  },
+  {
+   "text": "it",
+   "start": 65.093,
+   "end": 65.2
+  },
+  {
+   "text": "cites.",
+   "start": 65.267,
+   "end": 65.92
+  },
+  {
+   "text": "Quote",
+   "start": 66.013,
+   "end": 66.48
+  },
+  {
+   "text": "on",
+   "start": 66.533,
+   "end": 66.64
+  },
+  {
+   "text": "the",
+   "start": 66.66,
+   "end": 66.72
+  },
+  {
+   "text": "page,",
+   "start": 66.8,
+   "end": 67.2
+  },
+  {
+   "text": "both",
+   "start": 67.312,
+   "end": 67.76
+  },
+  {
+   "text": "full",
+   "start": 67.808,
+   "end": 68
+  },
+  {
+   "text": "names",
+   "start": 68.08,
+   "end": 68.48
+  },
+  {
+   "text": "near",
+   "start": 68.544,
+   "end": 68.8
+  },
+  {
+   "text": "it.",
+   "start": 68.88,
+   "end": 69.6
+  },
+  {
+   "text": "Verified.",
+   "start": 69.662,
+   "end": 70.48
+  },
+  {
+   "text": "A",
+   "start": 70.64,
+   "end": 70.8
+  },
+  {
+   "text": "surname",
+   "start": 70.86,
+   "end": 71.28
+  },
+  {
+   "text": "alone?",
+   "start": 71.347,
+   "end": 72
+  },
+  {
+   "text": "Never",
+   "start": 72.08,
+   "end": 72.48
+  },
+  {
+   "text": "counts.",
+   "start": 72.549,
+   "end": 73.04
+  },
+  {
+   "text": "Rejected.",
+   "start": 73.2,
+   "end": 74
+  },
+  {
+   "text": "Rejects",
+   "start": 74.149,
+   "end": 75.12
+  },
+  {
+   "text": "are",
+   "start": 75.18,
+   "end": 75.36
+  },
+  {
+   "text": "listed",
+   "start": 75.417,
+   "end": 75.76
+  },
+  {
+   "text": "with",
+   "start": 75.792,
+   "end": 75.92
+  },
+  {
+   "text": "a",
+   "start": 75.96,
+   "end": 76
+  },
+  {
+   "text": "reason,",
+   "start": 76.057,
+   "end": 76.48
+  },
+  {
+   "text": "never",
+   "start": 76.573,
+   "end": 77.04
+  },
+  {
+   "text": "drawn.",
+   "start": 77.107,
+   "end": 77.52
+  },
+  {
+   "text": "The",
+   "start": 77.76,
+   "end": 78.48
+  },
+  {
+   "text": "AI",
+   "start": 78.64,
+   "end": 78.96
+  },
+  {
+   "text": "proposes;",
+   "start": 79.049,
+   "end": 80.08
+  },
+  {
+   "text": "[excited]",
+   "start": 80.16,
+   "end": 80.54
+  },
+  {
+   "text": "code",
+   "start": 80.56,
+   "end": 80.64
+  },
+  {
+   "text": "decides.",
+   "start": 80.75,
+   "end": 81.6
+  },
+  {
+   "text": "[pause]",
+   "start": 82,
+   "end": 82.72
+  },
+  {
+   "text": "Across",
+   "start": 82.743,
+   "end": 82.88
+  },
+  {
+   "text": "four",
+   "start": 82.976,
+   "end": 83.36
+  },
+  {
+   "text": "real",
+   "start": 83.44,
+   "end": 83.76
+  },
+  {
+   "text": "runs,",
+   "start": 83.856,
+   "end": 84.64
+  },
+  {
+   "text": "the",
+   "start": 84.66,
+   "end": 84.72
+  },
+  {
+   "text": "gate",
+   "start": 84.784,
+   "end": 85.04
+  },
+  {
+   "text": "rejected",
+   "start": 85.102,
+   "end": 85.6
+  },
+  {
+   "text": "twenty-nine",
+   "start": 85.657,
+   "end": 86.32
+  },
+  {
+   "text": "links.",
+   "start": 86.4,
+   "end": 86.88
+  },
+  {
+   "text": "Only",
+   "start": 87.024,
+   "end": 87.6
+  },
+  {
+   "text": "the",
+   "start": 87.62,
+   "end": 87.68
+  },
+  {
+   "text": "nine",
+   "start": 87.744,
+   "end": 88
+  },
+  {
+   "text": "verified",
+   "start": 88.071,
+   "end": 88.64
+  },
+  {
+   "text": "links",
+   "start": 88.707,
+   "end": 89.04
+  },
+  {
+   "text": "get",
+   "start": 89.12,
+   "end": 89.36
+  },
+  {
+   "text": "drawn.",
+   "start": 89.427,
+   "end": 90.28
+  },
+  {
+   "text": "[pause]",
+   "start": 90.54,
+   "end": 90.907
+  },
+  {
+   "text": "Then",
+   "start": 90.917,
+   "end": 90.96
+  },
+  {
+   "text": "she",
+   "start": 91.02,
+   "end": 91.2
+  },
+  {
+   "text": "sends",
+   "start": 91.267,
+   "end": 91.6
+  },
+  {
+   "text": "a",
+   "start": 91.68,
+   "end": 91.76
+  },
+  {
+   "text": "Path",
+   "start": 91.84,
+   "end": 92.16
+  },
+  {
+   "text": "Card.",
+   "start": 92.224,
+   "end": 92.56
+  },
+  {
+   "text": "Jordan",
+   "start": 92.72,
+   "end": 93.68
+  },
+  {
+   "text": "taps",
+   "start": 93.776,
+   "end": 94.16
+  },
+  {
+   "text": "Intro.",
+   "start": 94.267,
+   "end": 94.88
+  },
+  {
+   "text": "His",
+   "start": 95.1,
+   "end": 95.76
+  },
+  {
+   "text": "voice",
+   "start": 95.813,
+   "end": 96.08
+  },
+  {
+   "text": "note",
+   "start": 96.144,
+   "end": 96.4
+  },
+  {
+   "text": "lands",
+   "start": 96.453,
+   "end": 96.72
+  },
+  {
+   "text": "with",
+   "start": 96.752,
+   "end": 96.88
+  },
+  {
+   "text": "Maya,",
+   "start": 96.96,
+   "end": 97.68
+  },
+  {
+   "text": "sources",
+   "start": 97.75,
+   "end": 98.24
+  },
+  {
+   "text": "attached.",
+   "start": 98.311,
+   "end": 98.96
+  },
+  {
+   "text": "And",
+   "start": 99.12,
+   "end": 99.6
+  },
+  {
+   "text": "Maya",
+   "start": 99.68,
+   "end": 100
+  },
+  {
+   "text": "books",
+   "start": 100.053,
+   "end": 100.32
+  },
+  {
+   "text": "a",
+   "start": 100.42,
+   "end": 100.52
+  },
+  {
+   "text": "call,",
+   "start": 100.56,
+   "end": 100.8
+  },
+  {
+   "text": "right",
+   "start": 100.92,
+   "end": 101.52
+  },
+  {
+   "text": "on",
+   "start": 101.573,
+   "end": 101.68
+  },
+  {
+   "text": "Kay's",
+   "start": 101.78,
+   "end": 102.16
+  },
+  {
+   "text": "Stan",
+   "start": 102.272,
+   "end": 102.72
+  },
+  {
+   "text": "page.",
+   "start": 102.816,
+   "end": 103.28
+  },
+  {
+   "text": "[pause]",
+   "start": 103.68,
+   "end": 104.187
+  },
+  {
+   "text": "No",
+   "start": 104.204,
+   "end": 104.24
+  },
+  {
+   "text": "app",
+   "start": 104.32,
+   "end": 104.56
+  },
+  {
+   "text": "needed.",
+   "start": 104.629,
+   "end": 105.12
+  },
+  {
+   "text": "She",
+   "start": 105.28,
+   "end": 105.76
+  },
+  {
+   "text": "can",
+   "start": 105.8,
+   "end": 105.92
+  },
+  {
+   "text": "just",
+   "start": 105.968,
+   "end": 106.16
+  },
+  {
+   "text": "text",
+   "start": 106.24,
+   "end": 106.56
+  },
+  {
+   "text": "it.",
+   "start": 106.613,
+   "end": 106.96
+  },
+  {
+   "text": "A",
+   "start": 107.2,
+   "end": 107.44
+  },
+  {
+   "text": "minute",
+   "start": 107.474,
+   "end": 107.68
+  },
+  {
+   "text": "later,",
+   "start": 107.747,
+   "end": 108.4
+  },
+  {
+   "text": "the",
+   "start": 108.42,
+   "end": 108.48
+  },
+  {
+   "text": "path",
+   "start": 108.544,
+   "end": 108.8
+  },
+  {
+   "text": "is",
+   "start": 108.853,
+   "end": 108.96
+  },
+  {
+   "text": "there.",
+   "start": 109.013,
+   "end": 109.8
+  },
+  {
+   "text": "[pause]",
+   "start": 110.06,
+   "end": 110.48
+  },
+  {
+   "text": "Same",
+   "start": 110.496,
+   "end": 110.56
+  },
+  {
+   "text": "engine,",
+   "start": 110.629,
+   "end": 111.4
+  },
+  {
+   "text": "any",
+   "start": 111.49,
+   "end": 111.76
+  },
+  {
+   "text": "ask.",
+   "start": 111.88,
+   "end": 112.32
+  },
+  {
+   "text": "[pause]",
+   "start": 112.68,
+   "end": 113.109
+  },
+  {
+   "text": "[excited]",
+   "start": 113.126,
+   "end": 113.246
+  },
+  {
+   "text": "That's",
+   "start": 113.253,
+   "end": 113.36
+  },
+  {
+   "text": "StanLead.",
+   "start": 113.44,
+   "end": 114.08
+  },
+  {
+   "text": "A",
+   "start": 114.4,
+   "end": 114.72
+  },
+  {
+   "text": "source",
+   "start": 114.8,
+   "end": 115.28
+  },
+  {
+   "text": "for",
+   "start": 115.34,
+   "end": 115.52
+  },
+  {
+   "text": "every",
+   "start": 115.587,
+   "end": 115.92
+  },
+  {
+   "text": "public",
+   "start": 115.989,
+   "end": 116.4
+  },
+  {
+   "text": "link,",
+   "start": 116.464,
+   "end": 117.12
+  },
+  {
+   "text": "and",
+   "start": 117.16,
+   "end": 117.28
+  },
+  {
+   "text": "a",
+   "start": 117.32,
+   "end": 117.36
+  },
+  {
+   "text": "friend",
+   "start": 117.417,
+   "end": 117.76
+  },
+  {
+   "text": "who",
+   "start": 117.86,
+   "end": 118.16
+  },
+  {
+   "text": "vouches.",
+   "start": 118.24,
+   "end": 119.04
+  }
+ ]
+}

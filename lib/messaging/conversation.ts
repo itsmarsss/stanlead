@@ -1,4 +1,6 @@
-// Text StanLead (#58): one conversation per sender, new → profile → knows → researching → numbers → done,
+// Text StanLead (#58), the original fixed-step engine. Since D66 inbound texts go to the chat agent
+// (agent-sms.ts); this engine is kept for the vouch text (textVouch) and as BridgeDeps for its tests.
+// One conversation per sender, new → profile → knows → researching → numbers → done,
 // stored in the conversations table. The profile is kept across goals: once StanLead has it, a new
 // goal (texted after a result, or after "new") starts straight away; "profile" changes it. It drives the runner the way scripts/run-cli.ts does
 // (startOrReplay, applyKnow, phase2) and only ever texts the sender back: never B or D.
@@ -10,6 +12,7 @@ import { getRun, type RunHandle } from "../registry";
 import { applyKnow, canStartDeeper, deeper, phase2, startOrReplay, type KnowResult } from "../runner";
 import type { KnowBody, RunRequest } from "../schemas";
 import type { KnownName, Profile, PublicCard, VouchLevel } from "../types";
+import { startSmsAgent } from "./agent-sms";
 import { getTransport, type Transport } from "./transport";
 import {
   ASK_GOAL, ASK_KNOWS, ASK_KNOWS_AGAIN, ASK_PROFILE, ASK_PROFILE_AGAIN, DEEPER_NOTHING, DEEPER_WORKING, NEXT_GOAL, deeperList,
@@ -359,10 +362,9 @@ export function bridgeDeps(t: Transport): BridgeDeps {
   };
 }
 
-// Hooks the conversation engine to the transport once per process.
+// Hooks texting to the transport once per process: every text goes to the chat agent (D66).
 export function startBridge(t: Transport = getTransport()) {
   if (g.__bridgeOn) return;
   g.__bridgeOn = true;
-  const d = bridgeDeps(t);
-  t.onInbound((from, text) => handleText(d, from, text));
+  startSmsAgent(t);
 }

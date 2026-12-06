@@ -1,0 +1,28 @@
+{
+ "model": "elevenlabs/eleven-v4",
+ "voice": "matilda",
+ "speed": 1.0,
+ "text": "StanLead finds that someone.",
+ "words": [
+  {
+   "text": "StanLead",
+   "start": 0,
+   "end": 0.72
+  },
+  {
+   "text": "finds",
+   "start": 0.88,
+   "end": 1.2
+  },
+  {
+   "text": "that",
+   "start": 1.32,
+   "end": 1.44
+  },
+  {
+   "text": "someone.",
+   "start": 1.68,
+   "end": 2.24
+  }
+ ]
+}

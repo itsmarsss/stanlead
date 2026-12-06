@@ -1,0 +1,88 @@
+{
+ "model": "elevenlabs/eleven-v4",
+ "voice": "matilda",
+ "speed": 1.0,
+ "text": "Every link must prove itself. Quote not on the page? Thrown out, and shown to you.",
+ "words": [
+  {
+   "text": "Every",
+   "start": 0,
+   "end": 0.32
+  },
+  {
+   "text": "link",
+   "start": 0.4,
+   "end": 0.64
+  },
+  {
+   "text": "must",
+   "start": 0.88,
+   "end": 1.2
+  },
+  {
+   "text": "prove",
+   "start": 1.28,
+   "end": 1.52
+  },
+  {
+   "text": "itself.",
+   "start": 1.6,
+   "end": 2.16
+  },
+  {
+   "text": "Quote",
+   "start": 2.64,
+   "end": 2.8
+  },
+  {
+   "text": "not",
+   "start": 2.88,
+   "end": 2.96
+  },
+  {
+   "text": "on",
+   "start": 3.04,
+   "end": 3.12
+  },
+  {
+   "text": "the",
+   "start": 3.16,
+   "end": 3.2
+  },
+  {
+   "text": "page?",
+   "start": 3.28,
+   "end": 3.88
+  },
+  {
+   "text": "Thrown",
+   "start": 4.08,
+   "end": 4.4
+  },
+  {
+   "text": "out,",
+   "start": 4.48,
+   "end": 4.84
+  },
+  {
+   "text": "and",
+   "start": 4.96,
+   "end": 5.12
+  },
+  {
+   "text": "shown",
+   "start": 5.28,
+   "end": 5.52
+  },
+  {
+   "text": "to",
+   "start": 5.56,
+   "end": 5.6
+  },
+  {
+   "text": "you.",
+   "start": 5.68,
+   "end": 6.16
+  }
+ ]
+}
