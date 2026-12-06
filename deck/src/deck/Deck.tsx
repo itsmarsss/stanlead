@@ -1,8 +1,10 @@
+import { useRef } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { slides } from "../slides";
 import { SceneCanvas } from "../three/SceneCanvas";
 import { Stage } from "./Stage";
 import { useDeck } from "./useDeck";
+import { useTightPunctuation } from "./typo";
 
 // The audience window. Motion owns slide enter/exit; GSAP owns the builds inside a slide
 // (deck/timeline.ts). Never animate one element with both.
@@ -10,9 +12,11 @@ export function Deck() {
   const { pos, next, blank } = useDeck(slides);
   const def = slides[pos.slide];
   const { Slide } = def;
+  const root = useRef<HTMLDivElement>(null);
+  useTightPunctuation(root);
   return (
     <Stage background={def.dark ? "var(--night)" : "var(--paper)"} under={<SceneCanvas slide={def} step={pos.step} />}>
-      <div onClick={next} style={{ position: "absolute", inset: 0, cursor: "none" }}>
+      <div ref={root} onClick={next} style={{ position: "absolute", inset: 0, cursor: "none" }}>
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.div key={def.id} className={`slide${def.dark ? " dark" : ""}`} style={{ padding: 0 }}
             initial={{ opacity: 0, filter: "blur(12px)", scale: 1.02 }}

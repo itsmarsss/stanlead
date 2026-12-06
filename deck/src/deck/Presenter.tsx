@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { slides } from "../slides";
 import { useDeck } from "./useDeck";
 import { W, H } from "./Stage";
+import { useTightPunctuation } from "./typo";
 
 // Speaker window (P from the deck, or ?present): this slide and the next at thumbnail size, the
 // notes, the build step and a clock. It drives the audience window over the BroadcastChannel.
@@ -14,8 +15,10 @@ export function Presenter() {
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const id = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(id); }, []);
   const secs = Math.floor((now - t0) / 1000);
+  const root = useRef<HTMLDivElement>(null);
+  useTightPunctuation(root);
   return (
-    <div style={{ height: "100%", background: "#0B0720", color: "#fff", display: "grid", gridTemplateColumns: "1.6fr 1fr",
+    <div ref={root} style={{ height: "100%", background: "#0B0720", color: "#fff", display: "grid", gridTemplateColumns: "1.6fr 1fr",
       gap: 24, padding: 24, fontFamily: "var(--sans)" }}>
       <div style={{ display: "grid", gridTemplateRows: "auto 1fr", gap: 16 }}>
         <Thumb i={pos.slide} step={pos.step} scale={0.38} />
