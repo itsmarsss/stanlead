@@ -11,6 +11,8 @@ import { givenFor, knownQueries, leadOnTarget, orbit, waveQueries } from "./4-or
 import { createRun, phase2 } from "../runner";
 import { recall } from "../memory";
 import { MAX_ORG_PER_PAGE, linkedInColleague } from "./extract";
+import { checkEdges } from "../../eval/checks";
+import { cachedPageText } from "../../eval/harness";
 
 beforeEach(() => stubKeys());
 afterEach(() => resetNet());
@@ -413,4 +415,38 @@ describe("known names, whatever search returns first (D49 follow-up)", () => {
     }
     expect(new Set(sigs).size).toBe(1);
   }, 30_000);
+});
+
+describe("short quotes widened to the page's sentence (MrBeast run, Dec 6)", () => {
+  // Nine orbit mentions came back with a bare name as the quote and were thrown out as too short.
+  it("stores the whole sentence naming both people; keeps rejecting when no sentence does or the fragment isn't there", async () => {
+    const url = "https://short.example/ep-7";
+    const both = "Maya Lee was a guest on the Glow Recipe Talks show hosted by Omar Haddad this spring.";
+    const page = htmlPage("Glow Recipe Talks, episode 7", [both, "The episode covers creator briefs and how brands choose partners.", "Priya Nand produced every episode of the series."]);
+    const w: FakeWorld = {
+      ...world,
+      search: (q, d) => (/"Maya Lee" "Glow Recipe" interview/.test(q) ? [{ url, title: "Episode 7" }] : world.search!(q, d)),
+      pages: { ...PAGES, [url]: page },
+      llm: p => {
+        const k = orbitKey(p);
+        if (k?.url === url && k.focal === "Maya Lee") {
+          const m = (name: string, quote: string) => ({ name, handle: null, role: null, org: null, ring: "linked", relation: "collaborated", quote });
+          return { people: [m("Omar Haddad", "Omar Haddad"), m("Priya Nand", "Priya Nand"), m("Zed Quill", "Zed Quill")] };
+        }
+        return llmReply(p);
+      },
+    };
+    const { ctx } = await research(w);
+    const omar = Object.values(ctx.snap.people).find(p => p.name === "Omar Haddad")!;
+    const edge = ctx.snap.edges.find(e => [e.from, e.to].includes(omar.id))!;
+    expect(edge).toMatchObject({ evidenceUrl: url, evidenceQuote: both, quoteWidened: true });
+    const rej = ctx.snap.rejected.filter(r => r.url === url);
+    expect(rej.map(r => [r.to, r.reason, r.quote])).toEqual([["Priya Nand", "quote_too_short", "Priya Nand"], ["Zed Quill", "quote_too_short", "Zed Quill"]]);
+    expect(Object.values(ctx.snap.people).some(p => p.name === "Priya Nand" || p.name === "Zed Quill")).toBe(false);
+    expect(ctx.snap.edges.filter(e => e.quoteWidened)).toEqual([edge]);
+    // The eval re-runs the unchanged acceptEdge on the widened quote from the cached page.
+    const checked = checkEdges(ctx.snap, cachedPageText);
+    expect(checked.failures).toEqual([]);
+    expect(checked.checked).toBeGreaterThan(0);
+  });
 });

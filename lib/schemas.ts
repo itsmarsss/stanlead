@@ -6,7 +6,7 @@ import type * as T from "./types";
 import type { DebugInfo, RunEvent } from "./events";
 
 const url = z.string().url().refine(u => /^https?:\/\//i.test(u), "must be an http(s) URL");
-const evidence = z.object({ url: z.string(), quote: z.string(), via: z.literal("import").optional() }).strict();
+const evidence = z.object({ url: z.string(), quote: z.string(), via: z.literal("import").optional(), quoteWidened: z.literal(true).optional() }).strict();
 
 // ---- Request bodies ----
 
@@ -127,6 +127,7 @@ export const EdgeSchema = z.object({
   authorMatch: z.enum(["handle", "byline"]).optional(),
   alsoAt: z.array(z.string()).optional(),
   displayQuote: z.string().optional(),
+  quoteWidened: z.literal(true).optional(),
 }).strict();
 
 export const TargetSpecSchema = z.object({

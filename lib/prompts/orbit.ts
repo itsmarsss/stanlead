@@ -71,7 +71,7 @@ Return JSON:
   "relation": "cofounded|worked_with|same_team|hosted|guest_of|coauthored|
                sponsored|collaborated|invested_in|mentored|other",
   "direction": "focal_to_other" | "other_to_focal" | null,
-  "quote": "the exact sentence from the page that proves it, copied verbatim"
+  "quote": "the whole sentence that proves it, at least 8 words, as it appears on the page (on a list: the whole line)"
 }],
 "places":[{
   "name": "Creator Week 2025",
