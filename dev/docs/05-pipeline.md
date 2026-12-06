@@ -231,7 +231,7 @@ LinkedIn profiles are the best public evidence of "who holds this role at this o
 export function parseLinkedInTitle(title: string): { name: string; headline?: string; org?: string } | null {
   const t = title.replace(/\s*\|\s*LinkedIn.*$/i, "").trim();
   const parts = t.split(/\s+[-–—]\s+/);
-  const name = parts[0]?.trim() ?? "";
+  const name = cleanName(parts[0] ?? "");   // drops trailing credentials (", MBA", ", CPA, CA"), keeps Jr/Sr/II/III, title-cases all-lowercase names
   if (!/^\S+\s+\S+/.test(name) || name.length > 60) return null;      // need at least first + last name
   if (parts.length === 1) return { name };
   if (parts.length === 2) {
@@ -282,7 +282,7 @@ The most important code in the project. Unchanged from v2. Unit tests in [07 § 
 3. Accept if the quote is an exact substring of the page.
 4. Otherwise accept if at least 90% of the quote's tokens appear, in order, within a single 400-character window.
 5. Otherwise drop the edge and record it as rejected.
-6. Both people must appear on the page by name (last name at minimum, or a known alias or handle), **within 600 characters of where the quote matched**.
+6. Both people must appear on the page by name (the full name, "first last" without a middle name, the initial form "F. Last", or a known alias or handle; a bare surname or first name does not count, D35), **within 600 characters of where the quote matched**.
 
 ```ts
 export function norm(s: string): string {
@@ -316,12 +316,11 @@ export function verifyQuote(quote: string, pageText: string):
   return { ok: false, how: "none" };
 }
 
-/** Position of the name (or an alias / handle / last name) nearest to `near`, or -1. */
+/** Position of the name (or an alias / handle / "F. Last" form) nearest to `near`, or -1. */
 export function findName(name: string, aliases: string[], pageText: string, near = 0): number {
   const p = norm(pageText);
   const variants = [name, ...aliases].filter(Boolean).map(norm);
-  const last = tok(norm(name)).at(-1) ?? "";
-  if (last.length >= 3) variants.push(last);
+  variants.push(...nameForms(norm(name)));   // "first last" (no middle name), "f. last"; never a bare surname (D35)
   let best = -1;
   for (const v of variants) {
     const re = new RegExp(`(^|[^a-z0-9@])${escapeRe(v)}([^a-z0-9]|$)`, "g");
@@ -574,7 +573,7 @@ Return {"queries":[]} if there's nothing specific to follow.
 
 Low-cost research on A's own public footprint. **It only suggests.** A path exists only when the user taps.
 
-- **Pages:** A's links from step 1 (already cached) plus `"{A}" collab OR collaboration OR "worked with" OR featuring`, `"{A}" podcast OR interview`, and `"{best handle}"` for creators. At most 8 pages.
+- **Pages:** A's links from step 1 (already cached) plus `"{A}" collab OR collaboration OR "worked with" OR featuring {anchor}`, `"{A}" podcast OR interview {anchor}`, and `"{best handle}"` for creators. `{anchor}` is A's org, quoted, else up to two distinctive words from the about line (capitalised words first); with no anchor the two name searches are skipped, never run bare (D35). At most 8 pages.
 - **Extraction:** `prompts/orbit.ts` with focal = A and `allowOrgRing: false`. Accepted edges (`acceptEdge` with A's name, aliases and handles) go into `snap.edges` and `aLinked[pid] = edgeId`.
 - **Matching:** whenever a person is both in `aLinked` and in any `snap.near[dId]`, whichever came first, emit `person.suggested` once per (person, D).
 - A–B edges found this way are also shown as receipts on the A → B link of a path.
@@ -920,4 +919,4 @@ Use only the facts given.
 ```
 
 4. Drop any step whose `url` isn't one of the hook URLs. Emit `fallback.ready { fallback: { dId, steps } }`.
-5. If there are no hooks: emit `fallback.ready` with `steps: []`; the UI shows "Try another target" and the target tabs.
+5. If there are no hooks, the same prompt's "no hooks known" branch plans from the target's checked sources instead (its source quote, its org evidence and its verified edges with people other than A, at most 5), and a step must cite one of those urls. Only a target with neither hooks nor sources gets `steps: []`; the UI then shows "Try another target" and the target tabs.

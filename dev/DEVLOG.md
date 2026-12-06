@@ -15,6 +15,13 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Tim + Claude: A-side edges must name the user; cleaner LinkedIn names (D35)
+**Did:** two live CLI runs showed the A side linking the user to namesakes as verified edges at 0.8: "Marcus Chen" (SaaS founder) got `collaborated` with a cardiologist ("Dr. Marcus Chen and Dr. Catalin Loghin speaking on cardiac CT") and `guest_of` Dave Ramsey from a quote that never names him; "Priya Raman" got `collaborated` with Julie Sweet ("the incredible work Priya and Accenture CEO, Julie Sweet…") and `guest_of` an Accenture podcast guest; one edge's 89-char quote didn't contain the linked person's name. `acceptEdge` already requires both names within 600 chars of the quote, but `findName` counted a bare surname as the person, so a stray "Chen" satisfied it. Now a surname or first name alone never counts; the full name, "first last" without the middle name, and "F. Last" do (D35). A-side queries are anchored to A's org, else two distinctive words from the about line, and skipped when there's nothing to anchor on. `parseLinkedInTitle` drops trailing credentials ("marcello gortana, mba" → "Marcello Gortana", "Douglas Lui, CPA, CA" → "Douglas Lui") and title-cases all-lowercase names, so ids and `findName` work. Step 8 no longer ends a one-weak-target run with an empty plan: with no hooks it plans from the target's checked sources (source quote, org evidence, verified edges), and the eval's earn-a-link check accepts exactly those urls in that case.
+**Numbers:** 423 → 441 tests; offline eval PASS (10 edges re-verified, 0 blocking failures).
+**Broke / learned:** the recall cost is prose that refers to someone by surname only with their full name more than 600 chars away ("Lee booked Park"); that used to pass and is now `name_missing`. Pages are not yet gated on A's org the way D30 gates a target's pages (needs a change in `extract.ts`).
+
+---
+
 ## Sun Dec 6 — Tim + Claude: earn-a-link stays on the current org; spike speaks Tavily
 **Did:** the fallback and hooks prompts now get the target's org. Run 6's plan told the user to review a product from Rachel Aaron's previous employer (Bubble) and tag BYOMA; the fallback prompt now keeps every step on the current org, and the hooks prompt names an earlier employer when a hook is from one. `spike/recognition.ts` accepts `SEARCH_PROVIDER=tavily` (raw page text with the result, LinkedIn titles only), so the spike runs on our current key.
 **Numbers (live):** run 7, same goal, 35 s: 3 steps, all about BYOMA; the Bubble launch post appears only as a comment topic. 405 tests; offline eval PASS.
