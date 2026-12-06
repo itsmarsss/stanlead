@@ -12,11 +12,13 @@ import { hooksWithPlaces } from "../lib/hooks";
 import { placeIsTheirs, placeOnPage, samePlace } from "../lib/places";
 import type { RunEvent } from "../lib/events";
 import { messagesInput, msgKey, unknownProperNouns } from "../lib/messages";
-import { offerContext, unknownOffers } from "../lib/messages.lint";
+import { lintMessages, offerContext, unknownOffers, whyInverted } from "../lib/messages.lint";
+import { orientLinks } from "../lib/prompts/why";
+import { whyInput } from "../lib/steps/6-rank";
 import { messagesPrompt } from "../lib/prompts/messages";
 import { canonicalUrl } from "../lib/search";
 import { targetSources } from "../lib/steps/8-fallback";
-import { dateLabel } from "../lib/hooks";
+import { dateLabel, hookAge } from "../lib/hooks";
 import { ATTEND_RE, BANNED_PHRASES, MAX_STEP_WORDS } from "../lib/prompts/fallback";
 import { orbitKey, peopleUrl } from "../lib/testing/fakeFetch";
 import type { AuthorMatch, Edge, Page, Person, Place, RunSnapshot } from "../lib/types";
@@ -341,6 +343,51 @@ export function checkOfferMentions(snap: RunSnapshot): CheckResult {
   return r;
 }
 
+/** The why tells every link the right way round (round three: "Ale … was a guest of Glen" when Ale hosted Glen). Reported. */
+export function checkWhyDirection(snap: RunSnapshot): CheckResult {
+  const r = result("Why states each link the right way round", false);
+  for (const path of snap.paths ?? []) {
+    if (!path.why) continue;
+    r.checked++;
+    const bad = whyInverted(path.why, orientLinks(whyInput(path, snap)));
+    if (bad) r.failures.push(`${path.id}: "${short(bad, 80)}"`);
+  }
+  return r;
+}
+
+/** Messages add nothing about people: no pronoun the inputs don't use, no invented audience detail (round three). Reported. */
+export function checkMessageFacts(snap: RunSnapshot): CheckResult {
+  const r = result("Messages invent no facts about people", false);
+  const runDay = new Date(snap.createdAt).toISOString().slice(0, 10);
+  for (const path of snap.paths ?? []) {
+    for (const style of ["mine", "generic"] as const) {
+      const m = snap.messages[msgKey(path.id, style)];
+      if (!m) continue;
+      r.checked++;
+      const bad = lintMessages(m, messagesInput(snap, path, style, undefined, runDay)).issues
+        .filter(x => x.rule === "pronoun" || x.rule === "invented_fact");
+      if (bad.length) r.failures.push(`${path.id} (${style}): ${bad.map(x => `${x.field} ${x.rule} ${x.detail}`).join("; ")}`);
+    }
+  }
+  return r;
+}
+
+const ACT_ON = /\b(comment\w*|repl(y|ies|ied)|respond\w*|shar(e|es|ing)|congratulat\w*|react\w*|reshar\w*|repost\w*)\b/i;
+
+/** Earn-a-link steps never act on a hook more than 18 months old (round three: "Comment on his March 2020 … post"). Reported. */
+export function checkFallbackFresh(snap: RunSnapshot): CheckResult {
+  const r = result("Earn-a-link steps act on fresh hooks", false);
+  if (!snap.fallback) return r;
+  const runDay = new Date(snap.createdAt).toISOString().slice(0, 10);
+  const old = new Set((snap.hooks[snap.fallback.dId] ?? []).filter(h => hookAge(h.hook, h.date, runDay).label === "old").map(h => canonicalUrl(h.url)));
+  for (const s of snap.fallback.steps) {
+    r.checked++;
+    const stale = old.has(canonicalUrl(s.url)) || hookAge(s.action, undefined, runDay).label === "old";
+    if (stale && ACT_ON.test(s.action)) r.failures.push(`"${short(s.action, 60)}" acts on an old hook`);
+  }
+  return r;
+}
+
 export function outputChecks(snap: RunSnapshot, pageText: PageText): CheckResult[] {
   return [
     checkEdges(snap, pageText),
@@ -356,6 +403,9 @@ export function outputChecks(snap: RunSnapshot, pageText: PageText): CheckResult
     checkFallbackQuality(snap),
     checkOffers(snap, pageText),
     checkOfferMentions(snap),
+    checkWhyDirection(snap),
+    checkMessageFacts(snap),
+    checkFallbackFresh(snap),
   ];
 }
 

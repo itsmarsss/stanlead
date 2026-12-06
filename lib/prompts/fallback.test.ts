@@ -75,7 +75,7 @@ describe("goal-agnostic research (D34)", () => {
   });
   it("tells the path writer who each edge connects", () => {
     const p = whyPrompt.build([{ pathId: "p1", kind: "known", nodes: [], edges: [{ between: ["Lorraine Lee", "Alanah Joseph"], relation: "collaborated", quote: "q" }], orgEvidence: null, sharedContext: null }]);
-    expect(p).toContain('"between":["Lorraine Lee","Alanah Joseph"]');
+    expect(p).toContain('"between":["Lorraine Lee","Alanah Joseph"],"relation":"collaborated","verb":"collaborated with","says":"Lorraine Lee collaborated with Alanah Joseph"');
     expect(p).toContain("never say the user worked");
   });
 });
@@ -197,5 +197,39 @@ describe("earn-a-link prompt knows what the creator sells (D44)", () => {
     const p = fallbackPrompt.build({ aName: "Kay", d: { name: "Rachel Aaron" }, intent: "a brand deal", hooks, audience: "people with acne-prone skin" });
     expect(p).not.toContain("sells");
     expect(p).not.toContain("offers");
+  });
+});
+
+describe("earn-a-link: old hooks are history, facts about the user are only theirs (round three)", () => {
+  const today = "2026-12-06";
+  const old = { hook: "Posted #OpenForBusiness on LinkedIn in March 2020", url: "https://example.com/2020", date: "2020-03-24" };
+  const fresh = { hook: "Joined a webinar on computational proteomics on November 17, 2026", url: "https://example.com/webinar", date: "2026-11-17" };
+  it("labels an old hook [OLD], marks the newest and says old hooks are background only", () => {
+    const p = fallbackPrompt.build({ aName: "Sam", d: { name: "David Terry" }, intent: "x", hooks: [old, fresh], today });
+    expect(p).toContain("(https://example.com/2020, posted 2020-03-24) [OLD: 2020, history only]\n");
+    expect(p).toContain("(https://example.com/webinar, posted 2026-11-17) [PAST: happened 2026-11-17] [NEWEST]");
+    expect(p).toContain("Never make it the thing a step acts on");
+    expect(p).toContain("Prefer what David Terry posted, said or did over a comment");
+    expect(p).not.toContain("They are all [OLD]");
+  });
+  it("when every hook is old, the steps lean on the current role", () => {
+    const p = fallbackPrompt.build({ aName: "Sam", d: { name: "David Terry", org: "The Brit Agency" }, intent: "x", hooks: [old], today });
+    expect(p).toContain("They are all [OLD]: base the steps on David Terry's current role at The Brit Agency");
+  });
+  it("never adds to what the user said, and no gendered examples", () => {
+    const p = fallbackPrompt.build({ aName: "Sam", aboutA: "Third-year biochemistry student", d: { name: "John A. Morris" }, intent: "x", hooks: [fresh], today });
+    expect(p).toContain("Never add experience, skills, numbers or audience details they don't state");
+    expect(p).toContain("Call John A. Morris by name or they/their unless the sources use he or she");
+    expect(p).not.toMatch(/\b(her|his)\b/);
+  });
+});
+
+describe("hooks prompt prefers the person's own posts", () => {
+  it("ranks own > about > comment and asks for the kind and a year-only date", () => {
+    const p = hooksPrompt.build({ name: "Celine Gouvin", pages: [] });
+    expect(p).toContain(`"kind":"own|about|comment"`);
+    expect(p).toContain("A comment Celine Gouvin left on someone else's post (\"comment\") only if nothing else is found");
+    expect(p).toContain("YYYY-MM or YYYY");
+    expect(hooksPrompt.schema.parse({ hooks: [{ hook: "h", quote: "q", url: "u", kind: "comment" }] }).hooks[0].kind).toBe("comment");
   });
 });

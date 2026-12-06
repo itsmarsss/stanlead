@@ -2,7 +2,7 @@
 // recorded demo messages passing the rules that need no inputs.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { citedUrls, dateIn, hookWhen, jargonIn, lintMessages, offersIn, offerTitlesIn, unknownOffers, type LintRule } from "./messages.lint";
+import { citedUrls, hookWhen, inventedAudience, jargonIn, lintMessages, offersIn, offerTitlesIn, unknownOffers, type LintRule } from "./messages.lint";
 import type { MessagesInput } from "./prompts/messages";
 import type { Messages } from "./types";
 
@@ -16,8 +16,8 @@ const input = (over: Partial<MessagesInput> = {}): MessagesInput => ({
 });
 
 const good = (): Messages => ({
-  toB: "Hey Jordan, since our night routine collab I keep thinking about your brand-creator trust panel with Maya. Could you intro me to her? Her creator fund fits my oily-skin reviews. I wrote a blurb you can forward. If now's a bad time, no worries.",
-  forwardable: "Wanted to introduce Kay Brooks, who reviews skincare for oily skin. Maya's creator fund pays for long-term reviews, which is what Kay makes. Can I send you her email?",
+  toB: "Hey Jordan, since our night routine collab I keep thinking about your brand-creator trust panel with Maya. Could you intro me to Maya? The creator fund fits my oily-skin reviews. I wrote a blurb you can forward. If now's a bad time, no worries.",
+  forwardable: "Wanted to introduce Kay Brooks, who reviews skincare for oily skin. Maya's creator fund pays for long-term reviews, which is what Kay makes. Want me to connect you two by email?",
   toD: "Hi Maya, your creator fund for long-term reviews is why I'm writing. I review oily-skin products on YouTube. Could I send you a sample review?",
   subjectLine: "Long-term reviews for the creator fund",
   talkingPoints: {
@@ -76,7 +76,7 @@ describe("lintMessages", () => {
 
   it("the forward names A and ties A to D's work; the opener leads with D's recent thing", () => {
     const m = good();
-    m.forwardable = "Wanted to introduce someone great who makes videos. Can I send you her email?";
+    m.forwardable = "Wanted to introduce someone great who makes videos. Can I send you their email?";
     m.toD = "Hi Maya, I make honest videos about oily skin on YouTube every single Sunday and I would really like to talk with your team about a paid series. Your creator fund came up too.";
     expect(rules(m)).toEqual(["forwardable:a_name", "forwardable:d_work", "toD:hook_first"]);
   });
@@ -88,7 +88,7 @@ describe("lintMessages", () => {
       expect(has(m, "endorsement"), p).toBe(true);
     }
     const m = good();
-    m.forwardable = "Wanted to introduce Kay Brooks; I thought you two should connect about the creator fund. Can I send her email?";
+    m.forwardable = "Wanted to introduce Kay Brooks; I thought you two should connect about the creator fund. Can I send their email?";
     expect(rules(m)).toEqual([]);
   });
 
@@ -207,12 +207,69 @@ describe("A's offers (D44 follow-up)", () => {
   });
 });
 
+describe("facts about people (round three)", () => {
+  const b2 = (over: Partial<MessagesInput> = {}) => input({
+    aName: "Lea Fontaine", aboutA: "Solo game developer in Montreal, shipped two Steam games, 8k followers on Bluesky",
+    intent: "Get a guest spot on a podcast about indie game development",
+    b: { name: "Glen Schofield", headline: "creator of Dead Space" }, d: { name: "Ale \"Gengis\" Penno", headline: "podcast host at The Party Is Full", org: "The Party Is Full" },
+    sharedContext: null, edges: [{ relation: "guest_of", quote: "Ale with Glen Schofield, creator of Dead Space.", url: "https://thepartyisfull.com" }],
+    hooks: [{ hook: "Featured Glen Schofield, creator of Dead Space, in a conversation on The Party Is Full.", url: "https://thepartyisfull.com", date: "2026-07-18" }],
+    ...over,
+  });
+  it("a descriptor added to A's follower count fails; the count as stated passes", () => {
+    const i = b2();
+    const m = good();
+    m.forwardable = "Lea Fontaine is a solo developer in Montreal with about 8k followers on Bluesky, mostly indie developers and game fans. Worth a chat about The Party Is Full?";
+    const issue = lintMessages(m, i).issues.find(x => x.rule === "invented_fact");
+    expect(issue?.field).toBe("forwardable");
+    expect(issue?.detail).toContain("fans");
+    expect(inventedAudience("Lea has 8k followers on Bluesky.", i.aboutA, i.aboutA)).toEqual([]);
+    expect(inventedAudience("Lea has 8k engaged followers.", i.aboutA, i.aboutA)).toEqual(["8k engaged followers (engaged)"]);
+    expect(inventedAudience("Lea has 20k followers.", i.aboutA, i.aboutA)).toEqual(["20k followers"]);
+    expect(inventedAudience("Kay has 40,000 subscribers", "40k on YouTube, 40k subscribers", "")).toEqual([]);
+  });
+  it("a gendered pronoun fails unless the inputs use it; in the forward only A's inputs count", () => {
+    const m = good();
+    m.forwardable = "Sam Idowu is a third-year biochemistry student. She is looking for a mentor for her thesis. Worth a chat?";
+    const sam = input({ aName: "Sam Idowu", aboutA: "Third-year biochemistry student at UofT, did one summer in a wet lab",
+      hooks: [{ hook: "She ran a workshop on proteomics", url: "https://glowrecipe.example/blog/creator-fund", date: "2026-11-01" }] });
+    expect(lintMessages(m, sam).issues.filter(x => x.rule === "pronoun").map(x => x.field)).toEqual(["forwardable"]);
+    const he = good();
+    he.toB = `${good().toB} I'd love to be a guest on his show.`;
+    expect(has(he, "pronoun")).toBe(true);
+    // Maya's hook says "her": the ask may use it.
+    const hers = input({ hooks: [{ hook: "Launched her creator fund for long-term reviews", url: "https://glowrecipe.example/blog/creator-fund", date: "2026-01-20" }] });
+    const ok = good();
+    ok.toB = ok.toB!.replace("Could you intro me to Maya?", "Could you intro me to her?");
+    expect(lintMessages(ok, hers).issues.filter(x => x.rule === "pronoun")).toEqual([]);
+  });
+  it("a company path at a big institution doesn't open on it", () => {
+    const i = input({ kind: "company", aName: "Sam Idowu", b: { name: "Ivy Lao", headline: "Undergraduate Student" },
+      d: { name: "Hannes Röst", headline: "Principal Investigator", org: "University of Toronto" }, edges: [],
+      org: { name: "University of Toronto", quote: "Ivy Lao, Undergraduate Student", url: "https://morris-lab.org/team" } });
+    const m = good();
+    m.toB = "Hi Ivy, I know you're at University of Toronto, in the same university as Hannes Röst. Would you introduce us? Happy to hear a no.";
+    expect(has(m, "big_org_lead", i)).toBe(true);
+    expect(has(m, "shared_ref", i)).toBe(false);
+    m.toB = "Hi Ivy, I'm hoping to meet Hannes Röst about his proteomics webinar. Since you're both at University of Toronto, would you introduce us? Happy to hear a no.";
+    expect(has(m, "big_org_lead", i)).toBe(false);
+  });
+  it("a length issue says how many words to cut", () => {
+    const m = good();
+    m.toD = words(69);
+    expect(lintMessages(m, input()).issues.find(x => x.rule === "length")?.detail).toBe("69 words, limit 60: cut at least 9 words");
+  });
+});
+
 describe("hook dates", () => {
-  it("reads explicit dates from the text", () => {
-    expect(dateIn("hosting a workshop on November 25, 2026")).toBe("2026-11-25");
-    expect(dateIn("ran the seminar 9 Oct 2026")).toBe("2026-10-09");
-    expect(dateIn("posted 2026-03-02")).toBe("2026-03-02");
-    expect(dateIn("doubling the budget this year")).toBeNull();
+  it("labels a hook more than 18 months back old: a text date, a text year, or its page date", () => {
+    const today = "2026-12-05";
+    expect(hookWhen({ hook: "Posted #OpenForBusiness in March 2020", date: "2020-03-24" }, today)).toEqual({ date: "2020", when: "old" });
+    expect(hookWhen({ hook: "Joined TULA's team in 2021", date: "unknown" }, today)).toEqual({ date: "2021", when: "old" });
+    expect(hookWhen({ hook: "Spoke on May 3, 2025", date: "unknown" }, today)).toEqual({ date: "2025-05-03", when: "old" });
+    expect(hookWhen({ hook: "Spoke on July 3, 2025", date: "unknown" }, today).when).toBe("past");
+    expect(hookWhen({ hook: "Launched a fund", date: "2024-11-01" }, today)).toEqual({ date: "2024-11-01", when: "old" });
+    expect(hookWhen({ hook: "Co-authored a 2026 study", date: "2026-10-30" }, today).when).toBe("past");
   });
 
   it("labels hooks past, upcoming or unknown; a date in the text wins over the page date", () => {
