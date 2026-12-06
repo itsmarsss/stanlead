@@ -10,7 +10,7 @@ import { GET as cardGET } from "../app/api/cards/[id]/route";
 import { POST as vouchPOST } from "../app/api/cards/[id]/vouch/route";
 import { GET as lookupGET, POST as createPOST } from "../app/api/cards/route";
 import { DEMO_TAPS, GOAL, PROFILE, world } from "../eval/fixtures/research/world";
-import { parseRange, rungAfterVouch, tokenOk } from "./cards";
+import { creatorOf, freezePayload, isCardError, parseRange, rungAfterVouch, tokenOk } from "./cards";
 import { db, saveSnapshot } from "./db";
 import { resetEnvForTests } from "./env";
 import { loadCard } from "./mock/fixtures";
@@ -19,7 +19,7 @@ import { applyKnow, createRun, phase2, startOrReplay } from "./runner";
 import { PublicCardSchema } from "./schemas";
 import { emptySnapshot } from "./testing/ctx";
 import { fakeNet, resetNet, stubKeys } from "./testing/fakeNet";
-import type { RunSnapshot } from "./types";
+import type { Edge, RunSnapshot } from "./types";
 
 const BASE = "http://cards.test";
 const params = (id: string) => ({ params: Promise.resolve({ id }) });
@@ -127,6 +127,98 @@ describe("POST /api/cards", () => {
     await completedRun("r_gen", { messages: { [`${c.path.id}#generic`]: { toD: "generic opener", talkingPoints: { withB: [], withD: [] }, style: "generic" } } });
     const { id } = await (await create("r_gen", c.path.id)).json();
     expect((await (await getCard(id)).json()).toD).toBe("generic opener");
+  });
+});
+
+describe("D45: the media kit", () => {
+  const edge = (id: string, extra: Partial<Edge> = {}): Edge => ({
+    id, from: "maya-lee@glow-recipe", to: "jordan-park@x", relation: "collaborated",
+    evidenceUrl: `https://creatorweek.example/${id}`, evidenceQuote: "Panel with Maya Lee and Jordan Park",
+    evidenceVia: "page", pageDate: "2025-06-02", confidence: 0.8, foundVia: [], ...extra,
+  });
+  const STAN = "https://stan.store/kaybeauty";
+
+  // Kay's run with offers, one verified B–D edge, one edge the path carries but snap.edges
+  // doesn't (a memory edge), and a place she shares with Maya and one she shares with someone else.
+  async function mediaKitRun(extra: Partial<RunSnapshot> = {}) {
+    const base = await completedRun("r_kit");
+    const verified = edge("e_ok");
+    const p = { ...base.paths![0], edges: [verified, edge("mem_1", { evidenceUrl: "", evidenceVia: "memory" }), edge("e_gone")] };
+    const snap: RunSnapshot = {
+      ...base, paths: [p], edges: [verified, edge("e_other", { evidenceUrl: "https://elsewhere.example/x" })],
+      profile: { name: "Kay Brooks", about: "beauty creator", links: ["https://linktr.ee/kay"] },
+      normalized: {
+        ...base.normalized!, handles: ["@kaybeauty"], bookingUrl: `${STAN}`, platforms: ["YouTube", "TikTok"],
+        offers: [
+          { title: "Free Starter Guide", kind: "freebie" },
+          { title: "Oily Skin Routine Course", kind: "course", price: "$49", url: `${STAN}/p/oily-skin-routine-course` },
+          { title: "1:1 Routine Call", kind: "coaching", price: "$35" },
+          { title: "Brand Kit", kind: "digital product", price: "$15" },
+        ],
+        audience: " people with oily, acne-prone skin ",
+      },
+      places: {
+        found: {},
+        shared: [
+          { personId: "maya-lee@glow-recipe", place: { name: "Creator Week 2025", type: "event" }, aQuote: "Kay spoke", theirQuote: "Maya spoke", urls: ["https://kay.example/cw", "https://creatorweek.example/maya"] },
+          { personId: "jordan-park@x", place: { name: "VidCon", type: "event" }, aQuote: "Kay", theirQuote: "Jordan", urls: ["https://kay.example/vc", "https://vidcon.example/j"] },
+        ],
+      },
+      ...extra,
+    };
+    saveSnapshot(snap);
+    return snap;
+  }
+
+  it("builds the creator block from the run: offers (3, freebies last), store, audience, platforms", async () => {
+    const snap = await mediaKitRun();
+    const c = creatorOf(snap, snap.paths![0]);
+    expect(c).toEqual({
+      name: "Kay Brooks", handle: "@kaybeauty", bookingUrl: STAN, storeUrl: STAN,
+      offers: [
+        { title: "Oily Skin Routine Course", kind: "course", price: "$49" },
+        { title: "1:1 Routine Call", kind: "coaching", price: "$35" },
+        { title: "Brand Kit", kind: "digital product", price: "$15" },
+      ],
+      audience: "people with oily, acne-prone skin", platforms: ["YouTube", "TikTok"],
+      proof: [
+        { label: "Maya Lee and Jordan Park: collab (creatorweek.example)", url: "https://creatorweek.example/e_ok" },
+        { label: "Kay Brooks and Maya Lee: both at Creator Week 2025", url: "https://kay.example/cw" },
+      ],
+    });
+  });
+
+  it("proof only holds verified edges on the path and places shared with D", async () => {
+    const snap = await mediaKitRun();
+    const { proof } = creatorOf(snap, snap.paths![0]);
+    const verifiedUrls = new Set([...snap.edges.map(e => e.evidenceUrl), ...snap.places!.shared.filter(s => s.personId === "maya-lee@glow-recipe").map(s => s.urls[0])]);
+    for (const x of proof) expect(verifiedUrls.has(x.url)).toBe(true);
+    const urls = proof.map(x => x.url);
+    expect(urls).not.toContain("https://creatorweek.example/e_gone");   // on the path, not in snap.edges
+    expect(urls).not.toContain("https://elsewhere.example/x");          // verified, not on the path
+    expect(urls).not.toContain("https://kay.example/vc");               // shared with B, not D
+  });
+
+  it("a run with no offers has no creator.offers, and a bare run still gets a name and empty proof", async () => {
+    const snap = await completedRun("r_bare");
+    const c = creatorOf(snap, snap.paths![0]);
+    expect(c.offers).toBeUndefined();
+    expect(c.audience).toBeUndefined();
+    expect(c).toMatchObject({ name: "Kay Brooks", proof: [] });
+    const payload = freezePayload(snap, snap.paths![0].id);
+    expect(isCardError(payload) ? undefined : payload.creator?.offers).toBeUndefined();
+  });
+
+  it("the card API serves the frozen block on both the bridge and the target view", async () => {
+    const snap = await mediaKitRun();
+    const { id, bridgeUrl } = await (await create(snap.id, snap.paths![0].id)).json();
+    saveSnapshot({ ...snap, normalized: { ...snap.normalized!, offers: [] } });
+    const target = await (await getCard(id)).json();
+    const bridge = await (await getCard(id, tokenOf(bridgeUrl))).json();
+    expect(PublicCardSchema.safeParse(target).success).toBe(true);
+    expect(target.creator).toEqual(creatorOf(snap, snap.paths![0]));
+    expect(bridge.creator).toEqual(target.creator);
+    expect(target.creator.offers).toHaveLength(3);
   });
 });
 

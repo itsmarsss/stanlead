@@ -5,7 +5,7 @@ import { RunHandle } from "../registry";
 import type { KnowBody, RunRequest } from "../schemas";
 import { emptySnapshot } from "../testing/ctx";
 import type { Person } from "../types";
-import { ASK_PROFILE, LOOKING, handleText, type BridgeDeps } from "./conversation";
+import { ASK_GOAL, ASK_PROFILE, LOOKING, handleText, type BridgeDeps } from "./conversation";
 import { createSim } from "./sim";
 
 afterEach(() => { db().exec("DELETE FROM conversations;"); });
@@ -140,7 +140,20 @@ describe("conversation", () => {
       await handleText(f.deps, "+1", "a podcast guest spot");
       await handleText(f.deps, "+1", w);
       expect(loadConversation("+1")?.state).toBe("new");
+      expect(textsTo(f, "+1").at(-1)).toBe(`Fresh start. ${ASK_GOAL}`);
     }
+  });
+
+  it("asks creator-first (D45): the goal as a deal, podcast or collab, then the Stan Store", async () => {
+    const f = fake();
+    await handleText(f.deps, "+1", "hi");
+    expect(loadConversation("+1")?.state ?? "new").toBe("new");
+    expect(textsTo(f, "+1")).toEqual([ASK_GOAL]);
+    expect(ASK_GOAL).toBe("What do you want to land: a brand deal, a podcast slot, a collab? Tell me the goal in one line.");
+    await handleText(f.deps, "+1", "a podcast slot on a skincare show");
+    expect(textsTo(f, "+1").at(-1)).toBe("On it. Send your Stan Store or link-in-bio, or tell me who you are in one line.");
+    await handleText(f.deps, "+1", "https://stan.store/kaybeauty");
+    expect(f.reqs[0].profile).toEqual({ name: "You", links: ["https://stan.store/kaybeauty"] });
   });
 
   it("keeps two handles' conversations apart", async () => {
