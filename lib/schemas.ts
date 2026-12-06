@@ -123,7 +123,7 @@ export const TargetSpecSchema = z.object({
 
 export const TargetSchema = z.object({
   person: PersonSchema, fit: z.number().min(0).max(1), fitReason: z.string(),
-  sourceUrl: z.string(), sourceQuote: z.string(), named: z.boolean(),
+  sourceUrl: z.string(), sourceQuote: z.string(), named: z.boolean(), weak: z.literal(true).optional(),
 }).strict();
 
 export const PathSchema = z.object({
@@ -152,11 +152,21 @@ export const MessagesSchema = z.object({
 export const FallbackSchema = z.object({
   dId: z.string(),
   steps: z.array(z.object({ action: z.string(), where: z.string(), url: z.string(), why: z.string() }).strict()),
+  note: z.string().optional(),
 }).strict();
 
 export const RunStatsSchema = z.object({
   pagesRead: z.number().int().min(0), edgesVerified: z.number().int().min(0), edgesRejected: z.number().int().min(0),
   people: z.number().int().min(0), ms: z.number().min(0),
+}).strict();
+
+export const OfferKindSchema = z.enum(["digital product", "coaching", "course", "community", "membership", "event", "freebie"]);
+
+export const CardCreatorSchema = z.object({
+  name: z.string(), handle: z.string().optional(), bookingUrl: z.string().optional(), storeUrl: z.string().optional(),
+  offers: z.array(z.object({ title: z.string(), kind: OfferKindSchema, price: z.string().optional() }).strict()).max(3).optional(),
+  audience: z.string().optional(), platforms: z.array(z.string()).optional(),
+  proof: z.array(z.object({ label: z.string(), url: z.string() }).strict()),
 }).strict();
 
 export const PublicCardSchema = z.object({
@@ -170,6 +180,7 @@ export const PublicCardSchema = z.object({
   bridge: z.boolean(),
   vouch: z.object({ level: VouchLevelSchema, hasAudio: z.boolean(), at: z.number() }).strict().optional(),
   acceptedAt: z.number().optional(),
+  creator: CardCreatorSchema.optional(),
 }).strict();
 
 // ---- Events ----
@@ -223,6 +234,7 @@ export type _ContractChecks = [
   Assert<Equals<z.infer<typeof FallbackSchema>, T.Fallback>>,
   Assert<Equals<z.infer<typeof RunStatsSchema>, T.RunStats>>,
   Assert<Equals<z.infer<typeof PublicCardSchema>, T.PublicCard>>,
+  Assert<Equals<z.infer<typeof CardCreatorSchema>, T.CardCreator>>,
   Assert<Equals<z.infer<typeof DebugInfoSchema>, DebugInfo>>,
   Assert<Mutual<z.infer<typeof RunEventSchema>, RunEvent>>,
   Assert<Equals<z.infer<typeof ProfileSchema>, T.Profile>>,

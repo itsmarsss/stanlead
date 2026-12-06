@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { buildGraph, dedupe, edgesBetween, exactCounts, findPaths, makePath } from "./graph";
+import { buildGraph, canonicalEdge, dedupe, dedupeEdges, edgeKey, edgeUrlKey, edgesBetween, exactCounts, findPaths, makePath } from "./graph";
+import { canonicalUrl } from "./search";
 import type { Edge, Know, Person, RejectedEdge, Target } from "./types";
 
 const person = (id: string, name: string, extra: Partial<Person> = {}): Person =>
@@ -122,3 +123,43 @@ describe("exactCounts (05 § Stats)", () => {
       .toEqual({ edgesVerified: 4, edgesRejected: 3, people: 3 });
   });
 });
+
+describe("edge dedupe key (05 § People index → Edge dedupe, live Dec 6)", () => {
+  const QUOTE = "Still in a little bit of shock that this exists but as promised, my episode on In Good Company Podcast with my dear friends Frank Spadafora and Bill Weiss is finally here";
+  const live = (id: string, to: string, relation: Edge["relation"], url: string, confidence = 0.8): Edge => ({
+    id, from: "celine-gouvin@tula-skincare", to, relation, evidenceUrl: url, evidenceQuote: QUOTE,
+    evidenceVia: "snippet", pageDate: "2026-11-20", confidence, foundVia: [],
+  });
+  // c2's four stored edges: two links.
+  const C2 = [
+    live("e1", "frank-spadafora@x", "guest_of", "https://linkedin.com/in/celine-gouvin"),
+    live("e2", "bill-weiss@x", "guest_of", "https://linkedin.com/in/celine-gouvin"),
+    live("e3", "frank-spadafora@x", "hosted", "https://www.linkedin.com/in/celine-gouvin", 0.9),
+    live("e4", "bill-weiss@x", "hosted", "https://www.linkedin.com/in/celine-gouvin"),
+  ];
+
+  it("edgeUrlKey is canonicalUrl without www.", () => {
+    for (const u of ["https://www.linkedin.com/in/celine-gouvin/", "http://Example.com/a?utm_source=x&id=2", "https://x.example/p?ref=y"]) {
+      expect(edgeUrlKey(u)).toBe(canonicalUrl(u).replace(/^https:\/\/www\./i, "https://").replace(/^https:\/\/([^/]+)/, (_m, h: string) => `https://${h.toLowerCase()}`));
+    }
+    expect(edgeUrlKey("https://www.linkedin.com/in/celine-gouvin")).toBe(edgeUrlKey("https://linkedin.com/in/celine-gouvin/?utm_medium=s"));
+  });
+
+  it("guest_of(A→B) and hosted(B→A) are one edge; other relations keep their direction", () => {
+    expect(canonicalEdge({ from: "c", to: "f", relation: "guest_of" as const })).toEqual({ from: "f", to: "c", relation: "hosted" });
+    expect(canonicalEdge({ from: "c", to: "f", relation: "mentored" as const })).toEqual({ from: "c", to: "f", relation: "mentored" });
+    const g = { ...C2[0], from: C2[0].to, to: C2[0].from, relation: "hosted" as const };
+    expect(edgeKey(g)).toBe(edgeKey(C2[0]));
+    expect(edgeKey(C2[0])).toBe(edgeKey(C2[2]));
+    expect(edgeKey({ ...C2[0], evidenceQuote: QUOTE.toUpperCase() + " " })).toBe(edgeKey(C2[0]));
+    expect(edgeKey({ ...C2[0], relation: "collaborated" })).not.toBe(edgeKey(C2[0]));
+  });
+
+  it("dedupeEdges keeps the higher-confidence record; exactCounts says 2 for c2's 4 edges", () => {
+    expect(dedupeEdges(C2).map(e => e.id)).toEqual(["e3", "e2"]);
+    expect(exactCounts({ edges: C2, rejected: [], near: {}, targets: [] }).edgesVerified).toBe(2);
+    const g = buildGraph({}, C2);
+    expect(edgesBetween(g, "celine-gouvin@tula-skincare", "frank-spadafora@x").map(e => e.id)).toEqual(["e3"]);
+  });
+});
+

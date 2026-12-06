@@ -94,10 +94,13 @@ export function checkAuthorMatches(snap: RunSnapshot, pageText: PageText, pageTi
     const text = pageText(e.evidenceUrl);
     if (!from || !to || text === undefined) { r.skipped++; continue; }
     r.checked++;
-    const got = authorOf(e, from, text, pageTitle);
-    if (got !== e.authorMatch) { r.failures.push(`${from.name} – ${to.name}: ${e.evidenceUrl} is not ${from.name}'s own page (${e.authorMatch} → ${got ?? "none"})`); continue; }
-    const ok = acceptEdge(e.evidenceQuote, refOf(from), refOf(to), text, got);
-    if (!ok.ok) r.failures.push(`${from.name} – ${to.name}: "${short(e.evidenceQuote)}" isn't a first-person quote naming ${to.name}`);
+    // The edge's direction follows the relation (hosted, not guest_of), so the author can be either end.
+    const gotFrom = authorOf(e, from, text, pageTitle);
+    const gotTo = gotFrom === e.authorMatch ? null : authorOf(e, to, text, pageTitle);
+    const [author, other, got] = gotFrom === e.authorMatch ? [from, to, gotFrom] : [to, from, gotTo];
+    if (got !== e.authorMatch) { r.failures.push(`${from.name} – ${to.name}: ${e.evidenceUrl} is not either person's own page (${e.authorMatch} → ${gotFrom ?? gotTo ?? "none"})`); continue; }
+    const ok = acceptEdge(e.evidenceQuote, refOf(author), refOf(other), text, got);
+    if (!ok.ok) r.failures.push(`${author.name} – ${other.name}: "${short(e.evidenceQuote)}" isn't a first-person quote naming ${other.name}`);
   }
   return r;
 }

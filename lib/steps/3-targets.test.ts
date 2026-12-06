@@ -5,10 +5,11 @@ import { makeTestCtx } from "../testing/ctx";
 import { fakeNet, htmlPage, peopleUrl, resetNet, stubKeys, type FakeWorld } from "../testing/fakeNet";
 import type { RunSnapshot, TargetSpec } from "../types";
 import { cleanSpec } from "./2-spec";
-import { applyViolation, choose, fitChunks, mustHaves, queriesFor, retryBudget, retryQueries, targetOrg, targets } from "./3-targets";
+import { applyViolation, budgets, choose, fitChunks, mustHaves, queriesFor, retryBudget, retryQueries, searchSources, targetOrg, targets, weakPicks } from "./3-targets";
 
+const BUDGETS = { ...budgets };
 beforeEach(() => stubKeys());
-afterEach(() => resetNet());
+afterEach(() => { resetNet(); Object.assign(budgets, BUDGETS); });
 
 const SPEC: TargetSpec = cleanSpec(SPEC_REPLY);
 const A = { a: { id: "a", name: "Kay Brooks", aliases: [], handles: ["@kaybeauty"], urls: [] } };
@@ -148,13 +149,14 @@ const jitter = (seed: number) => {
 // scores relative to whoever else is in the list): a different prompt gives different scores.
 const h = (s: string) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 
-// 8 pages x 3 people with an org: 24 candidates, so round 1's early stop at 12 matters.
-const ORGS = ["Acme Studio", "Brightside", "Corefield", "Dunmore", "Eastlake", "Foxglove", "Greyline", "Harbor Works"];
-const many = (): { world: FakeWorld; spec: TargetSpec } => {
-  const urls = ORGS.map((_, i) => `https://agency${i}.example/team`);
+// n pages x 3 people with an org (5 pages per query): 24+ candidates, so round 1's early stop matters.
+const ORGS = ["Acme Studio", "Brightside", "Corefield", "Dunmore", "Eastlake", "Foxglove", "Greyline", "Harbor Works", "Ivory Lane", "Juniper", "Kestrel", "Linden", "Marlow", "Northgate"];
+const QS = ["q one", "q two", "q three"];
+const many = (n = 8): { world: FakeWorld; spec: TargetSpec } => {
+  const urls = ORGS.slice(0, n).map((_, i) => `https://agency${i}.example/team`);
   const people = (i: number) => ["Ana", "Ben", "Cal"].map(f => ({ name: `${f} ${ORGS[i].split(" ")[0]}son`, role: "Founder", org: ORGS[i], quote: `${f} ${ORGS[i].split(" ")[0]}son, Founder, runs ${ORGS[i]} from Toronto.` }));
   const world: FakeWorld = {
-    search: q => (q === "q one" ? urls.slice(0, 5) : q === "q two" ? urls.slice(5) : []).map(url => ({ url, title: "Team" })),
+    search: q => (QS.includes(q) ? urls.slice(QS.indexOf(q) * 5, QS.indexOf(q) * 5 + 5) : []).map(url => ({ url, title: "Team" })),
     pages: Object.fromEntries(urls.map((u, i) => [u, htmlPage("Team", people(i).map(p => p.quote), [], "2025-01-01")])),
     llm: p => {
       if (p.startsWith("From this page")) return { people: people(urls.indexOf(peopleUrl(p)!)) };
@@ -165,7 +167,7 @@ const many = (): { world: FakeWorld; spec: TargetSpec } => {
       return undefined;
     },
   };
-  return { world, spec: { ...SPEC, queries: ["q one", "q two"], exampleOrgs: [], namedTargets: [] } };
+  return { world, spec: { ...SPEC, queries: QS.slice(0, Math.ceil(n / 5)), exampleOrgs: [], namedTargets: [] } };
 };
 
 describe("step 3 is deterministic (D41)", () => {
@@ -189,12 +191,48 @@ describe("step 3 is deterministic (D41)", () => {
   });
 
   it("stops round 1 on the first pages in search order, not the first to answer", async () => {
-    const { world: w, spec } = many();
+    const { world: w, spec } = many(14);
     // The last pages answer first: arrival order would stop on them.
-    const slow = (url: string) => { const m = url.match(/agency(\d)/); return m ? 80 - Number(m[1]) * 10 : 0; };
+    const slow = (url: string) => { const m = url.match(/agency(\d+)/); return m ? 150 - Number(m[1]) * 10 : 0; };
     const { ctx } = await run(w, { spec }, slow);
     const orgs = new Set(Object.values(ctx.snap.people).flatMap(p => (p.org ? [p.org] : [])));
-    expect([...orgs].sort()).toEqual(ORGS.slice(0, 4).sort());     // 4 pages x 3 = 12 people
+    // 12 people are in after 4 pages, but round 1 reads at least 10 (in search order) before it stops.
+    expect([...orgs].sort()).toEqual(ORGS.slice(0, 10).sort());
+  });
+
+  it("reads 10+ pages before fit on a cold run whose searches are slow (extraction's clock starts at the first page)", async () => {
+    // The last search takes 900 ms of a 1 s extraction window. With one clock from the round's
+    // start, reading began only when every search was in, and most pages missed the cut (live
+    // round 3). Now the other searches' 10 pages are read while it's still out.
+    Object.assign(budgets, { searchMs: 2_000, extractMs: 1_000, round1Ms: 3_000 });
+    const { world: w, spec } = many(12);
+    let searches = 0;
+    const latency = (url: string) => (url === "https://api.exa.ai/search" ? (++searches === 3 ? 900 : 10) : /agency/.test(url) ? 40 : 5);
+    const { ctx, net } = await run(w, { spec }, latency);
+    // People go in only when their page is applied, and every page is applied before the fit call.
+    const orgs = new Set(Object.values(ctx.snap.people).flatMap(p => (p.org ? [p.org] : [])));
+    expect(orgs.size).toBeGreaterThanOrEqual(10);
+    expect(net.llm.some(c => c.prompt.includes("Score each person 0-1"))).toBe(true);
+  });
+
+  it("gives the same targets and fit prompts whatever order slow searches and pages answer in", async () => {
+    const { world: w, spec } = many(14);
+    const picks: unknown[] = [];
+    const fits: string[][] = [];
+    for (const seed of [4, 5, 6]) {
+      const r = jitter(seed);
+      const latency = (url: string) => (url === "https://api.exa.ai/search" ? r() * 8 : r());
+      const { events, net } = await run(w, { spec }, latency);
+      picks.push(found(events).map(t => [t.person.id, t.fit, t.fitReason, t.sourceUrl]));
+      fits.push(net.llm.filter(c => c.prompt.includes("Score each person 0-1")).map(c => c.prompt).sort());
+      resetNet();
+      stubKeys();
+    }
+    expect((picks[0] as unknown[]).length).toBeGreaterThan(0);
+    expect(picks[1]).toEqual(picks[0]);
+    expect(picks[2]).toEqual(picks[0]);
+    expect(fits[1]).toEqual(fits[0]);
+    expect(fits[2]).toEqual(fits[0]);
   });
 
   it("splits fit calls by a hash of the id, so adding someone changes one prompt only", () => {
@@ -212,6 +250,40 @@ describe("step 3 is deterministic (D41)", () => {
     const ids = (xs: typeof cs) => choose(xs, scores, SPEC, 3).map(x => x.c.pid);
     expect(ids(cs)).toEqual(["n", "c", "a"]);
     expect(ids([...cs].reverse())).toEqual(["n", "c", "a"]);
+  });
+});
+
+describe("step 3 · when nobody reaches the pick line (D41 follow-up)", () => {
+  it("returns the best-scored candidates flagged weak instead of nothing", async () => {
+    const { world: w, spec } = many(4);
+    const low: FakeWorld = { ...w, llm: p => {
+      if (!p.includes("Score each person 0-1")) return w.llm!(p, "");
+      const ids = [...p.matchAll(/"id":"([^"]+)"/g)].map(m => m[1]);
+      return { scores: ids.map(id => ({ id, fit: id.startsWith("ben-") ? 0.3 : 0.2, reason: "Unclear fit" })) };
+    } };
+    const { events, ctx } = await run(low, { spec });
+    const ts = found(events);
+    expect(ts).toHaveLength(3);
+    expect(ts.every(t => t.weak === true)).toBe(true);
+    expect(ts.map(t => t.fit)).toEqual([0.3, 0.3, 0.3]);
+    expect(ts.map(t => t.person.name)).toEqual(["Ben Acmeson", "Ben Brightsideson", "Ben Corefieldson"]);   // search order breaks the tie
+    expect(ctx.snap.searchSources?.map(s => s.url)).toEqual([0, 1, 2, 3].map(i => `https://agency${i}.example/team`));
+  });
+
+  it("keeps the pages it read as sources when there is nobody at all", async () => {
+    const { world: w, spec } = many(3);
+    const empty: FakeWorld = { ...w, llm: p => (p.startsWith("From this page") ? { people: [] } : w.llm!(p, "")) };
+    const { events, ctx } = await run(empty, { spec });
+    expect(found(events)).toEqual([]);
+    expect(ctx.snap.searchSources).toEqual([0, 1, 2].map(i => ({ url: `https://agency${i}.example/team`, quote: "Team" })));
+  });
+
+  it("never weak-picks someone scored 0", () => {
+    const c = (pid: string, src: number) => ({ pid, name: pid, org: "Acme", url: "u", quote: "q", named: -1, src });
+    const scores = new Map([["a", { fit: 0, reason: "Not scored" }], ["b", { fit: 0.1, reason: "low" }]]);
+    expect(weakPicks([c("a", 0), c("b", 1)], scores, SPEC, 3).map(x => x.c.pid)).toEqual(["b"]);
+    expect(searchSources([{ url: "https://x.example/a", title: "", snippet: "  A   list of agencies ", publishedDate: "2025-03-01T00:00:00Z" }]))
+      .toEqual([{ url: "https://x.example/a", quote: "A list of agencies", date: "2025-03-01" }]);
   });
 });
 
