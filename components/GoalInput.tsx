@@ -13,6 +13,7 @@ import { suggestGoal } from "@/lib/client/suggest";
 import { LIMITS } from "@/lib/client/limit";
 import { dialogueReducer, firstInvalid, INPUT_STEPS, linkList, restAnswered, startDialogue } from "@/lib/client/dialogue";
 import { useDialogueKeys } from "./Dialogue";
+import { MiniBackdrop } from "./MiniBackdrop";
 
 export { EXAMPLE_GOALS } from "./Examples";
 
@@ -160,15 +161,15 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
 
   return (
     <form ref={stage} className="mini" onSubmit={e => { e.preventDefault(); go(); }} noValidate>
-      <div aria-hidden className="mini-bg" />
+      <MiniBackdrop />
       <div className="mini-col" key={stepKey} data-dir={s.dir}>
-        <p className="mini-count" aria-label={`Step ${s.index + 1} of ${INPUT_STEPS.length}`}>
+        <p className="mini-steps" aria-label={`Step ${s.index + 1} of ${INPUT_STEPS.length}`}>
           {INPUT_STEPS.map((st, i) => (
             <button key={st.id} type="button" disabled={i > s.furthest || i === s.index} aria-current={i === s.index ? "step" : undefined}
-              onClick={() => move({ type: "jump", index: i })} className={i === s.index ? "on" : i <= s.furthest ? "done" : ""}>
-              {String(i + 1).padStart(2, "0")}
-            </button>
+              aria-label={`Step ${i + 1}: ${COPY[st.id].short}`} onClick={() => move({ type: "jump", index: i })}
+              className={i === s.index ? "on" : i < s.index ? "done" : i <= s.furthest ? "seen" : ""} />
           ))}
+          <span className="mini-steps-n">{s.index + 1}/{INPUT_STEPS.length}</span>
         </p>
         <h2 id={lineId} className="mini-q">{plain}</h2>
         <div data-composer className={`mini-field ${errClass}`}>
