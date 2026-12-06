@@ -91,7 +91,7 @@ describe("KnowPopover", () => {
   it("offers Know well / Know a bit, the note, evidence and Dismiss for a suggestion", () => {
     const html = renderToStaticMarkup(h(KnowPopover, { person: jordan, evidence: [edge], suggestion: { dismissed: false },
       onKnow: noop, onRemove: noop, onDismiss: noop, onClose: noop }));
-    for (const t of ["Know well", "Know a bit", "Voice note", "We think you know Jordan", "Not someone I know", "creatorweek.example · collab"]) expect(html).toContain(t);
+    for (const t of ["Know well", "Know a bit", "How you know Jordan", "We think you know Jordan", "Not someone I know", "creatorweek.example · collab"]) expect(html).toContain(t);
     expect(html).not.toContain("Remove");
   });
   it("a known person shows Remove and their saved note", () => {
@@ -108,7 +108,7 @@ describe("Find my path label", () => {
     expect(findLabel(s)).toBe("Find my path");
     expect(findLabel({ ...s, researchDone: true })).toBe("Show me how to earn a link");
     const tapped = { ...s, knows: { jordan: { personId: "jordan", closeness: 3 as const, at: 1 } } };
-    expect(findLabel(tapped)).toBe("Find my path · 1 tapped");
+    expect(findLabel(tapped)).toBe("Find my path");
     expect(knowsByTarget(tapped)).toEqual({ maya: 1 });
   });
 });
@@ -119,7 +119,7 @@ describe("Restyle (D32)", () => {
       near: [{ personId: "jordan", ring: "org" }, { personId: "jordan", ring: "linked" }, { personId: "jordan", ring: "linked" }],
       knows: {}, suggested: {}, dismissed: {}, onChip: noop, onCentre: noop }));
     expect(html.match(/data-person="jordan"/g)).toHaveLength(1);
-    expect(html).toContain("Linked to Maya · 1");
+    expect(html).toMatch(/Linked to Maya<span class="count"[^>]*>1<\/span>/);
     expect(html).not.toContain("At Glow Recipe");
     expect(html).toContain("94% match");
   });

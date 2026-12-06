@@ -244,13 +244,13 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
           ) : step.id === "links" ? (
             <input key="links" data-answer name="links" value={draft} onChange={e => { setDraft(e.target.value); if (s.error) dispatch({ type: "error" }); }} onKeyDown={enter} autoFocus
               inputMode="url" autoComplete="off" spellCheck={false}
-              aria-label={plain} aria-describedby={lineId} placeholder={list.length ? "Add another" : "Optional · your site, portfolio, socials"} className="mini-input" />
+              aria-label={plain} aria-describedby={lineId} placeholder={list.length ? "Add another" : "Your site, portfolio, socials (optional)"} className="mini-input" />
           ) : (
             <input key={step.id} data-answer name={step.id} value={value} autoFocus
               {...(step.id === "name" ? nameLimit.inputProps : aboutLimit.inputProps)}
               onChange={e => set(step.id)(e.target.value)} onKeyDown={enter} aria-label={plain} aria-describedby={lineId}
               autoComplete={step.id === "name" ? "name" : "off"}
-              placeholder={step.id === "name" ? "First and last name" : "Optional · skincare, startups, design…"} className="mini-input" />
+              placeholder={step.id === "name" ? "First and last name" : "Skincare, startups, design… (optional)"} className="mini-input" />
           )}
           {step.id === "links" && draft.trim()
             ? <button type="submit" className="mini-go final add" aria-label="Add this link"><span>Add</span></button>

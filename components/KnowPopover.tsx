@@ -9,6 +9,7 @@ import { initials } from "@/lib/client/orbit";
 import { firstName } from "@/lib/client/labels";
 import { SourceChip } from "./SourceChip";
 import { VoiceButton } from "./VoiceButton";
+import { Meta, Tally } from "./Meta";
 
 export type KnowPopoverProps = {
   person: Person;
@@ -88,7 +89,8 @@ export function KnowPopover(p: KnowPopoverProps) {
 
   const suggested = p.suggestion && !p.suggestion.dismissed;
   const hasSources = p.evidence.length > 0 || !!p.orgEvidence;
-  const sub = [person.headline, person.org].filter(Boolean).join(" · ") || person.handles[0] || "";
+  const sub = [person.headline, person.org].filter(Boolean) as string[];
+  if (!sub.length && person.handles[0]) sub.push(person.handles[0]);
 
   return (
     <div className="modal-scrim" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}>
@@ -97,7 +99,7 @@ export function KnowPopover(p: KnowPopoverProps) {
           <span aria-hidden className={`modal-avatar ${know || chosen ? "on" : ""}`}>{initials(person.name)}</span>
           <div className="min-w-0 flex-1">
             <h2 id="know-title" className="truncate text-[18px] font-medium leading-tight">{person.name}</h2>
-            {sub && <p className="truncate text-[14px] text-muted">{sub}</p>}
+            {sub.length > 0 && <p className="truncate text-[14px] text-muted"><Meta parts={sub} /></p>}
           </div>
           <button type="button" onClick={close} aria-label="Close" aria-keyshortcuts="Escape" className="modal-x">
             <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
@@ -122,7 +124,7 @@ export function KnowPopover(p: KnowPopoverProps) {
           </div>
 
           <label htmlFor="voice-note" className="mt-1 flex items-center justify-between text-[14px] text-muted">
-            <span>Voice note <span className="opacity-70">(optional) · how you know {first}</span></span>
+            <span>How you know {first} <span className="opacity-60">Optional</span></span>
             {listening && <span className="shimmer text-[13px] text-accent-strong">Listening…</span>}
           </label>
           <div className="modal-field">
@@ -137,7 +139,7 @@ export function KnowPopover(p: KnowPopoverProps) {
 
           {hasSources && (
             <details className="modal-sources">
-              <summary>{p.isTarget ? "Why them" : "Sources"} <span className="text-muted">· {p.evidence.length + (p.orgEvidence ? 1 : 0)}</span></summary>
+              <summary>{p.isTarget ? "Why them" : "Sources"} <Tally n={p.evidence.length + (p.orgEvidence ? 1 : 0)} /></summary>
               <ul className="mt-3 flex flex-wrap gap-1.5">
                 {p.evidence.map(e => <li key={e.id} className="max-w-full"><SourceChip edge={e} size="sm" /></li>)}
                 {p.orgEvidence && <li className="max-w-full"><SourceChip orgEvidence={p.orgEvidence} org={person.org} size="sm" /></li>}

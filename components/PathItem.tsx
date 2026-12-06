@@ -4,6 +4,7 @@
 import type { Know, Path, Person } from "@/lib/types";
 import { edgesBetween, firstName, pct } from "@/lib/client/labels";
 import { SourceChip } from "./SourceChip";
+import { Meta } from "./Meta";
 
 const BADGE: Record<Path["flags"][number] | "company", string> = {
   unsure: "you sounded unsure", dormant: "dormant tie", company: "same company",
@@ -44,7 +45,7 @@ export function PathItem({ path, people, knows, rank, selected, onSelect }: {
               </span>
             ))}
           </button>
-          {d?.org && <span className="mt-1 block text-[14px] font-normal text-muted">{[d.headline, d.org].filter(Boolean).join(" · ")}</span>}
+          {d?.org && <span className="mt-1 block text-[14px] font-normal text-muted"><Meta parts={[d.headline, d.org]} /></span>}
         </h3>
         <span className={`shrink-0 text-[15px] font-semibold ${selected ? "text-accent" : ""}`}>{pct(path.fit)} match</span>
       </div>
@@ -60,10 +61,10 @@ export function PathItem({ path, people, knows, rank, selected, onSelect }: {
         ))}
       </ul>
 
-      <p className="mt-4 text-[15px]"><span className="font-semibold text-warn">Weakest link</span> <span className="text-muted">· {path.weakest.label}</span></p>
+      <p className="mt-4 text-[15px]"><Meta parts={[<span key="w" className="font-semibold text-warn">Weakest link</span>, <span key="l" className="text-muted">{path.weakest.label}</span>]} /></p>
       {path.why && <p className="mt-1 text-[15px] text-muted">{path.why}</p>}
       {badges.length > 0 && (
-        <p className="mt-3 text-[14px] text-muted">{badges.map(b => BADGE[b]).join(" · ")}</p>
+        <p className="mt-3 text-[14px] text-muted"><Meta parts={badges.map(b => BADGE[b])} /></p>
       )}
       {selected && (
         <a href="#messages" onClick={e => e.stopPropagation()} className="btn btn-outline btn-sm mt-4 w-full lg:hidden">
