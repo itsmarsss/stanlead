@@ -71,7 +71,7 @@ function SearchIcon() {
 // logo starts over.
 export function TopBar({ goal, onHome, onGoal, children }: { goal?: string; onHome: () => void; onGoal?: (goal: string) => void; children?: ReactNode }) {
   return (
-    <header className="sticky top-0 z-30 border-b-[3px] border-ink bg-paper">
+    <header className="sticky top-0 z-30 border-b border-line bg-bg">
       <div className="page flex flex-wrap items-center gap-x-3 gap-y-3 py-3 sm:gap-x-4 md:grid md:grid-cols-[1fr_minmax(0,560px)_1fr] md:flex-nowrap md:py-4">
         <div className="flex items-center gap-3 lg:gap-5">
           <Logo onClick={onHome} compact />
@@ -100,7 +100,7 @@ function GoalPill({ goal, onGoal }: { goal: string; onGoal?: (goal: string) => v
         e.preventDefault();
         if (changed) search(); else { restore(); (document.activeElement as HTMLElement | null)?.blur(); }
       }}
-      className="goal-pill order-last flex h-12 w-full min-w-0 items-center gap-3 rounded-full border-[3px] border-ink bg-cream pl-5 pr-1.5 text-left shadow-[3px_4px_0_var(--ink)] md:order-none">
+      className="goal-pill order-last flex h-12 w-full min-w-0 items-center gap-3 rounded-full border-[1.5px] border-line bg-cream pl-5 pr-1.5 text-left shadow-card md:order-none">
       <span aria-hidden className="goal-pill-label shrink-0 text-[13px] font-medium">Goal</span>
       <input value={draft} readOnly={!onGoal} maxLength={GOAL_MAX} aria-label="Your goal" placeholder="…"
         onChange={e => setDraft(e.target.value)}
@@ -109,7 +109,7 @@ function GoalPill({ goal, onGoal }: { goal: string; onGoal?: (goal: string) => v
         className="min-w-0 flex-1 truncate bg-transparent text-[15px] font-bold outline-none" />
       <button type="button" onClick={search} disabled={!onGoal}
         aria-label={changed ? "Search for this goal" : "Search again for this goal"} title={changed ? "Search for this goal" : "Search again"}
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-ink bg-accent text-white"><SearchIcon /></button>
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent"><SearchIcon /></button>
     </form>
   );
 }

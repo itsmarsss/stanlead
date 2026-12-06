@@ -22,12 +22,14 @@ export const metadata: Metadata = {
   formatDetection: { telephone: false, email: false, address: false },
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#FFD23F", colorScheme: "light" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, // The palette's --bg in each theme (dev/brand/palette.md).
+  themeColor: [{ media: "(prefers-color-scheme: light)", color: "#F6F6FB" }, { media: "(prefers-color-scheme: dark)", color: "#0E0D1A" }],
+  colorScheme: "light dark" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" data-theme="light" suppressHydrationWarning className={`${body.variable} ${round.variable} ${shout.variable} ${serif.variable}`}>
-      {/* The saved or ?theme= choice, applied before paint (lib/client/theme.ts). */}
+    <html lang="en" suppressHydrationWarning className={`${body.variable} ${round.variable} ${shout.variable} ${serif.variable}`}>
+      {/* ?theme=, the saved choice or the system theme, applied before paint (lib/client/theme.ts). */}
       <head><script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} /></head>
       <body className="min-h-screen antialiased"><div aria-hidden className="page-ht" />{children}</body>
     </html>

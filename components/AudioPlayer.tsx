@@ -36,7 +36,7 @@ export function AudioPlayer({ src, label }: { src: string; label: string }) {
         onEnded={e => { setPlaying(false); onMeta(); setTime(e.currentTarget.duration || 0); }}
         onError={() => setFailed(true)} />
       <button type="button" onClick={toggle} aria-label={`${playing ? "Pause" : "Play"} ${label}`}
-        className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-accent text-white shadow-card transition hover:brightness-110 active:scale-95">
+        className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent shadow-card transition hover:brightness-110 active:scale-95">
         {playing
           ? <svg viewBox="0 0 20 20" className="h-5 w-5" fill="currentColor" aria-hidden><rect x="5" y="4" width="3.5" height="12" rx="1" /><rect x="11.5" y="4" width="3.5" height="12" rx="1" /></svg>
           : <svg viewBox="0 0 20 20" className="ml-0.5 h-5 w-5" fill="currentColor" aria-hidden><path d="M6 4.2v11.6a.8.8 0 0 0 1.2.7l9.3-5.8a.8.8 0 0 0 0-1.4L7.2 3.5A.8.8 0 0 0 6 4.2z" /></svg>}

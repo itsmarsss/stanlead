@@ -48,7 +48,7 @@ export function PathCardView({ initial, token }: { initial: PublicCard; token?: 
   return (
     <div className="run min-h-dvh">
     <main className="mx-auto flex min-h-dvh w-full max-w-[520px] flex-col gap-8 px-4 pb-36 pt-4 sm:px-6">
-      <header className="flex h-12 items-center justify-between border-b-[3px] border-ink pb-4 -mx-4 px-4 sm:-mx-6 sm:px-6 box-content">
+      <header className="flex h-12 items-center justify-between border-b border-line pb-4 -mx-4 px-4 sm:-mx-6 sm:px-6 box-content">
         <Logo />
         <span className="font-display text-[15px] font-extrabold">Lead</span>
       </header>
@@ -63,7 +63,7 @@ export function PathCardView({ initial, token }: { initial: PublicCard; token?: 
 function Avatar({ person, accent }: { person: Person; accent?: boolean }) {
   const initials = person.name.split(/\s+/).map(w => w[0]).slice(0, 2).join("").toUpperCase();
   return (
-    <span aria-hidden className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[15px] font-semibold ${accent ? "bg-ink text-white" : "bg-soft text-ink"}`}>
+    <span aria-hidden className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[15px] font-semibold ${accent ? "bg-ink text-bg" : "bg-soft text-ink"}`}>
       {initials}
     </span>
   );
@@ -228,7 +228,7 @@ function BridgeView({ card, token, onCard }: { card: PublicCard; token: string; 
   const top = (
     <header className="talk-top">
       <Logo />
-      <span className="rounded-full border-[3px] border-ink bg-cream px-3 py-0.5 font-display text-[15px] font-extrabold">Lead</span>
+      <span className="rounded-full border-[1.5px] border-line bg-cream px-3 py-0.5 font-display text-[15px] font-extrabold">Lead</span>
     </header>
   );
   const context = (
@@ -481,7 +481,7 @@ function TargetView({ card, onCard }: { card: PublicCard; onCard: (c: PublicCard
                 {t.point}
                 {t.url && (
                   <a href={t.url} target="_blank" rel="noopener noreferrer"
-                    className="inline-flex min-h-8 items-center gap-1 self-start rounded-full bg-ok-soft px-3 py-0.5 text-[13px] font-medium text-[#14532D] ring-1 ring-ok/15 hover:ring-ok/50">
+                    className="inline-flex min-h-8 items-center gap-1 self-start rounded-full bg-ok-soft px-3 py-0.5 text-[13px] font-medium text-ok ring-1 ring-ok/15 hover:ring-ok/50">
                     <span className="text-ok" aria-hidden>✓</span>{domainOf(t.url) ?? "source"}
                   </a>
                 )}
@@ -497,7 +497,7 @@ function TargetView({ card, onCard }: { card: PublicCard; onCard: (c: PublicCard
         <div className="mx-auto flex max-w-[520px] flex-col gap-2 sm:px-2">
           {booked === "error" && <p role="alert" className="text-center text-[14px] text-warn">Couldn&apos;t record that. Try again.</p>}
           {accepted && !bookingUrl ? (
-            <p className="rounded-ctl bg-ok-soft px-4 py-3 text-center text-[15px] font-medium text-[#14532D]">
+            <p className="rounded-ctl bg-ok-soft px-4 py-3 text-center text-[15px] font-medium text-ok">
               {aFirst} will reach out.{bFirst ? ` Reply to ${bFirst}'s message to say yes.` : ""}
             </p>
           ) : bookingUrl ? (

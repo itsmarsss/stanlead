@@ -52,7 +52,7 @@ export function DebugPanel({ state, server, onRefresh, onClose }: { state: UISta
 
   return (
     <aside aria-label="Debug overlay"
-      className="fixed right-3 top-3 z-50 max-h-[90vh] w-[min(560px,calc(100vw-1.5rem))] overflow-auto rounded-2xl bg-ink p-4 font-mono text-xs text-white/90 shadow-lift [&_.text-muted]:text-white/55 [&_.text-warn]:text-amber-300">
+      className="fixed right-3 top-3 z-50 max-h-[90vh] w-[min(560px,calc(100vw-1.5rem))] overflow-auto rounded-2xl bg-ink p-4 font-mono text-xs text-bg/90 shadow-lift [&_.text-muted]:text-bg/55 [&_.text-warn]:text-amber-300">
       <header className="mb-2 flex items-center justify-between gap-2">
         <span className="font-semibold">Debug · press d to close</span>
         <span className="flex gap-2">
