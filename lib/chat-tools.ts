@@ -22,7 +22,7 @@ import { getRun, type RunHandle } from "./registry";
 import { applyKnow, canStartDeeper, canStartPhase2, deeper, phase2, startOrReplay } from "./runner";
 import { RunRequest } from "./schemas";
 import { RELATION_LABEL } from "./client/labels";
-import type { Edge, Messages, Path, RunSnapshot } from "./types";
+import type { Edge, Messages, Page as WebPage, Path, RunSnapshot } from "./types";
 
 // ---- Limits ----
 
@@ -31,7 +31,7 @@ export const WEB_LEADS_STEPS = 4;
 export const PHASE1_WAIT_MS = 6 * 60_000;
 export const PHASE2_WAIT_MS = 3 * 60_000;
 export const MESSAGES_BUDGET_MS = 25_000;
-const TARGET_CARDS = 5, NEAR_CARDS = 5, PATH_CARDS = 3, NUDGE_CARDS = 5, CRM_CARDS = 6;
+const TARGET_CARDS = 5, NEAR_CARDS = 3, PATH_CARDS = 3, NUDGE_CARDS = 5, CRM_CARDS = 6;
 /** Targets whose mutuals StanLead checks by itself after a run (D55 auto work). */
 export const AUTO_MUTUAL_TARGETS = 2;
 
@@ -257,20 +257,26 @@ export function leadCard(k: Kept): PersonCard {
   };
 }
 
+/** Where web_leads is: a results page (re-run from the cache, so a finding keeps its result's url) or a page it opened. */
+type LeadView = { kind: "search"; query: string } | { kind: "page"; page: AgentPage };
+
 async function webLeads(ctx: ChatCtx, goal: string) {
   const history: string[] = [];
   const kept: Kept[] = [];
   let dropped = 0;
-  const step = (n: number, x: { search: string } | { observation: AgentPage }) =>
-    agentStep(ctx.ownerKey, { owner: ctx.owner, mission: "leads", task: { goal }, history: [...history], step: n, ...x } as Parameters<typeof agentStep>[1], { signal: ctx.signal });
-  progress(ctx, `Searching "${goal}"`);
-  let view: AgentPage | undefined;
-  const trail: AgentPage[] = [];
-  let r = await step(0, { search: goal });
+  const step = (n: number, v: LeadView) =>
+    agentStep(ctx.ownerKey, { owner: ctx.owner, mission: "leads", task: { goal }, history: [...history], step: n,
+      ...(v.kind === "search" ? { search: v.query } : { observation: v.page }) } as Parameters<typeof agentStep>[1], { signal: ctx.signal });
+  let view: LeadView = { kind: "search", query: goal };
+  let shown: AgentPage | undefined;     // the page the model last saw (a results page or an opened page)
+  const trail: LeadView[] = [];
+  let r: Awaited<ReturnType<typeof agentStep>> = await step(0, view);
   history.push(`Searched '${goal}'`);
   for (let n = 1; r && n <= WEB_LEADS_STEPS; n++) {
-    if (r.page) view = r.page;
+    shown = view.kind === "page" ? view.page : r.page ?? shown;
     for (const k of r.kept) {
+      // A finding's source is a real page: a result's own url, never StanLead's results page.
+      if (k.url.startsWith("https://stanlead.local/")) continue;
       if (!kept.some(x => x.personKey === k.personKey)) { kept.push(k); card(ctx, leadCard(k)); }
       history.push(`Recorded lead: ${k.name}${k.org ? ` (${k.org})` : ""}`);
     }
@@ -278,24 +284,25 @@ async function webLeads(ctx: ChatCtx, goal: string) {
     const a = r.action;
     if (a.say) progress(ctx, a.say);
     if (a.action === "done" || n === WEB_LEADS_STEPS || ctx.signal.aborted) break;
-    if (a.action === "search") { history.push(`Searched '${a.query}'`); r = await step(n, { search: a.query }); continue; }
-    if (a.action === "record") { if (!view) break; r = await step(n, { observation: view }); continue; }
-    if (a.action === "back") { const prev = trail.pop(); if (!prev) break; view = prev; r = await step(n, { observation: prev }); continue; }
-    if (a.action !== "open_link" || !view) break;
-    const link = view.links.find(l => l.i === a.index);
+    if (a.action === "search") { trail.push(view); view = { kind: "search", query: a.query }; history.push(`Searched '${a.query}'`); r = await step(n, view); continue; }
+    if (a.action === "record") { r = await step(n, view); continue; }
+    if (a.action === "back") { const prev = trail.pop(); if (!prev) break; view = prev; r = await step(n, view); continue; }
+    if (a.action !== "open_link" || !shown) break;
+    const link: AgentPage["links"][number] | undefined = shown.links.find(l => l.i === a.index);
     if (!link) break;
     progress(ctx, `Reading ${host(link.href)}`);
     const blocked = await publicUrlBlockReason(link.href);
-    const pg = blocked ? null : await fetchPage(link.href, undefined, {}).catch(() => null);
+    const pg: WebPage | null = blocked ? null : await fetchPage(link.href, undefined, {}).catch(() => null);
     if (!pg || pg.text.length < 200) {
       history.push(`Couldn't open ${link.href}; try another result.`);
-      r = await step(n, { observation: view });
+      r = await step(n, view);
       continue;
     }
     history.push(`Opened ${pg.url}`);
     trail.push(view);
-    view = { url: pg.url, title: pg.title, text: pg.text.slice(0, 8_000), links: pg.links.slice(0, 60).map((href, i) => ({ i, text: host(href) + new URL(href).pathname.slice(0, 80), href })) };
-    r = await step(n, { observation: view });
+    const linkText = (href: string) => { try { return host(href) + new URL(href).pathname.slice(0, 80); } catch { return href.slice(0, 100); } };
+    view = { kind: "page", page: { url: pg.url, title: pg.title, text: pg.text.slice(0, 8_000), links: pg.links.slice(0, 60).map((href: string, i: number) => ({ i, text: linkText(href), href })) } };
+    r = await step(n, view);
   }
   return {
     goal, leads: kept.map(k => ({ name: k.name, role: k.title, org: k.org, source: host(k.url), status: k.status === "already_known" ? "already in your network" : "saved as someone you may want to meet" })),
