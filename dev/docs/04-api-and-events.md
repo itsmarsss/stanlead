@@ -171,7 +171,7 @@ type RejectedEdge = {
 // Shared places (D39, additive). The quote passed verifyQuote on url and names the place;
 // the person is named within 600 characters of it. Matching is code only (lib/places.ts).
 type PlaceType = "event" | "org" | "school" | "show" | "campaign";
-type Place = { name: string; type: PlaceType; quote: string; url: string };
+type Place = { name: string; type: PlaceType; quote: string; url: string; fromProfile?: true };   // fromProfile: A's own words (a school, Step 1 → 5b), url ""
 type SharedPlace = { personId: string; place: { name: string; type: PlaceType }; aQuote: string; theirQuote: string; urls: string[] };   // urls: [A's page, their page]
 type Places = { found: Record<string, Place[]>; shared: SharedPlace[] };   // RunSnapshot.places?
 
@@ -207,7 +207,7 @@ type CardCreator = {
 };
 ```
 
-**`creator.proof`** is only what the run verified, never model text (rule 3): first each edge on the card's path whose id is in `snap.edges` with the same `evidenceUrl` (so memory, import and screenshot edges, which have no url or aren't in `snap.edges`, drop out), labelled `"{from} and {to}: {relation label} ({domain})"`; then each `snap.places.shared` entry with D, labelled `"{A} and {D}: both at|on|in {place}"` with A's page (`urls[0]`) as the url. Duplicates are dropped; only `http(s)` urls.
+**`creator.proof`** is only what the run verified, never model text (rule 3): first each edge on the card's path whose id is in `snap.edges` with the same `evidenceUrl` (so memory, import and screenshot edges, which have no url or aren't in `snap.edges`, drop out), labelled `"{from} and {to}: {relation label} ({domain})"`; then, on a company path, the org evidence that puts B at D's org (`path.orgEvidence`, checked by the org-evidence rule before the path was built; an `import` row gives nothing), labelled `"{B's first name} works at {org} ({owner}'s post|profile)"` when the LinkedIn url's slug spells the full name of someone in the run, else `"… ({domain})"`, e.g. "Nikolai works at Shopify (Paul Neuhart's post)"; then each `snap.places.shared` entry with D, labelled `"{A} and {D}: both at|on|in {place}"` with A's page (`urls[0]`) as the url, or their page when A's side is A's own words (url ""); then A's own places from public pages (`places.found.a` with an `http(s)` url, not `fromProfile`), one per place, labelled `"{A}: {quote} ({domain})"` (the quote when ≤ 80 characters, else "at {place}"), e.g. "Kenny Ro: BorderHacks 2021 Winner Best Unfinished Hack (devpost.com)". Duplicates are dropped; only `http(s)` urls.
 
 The run snapshot type (`RunSnapshot`) is in [03-architecture.md § Run snapshot](03-architecture.md#run-snapshot).
 

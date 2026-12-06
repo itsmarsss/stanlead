@@ -5,6 +5,13 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 **Template**
 
 ```
+## Sun Dec 6, 4:20 AM — Mars + Claude: judge panel on the Kenny run (school places, card proof, isCreator)
+**Did:** three fixes from the judges' read of run r_dbbaeb5f713f and card zcbf-LQGr0, no live calls. A school now matches any checked place of a target's whose quote names it, through a small alias table (Waterloo, UofT, McGill, UBC, Western; D39 follow-up 2), and step 1 keeps A's school from A's own words as a labelled place. The card's proof on a company path now carries the org evidence ("Nikolai works at Shopify (Paul Neuhart's post)") and A's own Devpost places (BorderHacks 2021 win); it was empty. `isCreator` is code's call: a store or content-platform handle plus audience words (D45 follow-up).
+**Numbers:** on the real card inputs proof goes 0 → 3 items. 1054 tests, eval offline 0 blocking failures.
+**Broke / learned:** Lorinda's "Waterloo" is the Working Centre in Waterloo, a city reference, and the run's orbit model never proposed that sentence as a place, so this run still shares nothing until the orbit prompt proposes it. The 3-targets "reads 10+ pages" test is timing-flaky on main too.
+
+---
+
 ## Sun Dec 6, 3:30 AM — Mars + Claude: first real recognition test (#2)
 **Did:** a real teammate (Waterloo CS/BBA) ran his own goal, "Get a 20-minute chat with a product manager at Shopify about breaking into PM", with only his GitHub link. Run r_dbbaeb5f713f: 3 Shopify PM targets in 25 s (Cole Ashworth 0.85, Lorinda Chaney 0.75, Paul Neuhart 0.60), 10 people around them, 58 pages read, 7 links verified, 1 rejected.
 **Result:** he recognised people in the orbit. First real evidence that recognition works; issue #2 was never run before tonight.
