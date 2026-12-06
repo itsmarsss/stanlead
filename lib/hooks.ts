@@ -8,7 +8,7 @@ import { hooksPrompt } from "./prompts/hooks";
 import type { RunHandle } from "./registry";
 import { canonicalUrl, search, type SearchResult } from "./search";
 import { soft } from "./steps/shared";
-import type { Hook, Page, Person } from "./types";
+import type { Hook, Page, Person, RunSnapshot } from "./types";
 import { pageNamesOrg, verifyQuote } from "./verify";
 import { hooksObjective } from "./objectives";
 
@@ -99,4 +99,22 @@ export function hooksFor(h: RunHandle, dId: string, signal?: AbortSignal, o: Gat
     .finally(() => runs!.delete(dId));
   runs.set(dId, p);
   return p;
+}
+
+/**
+ * Places A shares with this person (D39), as hooks the talking points can cite: "You and Maya
+ * Lee both took part in Creator Week 2025". The link is their page, whose quote was checked.
+ * Derived from snap.places on every read, so snap.hooks (the gathered hooks) is never changed.
+ */
+export function placeHooks(snap: Pick<RunSnapshot, "places" | "people">, pid: string): Hook[] {
+  const name = snap.people[pid]?.name;
+  if (!name) return [];
+  return (snap.places?.shared ?? [])
+    .filter(s => s.personId === pid)
+    .map(s => ({ hook: `You and ${name} both took part in ${s.place.name} (${s.place.type})`, url: s.urls.at(-1)!, date: "unknown" as const }));
+}
+
+/** What the talking points read for a target: the gathered hooks, then the places A shares with them. */
+export function hooksWithPlaces(snap: Pick<RunSnapshot, "hooks" | "places" | "people">, dId: string): Hook[] {
+  return [...(snap.hooks[dId] ?? []), ...placeHooks(snap, dId)];
 }
