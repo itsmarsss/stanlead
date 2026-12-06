@@ -826,7 +826,7 @@ For every edge, name both people in its "between" and use its "verb" ...
 End with the weakest link in one clause, from "weakest", in plain words.
 Plain words only: never write "org evidence", "edge", "route", "direct", "path", "ring", "orbit".
 Return JSON {"why":[{"pathId","text"}]}
-PATHS: {pathId, kind, nodes with name/role/org, edges with between + relation + verb + quote, orgEvidence, sharedContext, weakest}[]
+PATHS: {pathId, kind, nodes with name/role/org, edges with between + relation + verb + quote, orgEvidence, sharedContext, weakest, weakOrg?}[]
 ```
 
    If the call fails or times out, or a text is over 45 words or uses internal vocabulary (`jargonIn` in `lib/messages.lint.ts`), use a template: `"{B} {relation phrase A–B} and {relation phrase B–D} {D}."`.
@@ -835,7 +835,7 @@ PATHS: {pathId, kind, nodes with name/role/org, edges with between + relation + 
 **Weakest-link label:**
 - A → B: `"You → {B}: you know them well"` / `"…a bit"`
 - B → D: `"{B} → {D}: {relation phrase} ({domain})"`
-- Company: `"{B} works at {org}"`
+- Company: `"{B} works at {org}"`; at a university or very large org (D46): `"{B} and {D} are both at {org}, a large organisation"`
 
 ---
 
@@ -884,7 +884,23 @@ Pure functions. The worked example below is the unit test.
 | A → B (tapped) | final closeness 3 → 1.0, 2 → 0.7, 1 → 0.45 |
 | A → D (known path, tapped) | same as A → B |
 | B → D (public evidence) | 1 − ∏(1 − confidenceᵢ) over every edge between the pair, capped at 0.95 |
-| B → D (company) | fixed at 0.35 |
+| B → D (company) | depends on the org (D46), see below |
+
+**Company-link weights (D46).** A shared org is good evidence at a normal company and weak evidence at a university, hospital, government or very large company, so `companyLink(B, D, people, dSourceUrl)` decides it in code (the model never ranks):
+
+| Shared org | B → D strength | `weakOrg` |
+|---|---|---|
+| Normal company (Glow Recipe, Tiller Digital) | **0.35** (`COMPANY_LINK`) | no |
+| Very large org, but B's org evidence is the very page D was found on (a lab's `/team` page) | **0.35**: same team | no |
+| Very large org (`BIG_ORG_LINK`) | **0.12** | yes |
+| Very large org, and the two headlines name different departments, faculties or labs (`OTHER_UNIT_LINK`) | **0.06** | yes |
+| A verified B–D edge exists | the edge's strength; the org link is only a floor (`max`, never added) | no |
+
+- **Very large** (`isBigOrg`): the org's words include university, college, school, institute, hospital, health, government, ministry, "city of", bank, group, holdings, metropolitan or area; or the run has seen more than 12 people (`BIG_ORG_PEOPLE`, not counting A) whose `normOrg` matches. A suffix like "Inc" says nothing about size, so a big company is caught by the count.
+- **Units** (`unitsIn`): "Department / Faculty / School / Division / Centre / Institute / Program of|for X" and "X Lab" (not "Lab Manager"), folded ("Röst Lab" = "rost lab"). Different = both headlines name at least one unit and they share none. One side naming none stays 0.12.
+- **Team page:** pages are compared by host + path (no `www.`, query or trailing slash); linkedin.com never counts, since everyone has a page there. The org ring from Morris's `/team` page makes Marinella → Morris a team link, not a university link.
+- **No double counting:** a pair with a verified edge only makes a direct path (`findPaths`), whose B → D strength is `max(publicStrength(edges), companyLink)` when they also share an org. So a direct path never rates below the company path it replaces, and sharing an org adds nothing to a strong edge.
+- **Labels and why:** a `weakOrg` company path's weakest link reads `"{B} and {D} are both at {org}, a large organisation"` (not "works at"), the template why says they are "both at {org}, though maybe not on the same team", and the why prompt's input carries `weakOrg: true` (additive) so the text never implies they work together.
 
 ### Path score
 
@@ -909,7 +925,7 @@ export function recency(date: string | "unknown", now = new Date()): number {
 }
 export const edgeConfidence = (rel: Relation, date: string | "unknown") => RELATION_WEIGHT[rel] * recency(date);
 export const publicStrength = (edges: Edge[]) => Math.min(.95, 1 - edges.reduce((acc, e) => acc * (1 - e.confidence), 1));
-export const COMPANY_LINK = .35;
+export const COMPANY_LINK = .35, BIG_ORG_LINK = .12, OTHER_UNIT_LINK = .06;   // companyLink(), D46
 export const closenessStrength = (c: 1 | 2 | 3) => ({ 3: 1, 2: .7, 1: .45 } as const)[c];
 export const finalCloseness = (k: Know, n?: ParsedNote) => Math.max(1, Math.min(3, k.closeness + (n?.closenessAdjust ?? 0))) as 1 | 2 | 3;
 
@@ -945,6 +961,8 @@ export function pickTop(paths: Path[], n = 5): Path[] {
 | A → Jordan → Maya | 0.94 | 1.0 (know well), 0.91 (panel 0.80 + older campaign 0.56) | 0.91 | **0.86** |
 | A → Sam → Dev | 0.88 | 0.7 (know a bit), 0.80 (podcast guest) | 0.70 | **0.62** |
 | A → Priya → Maya (company) | 0.94 | 1.0, 0.35 (works at Glow Recipe) | 0.35 | **0.33** |
+| A → Marinella → Röst (company, d2) | 0.8 | 1.0, 0.12 (both at University of Toronto) | 0.12 | **0.10** |
+| A → Marinella → Morris (same team page, d2) | 0.6 | 1.0, 0.35 (Morris's `/team` page) | 0.35 | **0.21** |
 
 Check: Jordan → Maya = 1 − (1 − 0.80)(1 − 0.56) = 0.912. The older campaign is `sponsored` 0.70 × recency 0.8 = 0.56.
 
