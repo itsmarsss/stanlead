@@ -83,7 +83,7 @@ const def: SlideDef = {
   steps: 2,
   dark: true,
   notes: [
-    `[s0] Across four real runs, one per goal, the AI read ${live.pagesRead} real pages and proposed ${live.rejected + live.verified} links. Each square is one of them. The gate rejected ${live.rejected}. ${live.verified} were verified.`,
+    `[s0] Across four real runs, every square is a link the AI proposed. The gate rejected ${live.rejected} and verified ${live.verified}. (If asked: ${live.pagesRead} pages read, ${live.rejected + live.verified} links proposed.)`,
     `[s1] Only those ${live.verified} verified links get drawn. A rejected link is never drawn as a connection: she sees the count and the list with reasons, so she can trust every line that is drawn. And names we saw on a page but couldn't check are listed last as unverified, never drawn or counted; tapping one runs the check first.`,
     "[→ next] Enough slides. A real run.",
   ].join("\n\n"),
