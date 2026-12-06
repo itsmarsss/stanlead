@@ -213,7 +213,7 @@ export async function search(q: string, n = 5, signal?: AbortSignal): Promise<Se
 - **Exa `objective`** (build-with-exa guidance): every pipeline search passes the goal it serves (which pages should rank first, which to exclude, what to pull), built in `lib/objectives.ts`. It's part of Exa's cache key. `numResults` (the page caps) and `includeDomains` (only for explicit `site:` queries) are deliberate; no `category`, no date or freshness filters.
 - **`site:` operators:** queries may contain `site:linkedin.com/in`. Brave understands `site:` natively. For Exa and Tavily, strip the token from the query, pass the domain as `includeDomains` / `include_domains`, and filter results to URLs that contain the path part (`/in/`).
 - **Cache key:** `search:{provider}:{q}:{n}`, with the query lowercased and whitespace collapsed.
-- **Fallback:** on 429, 402 or 5xx from the primary (after 2 retries with 0.5 s then 1.5 s backoff), switch to `SEARCH_FALLBACK` for the rest of the process (a sticky flag), and log it as a `debug` event.
+- **Fallback:** on 429, 402 or 5xx from the primary (after 2 retries with 0.5 s then 1.5 s backoff), answer from `SEARCH_FALLBACK`. Two such failures in a row open a circuit breaker: the fallback answers for 60 s, then one probe (no retries) tries the primary and closes or re-opens it. A primary cache hit always answers first. State changes are `debug` events (07 § Hosting, Search breaker).
 - **Blocked domains** (`BLOCK_DOMAINS`): pinterest.*, quora.com, and search engines' own pages are dropped. People-data brokers (RocketReach, ZoomInfo, Spokeo …; `DATA_BROKERS` in `lib/search.ts`) are always dropped, including from cached results (D31).
 - **Snippet-only domains** (`SNIPPET_ONLY_DOMAINS`, default `linkedin.com`): kept, marked `snippetOnly: true`, and **never fetched** (D17).
 - **URL canonicalisation:** strip `utm_*`, `ref`, `fbclid` and the `#fragment`; force https; remove a trailing slash. The canonical URL is the key for de-duplication and for the page cache.
@@ -261,13 +261,15 @@ export async function fetchPage(url: string, fallbackSnippet?: string, signal?: 
 
 1. **Cache:** `page:{canonicalUrl}`. A hit returns immediately.
 2. **Snippet-only domains** (linkedin.com): never fetched. Return `{ text: fallbackSnippet, via: "snippet" }`, or `null` if there's no snippet.
-3. If the domain is in `JINA_DOMAINS` (x.com, twitter.com, instagram.com, tiktok.com, youtube.com), skip to step 6.
-4. **Direct fetch:** browser-like `User-Agent`, `Accept: text/html`, follow redirects, **8 s timeout**. Read the body with a **2 MB cap**. Reject anything that isn't `text/html` or `text/plain`; PDFs are skipped.
-5. **Parse:** `jsdom` + `@mozilla/readability`. If Readability returns `null` or under 300 characters, use `document.body.textContent`. **Before Readability runs,** collect `links` (`a[href]`, made absolute) and the **date**, in this order: the search API's published date → `<meta property="article:published_time">` → JSON-LD `datePublished` → `<time datetime>` → `"unknown"`.
-6. **Jina fallback:** `GET https://r.jina.ai/{url}` returns markdown (links stay inline as `[text](url)`, which is enough for the pivot). Used when step 4 fails or gives under 300 characters.
-7. **Last resort:** if `fallbackSnippet` has at least 200 characters, use it with `via: "snippet"`.
-8. **Clean:** collapse whitespace; remove boilerplate (lines under 25 characters that repeat 3 or more times); cap at **12,000 characters**. For longer pages, keep the first 8,000 plus a 4,000-character window around the first mention of a focal name (pass `focal?: string[]` in options).
-9. **Cache** the page. Cache failures as `{ failed: true }` for **1 hour only**.
+3. **Blocked hosts** (`isBlocked`: `BLOCK_DOMAINS`, data brokers per D31, search-engine pages): never requested; return `null` (not cached, it's a rule, not a failure).
+4. If the domain is in `JINA_DOMAINS` (x.com, twitter.com, instagram.com, tiktok.com, youtube.com), skip the direct fetch: Jina starts at once.
+5. **Direct fetch:** browser-like `User-Agent`, `Accept: text/html`, follow redirects by hand, **5 s to the final headers, 8 s in all**. Read the body with a **2 MB cap**. Reject anything that isn't `text/html` or `text/plain`; PDFs are skipped.
+6. **Parse:** `jsdom` + `@mozilla/readability`. If Readability returns `null` or under 300 characters, use `document.body.textContent`. **Before Readability runs,** collect `links` (`a[href]`, made absolute) and the **date**, in this order: the search API's published date → `<meta property="article:published_time">` → JSON-LD `datePublished` → `<time datetime>` → `"unknown"`.
+7. **Jina, hedged (D37):** `GET https://r.jina.ai/{url}` returns markdown (links stay inline as `[text](url)`, which is enough for the pivot). It starts **3 s** after the direct fetch, or at once if the direct fetch fails or gives under 300 characters. The **first body of 300+ characters wins** (direct and Jina are equal; whichever lands first) and the other request is aborted.
+8. **Per-page deadline: 10 s.** If neither has a good body by then, both are aborted and the read goes to step 9. The read also resolves `null` at once when `signal` aborts, even if a request ignores its signal, so a slow host never holds a page slot or the step.
+9. **Last resort:** if `fallbackSnippet` has at least 200 characters, use it with `via: "snippet"`.
+10. **Clean:** collapse whitespace; remove boilerplate (lines under 25 characters that repeat 3 or more times); cap at **12,000 characters**. For longer pages, keep the first 8,000 plus a 4,000-character window around the first mention of a focal name (pass `focal?: string[]` in options).
+11. **Cache** the page. Cache failures (including a deadline with no snippet) as `{ failed: true }` for **1 hour only**, and a snippet stand-in for 1 hour too, so the real page is retried. A read cut short by `signal` (step timeout, Find my path) is not cached at all.
 
 ---
 
@@ -377,13 +379,20 @@ Return JSON:
   "aliases": ["other names they go by on these pages: channel names, short names"],
   "orgs": ["organisations they belong or belonged to"],
   "isCreator": true|false,
-  "styleSamples": ["up to 5 passages THEY wrote, copied verbatim, each <= 400 chars"]
+  "styleSamples": ["up to 5 passages THEY wrote, copied verbatim, each <= 400 chars"],
+  "schools": ["schools or universities they attend or attended"],
+  "locations": ["cities or regions they are based in, e.g. Toronto"],
+  "platforms": ["platforms they publish on, e.g. YouTube, TikTok, Instagram, podcast, newsletter"],
+  "topics": ["up to 5 short topics of their work or niche, e.g. oily skin, skincare reviews"]
 }
 Use only what the pages and the user's words say. Leave unknown fields empty.
 ```
 
+The four world fields (D39) are optional in the schema, so an older reply still parses. They feed lead affinity (Step 4 → Lead affinity).
+
 6. Run `verifyQuote` on each style sample against its page; drop the ones that fail. Only A's real writing is used as a style example.
-7. Write `snap.normalized = { aboutA, goal, aliases, handles, orgs, isCreator, styleSamples, bookingUrl }`. Seed the people index with A (name, aliases, handles).
+7. Write `snap.normalized = { aboutA, goal, aliases, handles, orgs, isCreator, styleSamples, bookingUrl, schools?, locations?, platforms?, topics? }`. Seed the people index with A (name, aliases, handles).
+   - **World fields (D39, optional, additive):** `schools`, `locations` and `topics` (at most 5) from the model; `platforms` is the model's list merged with the platforms read in code from the hosts of A's own links (`platformsFromUrls`: youtube.com / youtu.be → YouTube, tiktok.com, instagram.com, twitch.tv, substack.com, x.com / twitter.com → X, github.com, medium.com). Each field is written only when non-empty.
 
 - **Events:** `step.progress` "Reading {domain}" per page.
 - **If links can't be fetched:** continue with the name, the one-line about, and the goal. `aboutA` = the about line.
@@ -411,7 +420,9 @@ Return JSON:
               those orgs: team pages, "head of X at Y", interviews, press releases,
               whatever pages this field uses to name people. Include 2 of the form
               site:linkedin.com/in "<role>" "<org>"],
-  "mustHave": [hard filters, e.g. "based in Canada"],
+  "mustHave": [0-3 short hard constraints the goal or the user states or clearly
+               implies: location, field, kind of person or org. e.g. "based in
+               Canada", "works on indie games", "hosts a podcast". [] if none],
   "ties": [2 short search phrases, words joined with OR, for the public pages in
            this field that show who worked with whom. e.g. for hiring an agency:
            "case study" OR client; for research: coauthor OR lab; for creators:
@@ -441,7 +452,7 @@ Rules:
 1. **Queries:** `spec.queries` plus, for each named target, `"{name}"` and `"{name}" "{org}"` (or `"{name}" interview OR podcast` when there's no org).
 2. Run them all in parallel, **top 5 results each**. De-duplicate by canonical URL.
 3. **LinkedIn results:** `parseLinkedInTitle(title)` → a mention `{ name, role: headline, org, url, quote: title }`, verified against title + snippet. No fetch, no LLM call.
-4. **Other results:** fetch up to **12 pages** (6 at a time) and run one fast-model call per page (`prompts/people.ts`). Extraction stops after 10 s, or as soon as 12 people with a name and an org (or named by the goal) are in; pages still in flight are abandoned:
+4. **Other results:** fetch up to **12 pages** (6 at a time) and run one fast-model call per page (`prompts/people.ts`). Pages are applied **in search order, not arrival order** (D41): page *i*'s people go in once pages 0..*i*−1 are in. Extraction stops after 10 s, or as soon as that in-order prefix holds 12 people with a name and an org (or named by the goal); pages still in flight, and pages that answered past the prefix, are abandoned. On the 10 s timeout every page that answered still counts, applied in search order:
 
 ```
 From this page, list real people who could match this target:
@@ -455,9 +466,9 @@ PAGE ({url}):
 
 5. Check each quote with `verifyQuote` and that the name is near it; drop failures.
 6. **Named targets:** if a named target has no verified mention yet, take the best search result whose title or snippet contains their name. The quote is the sentence that contains it.
-7. **Filters in code:** drop A, people at A's own orgs, and anyone with a one-word name. A person the goal doesn't name and who has no org is recorded in `snap.rejected` (reason `target_no_org`, from `"targets"`) and never sent to the fit call (D30).
+7. **Filters in code:** drop A, people at A's own orgs, and anyone with a one-word name. A target's org is a bare name (`targetOrg`: `cleanOrg`'s bracket rule from step 2, the first entry of a `;` list, at most 60 characters, else no org), so "University of Toronto (Donnelly Centre…; Department of Molecular Genetics)" becomes "University of Toronto" and the person id stays short. `parseLinkedInTitle` never returns an org over 60 characters; the text stays in the headline. When one person is mentioned twice, the candidate keeps the mention named by the goal, then one with a role, then the better-ranked search result, never the first to arrive. A person the goal doesn't name and who has no org is recorded in `snap.rejected` (reason `target_no_org`, from `"targets"`) and never sent to the fit call (D30).
 8. Add every mention to the people index (merges spellings).
-9. **Fit:** one strong-model call scores all distinct people at once (at most 25, preferring ones with a role), so scores are relative (`prompts/fit.ts`):
+9. **Fit:** strong-model calls score the distinct people not scored yet (at most 25, preferring named people and ones with a role, then search order). They're split into **3 stable chunks by a hash of the person id** (`fitChunks`), each sorted by id, so the same candidates always send the same prompts (a warm cache answers them all) and adding one person changes one prompt only (D41). The prompt gets the spec's must-haves (at most 3) and each source's date when known (`prompts/fit.ts`):
 
 ```
 User: {aboutA}. Goal: {goal.intent}.
@@ -467,16 +478,30 @@ likelihood they respond to someone like the user.
 Score the person's OWN role: can they themselves say yes to, hire for, buy or
 deliver what the goal asks? Someone only mentioned next to such a person (a guest,
 customer, fan, interviewee or employee of theirs) scores at most 0.3.
-Return JSON {"scores":[{"id","fit","reason"}]}; reason <= 15 words.
-PEOPLE: {id, name, role, org, quote, named}[]
+MUST-HAVES (hard constraints): {spec.mustHave}.          (only when there are some)
+A person who violates a must-have (by their role, org, quote or what is widely known
+about their org) scores at most 0.3, and "violates" is that must-have, word for word,
+named in the reason too. Otherwise "violates" is null. If you can't tell whether
+they meet one, score at most 0.6.
+"date" is when the source was published, when known; it is {year} now. A source
+several years old may describe a past role: prefer people whose role is current, and
+someone known only from old news scores at most 0.5.
+If your reason names a mismatch (they serve much bigger clients, a different field
+or level), the score reflects it: at most 0.5.
+Return JSON {"scores":[{"id","fit","reason","violates"}]}; reason <= 15 words.
+PEOPLE: {id, name, role, org, quote, named, date?}[]
 ```
 
-10. **Pick 3:** named targets first (in the order the goal names them), then the highest fit ≥ 0.5. Emit `target.found` for each, and seed the people index with each D (name, aliases, handles, org).
+The model only scores. Code enforces the gate: a non-null `violates` caps that person's fit at 0.3 (below the 0.5 pick line) and appends "(fails: …)" to the reason if it doesn't name the constraint. Someone sent to a call that answered but left out of its reply scores 0; a chunk whose call failed falls back to role matching (`specFit`) for its people.
+
+10. **Pick 3** (`choose`, a pure function of candidates, scores and spec): named targets first (in the order the goal names them), then the highest fit ≥ 0.5, ties broken by search order then id. Emit `target.found` for each, and seed the people index with each D (name, aliases, handles, org).
 11. **If no target qualifies:** generate 4 queries from `exampleOrgs` (`"{org}" team OR about`, `site:linkedin.com/in "{role}" "{org}"`) and run steps 2–10 once more (`snap.retriedTargets = true`). The retry's extraction gets what's left of the 24 s step after a reserve for its fit call: round 1's measured fit time + 1.5 s (at least 4 s), or 8 s if round 1 had nobody to score; never less than 2 s. Round 1 often ends 18–22 s in (10 s extraction + an 8–12 s fit call), so stopping extraction early at 12 candidates is what leaves the retry room; when it doesn't, the retry gets the 2 s floor (LinkedIn titles, few pages) and its fit call may be cut off, in which case only the new people fall back to role matching. People the first fit call scored keep their scores and only new people are sent.
 
 `Target = { person, fit, fitReason, sourceUrl, sourceQuote, named }`.
 
 Targets are emitted only after scoring, so a target never appears and then disappears. Mentions stream in first as `step.progress` lines ("Found Maya Lee, Creator Partnerships at Glow Recipe").
+
+**Determinism (D41).** Given the same cached search results, pages and model replies, step 3 picks the same targets with the same scores, whatever order the replies arrive in: search lists keep query order, pages are applied in search order, candidates are ordered by (named, has a role, search rank, id) before the cap and the fit call, fit chunks are a hash of the id, and the pick is `choose`. There is no `Math.random`; the only clock in a prompt is the year. What still differs is a **cold run that hits the 10 s extraction timeout**: pages that didn't answer in time aren't cached (aborted reads never are), so the next run may read them and find more people. Two warm runs are identical (`lib/steps/3-targets.test.ts` shuffles arrival order with random latencies and checks targets, scores and fit prompts match).
 
 ---
 
@@ -507,7 +532,7 @@ A URL is fetched once. If two focal people need the same page, it's extracted on
 - **37 s (timeout − 3 s):** the drain: no new work starts; work already running continues.
 - **40 s:** the step signal aborts whatever is still running and the step ends `partial`.
 
-A run that uses the whole 40 s without being `partial` was waiting on a straggler, not on an empty queue: typically a page read on the slow path (8 s direct timeout, then up to 10 s on Jina, then the snippet) or a model call near its 20 s timeout, with no events while it waits. `lib/steps/4-orbit.idle.test.ts` pins all three endings on a fake clock.
+A run that uses the whole 40 s without being `partial` was waiting on a straggler, not on an empty queue: typically a page read on the slow path (before D37 up to 18 s: 8 s direct timeout, then up to 10 s on Jina, then the snippet; now at most 10 s per page) or a model call near its 20 s timeout, with no events while it waits. `lib/steps/4-orbit.idle.test.ts` pins all three endings on a fake clock.
 
 ### First-wave queries per D (top 4 results each)
 
@@ -542,7 +567,9 @@ Return JSON:
   "relation": "cofounded|worked_with|same_team|hosted|guest_of|coauthored|
                sponsored|collaborated|invested_in|mentored|other",
   "quote": "the exact sentence from the page that proves it, copied verbatim"
-}]}
+}],
+"places":[{ "name": "Creator Week 2025", "type": "event|org|school|show|campaign",
+  "quote": "the exact sentence from the page naming this place and {focal.name}, copied verbatim" }]}
 
 - "linked": the page states a direct relationship between this person and
   {focal.name}: worked together, co-founded, hired or was hired by, client or
@@ -552,7 +579,10 @@ Return JSON:
   {orgRingRule}
 - Full names only. A first name plus a handle is fine for creators.
 - Never infer a relationship from two names appearing on the same page.
-- Return {"people": []} if nothing qualifies.
+- "places": named events (with the year when the page gives one), organisations, schools,
+  shows or podcasts, and campaigns the page says {focal.name} took part in. The quote must
+  name both the place and {focal.name}. Never a generic word alone ("a panel", "the podcast").
+- Return {"people": [], "places": []} if nothing qualifies.
 PAGE ({url}, published {date or "unknown"}):
 {text}
 ```
@@ -564,10 +594,11 @@ PAGE ({url}, published {date or "unknown"}):
 - **`ring: "linked"`:** `acceptEdge(quote, {D.name, D.aliases}, {p.name, [p.handle]}, page.text)`.
   - On success: `pid = index.add(mention)`. Build the `Edge { from: D.id, to: pid, relation, evidenceUrl, evidenceQuote, pageDate, confidence: edgeConfidence(relation, date), foundVia }`. Push it to `snap.edges`, add `{ personId: pid, ring: "linked" }` to `snap.near[D.id]`, and emit `person.near { dId, ring: "linked", person, edge }`.
   - If `pid` was already in D's org ring, upgrade it to linked and emit `person.near` again. The UI moves the chip inward.
+  - **Once per (person, D) (D43):** `person.near` goes out once per (person, D), and once more when an org-ring person turns linked. A further verified edge for someone already shown goes out as the lighter `edge.added { dId, personId, edge }` (the reducer adds the edge, so the chip's label and receipts update); a repeat with nothing new is dropped. `RunHandle.emit` applies this gate for every emitter and follows `people.merged`.
 - **`ring: "org"`:** require `verifyQuote(quote, text)`, the person's name within 600 characters of the quote, **and** an org-name token (from `normOrg(D.org)`) within 600 characters. On success, set `person.orgEvidence ??= { url, quote }`, set `person.org ??= D.org`, add `{ personId: pid, ring: "org" }`, and emit `person.near { dId, ring: "org", person, orgEvidence }`.
 - **The person is A:** that's an A–D link. Store the edge and emit `person.suggested { personId: D.id, dId: D.id, edgeId }` ("We think you know Maya directly").
 - **The person is in A's linked set** (see A-side below): emit `person.suggested { personId: pid, dId, edgeId: aLinked[pid] }`.
-- **Rejected:** push to `snap.rejected` and bump `stats.edgesRejected`. Accepted edges bump `stats.edgesVerified`; new orbit people bump `stats.people`.
+- **Rejected:** push to `snap.rejected` and call `bumpStats`. Accepted edges and new orbit people call `bumpStats` too; the counts themselves come from the snapshot (Stats and research.done).
 - **Merges:** if `index.add` merged two existing people, call `applyMerge(snap, into, from)` and emit `people.merged`.
 
 ### Lead-following round
@@ -590,7 +621,33 @@ Return JSON {"queries":[{"q":"...","lead":"<= 10 words: what this follows up"}]}
 Return {"queries":[]} if there's nothing specific to follow.
 ```
 
-- Emit `step.progress` "Following lead: {lead}" for each query, then run it at priority 60 with the same extraction.
+- Each query must pass the D30 lead check (`leadOnTarget`), then **code orders them** (lead affinity, below). Emit `step.progress` "Following lead: {lead}" for each query in that order, with the reason appended when affinity > 0 ("Following lead: Creator Week 2025 panel — mentions Toronto, like you"), then run it at priority **60 − target index + affinity** with the same extraction.
+
+### Lead affinity (D39)
+
+The model only proposes the follow-up searches; deterministic code (`lib/affinity.ts`) decides which runs first, leaning toward A's world. Same leads and snapshot → same order, same feed line.
+
+| Signal | Weight | How it's matched |
+|---|---|---|
+| Names someone in A's footprint | +4 | an `aLinked` person's name or handle, as a whole phrase in `q + lead` |
+| Names one of A's orgs | +3 | `pageNamesOrg` (every `normOrg` token) against A's orgs (`aOrgs`: profile orgs, A's org, headline orgs) |
+| Names A's school or city | +2 | `normalized.schools` / `normalized.locations`, whole phrase |
+| On a platform A is active on | +1.5 | `normalized.platforms`: the platform word (YouTube, TikTok, podcast/episode, newsletter/substack, …) in the lead or its domain |
+| Topic overlap with A's niche | 0 to +2 | 2 × keyword Jaccard between the lead's words and `normalized.topics` words |
+| Pages already read from the same domain | −1 each | the lead's domain is its `site:` operator, else the read page whose title shares the most words (≥ 2) with it; counted over every page read so far |
+
+- Each signal counts once. The weights are one const table (`AFFINITY`); they are starting guesses, to be tuned on the spike's goals.
+- `priority = base + affinity`; ties keep the model's order. The feed line names the strongest positive reason; a lead with affinity ≤ 0 shows the plain line.
+
+### Shared places (D39)
+
+A shared event, org, school, show or campaign is common ground even with no shared person ("you both spoke at Creator Week 2025"). The orbit prompt (targets and the A side) also returns `places: [{ name, type, quote }]`.
+
+- **Checked in code** (`lib/places.ts` `placeOnPage`): the type is one of the five words, the name isn't one generic word, the quote passes `verifyQuote` (unchanged) and names the place itself. A place that fails is dropped and reported as a `debug` event (`kind: "page"`, tag `place:dropped`); nothing else about it is stored.
+- **Whose place:** the focal person's, and on a target's page also each person linked to the target from that page, if they are named within 600 characters of the quote (`findName`, as `acceptEdge`). On the A side only A. Pages that fail the D30 / `pageAboutA` checks give no places.
+- **Matching** (code only, never the model): orgs and schools by `normOrg`; events, shows and campaigns as lowercase words (camel case split) keeping the year. Same family only (an org never matches an event); if both name a year it must be the same; then the same words ignoring spaces ("CreatorWeek 2025" = "Creator Week 2025") or token Jaccard ≥ 0.8. "Creator Week 2023" never matches "Creator Week 2025".
+- **Stored** in `snap.places = { found: { [personId]: Place[] }, shared: SharedPlace[] }` (additive). Each new match emits `place.shared { personId, place: { name, type }, aQuote, theirQuote, urls: [A's page, their page] }` once per (person, place), for the cue chip "You and Maya: Creator Week 2025". Merges remap both.
+- **Talking points:** `hooksWithPlaces` (`lib/hooks.ts`) appends the places A shares with D to D's hooks when the messages input is built ("You and Maya Lee both took part in Creator Week 2025 (event)", url = their page), so a talking point may cite it. `snap.hooks` itself is unchanged.
 
 ### A-side suggestions ("We think you know them")
 
@@ -602,9 +659,22 @@ Low-cost research on A's own public footprint. **It only suggests.** A path exis
 - **Matching:** whenever a person is both in `aLinked` and in any `snap.near[dId]`, whichever came first, emit `person.suggested` once per (person, D).
 - A–B edges found this way are also shown as receipts on the A → B link of a path.
 
+### Network memory ("you told Bridge you know them", D40)
+
+Bridge remembers who each user taps, so a later run (any goal) starts from what they already told it. This is A's own data (D29): labelled as theirs, never public evidence, never a path by itself (rule 2), never invented (rule 3). `lib/memory.ts`; the hooks in `lib/runner.ts` are `withMemory` (in `createRun` / `createReplay`) and one `rememberTap` line in `applyKnow`.
+
+- **Owner:** `snap.ownerKey` (additive). Text Bridge: the sender handle, `sms:+15551234567` (or `sms:` + a lowercased iMessage email). Web: the first link as `web:` + lowercased host (no `www.`) + path (no query, no trailing slash), else `name:` + `normName` when it has 2+ tokens; otherwise no memory. The web key is a claim, not a login: anyone who enters the same first link or full name reads that owner's remembered names (never the notes).
+- **Write:** every tap through `applyKnow` (the web, the Text Bridge numbers, the know-name booster) upserts `known_people` with the name, org, closeness, the voice note and `source` (`tap`, or `text` for an `sms:` owner). An untap or "I don't know them" forgets that person. A replay run (`sourceRunId`) never refreshes a row already remembered; it can only add someone new. At most 500 people per owner, the least recently seen dropped first.
+- **Read:** `watchMemory` recalls the owner's people once and, for every `target.found` / `person.near` during phase 1, matches them (`matchKnown`: the exact `normName` of a name or alias, 2+ tokens, and the org must match when both sides have one, so a namesake at another org never matches). A match emits `person.suggested` (on a microtask, after the event that introduced the person) with an A–person edge `evidenceVia: "memory"`, `evidenceUrl: ""`, quote "You told Bridge you know Jordan Park (Sun Dec 6), know well". The edge id starts `mem_`; it is **not** added to `snap.edges`, so it can't become a path receipt, reach a Path Card or a prompt, and it never counts in `edgesVerified`. The chip glows; the user still taps (a fresh tap overrides the remembered closeness).
+- **Replays:** a replay drops the source run's memory suggestions (events and `snap.suggested`) and recalls its own owner's, so one sender's memory never shows in another's replay.
+- **Off and delete:** `MEMORY=0` turns reads and writes off (the eval sets it: its taps are scripted). `forget(ownerKey)` deletes an owner's rows (or one person's); it works with memory off.
+
 ### Stats and research.done
 
-- `ctx.bumpStats` keeps `{ pagesRead, edgesVerified, edgesRejected, people, ms }` and emits `stats` at most every 500 ms. These drive the honesty counter.
+- `ctx.bumpStats` keeps `{ pagesRead, edgesVerified, edgesRejected, people, ms }` and emits `stats` at most every 500 ms. These drive the honesty counter, so they must be exact (D43). `pagesRead` and `ms` are counters; the other three are **recomputed from the snapshot** on every bump and before `research.done` (`exactCounts` in `lib/graph.ts`), so a duplicate edge or a merge can never inflate them:
+  - **`edgesVerified`** = distinct (unordered pair of person ids, relation, evidence url) over `snap.edges` whose `evidenceVia` is `page` or `snippet`, after merges. Two quotes for one link on one page are one link; the same pair on another page, or with another relation, is another. Imported and screenshot edges are A's own data, not quote-checked, so they don't count. A-side edges do.
+  - **`edgesRejected`** = distinct (focal id, `normName` of the candidate, url) in `snap.rejected`: one candidate rejected twice on one page is one rejection.
+  - **`people`** = distinct person ids in any `snap.near[dId]` (either ring), excluding A and every target.
 - **End:** when the queue is empty and nothing is in flight (often well inside the budget), or at the drain 3 s before the 40 s timeout: stop scheduling, let in-flight work finish, abort it at 40 s (Step 4 → When the step ends). The runner then emits `research.done`.
 
 ---
@@ -624,7 +694,9 @@ export class PeopleIndex {
   finalPass(): { into: string; from: string[] }[];   // initials merges, run in step 6
 }
 export function indexFor(h: RunHandle): PeopleIndex;   // one index per run (WeakMap), rebuilt from the snapshot after a restart
-export function applyMerge(snap: RunSnapshot, into: string, from: string[]): void;   // remaps edges, near, aLinked, suggested, knows, targets, focusD
+export function applyMerge(snap: RunSnapshot, into: string, from: string[]): void;   // remaps edges, near, aLinked, suggested, knows, notes, hooks, places, targets, focusD
+export function samePerson(p: Person, q: Person): boolean;   // rule 2b (D43)
+export function sameOrg(a?: string, b?: string): boolean;   // "Tiller" = "Tiller Digital" = "TillerDigital"
 ```
 
 **A's person id is always `"a"`** (stored in `snap.people.a` with A's name, aliases and handles), and each D is in `snap.targets`, so `indexFor` can rebuild every seed from the snapshot.
@@ -636,11 +708,12 @@ export function applyMerge(snap: RunSnapshot, into: string, from: string[]): voi
 **`add(mention)` rules, in order:**
 1. **Handle** equals a known person's handle → that person.
 2. **`normName` and `normOrg`** both known and equal → that person.
+2b. **Same person, other spelling of the org (D43):** `samePerson` — the same `normName` with at least two words, plus one tie: the orgs match by `sameOrg` (equal after `normOrg`, equal ignoring spaces, or one's words start the other's: "Tiller" ⊂ "Tiller Digital", but not "Digital" vs "Tiller Digital" or "Meta" vs "Metabase"), a shared url or handle, or one's headline naming the other's org as a phrase ("Partner, Tiller Digital"). A seed wins when several fit. **A namesake at an unrelated org with none of these ties never matches.**
 3. **`normName` equal**, the org unknown on at least one side, and exactly one existing person with that name → that person.
-4. **Seeds** (A and each D): any alias or handle match → the seed, unless the seed has a known org and the mention has a different known org.
+4. **Seeds** (A and each D): any alias or handle match → the seed, unless the seed has a known org and the mention has a known org that isn't `sameOrg`.
 5. Otherwise a **new person**: `id = slug(name) + "@" + slug(org || "x")`, with `-2`, `-3` on collisions.
 
-When a mention adds a handle that links two existing people, merge them. The one with more evidence is kept, and the caller emits `people.merged`.
+When a mention adds a handle that links two existing people, merge them. After every mention that resolves to an existing person, what it added (an org, a headline, a url) is checked against every other person with the same full name: each that passes `samePerson` is merged in too (two seeds never merge). The one with more evidence (or the seed) is kept, `add` returns `merged: { into, from }` with every id that went away, and the caller (`addMention`) runs `applyMerge` (edges, near, aLinked, suggested, knows, notes, hooks, places, targets, focusD) and emits `people.merged`. Live run, Dec 5: "Brandon Nickerson" at Tiller and at Tiller Digital stayed two people because both orgs were known and different; rule 2b fixes that.
 
 **`finalPass()`** (step 6): "Maya L." merges into "Maya Lee" when the first name matches, the initial matches the last name, the org matches, and there's exactly one such person.
 
@@ -851,10 +924,13 @@ A hook is a recent, specific thing D said or did: `{ hook, url, date }`. Hooks m
 ```
 From these pages, list up to 3 recent, specific things {D.name} ({D.headline}) said or did.
 [when D has an org] They work at {org} now. If something happened at an earlier job, name that company in the hook ("at Acme, before {org}").
+If the page gives a date for an event (a talk, workshop, launch), keep that date in the hook with its year, as written ("ran a workshop on November 25, 2026") ...
 Return JSON {"hooks":[{"hook":"<= 20 words","quote":"verbatim sentence","url","date"}]}
 Only things the pages state. Return {"hooks":[]} if none.
 PAGES: ...
 ```
+
+- **Date labels:** `parseDates(text)` reads explicit dates only (`Month D, YYYY`, `D Month YYYY`, `YYYY-MM-DD`, abbreviated months and ordinals allowed; impossible dates and dates without a year are ignored). `dateLabel(text, today)` labels a hook `past` (every date in it is before today), `upcoming` (one is today or later) or `undated`. The earn-a-link prompt shows the label after each hook and source; `hook.date` stays the page's date, not the event's. Live run, Dec 5: a plan said to attend a seminar held on 2026-10-09.
 
 ### Writing prompt (`prompts/messages.ts`, strong, temperature 0.4)
 
@@ -925,20 +1001,27 @@ export function unknownProperNouns(m: Messages, inputs: string): string[] {
 
 1. Use `snap.focusD` (the target tab the user was on when they pressed Find my path), else D1.
 2. Get its hooks (prefetched or gathered now).
-3. One strong-model call (`prompts/fallback.ts`):
+3. One strong-model call (`prompts/fallback.ts`). Today's date (`input.today`, default the current date) is in the prompt and every hook carries its date label (§ Hooks):
 
 ```
 {A.name} wants to reach {D.name} ({D.headline}) for this goal: {goal.intent}.
 There is no warm path yet.
 [when D has an org] {D.name} works at {org} now. Keep every step about {D.name} and {org}: a hook from an earlier job may be the topic of a comment, but never suggest promoting, reviewing or tagging another company's product.
-What {D.name} has done recently (with sources): {hooks}
-Write 3 specific public steps {A.name} can take this week to become known to
-{D.name} before asking for anything: a thoughtful comment on a specific post, a
-reply to a specific thread, attending a specific event, making something that
-builds on their work. Each step must use one of the hooks above.
-Return JSON {"steps":[{"action":"<= 20 words","where":"e.g. her Creator Week recap on YouTube","url":"hook url","why":"<= 15 words"}]}
+What {D.name} has done (with sources):
+- {hook} ({url}, posted {date}) [PAST: happened 2026-11-25] | [UPCOMING: 2027-01-20] | [undated]
+Today is {YYYY-MM-DD}.
+Write 3 steps {A.name} can take this week so {D.name} knows who they are before they ask for anything.
+Write like a well-connected friend who knows this space giving advice over coffee, not a growth-hack list.
+Each step: starts with a verb and names one specific thing from a source (with its date if known);
+is something a peer in {A.name}'s field would do; is doable this week; has a "why" of one short clause;
+action and why together under 30 words.
+Dates: [PAST] only in the past tense, never attend/join/register; attend only [UPCOMING]; assume [undated] may be over.
+Never write "engage with their content", "add value", "get on their radar", "as a fan".
+Each step must use one of the hooks above.
+Return JSON {"steps":[{"action":"<= 20 words","where":"e.g. her Nov 25 session post on LinkedIn","url":"hook url","why":"<= 8 words"}]}
 Use only the facts given.
 ```
 
 4. Drop any step whose `url` isn't one of the hook URLs. Emit `fallback.ready { fallback: { dId, steps } }`.
 5. If there are no hooks, the same prompt's "no hooks known" branch plans from the target's checked sources instead (its source quote, its org evidence and its verified edges with people other than A, at most 5), and a step must cite one of those urls. Only a target with neither hooks nor sources gets `steps: []`; the UI then shows "Try another target" and the target tabs.
+6. The eval checks every stored step (`checkFallbackQuality`, blocking): its url is a known hook or source, action + why is at most 40 words, no banned phrase (`BANNED_PHRASES` in `prompts/fallback.ts`), and it never says attend/join/register for an event whose parsed date is before the run's date.

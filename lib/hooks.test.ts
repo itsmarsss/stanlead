@@ -1,6 +1,6 @@
 // Hooks (#16): quote-checked, at most 3, pages capped, one gather per target.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { checkHooks, hookQueries, hooksFor } from "./hooks";
+import { checkHooks, hookQueries, hooksFor, hooksWithPlaces } from "./hooks";
 import { fakeNet, htmlPage, resetNet, stubKeys } from "./testing/fakeNet";
 import { makeTestCtx } from "./testing/ctx";
 import type { Page } from "./types";
@@ -53,5 +53,44 @@ describe("hooks", () => {
     ctx.snap.people["m"] = { id: "m", name: "Maya Lee", aliases: [], handles: [], urls: [] };
     expect(await hooksFor(ctx.run, "m")).toEqual([]);
     expect(ctx.snap.hooks.m).toBeUndefined();
+  });
+
+  it("adds the places A shares with the target after the gathered hooks, without changing snap.hooks (D39)", () => {
+    const snap = {
+      hooks: { m: [{ hook: "Launched a creator fund", url: "https://g.example/fund", date: "2026-01-20" }] },
+      people: { m: { id: "m", name: "Maya Lee", aliases: [], handles: [], urls: [] } },
+      places: { found: {}, shared: [
+        { personId: "m", place: { name: "Creator Week 2025", type: "event" as const }, aQuote: "a", theirQuote: "t", urls: ["https://k.example/a", "https://cw.example/p"] },
+        { personId: "j", place: { name: "Creator Week 2025", type: "event" as const }, aQuote: "a", theirQuote: "t", urls: ["https://k.example/a", "https://cw.example/p"] },
+      ] },
+    };
+    expect(hooksWithPlaces(snap, "m")).toEqual([
+      { hook: "Launched a creator fund", url: "https://g.example/fund", date: "2026-01-20" },
+      { hook: "You and Maya Lee both took part in Creator Week 2025 (event)", url: "https://cw.example/p", date: "unknown" },
+    ]);
+    expect(snap.hooks.m).toHaveLength(1);
+    expect(hooksWithPlaces({ hooks: {}, people: {} }, "m")).toEqual([]);
+  });
+});
+
+import { dateLabel, parseDates } from "./hooks";
+
+describe("event dates in hook text", () => {
+  it("parses Month D, YYYY · D Month YYYY · YYYY-MM-DD, abbreviated or not", () => {
+    expect(parseDates("hosting a free live workshop on November 25, 2026")).toEqual(["2026-11-25"]);
+    expect(parseDates("Nov. 3rd 2026 and Sept 9, 2025")).toEqual(["2025-09-09", "2026-11-03"]);
+    expect(parseDates("the rising stars seminar, 9 October 2026")).toEqual(["2026-10-09"]);
+    expect(parseDates("seminar held on 2026-10-09 (posted 2026-10-01)")).toEqual(["2026-10-01", "2026-10-09"]);
+  });
+  it("ignores impossible and partial dates", () => {
+    expect(parseDates("February 30, 2026, 2026-13-01, in March 2026, on Nov 25")).toEqual([]);
+    expect(parseDates("Mayday 5, 2026")).toEqual([]);
+  });
+  it("labels past, upcoming (today counts) and undated", () => {
+    expect(dateLabel("workshop on November 25, 2026", "2026-12-06")).toEqual({ label: "past", date: "2026-11-25" });
+    expect(dateLabel("panel on 2027-01-15", "2026-12-06")).toEqual({ label: "upcoming", date: "2027-01-15" });
+    expect(dateLabel("talk on December 6, 2026", "2026-12-06T09:00:00Z")).toEqual({ label: "upcoming", date: "2026-12-06" });
+    expect(dateLabel("ran it Oct 9, 2026; next one Feb 2, 2027", "2026-12-06")).toEqual({ label: "upcoming", date: "2027-02-02" });
+    expect(dateLabel("launched a creator fund", "2026-12-06")).toEqual({ label: "undated" });
   });
 });

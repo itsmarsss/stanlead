@@ -6,6 +6,7 @@
 // falls back to the generic style and a debug event says why.
 import { hooksFor } from "../hooks";
 import { hasVoice, msgKey, styleCardFor, writeMessages } from "../messages";
+import { isFatal } from "../llm";
 import type { Path } from "../types";
 import type { Step, StepCtx } from "./types";
 import { timeoutSignal, anySignal } from "../http";
@@ -25,7 +26,15 @@ export const messages: Step = {
       ctx.run.emit({ type: "debug", kind: "messages", detail: {
         tag: "voice", cache: false, note: "No writing samples from your links: Your voice uses the generic style" } });
     }
-    await Promise.all(paths.map(p => onePath(ctx, p)));
+    // Every path settles before the step ends, so no messages.ready lands after run.completed;
+    // one path's failure is reported for that path only, and a fatal error still ends the run.
+    const done = await Promise.allSettled(paths.map(p => onePath(ctx, p)));
+    const failed = done.flatMap(r => (r.status === "rejected" ? [r.reason as unknown] : []));
+    const fatal = failed.find(isFatal);
+    if (fatal) throw fatal;
+    for (const err of failed) {
+      ctx.run.emit({ type: "error", step: "messages", message: `Couldn't write one path's messages: ${err instanceof Error ? err.message : String(err)}`, recoverable: true });
+    }
   },
 };
 

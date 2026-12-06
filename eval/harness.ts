@@ -14,11 +14,11 @@ import { fakeNet, type FakeWorld } from "../lib/testing/fakeFetch";
 import type { Page, Profile, RunSnapshot, RunStats } from "../lib/types";
 import { DEMO_TAPS, GOAL, PROFILE, world as fakeWorld } from "./fixtures/research/world";
 import {
-  auditReplies, blockingFailures, checkTargetView, demoPathInTop3, median, outputChecks, recognised, timings,
-  type Caught, type CheckResult, type ModelCall, type PageText, type Timings,
+  auditReplies, blockingFailures, checkExpected, checkTargetView, demoPathInTop3, median, outputChecks, recognised, timings,
+  type Caught, type CheckResult, type Expect, type ModelCall, type PageText, type Timings,
 } from "./checks";
 
-export type EvalGoal = { id: string; profile: Profile; goal: string; knows: string[]; expect?: { pathIncludes?: string[] } };
+export type EvalGoal = { id: string; profile: Profile; goal: string; knows: string[]; expect?: Expect };
 
 export type GoalReport = {
   id: string; goal: string; runId?: string; status: string; error?: string;
@@ -41,10 +41,14 @@ export type Report = {
   };
 };
 
+// D39 in the fake world: Kay and Jordan (ring 1 around Maya) both spoke at Creator Week 2025,
+// and the lead naming Toronto (Kay's city) runs before the two the model listed first.
+const PLACE_EXPECT = { sharedPlace: { person: "Jordan Park", place: "Creator Week 2025" }, firstLead: "Creator Week 2025 panel — mentions Toronto, like you" };
+
 /** The offline goals: the fake world knowing the people its demo taps, and knowing nobody (the earn-a-link plan). */
 export const OFFLINE_GOALS: EvalGoal[] = [
-  { id: "fake-1", profile: PROFILE, goal: GOAL, knows: Object.keys(DEMO_TAPS), expect: { pathIncludes: ["Jordan Park", "Maya Lee"] } },
-  { id: "fake-2", profile: PROFILE, goal: GOAL, knows: [] },
+  { id: "fake-1", profile: PROFILE, goal: GOAL, knows: Object.keys(DEMO_TAPS), expect: { pathIncludes: ["Jordan Park", "Maya Lee"], ...PLACE_EXPECT } },
+  { id: "fake-2", profile: PROFILE, goal: GOAL, knows: [], expect: PLACE_EXPECT },
 ];
 
 export const cachedPageText: PageText = url => {
@@ -130,7 +134,7 @@ export async function evalGoal(g: EvalGoal, calls: ModelCall[], o: { timeoutMs: 
   const from = calls.length;
   const { snap, events, tapped, error } = await runGoal(g, o.timeoutMs);
   const corrupted = o.corrupt ? corruptOnePage(snap) : undefined;
-  const checks = snap.status === "completed" ? [...outputChecks(snap, cachedPageText), targetViews(snap)] : [];
+  const checks = snap.status === "completed" ? [...outputChecks(snap, cachedPageText), targetViews(snap), ...checkExpected(snap, events, g.expect)] : [];
   const report: GoalReport = {
     id: g.id, goal: g.goal, runId: snap.id, status: snap.status, ...(error ? { error } : {}),
     knows: g.knows, tapped, recognised: recognised(snap, g.knows),

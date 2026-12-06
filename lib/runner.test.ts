@@ -2,10 +2,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { events as storedEvents, loadSnapshot } from "./db";
 import type { RunEvent } from "./events";
 import { getRun, registry } from "./registry";
-import { applyKnow, canStartPhase2, createRun, isActive, makeCtx, phase2, runKey, sweepRegistry } from "./runner";
+import { applyKnow, canStartPhase2, createRun, isActive, makeCtx, phase2, runKey, STEP_GRACE_MS, sweepRegistry } from "./runner";
 import { PHASE1, PHASE2 } from "./steps";
 import type { Step } from "./steps/types";
 import { RunEventSchema } from "./schemas";
+import { setFetchForTests } from "./http";
+import { llm } from "./llm";
+import { resetNet, stubKeys } from "./testing/fakeNet";
+import type { Path } from "./types";
+import { z } from "zod";
 
 const PROFILE = { name: "Kay Brooks", about: "beauty creator", links: [] };
 const quick = (id: Step["id"], run: Step["run"] = async ctx => ctx.progress(`did ${id}`)): Step => ({ id, label: id, timeoutMs: 5_000, run });
@@ -86,6 +91,103 @@ describe("phases", () => {
   });
 });
 
+describe("phase 2 fatal model error after ranking (#79)", () => {
+  afterEach(() => resetNet());
+  const path = { id: "p1", kind: "known", nodes: ["a", "a"], edges: [], fit: 1, linkStrengths: [], score: 1,
+    weakest: { index: 0, label: "x" }, flags: [], why: "you know them" } satisfies Path;
+  const rank = quick("rank", async ctx => {
+    ctx.snap.paths = [path];
+    ctx.run.emit({ type: "path.ranked", paths: [path], people: {} });
+  });
+  // Step 7 asks the model for a message and OpenRouter says the credits are gone.
+  const messages = quick("messages", async ctx => {
+    await llm({ tier: "strong", prompt: "write", schema: z.object({ text: z.string() }), tag: "messages", signal: ctx.signal }, ctx.run);
+  });
+  const outOfCredits = () => setFetchForTests(async () => Response.json({ error: { message: "Insufficient credits" } }, { status: 402 }));
+
+  it("keeps the ranked paths, reports one error, and still completes the run", async () => {
+    stubKeys();
+    outOfCredits();
+    const fallbackRan = vi.fn();
+    const h = createRun(PROFILE, "get a brand deal", P1);
+    await h.phase1Done;
+    await phase2(h, {}, [quick("notes"), rank, messages, quick("fallback", async () => fallbackRan())]);
+    expect(h.snap.status).toBe("completed");
+    expect(h.snap.paths).toEqual([path]);
+    expect(h.snap.partial).toMatchObject({ step: "messages" });
+    expect(h.snap.partial?.message).toMatch(/Messages unavailable.*paths are kept/);
+    const errors = h.events.filter(e => e.type === "error");
+    expect(errors).toHaveLength(1);
+    // Recoverable, because app/state.ts sends a non-recoverable error to the error screen.
+    expect(errors[0]).toMatchObject({ step: "messages", recoverable: true });
+    expect(h.events.some(e => e.type === "step.progress" && e.step === "messages" && /Messages unavailable/.test(e.message))).toBe(true);
+    expect(h.events.find(e => e.type === "step.completed" && e.step === "messages")).toMatchObject({ partial: true });
+    expect(fallbackRan).not.toHaveBeenCalled();
+    expect(h.events.at(-1)?.type).toBe("run.completed");
+    for (const e of h.events) expect(RunEventSchema.safeParse(e).success, JSON.stringify(e)).toBe(true);
+    expect(loadSnapshot(h.snap.id)).toMatchObject({ status: "completed", paths: [path], partial: { step: "messages" } });
+  });
+
+  it("before anything is ranked, a fatal error still fails the run", async () => {
+    stubKeys();
+    outOfCredits();
+    const h = createRun(PROFILE, "get a brand deal", P1);
+    await h.phase1Done;
+    await phase2(h, {}, [quick("notes"), messages, rank]);
+    expect(h.snap.status).toBe("failed");
+    expect(h.events.at(-1)).toMatchObject({ type: "error", recoverable: false });
+    expect(h.events.some(e => e.type === "run.completed")).toBe(false);
+  });
+
+  it("a re-rank that fails before ranking doesn't keep the old paths", async () => {
+    const h = createRun(PROFILE, "get a brand deal", P1);
+    await h.phase1Done;
+    await phase2(h, {}, [rank]);
+    stubKeys();
+    outOfCredits();
+    await phase2(h, {}, [messages, rank]);
+    expect(h.snap.status).toBe("failed");
+  });
+});
+
+describe("resilience", () => {
+  it("a step that ignores its signal is left behind after the grace, and the run goes on", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const deaf = quick("orbit", () => new Promise<void>(() => {}));   // never settles, never listens
+    deaf.timeoutMs = 1_000;
+    const h = createRun(PROFILE, "get a brand deal", [quick("profile"), deaf]);
+    await vi.advanceTimersByTimeAsync(1_000 + STEP_GRACE_MS + 10);
+    await h.phase1Done;
+    expect(h.events.find(e => e.type === "step.completed" && e.step === "orbit")).toMatchObject({ partial: true });
+    expect(h.events.some(e => e.type === "step.progress" && e.step === "orbit" && /Took too long/.test(e.message))).toBe(true);
+    expect(h.events.at(-1)?.type).toBe("research.done");
+  });
+
+  it("a step left behind that rejects later causes no unhandled rejection", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const late = quick("orbit", () => new Promise<void>((_r, rej) => setTimeout(() => rej(new Error("late")), 60_000)));
+    late.timeoutMs = 1_000;
+    const h = createRun(PROFILE, "get a brand deal", [late]);
+    await vi.advanceTimersByTimeAsync(70_000);
+    await h.phase1Done;
+    expect(h.snap.status).toBe("ready");
+  });
+
+  it("a subscriber that throws doesn't break the step or the other subscribers", async () => {
+    const h = createRun(PROFILE, "get a brand deal", P1);
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    h.subscribe(-1, e => { if (e.type === "step.progress" && e.step !== "profile") throw new Error("bad listener"); });
+    const seen: string[] = [];
+    h.subscribe(-1, e => seen.push(e.type));
+    await h.phase1Done;
+    await phase2(h, {}, P2);
+    expect(seen.at(-1)).toBe("run.completed");
+    expect(h.events.some(e => e.type === "error")).toBe(false);
+    expect(err).toHaveBeenCalled();
+    err.mockRestore();
+  });
+});
+
 describe("bumpStats", () => {
   it("emits at most 2 stats events per second, with the latest numbers", () => {
     vi.useFakeTimers();
@@ -99,6 +201,19 @@ describe("bumpStats", () => {
     expect(stats.length).toBeLessThanOrEqual(5);
     for (let i = 1; i < stats.length; i++) expect(stats[i].t - stats[i - 1].t).toBeGreaterThanOrEqual(500);
     expect(stats.at(-1)).toMatchObject({ stats: { pagesRead: 100 } });
+  });
+
+  it("takes the verified, rejected and people counts from the snapshot, not the bumps", () => {
+    const h = createRun(PROFILE, "get a brand deal", []);
+    const { ctx, flush } = makeCtx(h, quick("orbit"), new AbortController().signal);
+    const dup = (id: string, quote: string) => ({ id, from: "d1", to: "luka", relation: "collaborated" as const, evidenceUrl: "https://x.example",
+      evidenceQuote: quote, evidenceVia: "page" as const, pageDate: "unknown", confidence: 0.8, foundVia: [] });
+    h.snap.edges.push(dup("e1", "first quote"), dup("e2", "second quote"));
+    h.snap.near.d1 = [{ personId: "luka", ring: "linked" }];
+    ctx.bumpStats({ edgesVerified: 1, people: 1 });
+    ctx.bumpStats({ edgesVerified: 1, people: 1 });
+    flush();
+    expect(h.snap.stats).toMatchObject({ edgesVerified: 1, people: 1, edgesRejected: 0 });
   });
 });
 

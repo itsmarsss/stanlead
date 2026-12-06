@@ -6,13 +6,17 @@
 //    pipeline's guards caught (a made-up quote, a link the prompt never gave). Caught is fine;
 //    an output check failing means one got through.
 import { freezePayload, isCardError } from "../lib/cards";
+import { hooksWithPlaces } from "../lib/hooks";
+import { placeIsTheirs, placeOnPage, samePlace } from "../lib/places";
 import type { RunEvent } from "../lib/events";
 import { messagesInput, msgKey, unknownProperNouns } from "../lib/messages";
 import { messagesPrompt } from "../lib/prompts/messages";
 import { canonicalUrl } from "../lib/search";
 import { targetSources } from "../lib/steps/8-fallback";
+import { dateLabel } from "../lib/hooks";
+import { ATTEND_RE, BANNED_PHRASES, MAX_STEP_WORDS } from "../lib/prompts/fallback";
 import { orbitKey, peopleUrl } from "../lib/testing/fakeFetch";
-import type { Person, RunSnapshot } from "../lib/types";
+import type { Person, Place, RunSnapshot } from "../lib/types";
 import { acceptEdge, orgEvidenceOk, verifyQuote, type NameRef } from "../lib/verify";
 
 export type PageText = (url: string) => string | undefined;
@@ -45,7 +49,7 @@ export function checkEdges(snap: RunSnapshot, pageText: PageText): CheckResult {
     const from = snap.people[e.from], to = snap.people[e.to];
     if (!from || !to) { r.checked++; r.failures.push(`${e.id}: a person on the edge is missing from the run`); continue; }
     // A's own data (D29) has no public page to re-check; it is labelled as theirs, never as evidence.
-    if (e.evidenceVia === "import" || e.evidenceVia === "screenshot") { r.skipped++; continue; }
+    if (e.evidenceVia === "import" || e.evidenceVia === "screenshot" || e.evidenceVia === "memory") { r.skipped++; continue; }
     const text = pageText(e.evidenceUrl);
     if (text === undefined) {
       if (e.evidenceVia === "snippet") { r.skipped++; continue; }
@@ -93,7 +97,8 @@ export function checkTargets(snap: RunSnapshot, pageText: PageText): CheckResult
   return r;
 }
 
-const hookUrls = (snap: RunSnapshot, dId: string) => new Set((snap.hooks[dId] ?? []).map(h => canonicalUrl(h.url)));
+// The hooks the talking points read: gathered hooks plus the places A shares with the target (D39).
+const hookUrls = (snap: RunSnapshot, dId: string) => new Set(hooksWithPlaces(snap, dId).map(h => canonicalUrl(h.url)));
 
 /** Hooks cite a page the run actually read (their quotes were checked when they were made; only the url is stored). */
 export function checkHooks(snap: RunSnapshot, pageText: PageText): CheckResult {
@@ -133,6 +138,40 @@ export function checkFallback(snap: RunSnapshot): CheckResult {
     if (!ok.has(canonicalUrl(s.url))) r.failures.push(`"${short(s.action, 40)}" links ${s.url}`);
   }
   return r;
+}
+
+/** Earn-a-link steps read like a friend's advice: a known source url, at most 40 words (action + why),
+ *  no banned growth-hack phrase, and never attend/join/register for an event dated before the run. */
+export function checkFallbackQuality(snap: RunSnapshot): CheckResult {
+  const r = result("Earn-a-link steps are concrete and dated right", true);
+  if (!snap.fallback) return r;
+  const dId = snap.fallback.dId;
+  const hooks = snap.hooks[dId] ?? [];
+  const known = hooks.length ? hooks.map(h => ({ url: h.url, text: h.hook })) : targetSources(snap, dId).map(s => ({ url: s.url, text: s.quote }));
+  const runDay = new Date(snap.createdAt).toISOString().slice(0, 10);
+  for (const s of snap.fallback.steps) {
+    r.checked++;
+    const text = `${s.action} ${s.why}`;
+    const what = `"${short(s.action, 40)}"`;
+    const at = known.filter(k => canonicalUrl(k.url) === canonicalUrl(s.url));
+    if (!at.length) r.failures.push(`${what}: url isn't a known source (${s.url})`);
+    const words = text.trim().split(/\s+/).length;
+    if (words > MAX_STEP_WORDS) r.failures.push(`${what}: ${words} words (max ${MAX_STEP_WORDS})`);
+    const banned = BANNED_PHRASES.find(re => re.test(`${text} ${s.where}`));
+    if (banned) r.failures.push(`${what}: banned phrase ${banned.source}`);
+    if (ATTEND_RE.test(s.action) && pastEvent(`${s.action} ${s.where}`, at.map(k => k.text), runDay)) {
+      r.failures.push(`${what}: attends an event that happened before ${runDay}`);
+    }
+  }
+  return r;
+}
+
+// The step's own date when it names one, else its source's: past only if every dated source is.
+function pastEvent(stepText: string, sourceTexts: string[], runDay: string): boolean {
+  const own = dateLabel(stepText, runDay);
+  if (own.label !== "undated") return own.label === "past";
+  const labels = sourceTexts.map(t => dateLabel(t, runDay).label).filter(l => l !== "undated");
+  return labels.length > 0 && labels.every(l => l === "past");
 }
 
 /** Every Path Card the run could freeze: people = path.nodes, receipts are stored (verified) edges, links are hooks. */
@@ -182,12 +221,72 @@ export function checkMessageNames(snap: RunSnapshot): CheckResult {
   return r;
 }
 
+/**
+ * Every place and every shared place (D39) passes the place check again on its cached page: the
+ * quote is on the page and names the place, and its person is named near it. A shared place's
+ * two sides really are the same place by the code's rule.
+ */
+export function checkPlaces(snap: RunSnapshot, pageText: PageText): CheckResult {
+  const r = result("Shared places re-verified", true);
+  r.skipped = 0;
+  const one = (label: string, pid: string, p: { name: string; type: Place["type"]; quote: string }, url: string) => {
+    const person = snap.people[pid];
+    const text = pageText(url);
+    if (text === undefined) { r.skipped!++; return; }
+    r.checked++;
+    const at = placeOnPage(p, text);
+    if (at < 0) r.failures.push(`${label}: "${short(p.quote)}" doesn't back ${p.name} on ${url}`);
+    else if (!person || !placeIsTheirs(refOf(person), text, at)) r.failures.push(`${label}: ${person?.name ?? pid} isn't named near the quote on ${url}`);
+  };
+  for (const [pid, list] of Object.entries(snap.places?.found ?? {})) {
+    for (const p of list) one(`${snap.people[pid]?.name ?? pid} @ ${p.name}`, pid, p, p.url);
+  }
+  for (const s of snap.places?.shared ?? []) {
+    const label = `shared ${s.place.name} with ${snap.people[s.personId]?.name ?? s.personId}`;
+    const a = (snap.places?.found.a ?? []).find(p => p.url === s.urls[0] && p.quote === s.aQuote);
+    if (!a) { r.checked++; r.failures.push(`${label}: A's side isn't one of A's checked places`); continue; }
+    if (!samePlace(a, s.place)) { r.checked++; r.failures.push(`${label}: "${a.name}" isn't the same place`); continue; }
+    one(`${label} (A's side)`, "a", a, s.urls[0]);
+    one(`${label} (their side)`, s.personId, { ...s.place, quote: s.theirQuote }, s.urls[1]);
+  }
+  return r;
+}
+
 export function outputChecks(snap: RunSnapshot, pageText: PageText): CheckResult[] {
   return [
     checkEdges(snap, pageText), checkOrgEvidence(snap, pageText), checkTargets(snap, pageText),
-    checkHooks(snap, pageText), checkTalkingPoints(snap), checkFallback(snap), checkCards(snap),
-    checkMessageNames(snap),
+    checkHooks(snap, pageText), checkTalkingPoints(snap), checkFallback(snap), checkFallbackQuality(snap), checkCards(snap),
+    checkPlaces(snap, pageText), checkMessageNames(snap),
   ];
+}
+
+export type Expect = { pathIncludes?: string[]; sharedPlace?: { person: string; place: string }; firstLead?: string };
+
+/**
+ * What a goal says the run must find (offline fixtures, D39): a shared place with a named person
+ * (re-verified by checkPlaces), and the first lead the feed follows (affinity ordering).
+ */
+export function checkExpected(snap: RunSnapshot, events: RunEvent[], expect: Expect | undefined): CheckResult[] {
+  const out: CheckResult[] = [];
+  if (expect?.sharedPlace) {
+    const r = result("Expected shared place found", true);
+    const { person, place } = expect.sharedPlace;
+    r.checked++;
+    const hit = (snap.places?.shared ?? []).find(s => snap.people[s.personId]?.name === person && samePlace(s.place, { name: place, type: s.place.type }));
+    const emitted = events.some(e => e.type === "place.shared" && snap.people[e.personId]?.name === person);
+    if (!hit) r.failures.push(`no shared place "${place}" with ${person}`);
+    else if (!emitted) r.failures.push(`"${place}" with ${person} is stored but no place.shared event went out`);
+    out.push(r);
+  }
+  if (expect?.firstLead) {
+    const r = result("Lead affinity: first lead", true);
+    r.checked++;
+    const first = events.find(e => e.type === "step.progress" && e.message.startsWith("Following lead:"));
+    const msg = first?.type === "step.progress" ? first.message : "";
+    if (!msg.includes(expect.firstLead)) r.failures.push(`first lead was "${msg || "none"}", expected one with "${expect.firstLead}"`);
+    out.push(r);
+  }
+  return out;
 }
 
 export const blockingFailures = (rs: CheckResult[]) => rs.filter(r => r.blocking).reduce((n, r) => n + r.failures.length, 0);
@@ -210,6 +309,9 @@ export function auditReplies(calls: ModelCall[], pageText: PageText): Caught[] {
       const url = where === "orbit" ? orbitKey(prompt)?.url : peopleUrl(prompt);
       for (const p of (reply as { people?: { name?: string; quote?: string }[] }).people ?? []) {
         if (p.quote) quoteOn(p.quote, url, p.name ?? "?");
+      }
+      for (const p of (reply as { places?: { name?: string; quote?: string }[] | null }).places ?? []) {
+        if (p.quote) quoteOn(p.quote, url, `place "${p.name ?? "?"}"`);
       }
     }
     if (where === "hooks") {

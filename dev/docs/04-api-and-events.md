@@ -31,7 +31,8 @@ Every event carries `seq` (global across phases) and `t` (milliseconds since the
 | `GET /api/health` | — | `{ ok, db, version }` | Deploy check |
 | `GET /api/mock-run?phase=1\|2` | — | SSE | Streams `eval/fixtures/demo-phase{1,2}.jsonl` with their timings. Frontend dev without keys |
 | `POST /api/sms/sim` | `{ from, text }` (from 1–64, text 1–1,000 characters) | `{ ok: true }` | Text Bridge (#58): a text to Bridge from the `/dev/phone` fake phone. The conversation engine (`lib/messaging/conversation.ts`, one state machine per `from`, stored in `conversations`) replies only to `from`, never to B or D. ALLOW_MOCK=1 and `MESSAGING=sim` only, else 404 |
-| `GET /api/sms/sim/stream?from=` | — | SSE | The fake phone's thread for one handle: `data: { dir: "in" \| "out", text, at }` per text, the thread so far and then live. ALLOW_MOCK=1 and `MESSAGING=sim` only. Real iMessage (BlueBubbles) is #59 |
+| `GET /api/sms/sim/stream?from=` | — | SSE | The fake phone's thread for one handle: `data: { dir: "in" \| "out", text, at }` per text, the thread so far and then live. ALLOW_MOCK=1 and `MESSAGING=sim` only. Real iMessage is the next row |
+| `POST /api/sms/inbound?secret=` | A BlueBubbles `new-message` webhook payload | `{ ok: true, handled, reason? }` (403 on a bad secret) | Real iMessage (#59). `secret` must equal `SMS_WEBHOOK_SECRET` (constant-time compare). Maps `data.handle.address` (or the sender in `data.chats[0].guid`), `data.text`, `data.guid`; ignores `isFromMe`, other event types, group chats and empty texts; dedupes on `guid` (`inbound_messages` table), so a webhook delivered twice gets one reply. Answers at once and hands `(from, text)` to the same conversation engine as `/api/sms/sim`; replies go out through `lib/messaging/bluebubbles.ts` (split at 600 characters, ~1 text per second per chat). The first payload it can't map is logged as a key/type shape at `LOG_LEVEL=debug`. `MESSAGING=bluebubbles` only, else 404 |
 
 Pages: `/` (the app: input → orbit → results), `/c/[id]` (Path Card: bridge view with a valid `?k=`, target view without), `/dev/phone` (Text Bridge fake phone, ALLOW_MOCK=1 only).
 
@@ -76,7 +77,7 @@ type Edge = {
   id: string; from: string; to: string;          // Person ids
   relation: Relation;
   evidenceUrl: string; evidenceQuote: string;    // the quote passed verifyQuote on that page
-  evidenceVia: "page" | "snippet" | "import" | "screenshot";   // snippet = search result only (e.g. LinkedIn); import / screenshot = A's own data (D29)
+  evidenceVia: "page" | "snippet" | "import" | "screenshot" | "memory";   // snippet = search result only (e.g. LinkedIn); import / screenshot = A's own data (D29); memory = A's earlier tap, suggestion only (D40)
   pageDate: string | "unknown";
   confidence: number;                            // RELATION_WEIGHT × recency
   foundVia: string[];                            // query ids that surfaced the page (debug)
@@ -127,7 +128,7 @@ type Messages = {
 
 type Fallback = { dId: string; steps: { action: string; where: string; url: string; why: string }[] };
 
-type RunStats = { pagesRead: number; edgesVerified: number; edgesRejected: number; people: number; ms: number };
+type RunStats = { pagesRead: number; edgesVerified: number; edgesRejected: number; people: number; ms: number };   // the last three are exact counts from the snapshot (05 § Stats, D43)
 
 type StepId = "profile" | "spec" | "targets" | "orbit" | "notes" | "rank" | "messages" | "fallback";
 
@@ -135,6 +136,13 @@ type RejectedEdge = {
   url: string; from: string; to: string; quote: string;
   reason: "quote_not_found" | "name_missing" | "names_far_from_quote" | "self_edge" | "quote_too_short";
 };
+
+// Shared places (D39, additive). The quote passed verifyQuote on url and names the place;
+// the person is named within 600 characters of it. Matching is code only (lib/places.ts).
+type PlaceType = "event" | "org" | "school" | "show" | "campaign";
+type Place = { name: string; type: PlaceType; quote: string; url: string };
+type SharedPlace = { personId: string; place: { name: string; type: PlaceType }; aQuote: string; theirQuote: string; urls: string[] };   // urls: [A's page, their page]
+type Places = { found: Record<string, Place[]>; shared: SharedPlace[] };   // RunSnapshot.places?
 
 // Path Cards
 type Rung = "found" | "confirmed" | "vouched" | "accepted";
@@ -167,8 +175,10 @@ type RunEvent = { seq: number; t: number } & (
   | { type: "spec.ready"; spec: TargetSpec }
   | { type: "target.found"; target: Target }
   | { type: "person.near"; dId: string; ring: Ring; person: Person; edge?: Edge; orgEvidence?: { url: string; quote: string; via?: "import" } }
+  | { type: "edge.added"; dId: string; personId: string; edge: Edge }              // D43: a later edge for someone already near
   | { type: "person.suggested"; personId: string; dId: string; edgeId: string }   // "we think you know them"
   | { type: "people.merged"; into: string; from: string[] }
+  | { type: "place.shared"; personId: string; place: { name: string; type: PlaceType }; aQuote: string; theirQuote: string; urls: string[] }   // D39
   | { type: "stats"; stats: RunStats }                                             // honesty counter, ≤ 2/s
   | { type: "research.done"; stats: RunStats }                                     // ends phase 1
   | { type: "path.ranked"; paths: Path[]; people: Record<string, Person> }
@@ -188,10 +198,12 @@ type DebugInfo = { tag: string; cache: boolean; ms?: number; model?: string; inT
 | `step.*` | runner, every step | Step strip and feed lines |
 | `spec.ready` | step 2 | Read-only role and org chips |
 | `target.found` | step 3 | Adds a target tab; the first one becomes the orbit's centre |
-| `person.near` | step 4 | A chip appears in that target's orbit (`linked` = inner ring, `org` = outer ring). The same person again with `linked` moves inward |
+| `person.near` | step 4 | A chip appears in that target's orbit (`linked` = inner ring, `org` = outer ring). Sent once per (person, target), and once more with `linked` when an org chip moves inward (D43) |
+| `edge.added` | step 4 (D43) | Another verified edge for someone already in that target's orbit: the reducer adds it to `edges`, so the chip's label (strongest edge) and receipts update. No feed line |
 | `person.suggested` | step 4 (A side) | The chip glows: "We think you know them" (with the A-side receipt) |
 | `people.merged` | step 4 / step 6 | Collapses duplicate chips; moves taps to the kept id |
-| `stats` | step 4 | Honesty counter: pages read · links verified · rejected |
+| `place.shared` | step 4 (D39) | A and this person share a checked place: a cue chip "You and Maya: Creator Week 2025" (not built yet; the reducer ignores it). Both quotes are on their pages. `snap.places.shared` holds the same entries |
+| `stats` | step 4 | Honesty counter: pages read · links verified · rejected. Exact counts from the snapshot: distinct verified links (pair, relation, url), distinct rejected candidates, distinct orbit people (not A, not targets): [05 § Stats](05-pipeline.md#stats-and-researchdone) |
 | `research.done` | runner | Feed says "Done researching"; the Find my path button pulses if nothing's tapped yet |
 | `path.ranked` | step 6 | Switches to Results (or waits for `fallback.ready` if empty) |
 | `messages.ready` | step 7 | Fills the message panel and talking points for that path |
@@ -226,7 +238,8 @@ export function sseFrom(h: RunHandle, after: number, signal: AbortSignal, endOn:
         send(`id: ${ev.seq}\ndata: ${JSON.stringify(ev)}\n\n`);
         if (ev.type === endOn || (ev.type === "error" && !ev.recoverable)) close();
       });
-      const ping = setInterval(() => send(`: ping\n\n`), 15_000);   // keeps proxies from cutting the connection
+      send(`: open\n\n`);                                           // flushes headers through buffering proxies
+      const ping = setInterval(() => send(`: ping\n\n`), PING_MS);   // 10 s: keeps proxies from cutting a quiet stream
       function close() { clearInterval(ping); unsub(); try { ctrl.close(); } catch {} }
       signal.addEventListener("abort", close);   // browser left; the run keeps going
     },
@@ -247,7 +260,7 @@ export function sseFrom(h: RunHandle, after: number, signal: AbortSignal, endOn:
 
 ## Client: reading SSE from a POST (`lib/client/sse.ts`)
 
-The client uses `fetch` and a `ReadableStream` reader, not `EventSource` (which only supports GET).
+The client uses `fetch` and a `ReadableStream` reader, not `EventSource` (which only supports GET). Each read races a watchdog: nothing at all (no event, no ping) for `IDLE_MS` (35 s, three missed pings) throws `StreamIdleError`, and the page re-attaches from the last seq like any other dropped stream. The sketch below leaves the watchdog out.
 
 ```ts
 export async function streamEvents(

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { PROFILE, SAMPLE_FAKE, SAMPLE_REAL, URL, world } from "../../eval/fixtures/research/world";
 import { makeTestCtx } from "../testing/ctx";
 import { fakeNet, resetNet, stubKeys } from "../testing/fakeNet";
-import { profile } from "./1-profile";
+import { platformsFromUrls, profile } from "./1-profile";
 
 beforeEach(() => stubKeys());
 afterEach(() => resetNet());
@@ -67,5 +67,10 @@ describe("step 1 · profile", () => {
     const { ctx } = makeTestCtx({ profile: { name: "Kay Brooks", links }, goal: "get a skincare brand deal" }, { step: "profile" });
     await profile.run(ctx);
     expect(net.pages.filter(u => u.startsWith("https://a.example/"))).toEqual(links.slice(0, 3));
+  });
+
+  it("reads A's platforms from the hosts of A's own links, in code (D39)", () => {
+    expect(platformsFromUrls(["https://www.youtube.com/@kaybeauty", "https://youtu.be/x", "https://www.tiktok.com/@kay", "https://stan.store/kay", "nope"]))
+      .toEqual(["YouTube", "TikTok"]);
   });
 });
