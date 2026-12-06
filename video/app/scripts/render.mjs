@@ -10,7 +10,7 @@ import { APP } from "./load-timeline.mjs";
 const args = process.argv.slice(2).filter((a) => a !== "--");
 const proxy = args.includes("--proxy");
 const ids = args.filter((a) => !a.startsWith("--"));
-const NAMES = { Hero: "hero.mp4", BIP60: "bip60.mp4", BIP60Vertical: "bip60-vertical.mp4", Teaser15: "teaser15.mp4", Thumbnail: "thumbnail.png", HeroV2: "hero-v2.mp4", BIP60V2: "bip60-v2.mp4", Teaser15V2: "teaser15-v2.mp4" };
+const NAMES = { Hero: "hero.mp4", BIP60: "bip60.mp4", BIP60Vertical: "bip60-vertical.mp4", Teaser15: "teaser15.mp4", Thumbnail: "thumbnail.png", HeroV2: "hero-v2.mp4", BIP60V2: "bip60-v2.mp4", Teaser15V2: "teaser15-v2.mp4", DeckFilm: "StanLead-deck-walkthrough.mp4" };
 const OUT = path.resolve(APP, "..", "out", proxy ? "proxy" : "");
 fs.mkdirSync(OUT, { recursive: true });
 const bin = path.join(APP, "node_modules", ".bin", "remotion");
@@ -22,11 +22,11 @@ for (const id of ids.length ? ids : ["Hero"]) {
   const cmd = id === "Thumbnail"
     ? ["still", "src/index.ts", id, out, "--image-format=png"]
     : ["render", "src/index.ts", id, out, "--codec=h264", `--crf=${proxy ? 26 : 18}`, "--audio-codec=aac", "--audio-bitrate=320k", "--pixel-format=yuv420p",
-       ...(proxy ? ["--scale=0.5"] : []), ...(id.endsWith("V2") ? ["--gl=angle"] : [])];
+       ...(proxy ? ["--scale=0.5"] : []), ...(id.endsWith("V2") || id === "DeckFilm" ? ["--gl=angle"] : [])];
   console.log(`\n▶ ${id} → ${path.relative(process.cwd(), out)}`);
   const r = spawnSync(bin, cmd, { cwd: APP, stdio: "inherit" });
   if (r.status !== 0) process.exit(r.status ?? 1);
-  if (id.endsWith("V2")) {
+  if (id.endsWith("V2") || id === "DeckFilm") {
     const tmp = out.replace(/\.mp4$/, ".tmp.mp4");
     const c = spawnSync("ffmpeg", ["-v", "error", "-y", "-i", out, "-c:v", "copy",
       "-af", "acompressor=threshold=0.125:ratio=2.5:attack=12:release=220:makeup=1.6,alimiter=limit=0.95",

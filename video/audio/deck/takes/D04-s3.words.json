@@ -1,0 +1,28 @@
+{
+ "model": "elevenlabs/eleven-v4",
+ "voice": "matilda",
+ "speed": 1.0,
+ "text": "Invented claims get cut.",
+ "words": [
+  {
+   "text": "Invented",
+   "start": 0,
+   "end": 0.56
+  },
+  {
+   "text": "claims",
+   "start": 0.64,
+   "end": 1.12
+  },
+  {
+   "text": "get",
+   "start": 1.2,
+   "end": 1.36
+  },
+  {
+   "text": "cut.",
+   "start": 1.52,
+   "end": 2.32
+  }
+ ]
+}

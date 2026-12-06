@@ -1,0 +1,38 @@
+{
+ "model": "elevenlabs/eleven-v4",
+ "voice": "matilda",
+ "speed": 1.0,
+ "text": "A surname alone never counts. Rejected.",
+ "words": [
+  {
+   "text": "A",
+   "start": 0,
+   "end": 0.16
+  },
+  {
+   "text": "surname",
+   "start": 0.4,
+   "end": 0.64
+  },
+  {
+   "text": "alone",
+   "start": 0.92,
+   "end": 1.2
+  },
+  {
+   "text": "never",
+   "start": 1.44,
+   "end": 1.76
+  },
+  {
+   "text": "counts.",
+   "start": 1.84,
+   "end": 2.52
+  },
+  {
+   "text": "Rejected.",
+   "start": 2.72,
+   "end": 3.76
+  }
+ ]
+}
