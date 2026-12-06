@@ -7,9 +7,21 @@ import { MorphSVGPlugin } from "gsap/MorphSVGPlugin";
 import { MotionPathPlugin } from "gsap/MotionPathPlugin";
 import { Flip } from "gsap/Flip";
 import { CustomEase } from "gsap/CustomEase";
+import { ScrambleTextPlugin } from "gsap/ScrambleTextPlugin";
 
-gsap.registerPlugin(useGSAP, SplitText, DrawSVGPlugin, MorphSVGPlugin, MotionPathPlugin, Flip, CustomEase);
-gsap.defaults({ ease: "power3.out", duration: 0.7 });
+gsap.registerPlugin(useGSAP, SplitText, DrawSVGPlugin, MorphSVGPlugin, MotionPathPlugin, Flip, CustomEase, ScrambleTextPlugin);
+
+// The deck's only eases (see deck/DESIGN.md). Nothing bounces or overshoots.
+//   "out"    quint-out: everything entering or leaving
+//   "inout"  quart-in-out: things already on screen that move or morph (Flip, camera, layout)
+//   "drawer" iOS sheet: panels and UI surfaces sliding in
+//   "wipe"   clip-path wipes and image reveals
+// Hero reveals may also use the built-in "expo.out".
+CustomEase.create("out", "0.23,1,0.32,1");
+CustomEase.create("inout", "0.77,0,0.175,1");
+CustomEase.create("drawer", "0.32,0.72,0,1");
+CustomEase.create("wipe", "0.76,0,0.24,1");
+gsap.defaults({ ease: "out", duration: 0.9 });
 
 export { gsap, useGSAP, SplitText, Flip };
 
