@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { claimKey } from "../memory";
 import {
-  claimKeyOf, extensionState, facets, filterNetwork, groupGoals, isLead, leadGoal, NO_FILTER, ownerLabel, parseTags, unlinkedExtensionOwner,
+  claimKeyOf, extensionElsewhere, extensionState, facets, filterNetwork, groupGoals, isLead, keyOf, leadGoal, NO_FILTER, ownerLabel, parseTags,
   type CrmPerson, type GoalRun,
 } from "./people";
 
@@ -25,15 +25,23 @@ describe("owner keys", () => {
 });
 
 describe("extension", () => {
-  it("reads the marks and offers its link only when it isn't hers yet", () => {
+  it("reads the marks and flags its link only when it isn't hers", () => {
     expect(extensionState(root({}))).toEqual({ installed: false });
-    const ext = extensionState(root({ "data-stanlead-extension": "0.3.0", "data-stanlead-linkedin": "on", "data-stanlead-owner": "set", "data-stanlead-owner-link": "https://www.linkedin.com/in/kennyxwu" }));
-    expect(ext).toEqual({ installed: true, version: "0.3.0", linkedin: true, ownerSet: true, ownerLink: "https://www.linkedin.com/in/kennyxwu" });
-    expect(unlinkedExtensionOwner(ext, "web:github.com/itsmarsss", [])).toBe("https://www.linkedin.com/in/kennyxwu");
-    expect(unlinkedExtensionOwner(ext, "web:github.com/itsmarsss", ["web:linkedin.com/in/kennyxwu"])).toBeUndefined();
-    expect(unlinkedExtensionOwner(ext, "web:linkedin.com/in/kennyxwu", [])).toBeUndefined();
-    // An older extension sets no link: nothing to offer.
-    expect(unlinkedExtensionOwner(extensionState(root({ "data-stanlead-extension": "0.2.0", "data-stanlead-owner": "set" })), "web:github.com/itsmarsss", [])).toBeUndefined();
+    const ext = extensionState(root({ "data-stanlead-extension": "0.3.0", "data-stanlead-linkedin": "on", "data-stanlead-owner": "set", "data-stanlead-owner-link": "https://www.linkedin.com/in/sample-person" }));
+    expect(ext).toEqual({ installed: true, version: "0.3.0", linkedin: true, ownerSet: true, ownerLink: "https://www.linkedin.com/in/sample-person" });
+    const phone = "sms:+15550100123";
+    expect(extensionElsewhere(ext, phone, [])).toBe("https://www.linkedin.com/in/sample-person");
+    // One of her profile's links, as the server's key or as a URL: hers.
+    expect(extensionElsewhere(ext, phone, ["web:linkedin.com/in/sample-person"])).toBeUndefined();
+    expect(extensionElsewhere(ext, phone, ["https://linkedin.com/in/sample-person/"])).toBeUndefined();
+    // Signed in with her phone: hers.
+    const extPhone = extensionState(root({ "data-stanlead-extension": "0.4.0", "data-stanlead-owner": "set", "data-stanlead-owner-link": "+1 555 010 0123" }));
+    expect(extensionElsewhere(extPhone, phone, [])).toBeUndefined();
+    expect(extensionElsewhere(ext, undefined, [])).toBeUndefined();
+    // An older extension sets no link: nothing to say.
+    expect(extensionElsewhere(extensionState(root({ "data-stanlead-extension": "0.2.0", "data-stanlead-owner": "set" })), phone, [])).toBeUndefined();
+    expect(keyOf("WEB:github.com/you")).toBe("web:github.com/you");
+    expect(keyOf("https://github.com/you")).toBe("web:github.com/you");
   });
 });
 

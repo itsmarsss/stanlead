@@ -11,5 +11,10 @@
 .lg-ok { margin: 0; color: var(--ok); font-size: 14px; }
 .lg-actions { display: flex; flex-wrap: wrap; gap: 16px; margin: 0; font-size: 14px; }
 .lg-actions .sc-link:disabled { cursor: default; text-decoration: none; opacity: .7; }
-.lg-link { display: flex; flex-direction: column; gap: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
+.lg-actions .lg-fine { align-self: center; }
+.lg-row { display: flex; flex-direction: column; gap: 6px; }
+.lg-field { width: 100%; background: transparent; color: var(--ink); border: 1px solid var(--line); border-radius: 12px; font-size: 16px; }
+.lg-field:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.lg-field[aria-invalid="true"] { border-color: var(--err); }
+.lg-note { margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--accent-soft); color: var(--ink); font-size: 14px; line-height: 1.5; }
 @media (max-width: 480px) { .lg-phone { flex-direction: row; } }

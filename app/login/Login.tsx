@@ -1,17 +1,16 @@
 "use client";
-// /login (D65): her phone number, then the 6-digit code StanLead texts her. Signed in, her phone is
-// her network everywhere (the chat, People, Text StanLead); she can link the link she used before
-// so that network joins this one.
+// /login: her phone number, then the 6-digit code StanLead texts her. Her phone is her only
+// identity (her chat, her people, Text StanLead); a new account then gets one optional step to add
+// her name and links, and each link brings the network StanLead already kept under it.
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Mark, TopBar } from "@/components/Brand";
 import { MiniBackdrop } from "@/components/MiniBackdrop";
-import { fetchMe, joinPhone, safeNext, signOut, type Me } from "@/lib/client/auth";
-import { cleanOwner, OWNER_KEY } from "@/lib/client/chat";
+import { fetchMe, joinPhone, linksFromFields, maskPhone, needsLinksStep, parseMe, profileErrors, safeNext, signOut, type LinkFields, type Me } from "@/lib/client/auth";
 import "../chat/chat.css";
 import "./login.css";
 
-type Step = "phone" | "code" | "done";
+type Step = "phone" | "code" | "links" | "done";
 
 async function postJson(url: string, body: unknown): Promise<{ ok: boolean; status: number; j: Record<string, unknown> }> {
   try {
@@ -23,16 +22,13 @@ async function postJson(url: string, body: unknown): Promise<{ ok: boolean; stat
   }
 }
 const errorOf = (r: { status: number; j: Record<string, unknown> }) =>
-  typeof r.j.error === "string" ? r.j.error : r.status === 429 ? "Too many tries. Wait a minute." : `Something went wrong (HTTP ${r.status}).`;
-
-const storedLink = () => {
-  try { const o = window.localStorage.getItem(OWNER_KEY); return o && /^https?:\/\//i.test(o) ? o : ""; } catch { return ""; }
-};
+  r.j.error === "sign_in" ? "Your sign-in ran out. Sign in again."
+    : typeof r.j.error === "string" ? r.j.error : r.status === 429 ? "Too many tries. Wait a minute." : `Something went wrong (HTTP ${r.status}).`;
 
 export function Login() {
   const router = useRouter();
   const [step, setStep] = useState<Step | null>(null);
-  const [me, setMe] = useState<Extract<Me, { signedIn: true }> | null>(null);
+  const [me, setMe] = useState<Me | null>(null);
   const [cc, setCc] = useState("1");
   const [num, setNum] = useState("");
   const [code, setCode] = useState("");
@@ -46,7 +42,7 @@ export function Login() {
 
   useEffect(() => {
     setNext(safeNext(new URLSearchParams(window.location.search).get("next")));
-    void fetchMe().then(m => { if (m.signedIn) { setMe(m); setStep("done"); } else setStep("phone"); });
+    void fetchMe().then(m => { if (m) { setMe(m); setStep("done"); } else setStep("phone"); });
   }, []);
 
   // The resend timer.
@@ -69,8 +65,8 @@ export function Login() {
       if (typeof r.j.retryAfterMs === "number" && r.j.retryAfterMs < 120_000) setWait(Math.ceil(r.j.retryAfterMs / 1000));
       return;
     }
-    setSentTo(String(r.j.phone ?? ""));
-    setDevCode(typeof r.j.devCode === "string" ? r.j.devCode : "");
+    setSentTo(typeof r.j.masked === "string" ? r.j.masked : maskPhone(phone));
+    setDevCode(typeof r.j.code === "string" ? r.j.code : "");
     setWait(Math.ceil(Number(r.j.resendAfterMs ?? 30_000) / 1000));
     setCode("");
     setStep("code");
@@ -81,11 +77,13 @@ export function Login() {
     e?.preventDefault();
     if (busy || value.length !== 6) return;
     setBusy(true); setErr("");
-    const r = await postJson("/api/auth/phone/verify", { phone, code: value });
+    const r = await postJson("/api/auth/phone/verify", { phone, code: value, client: "web" });
     if (!r.ok) { setBusy(false); setErr(errorOf(r)); return; }
-    const m = await fetchMe();
+    const m = parseMe(r.j) ?? await fetchMe();
     setBusy(false);
-    if (m.signedIn) { setMe(m); setStep("done"); } else setErr("Signed in, but this browser didn't keep the cookie. Allow cookies for this site.");
+    if (!m) { setErr("Signed in, but this browser didn't keep the cookie. Allow cookies for this site."); return; }
+    setMe(m);
+    if (needsLinksStep(m)) setStep("links"); else router.replace(next);
   }
 
   async function out() {
@@ -93,28 +91,25 @@ export function Login() {
     setMe(null); setStep("phone"); setCode(""); setErr("");
   }
 
-  const bar = <TopBar onHome={() => router.push("/")} />;
-
   return (
     <div className="run min-h-dvh">
       <MiniBackdrop />
-      {bar}
+      <TopBar onHome={() => router.push("/")} />
       <main className="sc-setup">
         {step === "phone" && (
           <form className="card sc-setup-card" onSubmit={send}>
             <Mark className="h-10 w-10" />
             <h1 className="run-h1">Sign in with your phone</h1>
-            <p className="sc-setup-sub">StanLead texts you a 6-digit code. Use the number you text StanLead from, and your chat, your people and your texts are one network.</p>
+            <p className="sc-setup-sub">StanLead texts you a 6-digit code. Your phone is your StanLead account: your chat, your people and your texts with StanLead are one network.</p>
             <label className="label" htmlFor="lg-num">Mobile number</label>
             <div className="sc-setup-row lg-phone">
-              <label className="sr-only" htmlFor="lg-cc">Country code</label>
               <span className="lg-cc">
                 <span aria-hidden>+</span>
                 <input id="lg-cc" className="field" value={cc} onChange={e => { setCc(e.target.value.replace(/\D/g, "").slice(0, 3)); setErr(""); }}
                   inputMode="numeric" autoComplete="tel-country-code" aria-label="Country code" />
               </span>
               <input id="lg-num" className="field" value={num} onChange={e => { setNum(e.target.value); setErr(""); }} autoFocus type="tel" inputMode="tel"
-                autoComplete="tel-national" placeholder="555 010 0123" aria-invalid={!!err} aria-describedby={err ? "lg-err" : undefined} />
+                autoComplete="tel-national" placeholder="555 010 0100" aria-invalid={!!err} aria-describedby={err ? "lg-err" : undefined} />
             </div>
             <button type="submit" className="btn btn-primary lg-submit" disabled={busy || wait > 0 || num.replace(/\D/g, "").length < 6}>
               {busy ? "Sending…" : wait > 0 ? `Send code in ${wait}s` : "Text me a code"}
@@ -147,54 +142,86 @@ export function Login() {
           </form>
         )}
 
+        {step === "links" && me && (
+          <Links me={me} onDone={() => router.replace(next)}
+            onSignedOut={() => { setMe(null); setStep("phone"); setErr("Your sign-in ran out. Sign in again."); }} />
+        )}
         {step === "done" && me && <Done me={me} next={next} onSignOut={() => void out()} onGo={() => router.push(next)} />}
       </main>
     </div>
   );
 }
 
-// Signed in. "Link your link too": the link she used before (the chat's, or typed) joins this
-// network (D57 alias, the phone stays the canonical key).
-function Done({ me, next, onSignOut, onGo }: { me: Extract<Me, { signedIn: true }>; next: string; onSignOut: () => void; onGo: () => void }) {
-  const [v, setV] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState("");
-  const [err, setErr] = useState("");
-  const [aliases, setAliases] = useState(me.aliases);
-  useEffect(() => { const l = storedLink(); if (l && !me.aliases.some(a => l.toLowerCase().includes(a.replace(/^web:/, "")))) setV(l); }, [me.aliases]);
+const FIELD_ERROR: Record<keyof LinkFields, string> = {
+  github: "That doesn't look like your GitHub. Paste the link or just your username.",
+  linkedin: "That doesn't look like your LinkedIn. Paste the link or just your profile name.",
+  website: "That doesn't look like a link. Try https://yoursite.com.",
+};
 
-  async function link(e: React.FormEvent) {
+// The one-time step after a new account signs in: her name and links, all optional. Each link
+// brings the network StanLead already kept under it into her phone's.
+function Links({ me, onDone, onSignedOut }: { me: Me; onDone: () => void; onSignedOut: () => void }) {
+  const [name, setName] = useState("");
+  const [f, setF] = useState<LinkFields>({ github: "", linkedin: "", website: "" });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<{ field?: keyof LinkFields; text: string } | null>(null);
+
+  async function save(e: React.FormEvent) {
     e.preventDefault();
-    const alias = cleanOwner(v);
-    if (!alias || !/^https?:\/\//i.test(alias)) { setErr("Paste a link to you, like https://github.com/you or your LinkedIn."); return; }
-    setBusy(true); setErr(""); setMsg("");
-    const r = await postJson("/api/crm/aliases", { owner: me.phone, alias });
+    const { links, bad } = linksFromFields(f);
+    if (bad) { setErr({ field: bad, text: FIELD_ERROR[bad] }); document.getElementById(`lg-${bad}`)?.focus(); return; }
+    if (!name.trim() && !links.length) { onDone(); return; }
+    setBusy(true); setErr(null);
+    const r = await postJson("/api/auth/profile", { ...(name.trim() ? { name: name.trim() } : {}), ...(links.length ? { addLinks: links } : {}) });
     setBusy(false);
-    if (!r.ok) { setErr(errorOf(r)); return; }
-    const merged = Number(r.j.merged ?? 0);
-    setMsg(merged ? `Linked. ${merged} ${merged === 1 ? "person" : "people"} moved into your network.` : "Linked.");
-    setAliases(a => [...new Set([...a, String(r.j.alias ?? "")])].filter(Boolean));
-    setV("");
+    if (r.status === 401) { onSignedOut(); return; }
+    // A link already on another phone, or a phone given as a link: say which, and let her fix or skip it.
+    const refused = profileErrors(r.j);
+    if (refused.length) { setErr({ text: refused.join(" ") }); return; }
+    if (!r.ok) { setErr({ text: errorOf(r) }); return; }
+    onDone();
   }
 
+  const field = (k: keyof LinkFields, label: string, placeholder: string) => (
+    <div className="lg-row">
+      <label className="label" htmlFor={`lg-${k}`}>{label}</label>
+      <input id={`lg-${k}`} className="field lg-field" value={f[k]} onChange={e => { const v = e.target.value; setF(x => ({ ...x, [k]: v })); setErr(null); }}
+        inputMode="url" autoComplete="url" placeholder={placeholder}
+        aria-invalid={err?.field === k} aria-describedby={err?.field === k ? "lg-links-err" : undefined} />
+    </div>
+  );
+
+  return (
+    <form className="card sc-setup-card" onSubmit={save}>
+      <Mark className="h-10 w-10" />
+      <h1 className="run-h1">Add your links</h1>
+      <p className="sc-setup-sub">You&rsquo;re signed in as <b className="lg-ink">{me.masked}</b>. Everything here is optional.</p>
+      <p className="lg-note">Used StanLead with your GitHub, LinkedIn or site before? Adding that link brings its StanLead network with it: everyone saved under it joins your phone&rsquo;s.</p>
+      <div className="lg-row">
+        <label className="label" htmlFor="lg-name">Your name</label>
+        <input id="lg-name" className="field lg-field" value={name} onChange={e => { setName(e.target.value); setErr(null); }} autoComplete="name" maxLength={80} autoFocus />
+      </div>
+      {field("github", "GitHub", "github.com/you")}
+      {field("linkedin", "LinkedIn", "linkedin.com/in/you")}
+      {field("website", "Website", "yoursite.com")}
+      {err && <p id="lg-links-err" className="sc-error" role="alert">{err.text}</p>}
+      <button type="submit" className="btn btn-primary lg-submit" disabled={busy}>{busy ? "Saving…" : "Save and continue"}</button>
+      <p className="lg-actions">
+        <button type="button" className="sc-link" disabled={busy} onClick={onDone}>Skip</button>
+        <span className="lg-fine">You can change these any time in People.</span>
+      </p>
+    </form>
+  );
+}
+
+// Already signed in: where to go, or sign out.
+function Done({ me, next, onSignOut, onGo }: { me: Me; next: string; onSignOut: () => void; onGo: () => void }) {
   return (
     <div className="card sc-setup-card">
       <Mark className="h-10 w-10" />
       <h1 className="run-h1">You&rsquo;re signed in</h1>
-      <p className="sc-setup-sub">Signed in as <b className="lg-ink">{me.masked}</b>. Texting StanLead from this number and using the web app are now one network.</p>
-      <form className="lg-link" onSubmit={link}>
-        <label className="label" htmlFor="lg-alias">Link your link too</label>
-        <p className="lg-fine">If you used StanLead with your GitHub, LinkedIn or site before, link it and everything saved under it moves here.</p>
-        <div className="sc-setup-row">
-          <input id="lg-alias" className="field" value={v} onChange={e => { setV(e.target.value); setErr(""); setMsg(""); }} inputMode="url" autoComplete="url"
-            placeholder="https://github.com/you" aria-invalid={!!err} aria-describedby={err ? "lg-alias-err" : undefined} />
-          <button type="submit" className="btn btn-outline" disabled={busy || !v.trim()}>{busy ? "Linking…" : "Link"}</button>
-        </div>
-        {err && <p id="lg-alias-err" className="sc-error" role="alert">{err}</p>}
-        {msg && <p className="lg-ok" role="status">{msg}</p>}
-        {aliases.length > 0 && <p className="lg-fine">Also you: {aliases.map(a => a.replace(/^(web|sms):/, "")).join(", ")}</p>}
-      </form>
-      <button type="button" className="btn btn-primary lg-submit" onClick={onGo}>{next === "/people" ? "Open your people" : "Go to the chat"}</button>
+      <p className="sc-setup-sub">Signed in as <b className="lg-ink">{me.masked}</b>{me.name ? <> ({me.name})</> : null}. Texting StanLead from this number and using the web app are one network.</p>
+      <button type="button" className="btn btn-primary lg-submit" onClick={onGo}>{next === "/people" ? "Open your people" : next === "/chat" ? "Go to the chat" : "Continue"}</button>
       <p className="lg-actions"><button type="button" className="sc-link" onClick={onSignOut}>Sign out</button></p>
     </div>
   );
