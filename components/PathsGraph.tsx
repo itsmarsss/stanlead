@@ -60,6 +60,8 @@ export function PathsGraph({ targets, people, near, edges, knows, onPerson }: Pr
               <span className="block truncate font-semibold">{firstName(p?.name)}</span>
               <span className="block truncate text-[12px] text-muted">{k.dIds.length ? level : "Not near a target yet"}</span>
             </span>
+            <PersonTip name={p?.name ?? k.id} role={roleLine(p)}
+              lines={[`You: ${level}`, k.dIds.length ? `Near ${k.dIds.map(d => firstName(people[d]?.name)).join(", ")}` : "Not near a target yet"]} />
           </button>
         );
       })}
@@ -77,9 +79,30 @@ export function PathsGraph({ targets, people, near, edges, knows, onPerson }: Pr
                 {[t.person.org, t.stale ? "may no longer fit" : `${pct(t.fit)} match`].filter(Boolean).join(", ")}
               </span>
             </span>
+            <PersonTip name={t.person.name} role={roleLine(t.person)} right
+              lines={[`${pct(t.fit)} match${t.fitReason ? `: ${t.fitReason}` : ""}`, ...(t.stale ? [`May no longer fit: ${t.stale.reason}`] : [])]} />
           </button>
         );
       })}
     </div>
+  );
+}
+
+// "Creator Partnerships Manager at Glow Recipe", or whichever half is known.
+function roleLine(p?: Person): string | undefined {
+  if (!p) return undefined;
+  if (p.headline && p.org && !p.headline.toLowerCase().includes(p.org.toLowerCase())) return `${p.headline} at ${p.org}`;
+  return p.headline ?? p.org;
+}
+
+// A short summary on hover or keyboard focus: who they are and why they're on the graph.
+// Shown over this node only (.pg-node:hover / :focus-visible), never over its neighbours.
+function PersonTip({ name, role, lines, right }: { name: string; role?: string; lines: string[]; right?: boolean }) {
+  return (
+    <span role="tooltip" className={`pg-tip ${right ? "right" : ""}`}>
+      <span className="block font-semibold">{name}</span>
+      {role && <span className="block text-white/75">{role}</span>}
+      {lines.map((l, i) => <span key={i} className="mt-1 block text-white/90">{l}</span>)}
+    </span>
   );
 }

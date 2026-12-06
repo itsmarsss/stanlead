@@ -1040,3 +1040,10 @@ button.reply:hover { transform: none; box-shadow: none; background: #C6F51F; }
 .run-dock.has-taps { padding-left: 18px; }
 .run .run-dock .btn.dock-find { transition: width .5s var(--ease-out), color .18s var(--ease-out), background-color .18s var(--ease-out), transform .18s var(--ease-out), opacity .18s var(--ease-out); }
 @media (prefers-reduced-motion: reduce) { .run .run-dock .btn.dock-find { transition: none; } }
+/* Graph node hover summary: one dark card under the node you're on. */
+.pg-tip { position: absolute; top: calc(100% + 8px); left: 0; z-index: 40; display: none; width: max-content; max-width: 280px;
+  padding: 10px 12px; border-radius: 12px; background: #1A1A2E; color: #fff; font-size: 13px; line-height: 1.4; white-space: normal;
+  text-align: left; box-shadow: 0 12px 32px rgb(16 24 40 / .28); pointer-events: none; }
+.pg-tip.right { left: auto; right: 0; }
+.pg-node:hover .pg-tip, .pg-node:focus-visible .pg-tip { display: block; animation: fold-in .18s var(--ease-out); }
+.pg-node:hover, .pg-node:focus-visible { z-index: 41; }
