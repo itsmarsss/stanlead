@@ -43,6 +43,7 @@ async function run(ctx: StepCtx) {
       intent: snap.normalized?.goal.intent ?? snap.goal,
       hooks,
       ...(sources.length ? { sources } : {}),
+      ...(snap.normalized?.offers?.length ? { offers: snap.normalized.offers, audience: snap.normalized.audience } : {}),
     }),
   }, ctx.run);
   const allowed = hooks.length ? hooks.map(h => h.url) : sources.map(s => s.url);

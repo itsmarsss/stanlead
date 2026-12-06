@@ -12,6 +12,7 @@ import { hooksWithPlaces } from "../lib/hooks";
 import { placeIsTheirs, placeOnPage, samePlace } from "../lib/places";
 import type { RunEvent } from "../lib/events";
 import { messagesInput, msgKey, unknownProperNouns } from "../lib/messages";
+import { offerContext, unknownOffers } from "../lib/messages.lint";
 import { messagesPrompt } from "../lib/prompts/messages";
 import { canonicalUrl } from "../lib/search";
 import { targetSources } from "../lib/steps/8-fallback";
@@ -305,6 +306,38 @@ export function checkOffers(snap: RunSnapshot, pageText: PageText): CheckResult 
   return r;
 }
 
+/**
+ * No message or earn-a-link step names an offer A doesn't sell (D44 follow-up): every titled offer
+ * ("the Glass Skin Masterclass") must be one of normalized.offers, or a thing the inputs already name.
+ */
+export function checkOfferMentions(snap: RunSnapshot): CheckResult {
+  const r = result("Offers named are A's offers", true);
+  const offers = snap.normalized?.offers ?? [];
+  for (const path of snap.paths ?? []) {
+    for (const style of ["mine", "generic"] as const) {
+      const m = snap.messages[msgKey(path.id, style)];
+      if (!m) continue;
+      r.checked++;
+      const ctx = offerContext(messagesInput(snap, path, style));
+      const texts = [m.toB, m.forwardable, m.toD, m.subjectLine, ...m.talkingPoints.withB, ...m.talkingPoints.withD.map(p => p.point)];
+      const bad = texts.flatMap(t => (t ? unknownOffers(t, offers, ctx) : []));
+      if (bad.length) r.failures.push(`${path.id} (${style}): ${[...new Set(bad)].map(b => `"${b}"`).join(", ")}`);
+    }
+  }
+  const f = snap.fallback;
+  if (f?.steps.length) {
+    const d = snap.people[f.dId];
+    const ctx = [snap.normalized?.aboutA ?? "", snap.normalized?.goal.intent ?? snap.goal, d?.headline ?? "", d?.org ?? "",
+      ...(snap.hooks[f.dId] ?? []).map(h => h.hook), ...targetSources(snap, f.dId).map(s => s.quote)].join("\n");
+    for (const s of f.steps) {
+      r.checked++;
+      const bad = unknownOffers(`${s.action}\n${s.why}`, offers, ctx);
+      if (bad.length) r.failures.push(`"${short(s.action, 40)}": ${bad.map(b => `"${b}"`).join(", ")}`);
+    }
+  }
+  return r;
+}
+
 export function outputChecks(snap: RunSnapshot, pageText: PageText): CheckResult[] {
   return [
     checkEdges(snap, pageText),
@@ -319,6 +352,7 @@ export function outputChecks(snap: RunSnapshot, pageText: PageText): CheckResult
     checkAuthorMatches(snap, pageText),
     checkFallbackQuality(snap),
     checkOffers(snap, pageText),
+    checkOfferMentions(snap),
   ];
 }
 
