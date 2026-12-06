@@ -6,3 +6,4 @@ data
 eval/reports
 spike/.cache
 *.tsbuildinfo
+.pnpm-store
