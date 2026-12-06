@@ -104,9 +104,11 @@ export function acceptEdge(quote: string, a: NameRef, b: NameRef, pageText: stri
 
 const FIRST_PERSON = new Set(["i", "me", "my", "we", "i'm", "i've", "i'd", "i'll", "we're", "we've", "we'll"]);
 
-// The quote is the page's author speaking: a first-person word, and nobody else's voice in it.
-// A quoted speaker ('"I loved working with Ruwan," says Jane') is someone else's "I".
-function firstPersonByAuthor(quote: string): boolean {
+/**
+ * The quote is the page's author speaking: a first-person word, and nobody else's voice in it.
+ * A quoted speaker ('"I loved working with Ruwan," says Jane') is someone else's "I".
+ */
+export function firstPersonByAuthor(quote: string): boolean {
   const q = norm(quote);
   if (q.includes('"') || /(^|[^a-z])(says|said)([^a-z]|$)/.test(q)) return false;
   return tok(q).some(t => FIRST_PERSON.has(t));
@@ -145,8 +147,9 @@ export function urlHandle(url: string): string | null {
     if (segs[0] === "posts" && segs[1]?.includes("_")) return segs[1].split("_")[0];
     return null;
   }
-  const med = host.match(/^([a-z0-9-]+)\.medium\.com$/);
-  if (med) return med[1];
+  // Blog and newsletter subdomains: anthonylwolf.medium.com, freakingcoolindies.kit.com (D42 follow-up).
+  const sub = host.match(/^([a-z0-9-]+)\.(medium\.com|kit\.com|ck\.page|beehiiv\.com|substack\.com)$/);
+  if (sub && sub[1] !== "www") return sub[1];
   if (host === "medium.com" && segs[0]?.startsWith("@")) return segs[0].slice(1);
   if (host === "bsky.app" && segs[0] === "profile" && segs[1]) return segs[1].replace(/\.bsky\.social$/, "");
   const h = handleFromUrl(url);
@@ -162,6 +165,28 @@ function slugFitsName(slug: string, name: string): boolean {
   const first = parts[0], last = parts.at(-1)!;
   const s = slug.toLowerCase().replace(/-[0-9a-f]{4,}$/, "").replace(/[^a-z0-9]/g, "");
   return [first + last, last + first, first[0] + last, first + last[0], parts.join("")].includes(s);
+}
+
+// The page's own URL handle (a blog subdomain, a social profile, a LinkedIn slug) or a personal
+// domain spelled from the person's full name: "anthonylwolf.medium.com" and "anthonywolfwriter.com"
+// for Anthony L. Wolf, "linkedin.com/posts/zachary-letter-0769b893_…" for Zachary Letter. Only
+// the full name, joined (D35): never "awolf", "anthony" or "wolf" alone (D42 follow-up).
+function urlSpellsName(url: string, name: string): boolean {
+  const parts = norm(name).split(" ").map(w => w.replace(/[^a-z0-9]/g, "")).filter(Boolean);
+  if (parts.length < 2) return false;
+  const forms = [...new Set([parts[0] + parts.at(-1)!, parts.at(-1)! + parts[0], parts.join("")])].filter(f => f.length >= 6);
+  const h = urlHandle(url);
+  if (h) return forms.includes(h.replace(/-[0-9a-f]{4,}$/, "").replace(/[^a-z0-9]/g, ""));
+  const label = personalDomainLabel(url);
+  return !!label && forms.some(f => label.startsWith(f));
+}
+
+// The name part of a plain domain ("anthonywolfwriter" in anthonywolfwriter.com, ".co.uk" too),
+// or "" for a subdomain of someone else's site.
+function personalDomainLabel(url: string): string {
+  const labels = hostOfUrl(url).split(".");
+  const n = labels.length === 3 && /^(co|com|org|net|ac)$/.test(labels[1]) ? 3 : 2;
+  return labels.length === n ? labels[0].replace(/[^a-z0-9]/g, "") : "";
 }
 
 function knownHandles(who: AuthorRef): Set<string> {
@@ -204,15 +229,31 @@ function bylineMatches(who: NameRef, page: { url: string; title?: string; text: 
     }
     return false;
   }
-  // A "By Jane Doe" line among the first lines of the text.
-  const head = page.text.split(/\r?\n/).slice(0, 6).map(norm);
-  return head.some(l => any(f => new RegExp(`^by ${f}${BYLINE_END}`), l));
+  return textByline(who, page.text);
+}
+
+// A date line under a byline: "June 2, 2026", "Jan 9, 2023", "2026-06-02", "5 min read".
+const DATE_LINE = /^(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.? \d{1,2},? \d{4}|\d{1,2} (?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]* \d{4}|\d{4}-\d{2}-\d{2}|\d+ min read)\b/;
+
+/**
+ * The opening lines of the text name `who` as the author: a "By Jane Doe" line, or a line that is
+ * only the full name followed by a date line ("Mike Arnone" / "June 2, 2026", as Kit, Substack and
+ * Medium print a post's byline). Text only, so the eval re-derives it from the cached page.
+ */
+export function textByline(who: NameRef, text: string): boolean {
+  const forms = fullNameForms(who);
+  if (!forms.length) return false;
+  const head = text.split(/\r?\n/).map(norm).filter(Boolean).slice(0, 6);
+  const any = (re: (f: string) => RegExp, s: string) => forms.some(f => re(escapeRe(f)).test(s));
+  if (head.some(l => any(f => new RegExp(`^by ${f}${BYLINE_END}`), l))) return true;
+  return head.some((l, i) => forms.includes(l) && DATE_LINE.test(head[i + 1] ?? ""));
 }
 
 /**
  * D42: is `who` the author of this page? "handle" when the URL belongs to one of their known
  * handles (a LinkedIn profile or post slug, a social profile, a blog subdomain); "byline" when
- * the title or an opening "By …" line names them in full. Never for team, people, about or
+ * the title, an opening "By …" line or an opening name-then-date line names them in full;
+ * "handle" again when the URL's handle or a personal domain is spelled from their full name. Never for team, people, about or
  * directory pages (they speak for an org) or for listing and search pages. Pure and
  * deterministic: the eval recomputes it from the cached page.
  */
@@ -220,7 +261,8 @@ export function pageAuthorMatch(page: { url: string; title?: string; text: strin
   if (isTeamPage(page) || pathSegments(page.url).some(s => LISTING_PATH.test(s))) return null;
   const h = urlHandle(page.url);
   if (h && h.length >= 3 && knownHandles(who).has(h)) return "handle";
-  return bylineMatches(who, page) ? "byline" : null;
+  if (bylineMatches(who, page)) return "byline";
+  return urlSpellsName(page.url, who.name) ? "handle" : null;
 }
 
 // The org-ring rule (05 § Step 4 → Per extracted person): the quote is on the page, the
