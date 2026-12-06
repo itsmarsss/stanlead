@@ -3,7 +3,7 @@
 import { RELATION_LABEL, domainOf, firstName } from "../client/labels";
 import { RELATION_VERB } from "../prompts/why";
 import type { RunEvent } from "../events";
-import type { Edge, Person, Profile, Ring, RunSnapshot, Target } from "../types";
+import type { Edge, KnownName, Person, Profile, Ring, RunSnapshot, Target } from "../types";
 
 export const MAX_TEXT = 600;
 
@@ -14,6 +14,9 @@ export const ASK_PROFILE = "On it. Send your Stan Store or link-in-bio, or tell 
 export const KIT_LINE = "Your Path Card shows what you sell and who it's for.";
 export const NEXT_GOAL = "Text me your next goal anytime.";
 export const ASK_PROFILE_AGAIN = "Send your Stan Store or link-in-bio, or tell me who you are in one line.";
+// D49: asked once, after a new profile. Optional: "skip" moves on.
+export const ASK_KNOWS = "Anyone you already know in this world? Send names, or 'skip'.";
+export const ASK_KNOWS_AGAIN = `Send full names separated by commas (e.g. "Arina Hemati, Sam Lee"), or "skip".`;
 const RESET = new Set(["new", "reset", "start over"]);
 const PROFILE_WORDS = new Set(["profile", "change profile", "new profile", "update profile"]);
 // Thanks and okays after a result are not a new goal.
@@ -92,6 +95,32 @@ export function parseProfile(text: string): Profile {
   const name = looksLikeName ? head : "You";
   const about = (looksLikeName ? (m?.[2] ?? "") : rest).trim().slice(0, 200);
   return { name, ...(about ? { about } : {}), links };
+}
+
+// ---- Names the sender already knows (D49) ----
+
+export const MAX_KNOWS = 10;
+const SKIP = new Set(["skip", "no", "none", "nope", "nobody", "no one", "noone", "not really", "pass", "n/a", "na"]);
+export const isSkip = (text: string) => SKIP.has(norm(text));
+
+// A full name: 2-5 capitalised words ("de", "van" and the like may be lowercase), so a sentence
+// ("maybe a couple people") is not read as a name.
+const FULL_NAME = /^\p{Lu}[\p{L}'’.-]*(\s+(?:\p{Lu}[\p{L}'’.-]*|(?:de|da|del|der|di|du|la|le|van|von|bin|al|el)\b)){1,4}$/u;
+
+// "Arina Hemati, Sam Lee" or one name per line → names, with "know well" / "close" after one
+// meaning closeness 3. Null unless every part is a full name (2+ words, 3-80 characters): a
+// sentence or a single first name isn't a list of people to search.
+export function parseKnows(text: string): KnownName[] | null {
+  const parts = text.split(/\s*(?:,|;|\n|\band\b|&)\s*/i).map(p => p.trim()).filter(Boolean);
+  if (!parts.length) return null;
+  const out: KnownName[] = [];
+  for (const part of parts) {
+    const close = CLOSE_RE.test(part);
+    const name = part.replace(/\(?\b(i )?(know (them |him |her )?(really |very )?well|close)\b\)?/i, "").replace(/[\s.!-]+$/, "").trim();
+    if (name.length < 3 || name.length > 80 || !FULL_NAME.test(name)) return null;
+    if (!out.some(k => k.name.toLowerCase() === name.toLowerCase())) out.push({ name, ...(close ? { closeness: 3 as const } : {}) });
+  }
+  return out.slice(0, MAX_KNOWS);
 }
 
 // ---- Number replies ----
