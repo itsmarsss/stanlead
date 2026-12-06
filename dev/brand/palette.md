@@ -1,0 +1,28 @@
+# StanLead palette (one source of truth, Dec 6 2026)
+
+Built from the founder's brand colour **#594DE5**. The web app (`app/globals.css`) and the extension
+(`extension/static/tokens.css`) define exactly these tokens, with the same names and values. No other
+accent hues: the old pink (#D61F69), lime (#D9FF43), mint (#30FFB4), #6B5CFF, #7C5CF0 and #5443EE are retired.
+Halftone texture stays, tinted from these tokens.
+
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| `--accent` | `#594DE5` | `#6F64F0` | fills: primary buttons, active pills, the mark tile |
+| `--accent-strong` | `#4638C9` | `#8A80F5` | hover/pressed on accent fills |
+| `--accent-soft` | `#EEECFD` | `rgb(89 77 229 / .20)` | tinted backgrounds, selected rows |
+| `--accent-text` | `#4F43D6` | `#A59EF8` | accent-coloured text and links on bg/surface |
+| `--on-accent` | `#FFFFFF` | `#FFFFFF` | text/icons on `--accent` |
+| `--bg` | `#F6F6FB` | `#0E0D1A` | page |
+| `--surface` | `#FFFFFF` | `#17162A` | cards, panels, fields |
+| `--soft` | `#EFEEF8` | `#1F1D35` | quiet fills, hover |
+| `--ink` | `#16142B` | `#F2F1FA` | text, outlines |
+| `--muted` | `#5D5A73` | `#A6A3BD` | secondary text |
+| `--line` | `#E1E0EE` | `#2C2A44` | hairlines, borders that aren't ink |
+| `--ok` / `--ok-soft` | `#13733A` / `#E8F5EC` | `#4ADE80` / `rgb(74 222 128 / .14)` | success |
+| `--warn` / `--warn-soft` | `#A14A07` / `#FDF2E2` | `#FBBF24` / `rgb(251 191 36 / .14)` | stale, caution |
+| `--err` | `#D92D20` | `#F87171` | errors |
+
+Rules:
+- Every text pair meets WCAG AA (4.5:1 body, 3:1 large/UI). Check with a script; adjust lightness only (keep hue ~245°) if one fails, then update this table.
+- The mark is a flat `--accent` rounded tile with a white open door, **no outline** (as `app/icon.svg`, with #594DE5).
+- Dark mode: `prefers-color-scheme: dark` unless `:root[data-theme="light"]`; forced by `:root[data-theme="dark"]`.
