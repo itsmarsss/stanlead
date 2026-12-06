@@ -64,12 +64,18 @@ describe("OrbitChip", () => {
 });
 
 describe("TargetTabs", () => {
-  it("shows name, org, fit, the named badge and a dot for taps", () => {
+  it("shows name, org, fit, the named badge and the connection degree", () => {
     const html = renderToStaticMarkup(h(TargetTabs, { targets: [target], focusD: "maya", knowsByD: { maya: 1 }, onFocus: noop }));
     expect(html).toContain("Maya Lee");
     expect(html).toContain("94% match");
     expect(html).toContain("named");
-    expect(html).toContain("1 tapped near Maya Lee");
+    expect(html).toContain(">2nd<");
+    expect(html).toContain("2nd: you know 1 person close to Maya who could introduce you.");
+    const first = renderToStaticMarkup(h(TargetTabs, { targets: [target], focusD: "maya", knowsByD: { maya: 2 }, direct: { maya: true }, onFocus: noop }));
+    expect(first).toContain(">1st<");
+    expect(first).toContain("1st: you know Maya yourself.");
+    const none = renderToStaticMarkup(h(TargetTabs, { targets: [target], focusD: "maya", knowsByD: {}, onFocus: noop }));
+    expect(none).not.toContain("degree");
     expect(html).toContain('aria-selected="true"');
   });
 });

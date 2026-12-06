@@ -715,3 +715,27 @@ button.reply:hover { transform: none; box-shadow: none; background: #C6F51F; }
 @media (min-width: 900px) {
   .orbit-card { height: clamp(360px, calc(100dvh - var(--topbar) - var(--dock) - 32px), 640px); scroll-margin-top: calc(var(--topbar) + 16px); }
 }
+/* Connection degree on a target card, LinkedIn style: "2nd" in a mint tint, "1st" solid.
+   Hover or keyboard focus shows what it means. The tabs scroll sideways below 1024px, which
+   would clip a tooltip, so it shows only where the row has room (screen readers always get it). */
+.degree { position: relative; flex: none; padding: .2em .6em; border-radius: 999px; font: 600 12px/1.2 var(--font-body), system-ui, sans-serif;
+  letter-spacing: .02em; color: var(--g-mint); background: rgb(48 255 180 / .12); border: 1px solid rgb(48 255 180 / .28); }
+.degree.first { color: #101118; background: var(--g-mint); border-color: var(--g-mint); }
+.degree-tip { position: absolute; right: 0; bottom: calc(100% + .6em); width: max-content; max-width: 16rem; padding: .5em .75em; border-radius: 10px;
+  font: 400 13px/1.4 var(--font-body), system-ui, sans-serif; letter-spacing: 0; text-align: left; white-space: normal; color: var(--g-ink);
+  background: rgb(20 21 32 / .96); border: 1px solid var(--line); box-shadow: 0 10px 30px rgb(0 0 0 / .4);
+  opacity: 0; transform: translateY(4px); pointer-events: none; transition: opacity .15s, transform .15s; z-index: 5; }
+@media (min-width: 1024px) {
+  .degree:hover .degree-tip, [role=tab]:focus-visible .degree-tip { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) { .degree-tip { transition: none; } }
+/* Hover: every clickable thing on the question and run screens answers the pointer with a
+   faint white highlight, a thin ring outside and a light tint inside, so it reads as
+   interactive on any fill (dark, glass, white or mint). Inset shadows follow the radius. */
+:is(.mini, .run, .modal-scrim) :is(button, a[href], summary, label.btn, [role=tab]):not(:disabled, [aria-disabled=true]) { cursor: pointer; }
+:is(.mini, .run, .modal-scrim) :is(button, a[href], summary, label.btn, [role=tab]):not(:disabled, [aria-disabled=true], .mini-steps button) {
+  transition-property: color, background-color, border-color, box-shadow, transform, opacity; transition-duration: .18s; }
+@media (hover: hover) {
+  :is(.mini, .run, .modal-scrim) :is(button, a[href], summary, label.btn, [role=tab]):not(:disabled, [aria-disabled=true], .mini-steps button):hover {
+    box-shadow: 0 0 0 1px rgb(255 255 255 / .22), 0 0 0 4px rgb(255 255 255 / .06), inset 0 0 0 100vmax rgb(255 255 255 / .06); }
+}
