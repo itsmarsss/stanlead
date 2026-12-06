@@ -149,9 +149,9 @@ const def: SlideDef = {
   steps: 3,
   notes: [
     "[s0] Here's what she actually sends: a Path Card. Her friend Jordan opens it and picks how to help: intro, mention, advice only, or not now. Nothing goes out without them, and Jordan taps Intro.",
-    "[s1] Jordan records an eight-second voice note, and the card lands with Maya at Glow Recipe: the path, the public sources behind it, and Jordan's voice right on top. That's the part a cold pitch never has.",
+    "[s1] Jordan records an eight-second voice note, and the card lands with Maya at Glow Recipe: the path, the public sources behind it, and Jordan's voice right on top. Only quote-checked public pages count as proof here; her own LinkedIn data never shows up as proof on a card. That's the part a cold pitch never has.",
     "[s2] One button: Book on Kay's Stan page. StanLead just opens her Stan page; Maya books there, and StanLead never sends anything itself. Her audience turns into income through someone she already knows.",
-    "[→ next] And Kay doesn't need to open an app for any of this. No app: she texts it a goal and gets a path back.",
+    "[→ next] And she doesn't even need an app to start one. She can just text it a goal and get a path back.",
   ].join("\n\n"),
   Slide,
 };
