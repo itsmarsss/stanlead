@@ -1145,24 +1145,3 @@ button.reply:hover { transform: none; box-shadow: none; background: #C6F51F; }
 [data-theme="light"] .app-nav a:hover { color: #7C5CF0; background: #F4F2FE; }
 [data-theme="light"] .app-nav a[aria-current="page"] { background: #1A1A2E; color: #fff; }
 .mini-corner-start { right: auto; left: 16px; }
-
-/* ==== Orbit rings (OrbitRings): one small circle per target, faces only, details on hover ==== */
-.orb-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 24px; padding-top: 12px; border-top: 1px solid var(--line); }
-.orb { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.orb-stage { position: relative; }
-.orb-guides { position: absolute; inset: 0; overflow: visible; }
-.orb-guides circle { fill: none; stroke: rgb(124 92 240 / .22); stroke-width: 1.5; }
-.orb-guides circle.org { stroke-dasharray: 4 6; stroke: rgb(124 92 240 / .18); }
-.orb-dot, .orb-centre { position: absolute; transform: translate(-50%, -50%); padding: 0; border-radius: 999px; }
-.orb-dot { width: 28px; height: 28px; border: 1.5px solid var(--line); background: var(--soft, #F2F3F6); color: var(--muted);
-  transition: transform .18s var(--ease-out), border-color .18s, box-shadow .18s; }
-.orb-dot.linked { border-color: rgb(124 92 240 / .45); color: var(--ink); }
-.orb-dot.org { border-style: dashed; opacity: .8; }
-.orb-dot.on { opacity: 1; border: 2px solid var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); color: var(--ink); }
-.orb-dot:hover, .orb-dot:focus-visible { transform: translate(-50%, -50%) scale(1.15); border-color: var(--accent); opacity: 1; z-index: 41; }
-.orb-more { display: grid; place-items: center; font-size: 10px; font-weight: 600; cursor: default; }
-.orb-centre { width: 48px; height: 48px; border: 2px solid var(--accent); background: var(--accent-soft); color: var(--ink); }
-.orb-centre:hover, .orb-centre:focus-visible { z-index: 41; }
-.orb-dot:hover .pg-tip, .orb-dot:focus-visible .pg-tip, .orb-centre:hover .pg-tip, .orb-centre:focus-visible .pg-tip { display: block; animation: fold-in .18s var(--ease-out); }
-.orb-name { max-width: 232px; font-size: 13px; font-weight: 600; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-@media (prefers-reduced-motion: reduce) { .orb-dot { transition: none; } }
