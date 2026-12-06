@@ -40,7 +40,7 @@ export function avatar(p: Pick<CrmPerson, "name"> & Partial<CrmPerson>): HTMLEle
   return av;
 }
 
-export interface PeopleCtx { base(): string; owner(): string }
+export interface PeopleCtx { base(): string; token(): string }
 
 type Section = "leads" | "network";
 
@@ -67,10 +67,10 @@ export function createPeople(ctx: PeopleCtx) {
   }
 
   async function load(quiet = false): Promise<void> {
-    const base = ctx.base(), owner = ctx.owner();
-    if (!owner) return;
+    const base = ctx.base(), token = ctx.token();
+    if (!token) return;
     try {
-      const [ps, l] = await Promise.all([listPeople(base, owner), liStatus(base, owner).catch(() => li)]);
+      const [ps, l] = await Promise.all([listPeople(base, token), liStatus(base, token).catch(() => li)]);
       const sig = JSON.stringify([ps, l]);
       people = ps; li = l;
       errEl.hidden = true;
@@ -83,7 +83,7 @@ export function createPeople(ctx: PeopleCtx) {
 
   async function patch(p: CrmPerson, body: Patch, done: string): Promise<void> {
     try {
-      const next = await patchPerson(ctx.base(), ctx.owner(), p.personKey, body);
+      const next = await patchPerson(ctx.base(), ctx.token(), p.personKey, body);
       people = people?.map(x => (x.personKey === p.personKey ? next : x)) ?? people;
       toast(done);
     } catch (err) { toast(`Couldn't save that: ${(err as Error).message}`); }
@@ -92,7 +92,7 @@ export function createPeople(ctx: PeopleCtx) {
 
   async function remove(p: CrmPerson): Promise<void> {
     try {
-      await deletePerson(ctx.base(), ctx.owner(), p.personKey);
+      await deletePerson(ctx.base(), ctx.token(), p.personKey);
       people = people?.filter(x => x.personKey !== p.personKey) ?? people;
       toast(`Forgot ${p.name}`);
     } catch (err) { toast(`Couldn't forget them: ${(err as Error).message}`); }
@@ -285,7 +285,7 @@ export function createPeople(ctx: PeopleCtx) {
       poll = setInterval(tick, POLL_MS);
     },
     hide(): void { root.hidden = true; clearInterval(poll); },
-    /** The owner or server changed: forget what was loaded. */
+    /** The account or server changed: forget what was loaded. */
     reset(): void { people = null; li = null; shownSig = ""; editing.clear(); openReceipts.clear(); },
   };
 }

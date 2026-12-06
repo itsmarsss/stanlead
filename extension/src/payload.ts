@@ -23,14 +23,14 @@ export function parseTags(s: string): string[] {
   }).slice(0, 10);
 }
 
-export function buildSaveBody(owner: string, f: SaveForm): SaveBody {
+export function buildSaveBody(f: SaveForm): SaveBody {
   const person: SaveBody["person"] = { name: f.name.trim(), url: f.url };
   if (f.headline.trim()) person.headline = f.headline.trim();
   if (f.org.trim()) person.org = f.org.trim();
   if (f.handles.length) person.handles = f.handles;
   if (f.mutuals.length) person.mutuals = f.mutuals;
   if (f.photo) person.photo = f.photo;
-  const body: SaveBody = { owner: owner.trim(), person };
+  const body: SaveBody = { person };
   if (f.choice) {
     body.closeness = CLOSENESS[f.choice];
     if (f.choice === "meet") body.wantToMeet = true;
@@ -42,8 +42,8 @@ export function buildSaveBody(owner: string, f: SaveForm): SaveBody {
 }
 
 /** Why Save is disabled right now, or null when it can be pressed. */
-export function saveBlocker(owner: string, f: SaveForm): string | null {
-  if (!owner.trim()) return "Set up StanLead first: press Chat above.";
+export function saveBlocker(token: string, f: SaveForm): string | null {
+  if (!token.trim()) return "Sign in to StanLead first: press Chat above.";
   if (!f.name.trim()) return "Add a name.";
   if (!f.choice) return "Pick how you know them.";
   return null;
@@ -58,9 +58,8 @@ export interface SavedPick { personKey: string; name: string; url: string }
  * The save for a page of mutuals: the person they belong to (by their saved url, so it merges
  * into that row and keeps its closeness) with every checked card as a mutual.
  */
-export function buildMutualsBody(owner: string, of: SavedPick, cards: MutualCard[]): SaveBody {
+export function buildMutualsBody(of: SavedPick, cards: MutualCard[]): SaveBody {
   return {
-    owner: owner.trim(),
     person: {
       name: of.name, url: of.url,
       mutuals: cards.slice(0, 50).map(c => ({ name: c.name, ...(c.headline ? { headline: c.headline } : {}), ...(c.url ? { url: c.url } : {}), ...(c.photo ? { photo: c.photo } : {}) })),
@@ -68,8 +67,8 @@ export function buildMutualsBody(owner: string, of: SavedPick, cards: MutualCard
   };
 }
 
-export function mutualsBlocker(owner: string, of: SavedPick | null, cards: MutualCard[]): string | null {
-  if (!owner.trim()) return "Set up StanLead first: press Chat above.";
+export function mutualsBlocker(token: string, of: SavedPick | null, cards: MutualCard[]): string | null {
+  if (!token.trim()) return "Sign in to StanLead first: press Chat above.";
   if (!of) return "Pick whose connections these are.";
   if (!cards.length) return "Tick at least one person.";
   return null;

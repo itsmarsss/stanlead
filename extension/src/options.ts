@@ -1,8 +1,8 @@
-// Options: the StanLead base URL, the owner link, Forget everything (confirmed in-page), and the
+// Options: the StanLead base URL, the signed-in phone and Sign out, Forget everything (confirmed in-page), and the
 // opt-in social-site helpers (D52).
-import { forgetEverything } from "./api";
+import { forgetEverything, logout, SignedOut } from "./api";
 import { BLOCKED_SITES, TOS_WARNING, type BlockedSite } from "./scout-plan";
-import { disableLiButton, enableLiButton, ensureAccess, loadHelpers, loadSettings, loadTheme, normalizeBase, parseTheme, saveHelpers, saveSettings, saveTheme, DEFAULT_BASE, THEME_KEY, LI_NOTICE, type Helpers, type ThemePref } from "./settings";
+import { clearToken, disableLiButton, enableLiButton, ensureAccess, loadChatSettings, loadHelpers, loadSettings, loadTheme, normalizeBase, parseTheme, saveBase, saveHelpers, saveTheme, DEFAULT_BASE, SETTINGS_KEY, THEME_KEY, LI_NOTICE, type Helpers, type ThemePref } from "./settings";
 import { $ } from "./dom";
 
 // ---- Theme: saved on click; theme.js on every open page picks it up from storage ----
@@ -36,27 +36,56 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && THEME_KEY in changes) showTheme(parseTheme(changes[THEME_KEY].newValue));
 });
 
-const base = $<HTMLInputElement>("base"), owner = $<HTMLInputElement>("owner");
+const base = $<HTMLInputElement>("base");
 const saved = $("saved"), confirmBox = $("confirm"), forgetStatus = $("forget-status");
 
-void loadSettings().then(s => { base.value = s.base; owner.value = s.owner; });
+void loadSettings().then(s => { base.value = s.base; });
 
 $<HTMLFormElement>("form").addEventListener("submit", async e => {
   e.preventDefault();
   const b = normalizeBase(base.value || DEFAULT_BASE);
   if (!b) { saved.textContent = "Use an https:// address, or http://localhost."; base.focus(); return; }
-  const o = owner.value.trim();
-  if (o && !/^https?:\/\/\S+$/.test(o)) { saved.textContent = "Your StanLead link should be a full URL."; owner.focus(); return; }
   const granted = await ensureAccess(b);
-  await saveSettings({ base: b, owner: o });
+  await saveBase(b);
   base.value = b;
   saved.textContent = granted ? "Saved." : `Saved, but Chrome wasn't given access to ${b}. You'll be asked again when you save someone.`;
 });
 
+// ---- Account: the signed-in phone, and Sign out (revokes the token, then forgets it here) ----
+
+const signOutBtn = $<HTMLButtonElement>("sign-out"), acctStatus = $("acct-status");
+
+async function showAccount(): Promise<void> {
+  const s = await loadChatSettings();
+  const line = $("acct-line");
+  if (s.token) {
+    line.textContent = `Signed in as ${s.phone || "your phone"}`;
+  } else {
+    const m = document.createElement("span");
+    m.className = "muted";
+    m.textContent = "Not signed in. Open the StanLead side panel to sign in with your phone.";
+    line.replaceChildren(m);
+  }
+  signOutBtn.hidden = !s.token;
+}
+void showAccount();
+chrome.storage.onChanged.addListener((changes, area) => { if (area === "local" && changes[SETTINGS_KEY]) void showAccount(); });
+
+signOutBtn.addEventListener("click", async () => {
+  const s = await loadChatSettings();
+  signOutBtn.disabled = true; acctStatus.textContent = "Signing out…";
+  // Revoke on the server when it answers; forget the token here either way.
+  let revoked = true;
+  try { await logout(s.base, s.token); } catch (err) { revoked = err instanceof SignedOut; }
+  await clearToken();
+  signOutBtn.disabled = false;
+  acctStatus.textContent = revoked ? "Signed out." : `Signed out in this browser. StanLead at ${s.base} didn't answer, so that session ends when it expires.`;
+});
+
 $("forget").addEventListener("click", async () => {
-  const s = await loadSettings();
-  if (!s.owner) { forgetStatus.textContent = "Set your StanLead link first."; return; }
-  $("confirm-owner").textContent = s.owner;
+  const s = await loadChatSettings();
+  if (!s.token) { forgetStatus.textContent = "Sign in first: open the StanLead side panel."; return; }
+  $("confirm-owner").textContent = s.phone || "your account";
   confirmBox.hidden = false; forgetStatus.textContent = "";
   $("confirm-no").focus();
 });
@@ -66,7 +95,7 @@ $("confirm-yes").addEventListener("click", async () => {
   confirmBox.hidden = true;
   try {
     if (!(await ensureAccess(s.base))) throw new Error(`no access to ${s.base}`);
-    await forgetEverything(s.base, s.owner);
+    await forgetEverything(s.base, s.token);
     forgetStatus.textContent = "Done. StanLead forgot everyone you saved.";
   } catch (err) {
     forgetStatus.textContent = `Couldn't delete: ${(err as Error).message}.`;

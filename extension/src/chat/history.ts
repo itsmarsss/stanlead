@@ -1,4 +1,5 @@
-// Chat history in the side panel: every conversation is kept per owner in chrome.storage.local,
+// Chat history in the side panel: every conversation is kept per account (the server id from phone
+// sign-in, never sent anywhere) in chrome.storage.local,
 // the newest CHATS_MAX (and at most BYTES_MAX in all), oldest dropped first. One small index key
 // lists them (title, dates, size) and points at the open one; each chat's rows live under their
 // own key, so a streaming turn rewrites one chat, not all of them. The web app's /chat keeps one
