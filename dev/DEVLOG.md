@@ -22,6 +22,13 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: the target's own post naming a teammate (D42 follow-up 2)
+**Did:** an org-ring quote on the target's own page, in their own voice, naming the colleague ("I work with X", "my teammate X") is now also a `worked_with` edge with `authorMatch` (`teammateOnOwnPage`, same `acceptEdge` + D42 author check), so the pair is a direct path. Pages that say "Reshared from" / "Reposted from" get no author match at all (`ownVoice`).
+**Numbers:** offline replay of run r_dbbaeb5f713f (no LLM): You → Nikolai Garnett → Paul Neuhart stays company, link 0.12, score 0.072, old and new. The quote passes D42 by itself (Paul's byline, "how we enable", Nikolai named in it); with Paul's own voice it would be direct, link 0.8, score 0.42.
+**Broke / learned:** the post was Paul's reshare of Ethan Seldner's hiring post ("Reshared from Ethan Seldner:" at the end of the snippet); the "I'm now leading … Work with Nikolai" voice is Ethan's, so turning it into a Paul ↔ Nikolai edge would have been an invented link. The reshare guard is what keeps it org-only.
+
+---
+
 ## Sun Dec 6 — Mars + Claude: a vouch texts back
 **Did:** when B vouches Intro or Mention me on a Path Card, Bridge texts the Text Bridge user whose run owns the card: "{B} just vouched for you ({level}). Send {D} this: {target link}", plus "{B} offered to introduce you; they'll reach out to {D}." for Intro. `textVouch()` in `lib/messaging/conversation.ts` (called at the end of `vouch()`), `vouchText()` in `text.ts`, `handlesForRun()` in `db.ts` (the run, its source and their replays) and an index on `conversations(run_id)`. Once per card per level; web runs, Advice only and Not now send nothing; a failed send is logged and the vouch still succeeds. Spec: 04 § Text Bridge states. Pitch: the 1:55 beat buzzes the presenter's phone when the run came from Text Bridge.
 **Numbers:** 8 new tests in `lib/messaging/vouchText.test.ts` on the sim transport (text run, web run, replay of a text run, conversation on a replay, transport error, duplicates and flips, advice/not now).

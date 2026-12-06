@@ -15,7 +15,7 @@ import { canonicalEdge, edgeKey, edgeUrlKey, edgeUrls, mirrorKey } from "../grap
 import { edgeConfidence } from "../score";
 import { canonicalUrl } from "../search";
 import type { AuthorMatch, Edge, Page, Person, Place, Relation, Ring } from "../types";
-import { acceptEdge, escapeRe, findName, isTeamPage, norm, orgEvidenceOk, pageAuthorMatch, pageNamesOrg, tok, verifyQuote, type NameRef } from "../verify";
+import { acceptEdge, escapeRe, findName, firstPersonByAuthor, isTeamPage, norm, orgEvidenceOk, pageAuthorMatch, pageNamesOrg, tok, verifyQuote, type NameRef } from "../verify";
 import { addMention, edgeId, hasFullName, isA, reject, soft } from "./shared";
 import type { StepCtx } from "./types";
 
@@ -96,7 +96,7 @@ export async function processResult(ctx: StepCtx, st: OrbitState, focal: Focal, 
     const c = linkedInColleague(title, page.url, r.snippet ?? "", focal.org);
     if (c && !isFocal(focal, c.name)) {
       const evidencePage = { ...page, text: linkedInEvidenceText(title, r.snippet ?? "") };
-      onOrg(ctx, focal, evidencePage, { name: c.name, handle: null, role: c.headline ?? null, org: focal.org, ring: "org", relation: "other", quote: c.quote });
+      onOrg(ctx, focal, evidencePage, o.foundVia, { name: c.name, handle: null, role: c.headline ?? null, org: focal.org, ring: "org", relation: "other", quote: c.quote });
       return true;
     }
   }
@@ -186,9 +186,9 @@ export async function extractPage(ctx: StepCtx, focal: Focal, page: Page, o: Pag
   for (const p of orgRing ? [] : listed) reject(ctx, { url: page.url, from: focal.id, to: p.name.trim(), quote: p.quote, reason: "name_missing" });
   const routed = listed.map(p => ({ ...p, ring: "org" as const, relation: "other" }));
   const org = orgRing ? capOrg([...people.filter(p => p.ring === "org"), ...routed], ctx.snap.spec?.roles) : [];
-  const author = pageAuthorMatch(page, { ...refOf(focal), handles: focal.handles, urls: focal.urls ?? [] });
+  const author = ownVoice(page) ? pageAuthorMatch(page, { ...refOf(focal), handles: focal.handles, urls: focal.urls ?? [] }) : null;
   for (const p of linked) onLinked(ctx, focal, page, p, o.foundVia, about, author);
-  for (const p of org) onOrg(ctx, focal, page, p);
+  for (const p of org) onOrg(ctx, focal, page, o.foundVia, p);
   if (about) onPlaces(ctx, focal, page, out.places ?? []);
 }
 
@@ -347,14 +347,14 @@ function onLinked(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, foundVia
  * the author when a merge stored them under another spelling.
  */
 function byOther(page: Page, quote: string, who: { name: string; aliases: string[]; handles: string[]; urls?: string[] }, focalRef: NameRef, mentionName?: string): AuthorMatch | null {
-  const author = pageAuthorMatch(page, { name: who.name, aliases: who.aliases, handles: who.handles, urls: who.urls ?? [] });
+  const author = ownVoice(page) ? pageAuthorMatch(page, { name: who.name, aliases: who.aliases, handles: who.handles, urls: who.urls ?? [] }) : null;
   if (!author) return null;
   const ref: NameRef = { name: mentionName ?? who.name, aliases: [...who.aliases, ...who.handles, who.name] };
   const ok = acceptEdge(quote, ref, focalRef, page.text, author);
   return ok.ok && ok.authorMatch ? author : null;
 }
 
-function onOrg(ctx: StepCtx, focal: Focal, page: Page, p: Extracted) {
+function onOrg(ctx: StepCtx, focal: Focal, page: Page, foundVia: string[], p: Extracted) {
   const name = p.name.trim();
   const handle = p.handle?.trim() || undefined;
   const org = focal.org!;
@@ -373,7 +373,32 @@ function onOrg(ctx: StepCtx, focal: Focal, page: Page, p: Extracted) {
   const evidence = { url: page.url, quote: p.quote };
   person.orgEvidence ??= evidence;
   person.org ??= org;
-  addNear(ctx, focal.id, pid, "org", { orgEvidence: evidence, check: () => orgEvidenceOk(evidence.quote, refOfPerson(ctx, pid, pRef), org, page.text) });
+  // The target's own words naming them: an edge as well, so the person.near goes out once, linked.
+  const author = teammateOnOwnPage(p.quote, focal, refOfPerson(ctx, pid, pRef), page);
+  const edge = author ? storeEdge(ctx, focal.id, pid, "worked_with", page, p.quote, foundVia, { authorMatch: author, focalId: focal.id, speaker: focal.id }) : undefined;
+  if (edge) addNear(ctx, focal.id, pid, "linked", { edge, check: () => acceptEdge(edge.evidenceQuote, refOf(focal), refOfPerson(ctx, pid, pRef), page.text, edge.authorMatch).ok });
+  else addNear(ctx, focal.id, pid, "org", { orgEvidence: evidence, check: () => orgEvidenceOk(evidence.quote, refOfPerson(ctx, pid, pRef), org, page.text) });
+}
+
+// A reshare or repost carries someone else's post under the sharer's name and URL, so its "I"
+// and "we" may be the original author's (live: Paul Neuhart's reshare of Ethan Seldner's hiring
+// post). Such a page is nobody's own voice: no D42 author match, either end.
+const RESHARE = /\b(?:reshared|reposted) from\b|\breposted this\b/i;
+export const ownVoice = (page: Pick<Page, "text">) => !RESHARE.test(page.text);
+
+/**
+ * D42 follow-up 2: an org-ring quote on the target's own page, in the target's own voice, that
+ * names the colleague ("I work with Nikolai Garnett on analytics", "my teammate Jo Roe") is a
+ * direct link, not only a shared employer. Returns the author match when the quote passes
+ * acceptEdge exactly as D42 defines it (pageAuthorMatch on the target, first person, no other
+ * voice, the colleague named inside the quote); never on a team page (pageAuthorMatch), a roster
+ * line (no first person) or a reshare. The person keeps their orgEvidence as well.
+ */
+export function teammateOnOwnPage(quote: string, focal: Focal, mention: NameRef, page: Pick<Page, "url" | "title" | "text">): AuthorMatch | null {
+  if (!ownVoice(page)) return null;
+  const author = pageAuthorMatch(page, { ...refOf(focal), handles: focal.handles, urls: focal.urls ?? [] });
+  if (!author || !firstPersonByAuthor(quote) || findName(mention.name, mention.aliases, quote) < 0) return null;
+  return acceptEdge(quote, refOf(focal), mention, page.text, author).ok ? author : null;
 }
 
 function orgRejectReason(quote: string, who: NameRef, text: string) {
