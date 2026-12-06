@@ -26,7 +26,7 @@ describe("dialogue: forward", () => {
   it("stays put with an error on an invalid answer, and the error clears on typing", () => {
     const s = run(INPUT_STEPS, [{ type: "set", value: "hey" }, { type: "next" }], { ...startDialogue(INPUT_STEPS), index: 3 });
     expect(s.index).toBe(3);
-    expect(s.error).toBe("Add a goal (5+ characters).");
+    expect(s.error).toBe("Your goal needs at least 5 characters.");
     expect(run(INPUT_STEPS, [{ type: "set", value: "hey there" }], s).error).toBeUndefined();
   });
 

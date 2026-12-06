@@ -1,8 +1,8 @@
 "use client";
 // Example goals for the input screen: a typing suggestion in the empty goal field (an
 // iMessage-style typing bubble, then the example typed out, held, deleted, next) and a row of
-// example cards that rotate through the same pool. Bridge finds people for any goal, so the
-// examples span work, care, money, media, research and creators, from the person's side.
+// example cards that rotate through the same pool. Written for the creators who'd use Bridge
+// (coaches, fitness and wellness, photographers, YouTubers): plain goals, from their side.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { gsap, reducedMotion, useTilt, EASE } from "./motion";
 
@@ -10,14 +10,14 @@ type Cat = "web" | "build" | "invest" | "media" | "research" | "brand" | "job" |
 export type Example = { goal: string; cat: Cat; label: string };
 
 export const EXAMPLES: Example[] = [
-  { goal: "Find a small web design agency to rebuild our website", cat: "web", label: "Agencies" },
-  { goal: "Hire a contractor to renovate my kitchen", cat: "build", label: "Contractors" },
-  { goal: "Meet a seed investor who backs consumer apps", cat: "invest", label: "Investors" },
-  { goal: "Get a guest spot on a small-business podcast", cat: "media", label: "Podcasts" },
-  { goal: "Find a research mentor in computational biology", cat: "research", label: "Mentors" },
-  { goal: "Get my first paid brand deal with an indie skincare brand", cat: "brand", label: "Brand deals" },
-  { goal: "Get an intro to a recruiter at a design studio", cat: "job", label: "Job intros" },
-  { goal: "Find a lawyer who handles small-business leases", cat: "legal", label: "Lawyers" },
+  { goal: "Land a paid brand deal with an activewear brand", cat: "brand", label: "Brand deals" },
+  { goal: "Get a guest spot on a wellness podcast", cat: "media", label: "Podcasts" },
+  { goal: "Hire a video editor for my YouTube channel", cat: "job", label: "Editors" },
+  { goal: "Find a designer to build my coaching website", cat: "web", label: "Designers" },
+  { goal: "Meet a nutritionist to co-create a meal plan guide", cat: "research", label: "Experts" },
+  { goal: "Find a studio to host my first in-person workshop", cat: "build", label: "Venues" },
+  { goal: "Meet an investor who backs creator businesses", cat: "invest", label: "Investors" },
+  { goal: "Find a lawyer to review my first sponsorship contract", cat: "legal", label: "Lawyers" },
 ];
 
 // Kept for callers that only need the strings.

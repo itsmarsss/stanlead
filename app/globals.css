@@ -667,3 +667,12 @@ button.reply:hover { transform: none; box-shadow: none; background: #C6F51F; }
 .run article[data-path] h3 button { font-size: 20px; font-weight: 500; }
 .run article[data-path]:has([aria-pressed="true"]) > :not(:first-child) { animation: fold-in .35s var(--ease-out); }
 .fold-chev { margin-left: auto; }
+/* Character limit: a faint count in the field's bottom-right corner from 50 characters short,
+   red at the limit, shaking on each keystroke the limit refuses. The field makes room for it. */
+.mini-field { position: relative; }
+.mini-field.counting { padding-bottom: 24px; }
+.mini-limit { position: absolute; right: 14px; bottom: 6px; font: 400 12px/1 var(--font-body), system-ui, sans-serif;
+  font-variant-numeric: tabular-nums; color: rgb(242 244 248 / .32); pointer-events: none; transition: color .2s; }
+.mini-limit.full { color: var(--g-err); }
+.mini-limit.shake { animation: field-shake .36s cubic-bezier(.36,.07,.19,.97); }
+@media (prefers-reduced-motion: reduce) { .mini-limit.shake { animation: none; } }
