@@ -55,7 +55,7 @@ CREATE TABLE IF NOT EXISTS vouches (
 
 ### Keys
 
-- **Network cache keys:** search = provider + query + n; page = canonical URL; llm = model + system + full prompt + temperature.
+- **Network cache keys:** search = provider + query + n (+ objective for Exa); page = canonical URL; llm = model + system + full prompt + temperature. Search keys stay per provider on purpose: providers return different results and each result records its `provider`. So that a run warmed on the primary isn't cold while the breaker sends traffic to the fallback, `search()` checks the **primary's** cache entry first, whatever the breaker state (see § Hosting, Search breaker).
 - **Run key:** sha256 of the lowercased profile name, the sorted canonical links, and the whitespace-normalised, lowercased goal. The `about` line isn't part of the key.
 
 ```ts
@@ -120,6 +120,7 @@ If Find my path is pressed mid-replay, stop re-emitting phase 1 and copy the sou
 
 - **HTTPS matters:** phones only allow microphone access on secure origins, so the vouch recorder works on the hosted URL. In local dev, `localhost` is fine. For testing on a phone against a laptop, use `cloudflared tunnel --url http://localhost:3000`.
 - `PUBLIC_BASE_URL` builds the bridge and target links in `POST /api/cards`. It must be the hosted URL, even when a card is created from a local run.
+- **Search breaker (#81):** after 2 consecutive failed primary searches (402/429/5xx or a timeout, each after its 2 retries) the breaker opens and searches go to `SEARCH_FALLBACK` for 60 s (`BREAKER_TRIP`, `BREAKER_COOLDOWN_MS` in `lib/search.ts`). Then it's half-open: the next search probes the primary once (no retries; other searches keep using the fallback meanwhile). A success closes it, a failure opens it for another 60 s. Each change is a `debug` search event (`breaker:open:exa->tavily`, `breaker:half-open:exa`, `breaker:closed:exa`) and a server log line; a call that fell back still logs `fallback:<primary>-><fallback>` (what `npm run doctor` looks for). A primary cache hit always answers first, so a warmed run stays warm while the breaker is open. Per process; a restart closes it.
 - **Local fallback:** the demo laptop runs `npm run build && npm start` with a fresh copy of the hosted `bridge.db`. It can replay pinned runs offline, but voice input, live runs and other people's phones need the internet.
 
 ### Real iMessage (BlueBubbles, #59)
@@ -180,7 +181,8 @@ The runner enforces the budget even for a step that ignores its signal: 5 s afte
 | Anything escapes a phase (outside a step) | One `error` with `recoverable: false`, so the stream always ends; a failed snapshot or event write is logged, never thrown |
 | One path's messages throw | `error` for that path only; the others still arrive before `run.completed` |
 | Invalid OpenRouter key or no credits left | `error` with `recoverable: false`; "Model access failed" + "Use cached demo" |
-| Search provider out of credits | Switch to the second provider automatically (`SEARCH_FALLBACK`) |
+| The same, in phase 2 after `path.ranked` (or `fallback.ready`) in that phase (#79) | The run keeps its paths: a `step.progress` and an `error` with `recoverable: true` ("Messages unavailable: model access failed (…). Your paths are kept."), `step.completed` `partial`, the remaining phase 2 steps are skipped, then `run.completed`. The snapshot is `completed` with `partial: { step, message }`. Recoverable because the client turns a non-recoverable error into the error screen. Before anything is ranked it's the row above |
+| Search provider out of credits or rate-limited | The search breaker moves searches to `SEARCH_FALLBACK` for 60 s, then probes the primary again (§ Hosting) |
 | Page behind a login wall | Jina Reader, then the search snippet |
 | Client disconnects mid-stream | The run keeps going; the client re-attaches with `GET /api/run/:id/events?after=N` |
 | Server restarts mid-run | A phase in progress is lost (start again; it's mostly cached). Taps, re-ranks and cards still work from the stored snapshot |
@@ -301,7 +303,7 @@ Work is tracked in GitHub issues, grouped into four milestones. The tracker issu
 Three commands, in this order (details and timings in [demo-day-checklist.md](../demo/demo-day-checklist.md)):
 
 - `npm run doctor` (2 h before, again 15 min before): about 30 s. A PASS/WARN/FAIL table for Node, env names, the database and its migrations, disk, the pinned runs (`--label` to check others), `ALLOW_MOCK`, `MESSAGING`, `PUBLIC_BASE_URL`, and one tiny live call each to search, the fast and strong models (model ids and latency), a page fetch and Jina. Exits 1 on any critical FAIL. Prints names, never values.
-- `npm run warm -- --goal "…" --about "…" [--name …] [--link …]` (right before going on): phase 1 once, live, through the normal runner, so its searches, pages and model answers are cached. Prints the run id and how many cache entries it wrote. Phase 1 alone never completes a run, so the stage run is still live (nothing replays); it's just mostly cache hits. Use exactly the profile and goal you'll type.
+- `npm run warm -- --goal "…" --about "…" [--name …] [--link …]` (right before going on): phase 1 once, live, through the normal runner, so its searches, pages and model answers are cached. Prints the run id and how many cache entries it wrote. Phase 1 alone never completes a run, so the stage run is still live (nothing replays); it's just mostly cache hits. Use exactly the profile and goal you'll type. Search entries are cached per provider; warm with the primary up (`npm run doctor` shows Search PASS, not WARN), and those entries still answer if the breaker moves the stage run to the fallback.
 - `npm run eval -- --no-report` (offline): 0 blocking failures.
 
 

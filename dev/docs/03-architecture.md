@@ -140,6 +140,7 @@ type RunSnapshot = {
   rejected: RejectedEdge[];
   retriedTargets?: boolean;
   connections?: Connection[];   // A's LinkedIn connections (#31): name, company?, position?, connectedOn?, url?; never emails
+  partial?: { step: StepId; message: string };   // phase 2 stopped after ranking on a fatal model error (#79); paths kept
 };
 ```
 
