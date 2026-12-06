@@ -15,6 +15,13 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: short quotes widened to the page's sentence
+**Did:** a model quote under 20 characters is widened in code to the shortest run of whole page sentences that contains it and names both people in full (`widenQuote`, `lib/verify.ts`, ≤ 320 chars), then checked by the unchanged `acceptEdge` / `orgEvidenceOk`. No run, same `quote_too_short` rejection as before. Linked runs never cross a line break, so a roster can't become a link. Accepted edges carry `quoteWidened: true`. The orbit prompt asks for the whole sentence, at least 8 words.
+**Numbers:** run r_c8761d1d3fe9 (MrBeast video goal), 9 of 12 rejections `quote_too_short`. Replayed offline against the cached LinkedIn snippet: 9 of 9 recover as org-ring entries, each widened quote naming Kyle Rohrmann and the person (e.g. "Sinan Deriş Kyle Rohrmann", "Kyle Rohrmann Casey Redmon"). Longest: 117 chars (Mike Williams).
+**Broke / learned:** all nine were bare names off a "BEAST TEAM" roster, one name per line. Those same runs would pass `acceptEdge` as links, which is why linked widening stays inside one line.
+
+---
+
 ## Sun Dec 6, 4:20 AM — Mars + Claude: judge panel on the Kenny run (school places, card proof, isCreator)
 **Did:** three fixes from the judges' read of run r_dbbaeb5f713f and card zcbf-LQGr0, no live calls. A school now matches any checked place of a target's whose quote names it, through a small alias table (Waterloo, UofT, McGill, UBC, Western; D39 follow-up 2), and step 1 keeps A's school from A's own words as a labelled place. The card's proof on a company path now carries the org evidence ("Nicolas works at Shopify (Paul Nuschke's post)") and A's own Devpost places (BorderHacks 2021 win); it was empty. `isCreator` is code's call: a store or content-platform handle plus audience words (D45 follow-up).
 **Numbers:** on the real card inputs proof goes 0 → 3 items. 1054 tests, eval offline 0 blocking failures.
