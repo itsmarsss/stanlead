@@ -200,7 +200,6 @@ function Progress({ s }: { s: UIState }) {
     <div className="page pt-4" role="status" aria-live="polite">
       <div className="flex items-center justify-between gap-4 text-[14px]">
         <span className="font-medium">{label}…</span>
-        {!s.ranking && <span className="tabular-nums text-muted">Step {Math.min(done + 1, RESEARCH.length)} of {RESEARCH.length}</span>}
       </div>
       <div className="mt-2 h-1 overflow-hidden rounded-full bg-soft" aria-hidden>
         {s.ranking
