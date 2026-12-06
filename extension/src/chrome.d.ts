@@ -29,6 +29,8 @@ declare namespace chrome {
     function query(q: { active: boolean; currentWindow: boolean }): Promise<Tab[]>;
     function create(p: { url: string; active?: boolean; windowId?: number }): Promise<Tab>;
     function get(id: number): Promise<Tab>;
+    function update(id: number, p: { url?: string; active?: boolean }): Promise<Tab>;
+    function goBack(id: number): Promise<void>;
     function remove(id: number): Promise<void>;
     function group(p: { tabIds: number[]; groupId?: number; createProperties?: { windowId?: number } }): Promise<number>;
     const onUpdated: {
@@ -44,7 +46,7 @@ declare namespace chrome {
   }
   namespace scripting {
     interface Result<T> { result?: T }
-    function executeScript<T = unknown>(p: { target: { tabId: number }; files?: string[]; func?: () => T }): Promise<Result<T>[]>;
+    function executeScript<T = unknown, A extends unknown[] = []>(p: { target: { tabId: number }; files?: string[]; func?: (...args: A) => T; args?: A }): Promise<Result<T>[]>;
     interface RegisteredContentScript { id: string; matches?: string[]; js?: string[]; runAt?: "document_start" | "document_end" | "document_idle"; persistAcrossSessions?: boolean }
     function registerContentScripts(s: RegisteredContentScript[]): Promise<void>;
     function unregisterContentScripts(f?: { ids?: string[] }): Promise<void>;

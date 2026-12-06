@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>StanLead Smart Scout</title><link rel="stylesheet" href="styles.css">
+<style>
+  .smart { max-width: 720px; margin: 0 auto; }
+  .missions { display: grid; gap: 6px; }
+  .missions label { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 8px 10px; cursor: pointer; }
+  .missions label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+  .missions input { accent-color: var(--accent); margin-top: 3px; }
+  .missions strong { display: block; }
+  .counter { font-weight: 600; }
+  .results { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .results li { display: grid; gap: 4px; }
+  .results .who { font-weight: 600; }
+  .results blockquote { margin: 0; padding-left: 10px; border-left: 3px solid var(--line); color: var(--muted); font-size: 12px; }
+  .results .acts { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .results select { width: auto; min-height: 32px; padding: 4px 8px; }
+  .tag { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+</style></head>
+<body>
+<main class="wrap smart">
+  <div class="top"><img src="icon-32.png" alt=""><h1 class="grow">Smart Scout</h1>
+    <button class="btn btn-ghost small" id="open-options" type="button">Options</button></div>
+  <p class="note note-soft">Smart Scout browses the public web in this window, one page at a time, in a tab group named <strong>StanLead Scout</strong>, and only while this page is open. It follows links and runs searches; it never logs in, types into a page, or clicks anything that submits, buys, follows, connects, messages or likes. StanLead keeps a finding only when its quote is on the page.</p>
+  <p id="owner-line" class="small muted"></p>
+
+  <section class="card" aria-labelledby="mission-h" style="display:grid;gap:10px">
+    <h2 id="mission-h" style="margin:0">Mission</h2>
+    <div class="missions" role="radiogroup" aria-labelledby="mission-h">
+      <label><input type="radio" name="mission" value="enrich" checked><span><strong>Enrich my people</strong><span class="small muted">Current role and org, and one recent thing each made, said or did. Stalest first.</span></span></label>
+      <label><input type="radio" name="mission" value="leads"><span><strong>Find leads for a goal</strong><span class="small muted">Named people who can say yes, each with a source.</span></span></label>
+      <label><input type="radio" name="mission" value="connections"><span><strong>Find connections around my people</strong><span class="small muted">Co-authors, co-hosts, co-founders, teammates, co-speakers: the open-web version of mutuals.</span></span></label>
+    </div>
+    <div id="goal-wrap" hidden><label class="label" for="goal">Goal</label>
+      <input class="field" id="goal" type="text" maxlength="300" placeholder="brand partnerships leads at indie skincare brands in Toronto"></div>
+    <div id="person-wrap" hidden><label class="label" for="person">Around</label>
+      <select class="field" id="person"></select></div>
+    <div class="row">
+      <div><label class="label" for="count" id="count-label">People</label>
+        <select class="field" id="count"><option>1</option><option>2</option><option selected>3</option></select></div>
+      <div style="display:flex;align-items:flex-end"><label class="small" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="all-sites" style="accent-color:var(--accent)"> Let it read any site it opens, for this session only</label></div>
+    </div>
+    <p id="plan" class="small muted" aria-live="polite"></p>
+  </section>
+
+  <p class="small muted">The first time, Chrome asks to let StanLead manage tabs and tab groups and to read duckduckgo.com (its search page) and the first sites. Without "any site", it asks you before each new site. Social sites stay blocked unless you allowed one in Options.</p>
+
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <button class="btn btn-primary" id="start" type="button" style="flex:1" disabled>Start</button>
+    <button class="btn btn-outline" id="pause" type="button" hidden>Pause</button>
+    <button class="btn btn-outline" id="resume" type="button" hidden>Resume</button>
+    <button class="btn btn-outline" id="stop" type="button" hidden>Stop</button>
+  </div>
+  <div id="ask" class="note note-warn" hidden style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <span class="grow" id="ask-text" style="flex:1"></span>
+    <button class="btn btn-outline small" id="ask-allow" type="button">Allow</button>
+    <button class="btn btn-ghost small" id="ask-skip" type="button">Skip</button>
+  </div>
+  <p id="counter" class="counter small">0 findings verified · 0 dropped</p>
+  <p id="status" class="small muted" role="status" aria-live="polite"></p>
+
+  <section aria-labelledby="results-h"><h2 id="results-h">Results</h2>
+    <ul class="results" id="results"></ul>
+    <p id="results-empty" class="small muted">Verified leads, connections and updates appear here, each with its source.</p>
+  </section>
+
+  <section aria-labelledby="log-h"><h2 id="log-h">What it's doing</h2>
+    <ol class="log" id="log" aria-live="polite" aria-relevant="additions"></ol>
+    <p id="empty" class="small muted">Nothing yet. Pick a mission and press Start.</p>
+  </section>
+</main>
+<script src="smart/page.js"></script>
+</body></html>
