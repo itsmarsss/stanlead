@@ -15,6 +15,9 @@ export function build(i: FitInput): string {
 Score each person 0-1 on how well contacting them advances the goal.
 Consider: decision power for this goal, fit with the user's level,
 likelihood they respond to someone like the user.
+Score the person's OWN role: can they themselves say yes to, hire for, buy or
+deliver what the goal asks? Someone only mentioned next to such a person (a guest,
+customer, fan, interviewee or employee of theirs) scores at most 0.3.
 Return JSON {"scores":[{"id","fit","reason"}]}; reason <= 15 words.
 PEOPLE: ${JSON.stringify(i.people)}`;
 }
