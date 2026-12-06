@@ -67,7 +67,7 @@ export function VoiceButton({ onInterim, onFinal, onAvailable, size = "lg", labe
   const stop = () => { if (active.current) try { rec.current?.stop(); } catch {} };
 
   if (!available) return null;
-  const dim = size === "lg" ? "h-20 w-20" : "h-10 w-10";
+  const dim = size === "lg" ? "h-14 w-14" : "h-11 w-11";
   return (
     <button
       type="button"
@@ -79,11 +79,11 @@ export function VoiceButton({ onInterim, onFinal, onAvailable, size = "lg", labe
       onKeyDown={e => { if (e.key === " " && !e.repeat) { e.preventDefault(); start(); } }}
       onKeyUp={e => { if (e.key === " ") { e.preventDefault(); stop(); } }}
       onContextMenu={e => e.preventDefault()}
-      className={`${dim} shrink-0 touch-none select-none rounded-full border transition ${listening
-        ? "scale-105 border-accent bg-accent text-white shadow-card"
-        : "border-line bg-surface text-ink hover:border-accent"}`}
+      className={`${dim} shrink-0 touch-none select-none rounded-full transition duration-200 ${listening
+        ? "bg-accent text-white ring-4 ring-accent-soft"
+        : size === "lg" ? "bg-soft text-ink hover:bg-accent-soft hover:text-accent" : "bg-soft text-ink hover:bg-accent-soft hover:text-accent"}`}
     >
-      <svg viewBox="0 0 24 24" className={size === "lg" ? "mx-auto h-8 w-8" : "mx-auto h-5 w-5"} fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+      <svg viewBox="0 0 24 24" className={size === "lg" ? "mx-auto h-6 w-6" : "mx-auto h-5 w-5"} fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
         <rect x="9" y="3" width="6" height="11" rx="3" />
         <path d="M5 11a7 7 0 0 0 14 0M12 18v3" strokeLinecap="round" />
       </svg>

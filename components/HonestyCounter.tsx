@@ -31,22 +31,22 @@ export function HonestyCounter({ stats, people, loadRejected }: {
   const name = (id: string) => id === "a" ? "you" : people[id]?.name ?? id;
 
   return (
-    <section aria-label="Honesty counter" className="rounded-card border border-line bg-surface p-3 shadow-card">
-      <p className="flex flex-wrap items-baseline gap-x-2 text-[15px]" aria-live="polite">
-        <span><b className="text-lg tabular-nums">{n.pagesRead}</b> pages read</span>
-        <span className="text-line">·</span>
-        <span><b className="text-lg tabular-nums text-ok">{n.edgesVerified}</b> links verified</span>
-        <span className="text-line">·</span>
+    <section aria-label="Honesty counter" className="text-[14px] text-muted">
+      <p aria-live="polite" className="flex flex-wrap items-center gap-x-2">
+        <span><b className="font-semibold tabular-nums text-ink">{n.pagesRead}</b> pages read</span>
+        <span aria-hidden>·</span>
+        <span><b className="font-semibold tabular-nums text-ink">{n.edgesVerified}</b> links verified</span>
+        <span aria-hidden>·</span>
         <button type="button" onClick={toggle} aria-expanded={open}
-          className="underline decoration-dotted underline-offset-4 hover:text-warn">
-          <b className="text-lg tabular-nums text-warn">{n.edgesRejected}</b> rejected
+          className="inline-flex min-h-6 items-center gap-1 rounded underline decoration-dotted underline-offset-4 transition hover:text-ink">
+          <b className="font-semibold tabular-nums text-ink">{n.edgesRejected}</b> rejected
         </button>
       </p>
       {open && (
-        <div className="rise mt-2 max-h-56 overflow-y-auto border-t border-line pt-2 text-sm">
-          <p className="mb-1 text-muted">Links the model claimed that no page backed up. Thrown out.</p>
-          {error && <p className="text-muted">The rejected list isn&apos;t available for this run ({error}).</p>}
-          {!error && !list && <p className="shimmer text-muted">Loading…</p>}
+        <div className="rise mt-3 max-h-56 overflow-y-auto rounded-ctl border border-line p-3 text-sm text-ink">
+          <p className="mb-2 text-muted">Links no page backed up. Thrown out.</p>
+          {error && <p className="text-muted">Not available for this run ({error}).</p>}
+          {!error && !list && <div className="flex flex-col gap-2" aria-label="Loading"><span className="skeleton h-4 w-3/4" /><span className="skeleton h-4 w-1/2" /></div>}
           {list && !list.length && <p className="text-muted">Nothing rejected yet.</p>}
           <ul className="flex flex-col gap-2">
             {list?.map((r, i) => (

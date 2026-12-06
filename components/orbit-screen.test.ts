@@ -10,7 +10,8 @@ import { OrbitChip } from "./OrbitChip";
 import { TargetTabs } from "./TargetTabs";
 import { ResearchFeed } from "./ResearchFeed";
 import { KnowPopover } from "./KnowPopover";
-import { chipState } from "./OrbitView";
+import { OrbitList, chipState } from "./OrbitView";
+import { Boosters } from "./Boosters";
 import { findLabel, knowsByTarget } from "./screens/OrbitScreen";
 import { chipLabel } from "@/lib/client/labels";
 
@@ -66,7 +67,7 @@ describe("TargetTabs", () => {
   it("shows name, org, fit, the named badge and a dot for taps", () => {
     const html = renderToStaticMarkup(h(TargetTabs, { targets: [target], focusD: "maya", knowsByD: { maya: 1 }, onFocus: noop }));
     expect(html).toContain("Maya Lee");
-    expect(html).toContain("fit 94%");
+    expect(html).toContain("94% match");
     expect(html).toContain("named");
     expect(html).toContain("1 tapped near Maya Lee");
     expect(html).toContain('aria-selected="true"');
@@ -77,10 +78,12 @@ describe("ResearchFeed", () => {
   it("styles lead lines apart and uses favicons", () => {
     const html = renderToStaticMarkup(h(ResearchFeed, { done: false, status: "Mapping", lines: [
       { seq: 1, step: "orbit", message: "Following lead: a panel", kind: "lead" },
-      { seq: 2, step: "orbit", message: "Jordan and Maya: collab", kind: "edge", domain: "creatorweek.example" },
+      { seq: 2, step: "orbit", message: "Jordan and Maya: collab", kind: "edge", domain: "creatorweek.com" },
+      { seq: 3, step: "orbit", message: "Fixture page", kind: "info", domain: "creatorweek.example" },
     ] }));
     expect(html).toContain('data-kind="lead"');
-    expect(html).toContain("https://creatorweek.example/favicon.ico");
+    expect(html).toContain("https://creatorweek.com/favicon.ico");
+    expect(html).not.toContain("https://creatorweek.example/favicon.ico");   // reserved test domains get a letter
   });
 });
 
@@ -107,5 +110,33 @@ describe("Find my path label", () => {
     const tapped = { ...s, knows: { jordan: { personId: "jordan", closeness: 3 as const, at: 1 } } };
     expect(findLabel(tapped)).toBe("Find my path · 1 tapped");
     expect(knowsByTarget(tapped)).toEqual({ maya: 1 });
+  });
+});
+
+describe("Restyle (D32)", () => {
+  it("the narrow-screen list shows a person once, on the closer ring", () => {
+    const html = renderToStaticMarkup(h(OrbitList, { target, people: { maya, jordan }, edges: { e1: edge },
+      near: [{ personId: "jordan", ring: "org" }, { personId: "jordan", ring: "linked" }, { personId: "jordan", ring: "linked" }],
+      knows: {}, suggested: {}, dismissed: {}, onChip: noop, onCentre: noop }));
+    expect(html.match(/data-person="jordan"/g)).toHaveLength(1);
+    expect(html).toContain("Linked to Maya · 1");
+    expect(html).not.toContain("At Glow Recipe");
+    expect(html).toContain("94% match");
+  });
+  it("user-provided receipts are labelled as the user's and not styled as checked sources", () => {
+    const own = renderToStaticMarkup(h(SourceChip, { edge: { ...edge, evidenceVia: "screenshot", evidenceUrl: "" } }));
+    expect(own).toContain("mutual connection · your screenshot");
+    expect(own).not.toContain("bg-ok-soft");
+    expect(own).not.toContain("Opens the source");
+    expect(renderToStaticMarkup(h(SourceChip, { edge }))).toContain("bg-ok-soft");
+  });
+  it("boosters sit in one card; Know anyone at {org}? only when asked for", () => {
+    const all = renderToStaticMarkup(h(Boosters, { targetName: "Maya Lee", org: "Glow Recipe", showKnowAnyone: true,
+      onKnowName: async () => null, onMutuals: async () => "", onConnections: async () => "" }));
+    for (const t of ["Know someone we missed?", "Know anyone at Glow Recipe?", "Screenshot of Maya&#x27;s mutuals", "Your LinkedIn connections"]) expect(all).toContain(t);
+    expect(all).toContain('aria-expanded="true"');            // the name check starts open
+    const some = renderToStaticMarkup(h(Boosters, { targetName: "Maya Lee", org: "Glow Recipe", showKnowAnyone: false, onMutuals: async () => "" }));
+    expect(some).not.toContain("Know anyone at");
+    expect(renderToStaticMarkup(h(Boosters, { targetName: "Maya Lee", showKnowAnyone: false }))).toBe("");
   });
 });

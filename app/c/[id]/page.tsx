@@ -28,11 +28,12 @@ async function load({ params, searchParams }: Props): Promise<{ card?: PublicCar
 export async function generateMetadata(props: Props): Promise<Metadata> {
   const { card } = await load(props);
   const base: Metadata = { robots: { index: false, follow: false }, referrer: "no-referrer", metadataBase: await origin() };
-  if (!card) return { ...base, title: "Path Card · Bridge" };
+  // `absolute`: these titles already end in "· Bridge", so the layout's template must not add it again.
+  if (!card) return { ...base, title: { absolute: "Path Card · Bridge" } };
   const og = ogSummary(card);
   return {
     ...base,
-    title: card.bridge ? `${og.chain[0]} is asking for an intro · Bridge` : og.title,
+    title: { absolute: card.bridge ? `${og.chain[0]} is asking for an intro · Bridge` : og.title },
     description: og.description,
     openGraph: { title: og.title, description: og.description, siteName: "Bridge", type: "website" },
     twitter: { card: "summary_large_image", title: og.title, description: og.description },
