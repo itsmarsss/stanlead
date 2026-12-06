@@ -2,7 +2,7 @@
 
 Drafts for #34, refreshed after the Sun Dec 6 build. Each one is drawn from a real DEVLOG or DECISIONS entry, and every number in it comes from that entry (the source is under each post). Edit freely, but don't add a number that isn't in the source. Post a link to each as a comment on #34. **The final post goes up by Sun 3:30 PM.**
 
-Posts 9–14 are tonight's arc (Sun Dec 6): the surname rule, the rejected count, shared places, memory, texting Bridge and the message linter. Suggested order: 9 → 10 → 14 → 11 → 12 → 13 → final.
+Posts 9–15 are tonight's arc (Sun Dec 6): the surname rule, the rejected count, shared places, memory, texting Bridge, the message linter and asking who you know. Suggested order: 9 → 10 → 14 → 15 → 11 → 12 → 13 → final.
 
 Rules: no names of real people found in runs, testers or judges without their OK (the live-run quotes below are anonymised on purpose; "Marcus Chen" and "Priya Raman" are our made-up test personas). Screenshots marked *mock data* show the synthetic fixture (Maya Lee, Glow Recipe, etc.); say so in the post or crop the names.
 
@@ -198,11 +198,24 @@ Tag the event and Stan on each post.
 
 ---
 
+## 15 · Ask, don't hope (D49)
+
+> Bridge used to hope you'd spot someone you know around the person you want to reach. Most people won't, at first.
+>
+> So now it asks: "Anyone you already know in this world?" Name one person. Bridge checks them against every target's world first, and if a public page links them, they're already a path.
+>
+> If nothing checks out, you get the most specific sourced way in, not a dead end. Nothing is invented either way.
+
+**Source:** DECISIONS D49 (live, round six: the given name was the first orbit query; 3.6 s later she was in the target's org ring and both ranked paths went through her). No other numbers.
+**Image:** the feed line "Checking [NAME], who you said you know", or the Text Bridge question. [SCREENSHOT TO TAKE] (*mock data* if taken on the fixture).
+
+---
+
 ## Final post (Sun by 3:30 PM)
 
 > 30 hours, one question: can a creator reach anyone through someone she already knows?
 >
-> Bridge: paste your Stan link and say a goal. It finds the person who can say yes, shows the people around them with a checked public source for every link (and the ones it threw out: across four live runs last night, 9 links verified and 29 rejected), and you tap who you know. It writes the path, something real to talk about and the ask in your voice, and your friend vouches by voice on a Path Card. The brand books a call on your Stan page. Or just text it.
+> Bridge: paste your Stan link, say a goal, and name anyone you already know. It finds the person who can say yes, shows the people around them with a checked public source for every link (and the ones it threw out: across four live runs last night, 9 links verified and 29 rejected), and you tap who you know. It writes the path, something real to talk about and the ask in your voice, and your friend vouches by voice on a Path Card. The brand books a call on your Stan page. Or just text it.
 >
 > [N people at HackAI tried it; M recognised someone near their target.] [Our real intro: the ask, the vouch, the reply.]
 >

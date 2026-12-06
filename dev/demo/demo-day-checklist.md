@@ -18,9 +18,10 @@ Fallback order for the Text Bridge beat, best to worst: **real iMessage (BlueBub
 - [ ] **#24:** the real Path Card is created and A has sent the bridge link to B. B vouches overnight.
 - [ ] Pin the demo run from a live run (a replay can't be pinned), **against the hosted database** (run it in the service's shell, `railway ssh`, which writes `/data/bridge.db`; or pin locally and copy `bridge.db` + `audio/` up). The creator's identity is her Stan Store link, so `--link` is her `https://stan.store/[HANDLE]` (step 1 reads it, and **Book a call** on the card goes there). Style samples come from her links (step 1 keeps short passages of her own writing), so include a link with her words on it, e.g. [a newsletter or blog URL]; with none, the debug overlay says "No writing samples from your links" and Your voice reads like Generic (D38):
   ```sh
-  npm run cli -- --goal "[DEMO GOAL: skincare brand deal]" --about "[ONE LINE]" --name "[CREATOR]" \
+  npm run cli -- --goal "[DEMO GOAL: skincare brand deal]" \
     --link https://stan.store/[HANDLE] --know "[BRIDGE NAME]:3" --live --pin demo
   ```
+  No `--name` or `--about`: the front door is a goal plus one link, and step 1 reads her name off the page (D48). Check the feed says "Reading your page… you're [CREATOR]"; if it stays "You", add `--name "[CREATOR]"`. `--know` is the "who you already know" answer (D49): the feed should say "Checking [BRIDGE NAME], who you said you know".
 - [ ] Check the pinned run: does it have a shared place (Things to talk about shows "You and [TARGET] both took part in …")? If not, cut that line from the pitch (pitch.md 1:25).
 - [ ] Rehearse "Bridge remembers" (pitch.md 2:15): a *live* second goal for the same owner whose orbit brings back [BRIDGE] with "You told Bridge you know …". Replays drop memory suggestions (D40), so this must be live. Write down the goal that works, or cut the beat.
 - [ ] Text Bridge: do [imessage-setup.md](imessage-setup.md) on the Mac and its 3 smoke tests. Time the real round trip (smoke test 3) and put it in pitch.md. If it fails, keep the sim deploy with `/dev/phone` ready.
@@ -30,6 +31,7 @@ Fallback order for the Text Bridge beat, best to worst: **real iMessage (BlueBub
 - [ ] Live-run 5 random goals and write down the time to the first person. Have a filler line ready.
 - [ ] Record the 60-second fallback (the 60-second cut in [pitch.md](pitch.md#60-second-cut)), due by Sun 1 PM at the latest.
 - [ ] Fill every `[BRACKET]` in pitch.md. Decide who speaks which beat (table below).
+- [ ] **Recognition yield, the human experiment (PRODUCT-NOTES §8, before 10 AM at the latest):** each teammate runs one real goal of their own (their own link, a real target) and writes down whether they recognised anyone in the orbit, and whether a name they gave (D49) turned into a path. Nobody has measured this: every live round used fictional personas. Decide the hook from it: someone recognised → open on the warm intro; nobody → open on the honest "warmest possible cold approach" line. Write the call in DEVLOG.
 
 ## 2 hours before (~2:30 PM)
 
@@ -61,7 +63,7 @@ Fallback order for the Text Bridge beat, best to worst: **real iMessage (BlueBub
 - [ ] Press `d` on the app (not in a field) for the debug overlay only if you need run id or timings; press it again before judges look.
 - [ ] **Last step before going on, while `npm run doctor` still shows Search PASS: `npm run warm`** with exactly the profile and goal you'll type on stage, so the live run is real but mostly cache hits (D41: on a warm cache the same inputs pick the same targets):
   ```sh
-  npm run warm -- --goal "[DEMO GOAL]" --about "[ONE LINE]" --name "[CREATOR]" --link https://stan.store/[HANDLE]
+  npm run warm -- --goal "[DEMO GOAL]" --link https://stan.store/[HANDLE]
   ```
   Also warm the "Bridge remembers" second goal the same way. If Search shows WARN or FAIL, the primary search provider is failing and a warm-up would fill the fallback's cache instead (#81): wait a minute, run doctor again, then warm.
   It runs phase 1 once (~40–60 s) and prints the run id and the cache entries written. It warms the database it runs against: for the local build, run it in the repo; for the hosted app, run it in the service's shell (`railway ssh`, writes `/data/bridge.db`), or if `tsx` isn't in the image, do the same run once from the hosted `?live=1` tab and don't tap. It never completes a run, so nothing is replayed on stage. Don't warm the judge's goal: theirs is live and cold, which is the point.
@@ -72,15 +74,16 @@ Fallback order for the Text Bridge beat, best to worst: **real iMessage (BlueBub
 |---|---|---|---|
 | 0:00 | Hook (the reply, or the ask + vouch) | [SPEAKER 1] | |
 | 0:15 | Problem, for a creator | [SPEAKER 1] | |
-| 0:30 | Input: her Stan link, the brand-deal goal, **Find who can say yes** | [SPEAKER 2] drives | Hosted slow to load → local tab |
-| 0:45 | Orbit: target tabs, source chip, **rejected** list; "215 pages, 9 verified, 29 rejected" | [SPEAKER 1] talks | |
+| 0:30 | Input: paste her Stan link, say the brand-deal goal, **Find who can say yes**; no name or about typed ("Bridge reads her name off the page") | [SPEAKER 2] drives | Hosted slow to load → local tab |
+| 0:45 | Ask who you know: she names [BRIDGE]; point at "Checking [BRIDGE], who you said you know" | [SPEAKER 1] talks | No names field on the input → say the line, point at the feed line |
+| 0:55 | Orbit: target tabs, source chip, **rejected** list; "215 pages, 9 verified, 29 rejected" | | |
 | 1:10 | Tap [BRIDGE], **Know well**, voice note, **Find my path** | | Tap the same person as the recording so phase 2 replays |
 | 1:25 | Results: receipts, shared place in Things to talk about | | No shared place in the pinned run → point at a sourced talking point |
 | 1:40 | Your voice / Generic, opener length | | |
 | 1:55 | Path Card: phone vouch, target view, **Book a call** (her Stan page) | | No real vouch → a teammate records live |
 | 2:15 | Bridge remembers: second goal, the remembered chip glows | [SPEAKER 2] | Person doesn't appear by 2:25 → move on, say it at 2:30 |
 | 2:30 | Text Bridge: hand a judge the phone | [SPEAKER 2] | iMessage silent 10 s → `/dev/phone` tab |
-| 2:50 | Close: any ask (agency, investor, mentor), the ask | [SPEAKER 1] | |
+| 2:50 | Close: any ask (agency, investor, mentor), the ask; "next: creator APIs with your permission, never logging in as you" | [SPEAKER 1] | Running long → drop the tally |
 | 3:00 | Questions while the judge's texts arrive (~43 s end to end on the sim); read the Path Card text aloud | both | Nothing by 3:30 → "here's the same flow on the web", open `?demo=demo` |
 | 3:50 | Close: "A source for every link. A real person vouching for you." | [SPEAKER 1] | |
 
@@ -121,4 +124,6 @@ One line each. Longer answers are in [02 § Likely judge questions](../docs/02-d
 | **Is the demo staged?** | The first run is a real recorded run replayed to fit the time; nothing is hard-coded, and your text to Bridge is live. |
 | **Why voice?** | Your writing voice from a style card, so the ask sounds like you; your friend's spoken vouch, because that's what makes an intro warm. |
 | **Why creators?** | Her Stan link is her identity: Bridge reads it to learn who she is, and the brand books a call on it. Same tool for an agency, an investor or a mentor (D34). |
-| **What's next?** | Turning vouches into a consented trust graph, so a friend's vouch helps your search; no background scraping (research only, `dev/research/passive-graph-engine.md`). |
+| **What if I don't know anyone in the orbit?** | We ask you first. If a name you give is publicly linked to the target, it's a path; if not, you get the most specific sourced way in, not a dead end (D49). |
+| **Do you log into my accounts?** | Never. Next, with your permission, Bridge reads your collaborations through the platforms' own creator APIs, never by logging in as you. |
+| **What's next?** | Next, with your permission, Bridge reads your collaborations through the platforms' own creator APIs, never by logging in as you. Then turning vouches into a consented trust graph; no background scraping (research only, `dev/research/passive-graph-engine.md`). |
