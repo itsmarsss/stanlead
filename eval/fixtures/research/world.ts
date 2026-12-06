@@ -48,6 +48,7 @@ export const PAGES: Record<string, string> = {
   [URL.panels]: htmlPage("Creator Week 2025 panels", [
     "Panel: Building brand-creator trust, with Maya Lee (Glow Recipe) and Jordan Park, moderated by the Creator Week team.",
     "The afternoon session covered affiliate links and disclosure rules.",
+    "Maya Lee and Jordan Park both spoke at Creator Week 2025 in Toronto.",
   ], [], "2025-06-02"),
   [URL.speakers]: htmlPage("Creator Week 2025 speakers", [
     "Chris Tan and Maya Lee ran the Glow Recipe creator summit workshop together on day two.",
@@ -59,6 +60,7 @@ export const PAGES: Record<string, string> = {
   [URL.collab]: htmlPage("Night routine collab", [
     "Kay Brooks and Jordan Park filmed a nighttime skincare routine together for both channels.",
     "Watch the full routine on YouTube at @kaybeauty.",
+    "Kay Brooks also spoke at CreatorWeek 2025 on the creator economy stage.",
   ], [], "2025-08-15"),
   // Hook pages (#16): recent things the targets said or did.
   [URL.mayaFund]: htmlPage("Introducing the creator fund | Glow Recipe", [
@@ -95,7 +97,7 @@ const SEARCH: { match: (q: string, domains: string[]) => boolean; results: ExaRe
   { match: q => /"Dev Rao"( "Topicals")? interview OR talk OR post/i.test(q), results: [{ url: URL.devBlog, title: "Our creator budget | Topicals" }] },
 ];
 
-const people = (list: object[]) => ({ people: list });
+const people = (list: object[], places?: object[]) => (places ? { people: list, places } : { people: list });
 
 // Orbit replies by "focal|url". Each list mixes real links with one the page doesn't support.
 const ORBIT: Record<string, object> = {
@@ -104,6 +106,10 @@ const ORBIT: Record<string, object> = {
       quote: "Panel: Building brand-creator trust, with Maya Lee (Glow Recipe) and Jordan Park" },
     { name: "Lena Ortiz", handle: null, role: null, org: null, ring: "linked", relation: "hosted",
       quote: "Lena Ortiz co-hosted the trust panel with Maya Lee at Creator Week." },
+  ], [
+    // D39: a place Maya and Jordan (ring 1) share with Kay, and one the page doesn't support.
+    { name: "Creator Week 2025", type: "event", quote: "Maya Lee and Jordan Park both spoke at Creator Week 2025 in Toronto." },
+    { name: "Milan Beauty Summit", type: "event", quote: "Maya Lee gave the keynote at the Milan Beauty Summit in 2024." },
   ]),
   [`Maya Lee|${URL.team}`]: people([
     { name: "Priya Shah", handle: null, role: "Brand Marketing Lead", org: "Glow Recipe", ring: "org", relation: "other",
@@ -124,6 +130,9 @@ const ORBIT: Record<string, object> = {
   [`Kay Brooks|${URL.collab}`]: people([
     { name: "Jordan Park", handle: "@jordanpark", role: null, org: null, ring: "linked", relation: "collaborated",
       quote: "Kay Brooks and Jordan Park filmed a nighttime skincare routine together for both channels." },
+  ], [
+    // A's side of the shared place (D39), written the way a different page spells it.
+    { name: "CreatorWeek 2025", type: "event", quote: "Kay Brooks also spoke at CreatorWeek 2025 on the creator economy stage." },
   ]),
 };
 
@@ -231,6 +240,7 @@ export function llmReply(prompt: string): unknown {
       goal: { intent: "Land a paid deal with an indie skincare brand", domain: "creator brand deals", constraints: [] },
       aliases: ["Kay Beauty"], orgs: [], isCreator: true,
       styleSamples: [SAMPLE_REAL, SAMPLE_FAKE],
+      locations: ["Toronto"], platforms: ["YouTube"], topics: ["oily skin", "skincare reviews"],
     };
   }
   if (prompt.startsWith("About the user:")) return SPEC_REPLY;
@@ -261,8 +271,13 @@ export function llmReply(prompt: string): unknown {
     return (k && ORBIT[`${k.focal}|${k.url}`]) ?? people([]);
   }
   if (prompt.startsWith("You are researching people connected to")) {
+    // Three leads in the model's order; lead affinity (D39) runs the Toronto one first.
     return prompt.includes("Maya Lee") && prompt.includes("Creator Week")
-      ? { queries: [{ q: "Creator Week 2025 panel speakers", lead: "Creator Week 2025 panel speaker list" }] }
+      ? { queries: [
+        { q: '"Glow Recipe" creator summit workshop', lead: "Glow Recipe creator summit workshop" },
+        { q: "Creator Week 2025 panel speakers", lead: "Creator Week 2025 panel speaker list" },
+        { q: "Creator Week 2025 Toronto panel", lead: "Creator Week 2025 panel" },
+      ] }
       : { queries: [] };
   }
   return undefined;
