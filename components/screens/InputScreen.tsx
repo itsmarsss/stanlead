@@ -22,7 +22,6 @@ export function InputScreen({ onSubmit, initial, mock, onMock }: {
   return (
     <main className="min-h-dvh">
       <h1 className="sr-only">StanLead: find your warm intro</h1>
-      <GoalInput onSubmit={onSubmit} initial={initial} />
       <div className="mini-corner mini-corner-start"><AppNav /></div>
       {/* Mock data on: every field takes the recorded run's own inputs, ready to submit. */}
       <GoalInput onSubmit={onSubmit} initial={initial} fill={mock ? MOCK_INPUTS : undefined} />
