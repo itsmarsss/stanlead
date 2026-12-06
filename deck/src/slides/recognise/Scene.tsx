@@ -138,7 +138,7 @@ export function Scene({ step }: SlideProps) {
     root.current.position.y = v.lift;
     orbit.current.position.set(...CENTRE);
     orbit.current.scale.setScalar(v.shrink);
-    orbit.current.rotation.set(v.tilt + Math.sin(T * 0.21) * 0.025, v.rotY + Math.sin(T * 0.17) * 0.06, 0);
+    orbit.current.rotation.set(v.tilt, v.rotY, 0);   // still once settled, so names stay put to read; life comes from glows, stars and the path pulse
     const m = ringMat.current;
     if (m.linked) m.linked.opacity = v.ring * (0.55 - 0.3 * v.dim);
     if (m.org) m.org.opacity = v.ring * (0.32 - 0.18 * v.dim);
@@ -154,7 +154,7 @@ export function Scene({ step }: SlideProps) {
       easing.damp(o, "mint", isJ && (s >= 4 || (s === 3 && t > 0.9)) ? 1 : 0, st(0.2), dt);
       const [x1, , z1] = ringPos(p.ring, p.angle);
       const [x0, , z0] = ringPos(p.ring, p.angle + 0.6, R[p.ring] * 1.9);
-      const x = lerp(x0, x1, o.f), z = lerp(z0, z1, o.f), y = lerp(1.4, 0, o.f) + Math.sin(T * 0.9 + i) * 0.03;
+      const x = lerp(x0, x1, o.f), z = lerp(z0, z1, o.f), y = lerp(1.4, 0, o.f);
       if (g) {
         g.position.set(x, y, z);
         g.visible = o.a > 0.01;
