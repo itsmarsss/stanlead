@@ -94,6 +94,6 @@ Backend fields and events waiting on UI, all additive:
 - Pin a demo run on the hosted DB (`--pin demo`); doctor fails until then.
 - Set `PUBLIC_BASE_URL` to the HTTPS deploy (card links, vouch mic on phones).
 - BlueBubbles smoke test at the Mac (#59, Sun 8 AM); `/dev/phone` is the fallback.
-- `npm run doctor` 2 h and 15 min before; `npm run warm` with the demo goal while Search shows PASS; `caffeinate -dims` on the demo laptop (the Mac slept mid-run tonight).
+- `pnpm run doctor` 2 h and 15 min before; `pnpm warm` with the demo goal while Search shows PASS; `caffeinate -dims` on the demo laptop (the Mac slept mid-run tonight).
 - Fill the [BRACKETS] in `dev/demo/*` (real target, bridge, vouch, user tally).
 - Final Build in Public post before 4:30 PM.

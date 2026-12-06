@@ -1,4 +1,4 @@
-// npx tsx scripts/search-smoke.ts — 10 searches in parallel (one site:linkedin.com/in), then
+// pnpm exec tsx scripts/search-smoke.ts — 10 searches in parallel (one site:linkedin.com/in), then
 // reads the top result of each. Target: all done in < 15 s, >= 8 pages with >= 300 characters.
 import { loadDotEnv } from "./load-env";
 import { fetchPage } from "../lib/fetchPage";

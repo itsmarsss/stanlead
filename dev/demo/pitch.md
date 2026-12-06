@@ -243,7 +243,7 @@ Only these. Each one is measured, and the source is given. Say "synthetic" or "o
 | The first person-to-research time got cut | run 1 112 s → run 2 41 s | DEVLOG Sat Dec 5, ~7 PM |
 | Any-goal research | agency goal: founder/owner of an Austin web design agency at fit 0.9 | DEVLOG "research works for any goal (D34)" |
 | Doctor preflight | 1.5 s on the dev laptop | DEVLOG "demo doctor, warm-up" |
-| Tests | [N] tests pass on `main` | **run `npm test` on `main` before quoting**; the last DEVLOG counts (643, 590) come from branches merged in different orders |
+| Tests | [N] tests pass on `main` | **run `pnpm test` on `main` before quoting**; the last DEVLOG counts (643, 590) come from branches merged in different orders |
 | Real users | [N] tried, [M] recognised someone, [K] sent the ask | **#26, not measured yet** |
 
 Don't say: a path recall rate, a reply rate, how many guests D42 recovered (no live rerun yet), how well lead affinity works (D39: "no live run yet: the weights are untuned guesses"), or anything about boosters' accuracy.

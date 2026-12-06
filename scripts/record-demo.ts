@@ -1,4 +1,4 @@
-// npx tsx scripts/record-demo.ts [--label demo] [--db ./data/bridge.db]
+// pnpm exec tsx scripts/record-demo.ts [--label demo] [--db ./data/bridge.db]
 //
 // Records a SYNTHETIC demo run and pins it, so /?demo=<label> and "Use cached demo" replay
 // offline with no keys. The run comes from the hand-written fake world in
@@ -7,7 +7,7 @@
 // events are copied into the target database: none of the fake search, page or model results
 // touch its cache. To replay it, submit the pre-filled goal and tap the people this prints.
 //
-// To pin a REAL run once keys exist: npm run cli -- --goal "…" --name "…" [--link …] --know "Name:3" --pin demo
+// To pin a REAL run once keys exist: pnpm cli --goal "…" --name "…" [--link …] --know "Name:3" --pin demo
 import Database from "better-sqlite3";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";

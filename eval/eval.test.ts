@@ -22,7 +22,7 @@ afterEach(() => {
   db().exec("DELETE FROM runs; DELETE FROM run_events; DELETE FROM cards; DELETE FROM vouches;");
 });
 
-describe("npm run eval, offline", () => {
+describe("pnpm eval, offline", () => {
   it("passes with 0 blocking failures and catches every deliberate bad model output", async () => {
     const r = await evalOffline();
     expect(r.synthetic).toBe(true);

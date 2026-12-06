@@ -1,4 +1,4 @@
-// npm run smoke [-- https://<app>.up.railway.app]
+// pnpm smoke [-- https://<app>.up.railway.app]
 // After a deploy: GET /api/health, GET /, and 5 s of the mock run stream (/api/mock-run, needs
 // ALLOW_MOCK=1). Builds nothing and needs no keys. Exits 1 if any check fails.
 // Base URL: the argument, else SMOKE_URL, else http://localhost:$PORT (3000).

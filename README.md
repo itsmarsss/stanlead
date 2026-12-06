@@ -50,11 +50,11 @@ Voice is table stakes; proof isn't.
 **CLI.** A whole run in the terminal; `--know` taps a person by name with a closeness of 3, 2 or 1:
 
 ```sh
-npm run cli -- --goal "Land a brand deal with an indie skincare brand" \
+pnpm cli --goal "Land a brand deal with an indie skincare brand" \
   --link https://stan.store/yourhandle --know "Jordan Park:3"
 ```
 
-**Preflight.** `npm run doctor` is the preflight: env, database, disk, the pinned demo run and one tiny live call to each provider. It prints a table and exits 1 if anything critical failed.
+**Preflight.** `pnpm run doctor` is the preflight: env, database, disk, the pinned demo run and one tiny live call to each provider. It prints a table and exits 1 if anything critical failed.
 
 ## Run locally
 
@@ -69,14 +69,14 @@ Copy [`dev/env.example`](dev/env.example) to `.env.local` and fill in what you n
 - Tuning: `TARGETS`, `MAX_PAGES_PER_TARGET`, `MAX_PAGES_ASIDE`
 
 ```sh
-npm i
-npm run dev                    # http://localhost:3000
-npm test                       # 921 tests across 73 files, all passing on main
-npm run typecheck
-npm run eval -- --no-report    # offline eval on a fake world: free, numbers are synthetic, fails on any hallucinated link
+pnpm install
+pnpm dev                       # http://localhost:3000
+pnpm test                      # 921 tests across 73 files, all passing on main
+pnpm typecheck
+pnpm eval --no-report          # offline eval on a fake world: free, numbers are synthetic, fails on any hallucinated link
 ```
 
-`npm run eval -- --live` runs the real pipeline over `eval/goals.json` and costs real tokens. For production, use `npm run build && npm start`. The repo also carries a Dockerfile and `railway.json` for a one-instance Railway deploy with a volume at `/data`; steps in [`dev/SETUP.md`](dev/SETUP.md#hosting-railway).
+`pnpm eval --live` runs the real pipeline over `eval/goals.json` and costs real tokens. For production, use `pnpm build && pnpm start`. The repo also carries a Dockerfile and `railway.json` for a one-instance Railway deploy with a volume at `/data`; steps in [`dev/SETUP.md`](dev/SETUP.md#hosting-railway).
 
 ## Honesty rules
 

@@ -1,4 +1,4 @@
-// Runs eval goals in-process (like npm run cli) and checks them with eval/checks.ts (#25).
+// Runs eval goals in-process (like pnpm cli) and checks them with eval/checks.ts (#25).
 // Offline: the hand-written world in eval/fixtures/research/world.ts behind the fake network,
 // on whatever database the caller set up (run.ts uses an in-memory one). Its numbers are
 // SYNTHETIC. Live: the real network through llm()/search()/fetchPage(), with keys.
@@ -125,7 +125,7 @@ export function corruptOnePage(snap: RunSnapshot): string | undefined {
     const key = cacheKey("page", canonicalUrl(e.evidenceUrl));
     const page = get<Page | { failed: true }>(key);
     if (!page || "failed" in page) continue;
-    put(key, "page", { ...page, text: "This cached page was overwritten by npm run eval -- --corrupt. ".repeat(8) });
+    put(key, "page", { ...page, text: "This cached page was overwritten by pnpm eval --corrupt. ".repeat(8) });
     return e.evidenceUrl;
   }
   return undefined;

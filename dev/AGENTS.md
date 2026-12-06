@@ -18,7 +18,7 @@ The spec is in `dev/docs/` (v3, recognition flow). **The spec is the source of t
 
 ## When you finish
 
-1. `npm run typecheck && npm test` pass. Run the issue's own "How to verify" steps.
+1. `pnpm typecheck && pnpm test` pass. Run the issue's own "How to verify" steps.
 2. Open a PR whose body starts with `Closes #<n>`, then says what changed and how you verified it (paste the command output that proves the acceptance criteria).
 3. If anything notable happened (a bug, a surprise, a measured number), add a line to `dev/DEVLOG.md` in the same PR.
 
@@ -66,12 +66,12 @@ The spec is in `dev/docs/` (v3, recognition flow). **The spec is the source of t
 
 | Command | What it does |
 |---|---|
-| `npm run dev` | Dev server on :3000 |
-| `npm run build && npm start` | Production build (use this for demos) |
-| `npm test` | Vitest unit tests |
-| `npm run typecheck` | `tsc --noEmit` |
-| `npm run cli -- --goal "…" --about "…" [--know "Name"]` | Headless run in the terminal (#6) |
-| `npm run eval` | Live eval over `eval/goals.json` (~280k tokens per goal: **ask before running it on many goals**) |
+| `pnpm dev` | Dev server on :3000 |
+| `pnpm build && pnpm start` | Production build (use this for demos) |
+| `pnpm test` | Vitest unit tests |
+| `pnpm typecheck` | `tsc --noEmit` |
+| `pnpm cli --goal "…" --about "…" [--know "Name"]` | Headless run in the terminal (#6) |
+| `pnpm eval` | Live eval over `eval/goals.json` (~280k tokens per goal: **ask before running it on many goals**) |
 | Open `/?mock=1` | The app against the recorded event streams (no keys needed) |
 
 ## Where to find things in the spec
