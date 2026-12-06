@@ -168,7 +168,7 @@ export const INPUT_STEPS: DialogueStep[] = [
     const list = linkList(v);
     return list.length > 5 || !list.every(isUrl) ? "Up to 5 links, each starting with https://" : null;
   } },
-  // "Anyone you already know in this world?" (D49): full names, searched against each target's world.
+  // "Anyone you already know in this area?" (D49): full names, searched against each target's world.
   { id: "knows", optional: true, validate: v => {
     const list = nameList(v);
     if (list.length > MAX_KNOWS) return `Up to ${MAX_KNOWS} names.`;

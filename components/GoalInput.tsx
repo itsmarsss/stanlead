@@ -58,7 +58,7 @@ const COPY: Record<string, { line: string; short: string; hint: string; shout: s
     hint: "An investor, a mentor, a first customer, a hire.", shout: "WHO?", x: 0.3 },
   links: { line: "Any additional links?", short: "Your links",
     hint: "Optional. So we can write in your voice and spot people you've worked with.", shout: "LINKS", x: 0.68 },
-  knows: { line: "Anyone you already know in this world?", short: "People you know",
+  knows: { line: "Anyone you already know in this area?", short: "People you know",
     hint: "Optional. We look for them near the people who can say yes.", shout: "WHO", x: 0.5 },
 };
 
