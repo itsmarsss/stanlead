@@ -3,11 +3,13 @@
 // now), then the writing prompt. messages.ready is emitted as each path finishes. Paths 4–5 are
 // written when the user opens them (POST /api/messages). Skipped when there are no paths.
 // A's style card (D38) is derived once, alongside the hooks; with no writing samples "Your voice"
-// falls back to the generic style and a debug event says why.
+// falls back to the generic style and a debug event says why; with few or short samples a debug
+// event says the voice is weak (messages carry voiceStrength). Round seven: a path to a target
+// flagged stale (D47) is skipped while another path is written; it is written if the user asks.
 import { hooksFor } from "../hooks";
-import { hasVoice, msgKey, styleCardFor, writeMessages } from "../messages";
+import { msgKey, styleCardFor, voiceStrength, writeMessages } from "../messages";
 import { isFatal } from "../llm";
-import type { Path } from "../types";
+import type { Path, RunSnapshot } from "../types";
 import type { Step, StepCtx } from "./types";
 import { timeoutSignal, anySignal } from "../http";
 
@@ -19,12 +21,17 @@ export const messages: Step = {
   label: "Writing your messages",
   timeoutMs: 30_000,
   async run(ctx) {
-    const paths = (ctx.snap.paths ?? []).slice(0, WRITE_NOW);
+    const { write: paths, skipped } = pathsToWrite(ctx.snap);
     if (!paths.length) return;
     ctx.progress(`Writing messages for ${paths.length === 1 ? "your path" : `your top ${paths.length} paths`}`);
-    if (!hasVoice(ctx.snap)) {
+    const voice = voiceStrength(ctx.snap);
+    const note = !voice ? "No writing samples from your links: Your voice uses the generic style"
+      : voice.strength === "weak" ? `Your voice is from ${voice.samples} short sample${voice.samples === 1 ? "" : "s"} (${voice.chars} characters): weak` : null;
+    if (note) ctx.run.emit({ type: "debug", kind: "messages", detail: { tag: "voice", cache: false, note } });
+    for (const p of skipped) {
+      const who = ctx.snap.people[p.nodes.at(-1)!]?.name ?? p.id;
       ctx.run.emit({ type: "debug", kind: "messages", detail: {
-        tag: "voice", cache: false, note: "No writing samples from your links: Your voice uses the generic style" } });
+        tag: "messages.stale", cache: false, note: `${p.id}: no messages yet, ${who} may have moved on (written if asked for)` } });
     }
     // Every path settles before the step ends, so no messages.ready lands after run.completed;
     // one path's failure is reported for that path only, and a fatal error still ends the run.
@@ -37,6 +44,18 @@ export const messages: Step = {
     }
   },
 };
+
+/**
+ * The top 3 paths, minus any whose target is flagged stale while at least one isn't (the demo run
+ * wrote a set for Cole, who had left Shopify and ranked last). POST /api/messages writes a skipped
+ * path on request.
+ */
+export function pathsToWrite(snap: Pick<RunSnapshot, "paths" | "targets">): { write: Path[]; skipped: Path[] } {
+  const top = (snap.paths ?? []).slice(0, WRITE_NOW);
+  const stale = (p: Path) => !!snap.targets.find(t => t.person.id === p.nodes.at(-1))?.stale;
+  if (!top.some(p => !stale(p))) return { write: top, skipped: [] };
+  return { write: top.filter(p => !stale(p)), skipped: top.filter(stale) };
+}
 
 // Stored as style "mine" either way, so the Results screen's default tab always has messages; with
 // no samples its prompt is the generic one (messagesInput), so the Generic tab is a cache hit.

@@ -15,6 +15,7 @@ export type LintRule = "length" | "banned" | "flattery" | "shared_ref" | "a_name
   | "pronoun" | "invented_fact" | "big_org_lead"
   | "greeting" | "exclaim" | "ask_question" | "hook_year" | "few_points"
   | "double_ask" | "overstated_link" | "stale_recent" | "hook_kind" | "sign_off" | "b_third_person" | "parens"
+  | "ask_to_ask" | "hook_lead"
   | "stale_present" | "b_org" | "closeness" | "voice";
 export type LintIssue = { field: LintField; rule: LintRule; detail: string };
 export type LintResult = { ok: boolean; issues: LintIssue[] };
@@ -133,6 +134,79 @@ export type HookWhen = { date: string | null; when: "past" | "upcoming" | "unkno
 export function hookWhen(h: Pick<Hook, "hook" | "date">, today: string): HookWhen {
   const a = hookAge(h.hook, h.date, today);
   return { date: a.date ?? null, when: a.label === "undated" ? "unknown" : a.label };
+}
+
+// ---- The hook to lead with (round seven, the demo run): Paul's opener used "Shopify Flow is now
+// on API version 2026-10" while his own post on product careers, internships and jobs was the
+// goal ("breaking into PM"); Leonice's used a December 2018 workshop. Pure and deterministic.
+
+// The goal's words, plus the target roles, the career words a career goal implies, and the proper
+// nouns in A's own about ("Waterloo"). D's name and org are left out: every hook mentions them.
+const CAREER_GOAL = /\b(careers?|jobs?|intern(ship)?s?|break(ing)? into|get(ting)? into|hired|hiring|roles?|positions?|co-?ops?|new grads?|referrals?|mentor\w*|apm)\b/i;
+const CAREER_WORDS = ["career", "internship", "intern", "job", "hiring", "recruit", "recruiting", "student", "grad", "coop",
+  "cover", "letter", "resume", "interview", "mentor", "mentorship", "apm", "pm"];
+const RANKS = new Set(["senior", "sr", "junior", "jr", "associate", "group", "lead", "principal", "staff", "head", "chief", "director", "vp"]);
+const GOAL_STOP = new Set(["get", "chat", "minute", "minutes", "call", "talk", "meet", "about", "into", "breaking", "break", "someone", "person"]);
+
+export function goalTerms(g: { intent: string; domain?: string; roles?: string[]; aOwn?: string; exclude?: string[] }): string[] {
+  const skip = new Set((g.exclude ?? []).flatMap(x => tok(norm(x))).map(stem));
+  const words = (text: string) => tok(norm(text)).map(stem)
+    .filter(t => (t.length >= 3 || t === "pm") && !/^\d+$/.test(t) && !STOP.has(t) && !GOAL_STOP.has(t) && !RANKS.has(t) && !skip.has(t));
+  const proper = (g.aOwn ?? "").match(/\b\p{Lu}[\p{L}\p{N}/&-]+/gu) ?? [];
+  const career = CAREER_GOAL.test(`${g.intent} ${g.domain ?? ""}`) ? CAREER_WORDS : [];
+  return [...new Set([...words(`${g.intent} ${g.domain ?? ""}`), ...words((g.roles ?? []).join(" ")), ...career, ...words(proper.join(" "))])];
+}
+
+// The words of a hook: its text and its url's slug ("…/posts/paul-nuschke_product-careers-internships-and-jobs-activity-…").
+function hookWords(h: Pick<Hook, "hook" | "url">): Set<string> {
+  const path = h.url.replace(/^https?:\/\/[^/]+/i, "").replace(/-(?:activity|ugcPost|share)-\d+.*$/i, "").replace(/^\/posts\/[^_/]+_/i, "/");
+  return new Set(tok(norm(`${h.hook} ${path.replace(/[-_/.]+/g, " ")}`)).map(stem));
+}
+
+/** How many of the goal's terms a hook's text or url slug carries. */
+export function hookRelevance(h: Pick<Hook, "hook" | "url">, terms: string[]): number {
+  const w = hookWords(h);
+  return terms.filter(t => w.has(t)).length;
+}
+
+export const LEAD_MAX_MONTHS = 24;
+
+const monthsAgo = (date: string, today: string) => {
+  const [y, m] = date.split("-").map(Number), [ty, tm] = today.split("-").map(Number);
+  return (ty - y) * 12 + (tm - (m || 12));
+};
+
+// A job ad (unless the goal is a job), a tag in someone else's post and a reaction lead only when nothing else can.
+const weakHook = (h: Hook, intent: string) => isHiringHook(h, intent) || MENTION_HOOK.test(h.hook) || REACTION_HOOK.test(h.hook);
+
+/**
+ * The hooks in the order the opener and the first talking point should use them: relevance to the
+ * goal first, then dated within 24 months, undated, older; then the latest. A hook dated over 24
+ * months back never leads while one within 24 months exists (it stays usable as history).
+ */
+export function rankHooks(hooks: Hook[], today: string, intent: string, terms: string[]): Hook[] {
+  const day = today.slice(0, 10);
+  const info = hooks.map(h => {
+    const w = hookWhen(h, day);
+    const date = w.date && /^\d{4}/.test(w.date) ? w.date : null;
+    const age = date ? (date >= day ? 0 : monthsAgo(date, day)) : null;
+    return { h, date, band: age === null ? 1 : age <= LEAD_MAX_MONTHS ? 0 : 2, rel: hookRelevance(h, terms), weak: weakHook(h, intent) };
+  });
+  const strongExists = info.some(x => !x.weak);
+  const recentExists = info.some(x => x.band === 0 && (!x.weak || !strongExists));
+  const eligible = (x: typeof info[number]) => (!x.weak || !strongExists) && !(recentExists && x.band === 2);
+  return info.sort((x, y) => Number(eligible(y)) - Number(eligible(x)) || y.rel - x.rel || x.band - y.band
+    || (y.date ?? "").localeCompare(x.date ?? "")).map(x => x.h);
+}
+
+// A hook's distinctive words, without the people's names or D's org (which every opener has).
+function leadAnchors(h: Hook, i: Pick<MessagesInput, "aName" | "b" | "d">): Set<string> {
+  return anchors(h.hook, nameToks(i.aName, i.b?.name, i.d.name, i.d.org));
+}
+
+/** The hook to lead with, or null when there are no hooks. */
+export function leadHook(hooks: Hook[], today: string, intent: string, terms: string[] = []): Hook | null {
+  return rankHooks(hooks, today, intent, terms)[0] ?? null;
 }
 
 // A sentence ends at . ! or ? and a space, but not after an initial or an abbreviation ("Anthony L. Wolf", "Nov. 17").
@@ -338,6 +412,13 @@ export function lintMessages(m: Messages, i: MessagesInput): LintResult {
     }
     for (const x of staleRecent(text, i, today)) add(f, "stale_recent", `"${x}": that was over ${RECENT_DAYS} days ago; drop "recently"/"just" and give the month and year`);
     for (const x of unbalanced(text)) add(f, "parens", `"${x}": unclosed parenthesis`);
+  }
+  // Round seven: the ask is the real ask, never permission to ask ("Could I send a pitch to ask for a chat?").
+  const ata = askToAsk(m.toD);
+  if (ata) add("toD", "ask_to_ask", `"${ata}": that asks permission to ask; ask the real thing ("Would you have 20 minutes for a chat about …?")`);
+  const top = i.goalTerms?.length ? leadHook(i.hooks, today, i.intent, i.goalTerms) : null;
+  if (top && hookRelevance(top, i.goalTerms!) > 0 && !hits(opening(sentenceCore(m.toD), 30), leadAnchors(top, i))) {
+    add("toD", "hook_lead", `doesn't lead with the hook that fits the goal: "${top.hook}"`);
   }
   const lead = sentences(sentenceCore(m.toD))[0] ?? "";
   if (HIRING.test(lead) && !JOB_GOAL.test(i.intent)) add("toD", "hook_kind", "opens on a job ad or hiring post; lead with something D made, said or did");
@@ -648,6 +729,14 @@ function addYears(text: string, i: MessagesInput, today: string): string {
   return out;
 }
 
+// The first talking point is the hook that fits the goal (round seven), when the model wrote one from it.
+function leadFirst(points: Messages["talkingPoints"]["withD"], i: MessagesInput, today: string): Messages["talkingPoints"]["withD"] {
+  const top = i.goalTerms?.length ? leadHook(i.hooks, today, i.intent, i.goalTerms) : null;
+  if (!top || hookRelevance(top, i.goalTerms!) === 0) return points;
+  const k = points.findIndex(p => p.url && urlKey(p.url).full === urlKey(top.url).full);
+  return k > 0 ? [points[k], ...points.slice(0, k), ...points.slice(k + 1)] : points;
+}
+
 /**
  * The deterministic pass after the regeneration (round four). Always: a greeting that names the
  * person on toB and toD, at most one "!" per message, no "?.", the year on an old hook's month.
@@ -659,6 +748,11 @@ function addYears(text: string, i: MessagesInput, today: string): string {
  */
 export function repairMessages(m: Messages, i: MessagesInput, greeting = "Hi"): Messages {
   const today = i.today ?? new Date().toISOString().slice(0, 10);
+  // Round seven: Your voice follows the card. No greeting in A's writing: "Leonice," (the name, the
+  // courtesy floor); no sign-off: none. Generic keeps "Hi Leonice," and "Thanks,\nKenny".
+  const card = i.style === "mine" ? i.styleCard : undefined;
+  const nameOnly = !!card && !card.greeting;
+  const noSignOff = !!card && !card.signOff;
   const src = pronounSources(i);
   const people = [i.aName, ...(i.b ? [i.b.name] : []), i.d.name];
   const invented = (s: string, f: LintField) => inventedClaims(s, i).length > 0
@@ -669,15 +763,16 @@ export function repairMessages(m: Messages, i: MessagesInput, greeting = "Hi"): 
     const sets = badPronouns(t, f === "forwardable" ? src.a : src.all).map(x => x.set);
     t = fixPronouns(t, sets, people, f === "forwardable" ? firstName(i.aName) : undefined);
     t = addYears(capExclaim(t), i, today);
-    if (f === "toD") t = oneAsk(t);
+    if (f === "toD") t = realAsk(oneAsk(t));
     t = balanceParens(dropOverstated(unrecent(t, i, today), f, i));
     if (f === "forwardable") t = bFirstPerson(t, i);
-    if (f !== "forwardable") t = signOffName(t, i.aName);
+    if (f !== "forwardable") t = noSignOff ? dropSignOff(t, i.aName) : signOffName(t, i.aName);
     const to = f === "toB" ? i.b?.name : f === "toD" ? i.d.name : undefined;
     if (to && t && !greetsByName(t, to)) {
       const rest = t.replace(/^\s*(hi|hey|hello|dear)\b[ \t]*[,!.]?[ \t]*\n*/i, "");
-      t = `${greeting} ${firstName(to)},\n\n${rest}`;
+      t = `${nameOnly ? "" : `${greeting} `}${firstName(to)},\n\n${rest}`;
     }
+    if (to && nameOnly) t = t.replace(/^\s*(?:hi|hey|hello|dear)[ \t]+(?=\S)/i, "");
     return t;
   };
   const point = (f: LintField, raw: string): string | null => {
@@ -701,7 +796,7 @@ export function repairMessages(m: Messages, i: MessagesInput, greeting = "Hi"): 
   }
   out.talkingPoints = {
     withB: m.talkingPoints.withB.flatMap(p => point("withB", p) ?? []),
-    withD: m.talkingPoints.withD.flatMap(p => { const t = point("withD", p.point); return t ? [{ ...p, point: t }] : []; }),
+    withD: leadFirst(m.talkingPoints.withD.flatMap(p => { const t = point("withD", p.point); return t ? [{ ...p, point: t }] : []; }), i, today),
   };
   return out;
 }
@@ -866,6 +961,26 @@ export function doubleAsk(text: string): string | null {
   return SECOND_ASK.test(ask) || (ask.match(INTERROGATIVE) ?? []).length >= 2 ? ask.trim() : null;
 }
 
+// "Could I send a two-line pitch this week to ask for a 20-minute chat?" (round seven): the ask is
+// permission to ask. The real ask goes in the question ("Would you have 20 minutes for …?").
+const ASK_TO_ASK = /\b(?:to ask (?:you )?(?:for|about|if|whether)|(?:could|can|may|might) i (?:ask (?:you )?(?:if|whether)|(?:send|share) (?:you )?(?:a|an|my)\b[^?]{0,40}?\bpitch)|(?:would|will|is) (?:it|that) be (?:ok|okay|alright|all right|fine) (?:if i|to) (?:ask|send|pitch)|is it (?:ok|okay|alright|fine) (?:if i|to) (?:ask|send|pitch)|(?:do|would) you mind if i (?:ask|asked|send|sent|pitch)|(?:could|can|may) i pitch you)\b/i;
+
+/** The opener's ask sentence when it asks permission to ask, or null. */
+export function askToAsk(text: string): string | null {
+  const ask = [...sentences(sentenceCore(text))].reverse().find(x => x.includes("?"));
+  return ask && ASK_TO_ASK.test(norm(ask)) ? ask.trim() : null;
+}
+
+/** The ask-to-ask rewritten as the real ask, where it names one ("… to ask for a 20-minute chat?" → "Would you be open to a 20-minute chat?"). */
+export function realAsk(text: string): string {
+  const ask = askToAsk(text);
+  if (!ask) return text;
+  const want = ask.match(/\bto ask (?:you )?(?:for|about) (.+?)\s*\?\s*$/i);
+  const ifYou = ask.match(/\bask (?:you )?(?:if|whether) you(?:'d| would)? (.+?)\s*\?\s*$/i);
+  const fixed = want ? `Would you be open to ${want[1]}?` : ifYou ? `Would you ${ifYou[1]}?` : null;
+  return fixed ? text.replace(ask, fixed) : text;
+}
+
 /** Keeps the first ask: cuts the ask sentence at its second clause, drops an earlier question near the end. */
 export function oneAsk(text: string): string {
   if (!doubleAsk(text)) return text;
@@ -992,6 +1107,21 @@ function bareSignOff(raw: string): number {
   let k = lines.length - 1;
   while (k >= 0 && (!lines[k].trim() || /^\s*p\.?\s?s\b/i.test(lines[k]))) k--;
   return k >= 0 && SIGN_OFF.test(lines[k].trim()) ? k : -1;
+}
+
+/** Without a sign-off in A's own writing (round seven): "Thanks,\nKenny", "Best, Kenny" or "— Kenny" at the end goes. */
+export function dropSignOff(raw: string, aName: string): string {
+  const lines = ownLineSignOff(raw).split("\n");
+  const name = new RegExp(`^(?:[—–-]\\s*)?(?:${escapeRe(firstName(aName))}|${escapeRe(aName.trim())})[.!]?$`, "i");
+  const named = new RegExp(`^(?:${SIGN_WORDS})[,.!]*\\s+(?:${escapeRe(firstName(aName))}|${escapeRe(aName.trim())})[.!]?$`, "i");
+  while (lines.length && !lines.at(-1)!.trim()) lines.pop();
+  const last = () => lines.at(-1)?.trim() ?? "";
+  if (aName.trim() && name.test(last()) && lines.length > 1) {
+    lines.pop();
+    while (lines.length && !lines.at(-1)!.trim()) lines.pop();
+    if (SIGN_OFF.test(last())) lines.pop();
+  } else if (SIGN_OFF.test(last()) || (aName.trim() && named.test(last()))) lines.pop();
+  return lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
 function signOffName(raw: string, aName: string): string {
