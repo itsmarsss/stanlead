@@ -10,8 +10,8 @@ import { detectWall, type Wall } from "./scout-plan";
 export const LI_ORIGIN = "https://www.linkedin.com";
 export const CONNECTIONS_URL = `${LI_ORIGIN}/mynetwork/invite-connect/connections/`;
 
-/** One person LinkedIn showed: their name, headline and /in/ profile url. */
-export interface LiPerson { name: string; headline?: string; url: string }
+/** One person LinkedIn showed: their name, headline, location and /in/ profile url. */
+export interface LiPerson { name: string; headline?: string; location?: string; url: string }
 
 // ---- Where Scout may go ----
 
@@ -115,15 +115,27 @@ export function readConnectionCards(doc: Document, href: string): LiPerson[] {
 export function readResultCards(doc: Document, href: string): LiPerson[] {
   return readMutualCards(doc, href).flatMap((c: MutualCard) => {
     const url = c.url && profileUrl(c.url, href);
-    return url ? [{ name: c.name, url, ...(c.headline ? { headline: c.headline } : {}) }] : [];
+    return url ? [{ name: c.name, url, ...(c.headline ? { headline: c.headline } : {}), ...(c.location ? { location: c.location } : {}) }] : [];
   });
 }
 
+/** A profile's top card as Scout reads it. */
+export interface ProfileRead {
+  name: string;
+  mutualCount?: number;
+  mutualsUrl?: string;
+  /**
+   * The names the profile's mutuals line shows ("X, Y and 12 other mutual connections"): a HINT
+   * only, never the list. The list is the people search behind the link, read card by card.
+   */
+  mutualHint?: string[];
+}
+
 /** A profile's top card: the name, and the "N mutual connections" link when LinkedIn shows one. */
-export function readProfile(doc: Document, href: string): { name: string; mutualCount?: number; mutualsUrl?: string } {
+export function readProfile(doc: Document, href: string): ProfileRead {
   const main = doc.querySelector("main") ?? doc.body;
   const name = clean(main?.querySelector("h1")?.textContent, MAX_NAME);
-  let mutualCount: number | undefined, mutualsUrl: string | undefined;
+  let mutualCount: number | undefined, mutualsUrl: string | undefined, hint: string[] = [];
   for (const a of Array.from(main?.querySelectorAll<HTMLAnchorElement>("a[href]") ?? [])) {
     let u: URL;
     try { u = new URL(a.getAttribute("href") ?? "", href); } catch { continue; }
@@ -131,9 +143,10 @@ export function readProfile(doc: Document, href: string): { name: string; mutual
     const r = parseMutuals(clean(a.textContent).replace(/\s*\.\s*$/, ""));
     mutualsUrl = u.href;
     mutualCount = r.count;
+    hint = r.names;
     break;
   }
-  return { name, ...(mutualCount !== undefined ? { mutualCount } : {}), ...(mutualsUrl ? { mutualsUrl } : {}) };
+  return { name, ...(mutualCount !== undefined ? { mutualCount } : {}), ...(mutualsUrl ? { mutualsUrl } : {}), ...(hint.length ? { mutualHint: hint } : {}) };
 }
 
 // ---- The only two controls Scout may press ----
@@ -170,7 +183,7 @@ export function findControl(doc: Document, which: Control): { el: HTMLElement } 
 export type PageCmd = { op: "read" } | { op: "scroll" } | { op: "click"; control: Control };
 export interface PageRead {
   url: string; title: string; text: string; kind: "connections" | "profile" | "search" | "other";
-  connections: LiPerson[]; results: LiPerson[]; profile?: { name: string; mutualCount?: number; mutualsUrl?: string };
+  connections: LiPerson[]; results: LiPerson[]; profile?: ProfileRead;
   controls: { showMore: boolean; next: boolean };
 }
 export type PageReply = ({ ok: true } & (PageRead | { scrolled: true } | { clicked: Control })) | { ok: false; why: string };
