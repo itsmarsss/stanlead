@@ -2,18 +2,18 @@
 // stored in the conversations table. The profile is kept across goals: once Bridge has it, a new
 // goal (texted after a result, or after "new") starts straight away; "profile" changes it. It drives the runner the way scripts/run-cli.ts does
 // (startOrReplay, applyKnow, phase2) and only ever texts the sender back: never B or D.
-import { createCard, isCardError } from "../cards";
-import { loadConversation, saveConversation, type Conversation } from "../db";
+import { cardLinks, createCard, isCardError } from "../cards";
+import { handlesForRun, loadConversation, saveConversation, type Conversation } from "../db";
 import { getEnv } from "../env";
 import { memoryOn, ownerKeyFor } from "../memory";
 import { getRun, type RunHandle } from "../registry";
 import { applyKnow, phase2, startOrReplay, type KnowResult } from "../runner";
 import type { KnowBody, RunRequest } from "../schemas";
-import type { KnownName, Profile } from "../types";
+import type { KnownName, Profile, PublicCard, VouchLevel } from "../types";
 import { getTransport, type Transport } from "./transport";
 import {
   ASK_GOAL, ASK_KNOWS, ASK_KNOWS_AGAIN, ASK_PROFILE, ASK_PROFILE_AGAIN, NEXT_GOAL, isAck, isProfileWord, isReset, isSkip, listText,
-  newGoalLine, orbitList, parseKnows, parseProfile, parseReply, resolveId, resultTexts, splitText,
+  newGoalLine, orbitList, parseKnows, parseProfile, parseReply, resolveId, resultTexts, splitText, vouchText,
 } from "./text";
 
 export type BridgeDeps = {
@@ -34,7 +34,7 @@ export const LOOKING = "Looking for who can say yes…";
 // Live watchers per handle (a run's events → texts). In memory: after a restart the next text
 // re-attaches them from the stored run.
 type Watch = { kind: "research" | "result"; stop: () => void };
-const g = globalThis as { __bridgeWatches?: Map<string, Watch>; __bridgeQueues?: Map<string, Promise<void>>; __bridgeOn?: boolean };
+const g = globalThis as { __bridgeWatches?: Map<string, Watch>; __bridgeQueues?: Map<string, Promise<void>>; __bridgeOn?: boolean; __bridgeVouched?: Set<string> };
 const watches: Map<string, Watch> = (g.__bridgeWatches ??= new Map());
 const queues: Map<string, Promise<void>> = (g.__bridgeQueues ??= new Map());
 
@@ -43,7 +43,7 @@ const fresh = (handle: string): Conversation => ({ handle, state: "new", updated
 const freshKeeping = (c: Conversation): Conversation => ({ ...fresh(c.handle), ...(c.profile ? { profile: c.profile } : {}) });
 const save = (c: Conversation) => saveConversation({ ...c, updatedAt: Date.now() });
 
-async function say(d: BridgeDeps, to: string, text: string) {
+async function say(d: Pick<BridgeDeps, "send">, to: string, text: string) {
   for (const part of splitText(text)) await d.send(to, part);
 }
 
@@ -246,6 +246,32 @@ async function sendResult(d: BridgeDeps, handle: string, h: RunHandle) {
   save({ ...c, state: "done" });
   const remembered = h.snap.ownerKey && memoryOn() ? Object.keys(h.snap.knows).map(id => h.snap.people[id]?.name).filter((n): n is string => !!n) : [];
   for (const t of resultTexts(h.snap, card, remembered)) await d.send(handle, t);
+}
+
+// ---- The vouch text ----
+
+// Card id + level already texted, so a repeat vouch (or a flip back to a level) texts once.
+const vouched: Set<string> = (g.__bridgeVouched ??= new Set());
+
+// B vouched on a card: text the person who texted Bridge for that run (or for a run the card is
+// shared with, D25), never B or D. Web runs have no conversation, so nothing is sent. Never
+// throws: the vouch is already stored, and a failed text is only logged.
+export function textVouch(card: Pick<PublicCard, "id" | "path" | "people">, runId: string, level: VouchLevel, previous?: VouchLevel, t?: Transport) {
+  try {
+    const key = `${card.id}:${level}`;
+    if (previous === level || vouched.has(key)) return;
+    const nodes = card.path.nodes;
+    const bName = nodes.length > 2 ? card.people[nodes[1]]?.name : undefined;
+    const dName = card.people[nodes.at(-1)!]?.name ?? "them";
+    const text = vouchText(bName ?? "Your friend", dName, level, cardLinks(getEnv().PUBLIC_BASE_URL, card.id, "").targetUrl);
+    const handles = text ? handlesForRun(runId) : [];
+    if (!text || !handles.length) return;
+    vouched.add(key);
+    const transport = t ?? getTransport();
+    for (const h of handles) void enqueue(h, () => say({ send: (to, x) => transport.send(to, x) }, h, text));
+  } catch (err) {
+    console.error(`text bridge: vouch text: ${err instanceof Error ? err.message : String(err)}`);
+  }
 }
 
 // ---- Wiring ----
