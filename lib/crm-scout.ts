@@ -9,7 +9,8 @@ import { putCrmRows, addEvidence, addNudge, listCrmRows, type CrmRow, type Evide
 import type { CrmNudge } from "./crm";
 import { fetchPage } from "./fetchPage";
 import { anySignal, timeoutSignal } from "./http";
-import { parseLinkedInTitle } from "./linkedin";
+import { ownProfile } from "./boosters";
+import { linkedInEvidenceText } from "./linkedin";
 import { llm } from "./llm";
 import { identityKeys, MAX_KNOWN } from "./memory";
 import { normName, profileKey as profileUrlKey, sameOrg } from "./people";
@@ -75,7 +76,7 @@ const ownSite = (name: string, hp: string) => {
 };
 const hostPath = (u: string) => { try { const x = new URL(u); return `${x.hostname.replace(/^www\./, "")}${x.pathname.replace(/\/+$/, "")}`; } catch { return ""; } };
 
-type Read = { r: SearchResult; page: Page; own: boolean };
+type Read = { r: SearchResult; page: Page };
 
 async function scoutPerson(row: CrmRow, signal: AbortSignal, emit: (e: ScoutEvent) => void, now: number): Promise<{ changed: boolean; nudges: number }> {
   const lists = [];
@@ -91,7 +92,7 @@ async function scoutPerson(row: CrmRow, signal: AbortSignal, emit: (e: ScoutEven
     if (!page) continue;
     const own = keys.has(profileUrlKey(page.url) ?? "") || (row.urls ?? []).some(u => canonicalUrl(u) === url);
     if (!isAbout(row, page, own)) continue;
-    reads.push({ r, page, own });
+    reads.push({ r, page });
     emit({ type: "scout.page", personKey: row.personKey, url: page.url });
   }
   if (!reads.length || signal.aborted) return { changed: false, nudges: 0 };
@@ -102,22 +103,28 @@ async function scoutPerson(row: CrmRow, signal: AbortSignal, emit: (e: ScoutEven
   const next: CrmRow = { ...row };
   const ev = (url: string, quote: string) => evidence.push({ ownerKey: row.ownerKey, personKey: row.personKey, url, quote, via: "scout", at: now });
 
-  // Their own LinkedIn result's title: the current org and headline, as a search result (never a page read).
-  for (const { r, page, own } of reads) {
-    const t = r.title && /linkedin\.com\/in\//i.test(page.url) ? parseLinkedInTitle(r.title, page.url) : null;
-    if (!t || normName(t.name) !== normName(row.name) || !verifyQuote(r.title, `${page.title}\n${page.text}`).ok) continue;
-    if (!own && !(row.org && pageNamesOrg(page, row.org))) continue;   // someone else with that name
-    if (t.org && (!next.org || !sameOrg(t.org, next.org))) {
-      if (next.org) nudges.push({ kind: "job_change", text: `${row.name} may have moved from ${next.org} to ${t.org}`, url: page.url, at: now });
-      changes.push(next.org ? `org: ${next.org} → ${t.org}` : `org: ${t.org}`);
-      next.org = t.org;
-      ev(page.url, r.title);
-    }
-    const headline = t.headline && (t.org ? `${t.headline} at ${t.org}` : t.headline);
-    if (headline && headline !== next.headline) {
-      changes.push(`headline: ${headline}`);
-      next.headline = headline;
-      ev(page.url, r.title);
+  // Their own LinkedIn profile among the results (title and snippet only, never requested): the
+  // current org and headline, through the same reader as the known-name check (D49, ownProfile).
+  const results = lists.flat();
+  const prof = ownProfile(row.name, results).profile;
+  const res = prof && results.find(r => canonicalUrl(r.url) === canonicalUrl(prof.url));
+  if (prof && res) {
+    const text = linkedInEvidenceText(res.title, res.snippet);
+    const theirs = keys.has(profileUrlKey(res.url) ?? "") || (!!row.org && pageNamesOrg({ text, title: res.title, url: res.url }, row.org));
+    const stillThere = !!row.org && prof.orgs.some(o => sameOrg(o, row.org));
+    if (theirs && verifyQuote(prof.quote, text).ok) {
+      if (prof.org && !stillThere) {
+        if (row.org) nudges.push({ kind: "job_change", text: `${row.name} may have moved from ${row.org} to ${prof.org}`, url: res.url, at: now });
+        changes.push(row.org ? `org: ${row.org} → ${prof.org}` : `org: ${prof.org}`);
+        next.org = prof.org;
+        ev(res.url, prof.quote);
+      }
+      const headline = prof.headline && (prof.org && !stillThere && !prof.headline.includes(prof.org) ? `${prof.headline} at ${prof.org}` : prof.headline);
+      if (headline && headline !== next.headline && !stillThere) {
+        changes.push(`headline: ${headline}`);
+        next.headline = headline;
+        ev(res.url, prof.quote);
+      }
     }
   }
 
