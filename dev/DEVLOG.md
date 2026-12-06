@@ -15,6 +15,14 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars: the target's own words count, team pages stop making fake links (D42)
+**Did:** `pageAuthorMatch` (handle in the URL, or a full-name byline / LinkedIn result title) lets a first-person quote on the author's own page stand in for the author's name; the other person must be named inside the quote. Edges record `authorMatch: "handle" | "byline"`. Roster lines that never name the target ("Vishu Mahajan, Head of Design") go to the org-ring check instead of becoming edges. `fetchPage` breaks lines inside block elements, so team cards no longer read "Jamal HaymourCRO". The orbit prompt asks for 8+ word quotes with the full name and role lines as org entries on team lists.
+**Numbers:** 560 → 590 tests (+1 new eval check, `Author matches re-derived (D42)`); offline eval PASS (10 edges re-verified, 0 blocking failures). The live smoke lost 37 of 96 candidates to `name_missing`, five of them Mike Arnone's guests on his own profile; the fixture version of that quote now passes on `linkedin.com/in/marnone` and still fails on a third-party page.
+**Broke / learned:** Readability drops whitespace-only nodes *between* blocks, so the separator has to go *inside* each block element. Deriving a known LinkedIn handle from `person.urls` is unsafe on its own (Ruwan was mentioned on `/in/marnone`), so a slug counts only if it is spelled from the person's name.
+**Next:** live rerun of goal b to count recovered guests; UI label "from Mike's own post".
+
+---
+
 ## Sun Dec 6 — Mars + Claude: three small follow-ups
 **Did:** step 8 now tells the model who is asking (a "Who's asking: <aboutA>" line in both earn-a-link prompt branches). `parseLinkedInTitle` no longer makes a tagline the org: a candidate that reads like a sentence (ends in . ! ?, more than 5 words, or a gerund plus lowercase words) stays in the headline, and "Acme | Building the future" / "Acme – Building the future" keep Acme. With PUBLIC_BASE_URL unset and PORT set, the default is http://localhost:$PORT, and `npm run doctor` warns when PUBLIC_BASE_URL is localhost under NODE_ENV=production or on Railway.
 **Numbers:** 643 tests (+8 cases in 4 files); offline eval PASS. No live runs.

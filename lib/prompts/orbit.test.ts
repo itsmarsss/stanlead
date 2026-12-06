@@ -1,0 +1,32 @@
+import { describe, expect, it } from "vitest";
+import { build } from "./orbit";
+
+const focal = { name: "Mike Arnone", headline: "Host, Freaking Cool Indies", org: "Freaking Cool Indies", aliases: [], handles: [] };
+const input = (allowOrgRing: boolean) => ({ focal, allowOrgRing, url: "https://example.com/p", date: "unknown", text: "PAGE TEXT" });
+
+describe("orbit prompt", () => {
+  it("asks for whole-sentence quotes of 8+ words with the full name, never a title alone", () => {
+    const p = build(input(true));
+    expect(p).toContain("at least 8 words");
+    expect(p).toContain("contains the\n  other person's full name");
+    expect(p).toContain('honorific alone ("Dr.")');
+  });
+
+  it("allows first-person sentences only on the focal person's own page (D42)", () => {
+    const p = build(input(true));
+    expect(p).toContain("If the page is Mike Arnone's own post, profile or article");
+    expect(p).toContain("A first-person sentence by anyone else never counts.");
+  });
+
+  it("turns team-list role lines into org entries, or nothing on the A side", () => {
+    expect(build(input(true))).toContain('Return each listed person as "org"');
+    const a = build(input(false));
+    expect(a).not.toContain('Return each listed person as "org"');
+    expect(a).toContain('never return it as "linked"');
+    expect(a).toContain('Do not return any "org" entries.');
+  });
+
+  it("keeps the page last, so the fake world's orbitKey still reads it", () => {
+    expect(build(input(true))).toMatch(/\nPAGE \(https:\/\/example\.com\/p, published unknown\):\nPAGE TEXT$/);
+  });
+});

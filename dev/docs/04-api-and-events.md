@@ -81,6 +81,7 @@ type Edge = {
   pageDate: string | "unknown";
   confidence: number;                            // RELATION_WEIGHT × recency
   foundVia: string[];                            // query ids that surfaced the page (debug)
+  authorMatch?: "handle" | "byline";             // D42: a first-person quote on the "from" person's own page ("from Mike's own post")
 };
 
 type TargetSpec = {
