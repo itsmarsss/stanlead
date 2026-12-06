@@ -777,10 +777,10 @@ button.reply:hover { transform: none; box-shadow: none; background: #C6F51F; }
    faint white highlight, a thin ring outside and a light tint inside, so it reads as
    interactive on any fill (dark, glass, white or mint). Inset shadows follow the radius. */
 :is(.mini, .run, .modal-scrim) :is(button, a[href], summary, label.btn, [role=tab]):not(:disabled, [aria-disabled=true]) { cursor: pointer; }
-:is(.mini, .run, .modal-scrim) :is(button, a[href], summary, label.btn, [role=tab]):not(:disabled, [aria-disabled=true], .mini-steps button, .brand-btn) {
+:is(.mini, .run, .modal-scrim) :is(button, a[href], summary, label.btn, [role=tab]):not(:disabled, [aria-disabled=true], .mini-steps button, .brand-btn, .fold > summary) {
   transition-property: color, background-color, border-color, box-shadow, transform, opacity; transition-duration: .18s; }
 @media (hover: hover) {
-  :is(.mini, .run, .modal-scrim) :is(button, a[href], summary, label.btn, [role=tab]):not(:disabled, [aria-disabled=true], .mini-steps button, .brand-btn):hover {
+  :is(.mini, .run, .modal-scrim) :is(button, a[href], summary, label.btn, [role=tab]):not(:disabled, [aria-disabled=true], .mini-steps button, .brand-btn, .fold > summary):hover {
     box-shadow: 0 0 0 1px rgb(255 255 255 / .22), 0 0 0 4px rgb(255 255 255 / .06), inset 0 0 0 100vmax rgb(255 255 255 / .06); }
 }
 
@@ -852,7 +852,7 @@ button.reply:hover { transform: none; box-shadow: none; background: #C6F51F; }
 [data-theme="light"] .scale button.fill { background: rgb(124 92 240 / .14); }
 [data-theme="light"] .scale button.on { background: #1A1A2E; color: #fff; }
 @media (hover: hover) {
-  [data-theme="light"] :is(.mini, .run, .modal-scrim) :is(button, a[href], summary, label.btn, [role=tab]):not(:disabled, [aria-disabled=true], .mini-steps button, .brand-btn):hover {
+  [data-theme="light"] :is(.mini, .run, .modal-scrim) :is(button, a[href], summary, label.btn, [role=tab]):not(:disabled, [aria-disabled=true], .mini-steps button, .brand-btn, .fold > summary):hover {
     box-shadow: 0 0 0 1px rgb(26 26 46 / .14), 0 0 0 4px rgb(26 26 46 / .04), inset 0 0 0 100vmax rgb(26 26 46 / .03); }
 }
 /* Orbit rings and spokes are drawn in light grey for the dark ground; darker on white. */
@@ -1072,3 +1072,10 @@ button.reply:hover { transform: none; box-shadow: none; background: #C6F51F; }
 @keyframes rl-pulse { 50% { transform: scale(1.18); } }
 .run .rl-dot.mid { transform-origin: 120px 18px; }
 @media (prefers-reduced-motion: reduce) { .run .rl-run, .run .rl-dot.mid, .run .rl-step.running .rl-ico { animation: none; } }
+
+/* Fold rows: a soft tint on hover that stays inside the fold's own corners (no ring, which sat
+   flush on the frame and crowded the body); open, only the top corners round. */
+.run .fold > summary { transition: background-color .18s; }
+@media (hover: hover) { .run .fold > summary:hover { background: rgb(124 92 240 / .06); } }
+.run .fold[open] > summary { border-radius: 13px 13px 0 0; }
+.run .fold[open] .fold-body { padding-top: 12px; }
