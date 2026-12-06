@@ -9,6 +9,8 @@ import { ASK_BODY, ASK_GREETING, MEASURED, OPENER, POINTS } from "./voice/data";
 // s2 an invented detail is flagged · s3 rewritten, checked again; the measured before/after.
 
 const L = 144, W = 1632;
+// s2: the draft card and its flag, centred under the headline; s3 lifts them to make room for the stats.
+const MID_Y = 164;
 const abs = (s: CSSProperties): CSSProperties => ({ position: "absolute", ...s });
 const mono: CSSProperties = { fontFamily: "var(--mono)", fontSize: 22, fontWeight: 700, letterSpacing: ".12em", textTransform: "uppercase" };
 
@@ -23,6 +25,7 @@ function Slide({ step }: SlideProps) {
     gsap.set(".v-s1, .v-s2", { autoAlpha: 0 });
     gsap.set(".v-caret", { opacity: 0 });
     gsap.set(".v-text-final", { autoAlpha: 0 });
+    gsap.set(".v-mid", { y: MID_Y });
 
     // s0: the claim, then two things to talk about with Maya, each with the page it came from.
     tl.from(".v-kicker", { y: 16, opacity: 0, duration: 0.4 })
@@ -43,9 +46,9 @@ function Slide({ step }: SlideProps) {
       .from(".v-greet", { opacity: 0, duration: 0.15 }, "-=0.1")
       .from(typed, { opacity: 0, duration: 0.04, stagger: 0.014, ease: "none" }, "<0.1")
       .to(".v-caret", { opacity: 1, duration: 0.01 }, "<")
-      .from(".v-gen .v-strike", { scaleX: 0, transformOrigin: "0% 50%", stagger: 0.15, duration: 0.22 }, "<0.15")
-      .from(".v-gen .v-not", { scale: 0.5, opacity: 0, stagger: 0.15, duration: 0.3, ease: "back.out(2.4)", transformOrigin: "0% 50%" }, "<0.08")
-      .to(".v-gen .v-x", { color: "#808EB6", stagger: 0.15, duration: 0.2 }, "<")
+      .from(".v-gen .v-strike", { scaleX: 0, transformOrigin: "0% 50%", duration: 0.22 }, "<0.15")
+      .from(".v-gen .v-not", { scale: 0.5, opacity: 0, duration: 0.3, ease: "back.out(2.4)", transformOrigin: "0% 50%" }, "<0.08")
+      .to(".v-gen .v-x", { color: "#808EB6", duration: 0.2 }, "<")
       .from(".v-learned", { y: 10, opacity: 0, duration: 0.3 }, "-=0.25")
       .from(".v-cap1", { y: 14, opacity: 0, duration: 0.35 }, "-=0.1")
       .addLabel("s1");
@@ -63,7 +66,8 @@ function Slide({ step }: SlideProps) {
 
     // s3: the AI rewrites it, code checks again; the rule and the measured before/after.
     tl.from(".v-bad .v-line", { scaleX: 0, transformOrigin: "0% 50%", duration: 0.22 })
-      .to(".v-bad", { maxWidth: 0, opacity: 0, duration: 0.4, ease: "power2.inOut" }, "+=0.1")
+      .to(".v-mid", { y: 0, duration: 0.55, ease: "power3.inOut" }, "+=0.05")
+      .to(".v-bad", { maxWidth: 0, opacity: 0, duration: 0.4, ease: "power2.inOut" }, "<0.1")
       .to(".v-flag", { autoAlpha: 0, duration: 0.15 }, "<")
       .set(".v-text-draft", { autoAlpha: 0 })
       .set(".v-text-final", { autoAlpha: 1 })
@@ -113,7 +117,7 @@ function Slide({ step }: SlideProps) {
                     </span>
                     found on {p.url}
                   </span>
-                  <div className="v-quote" style={{ fontSize: 24, color: "var(--muted)", fontStyle: "italic", whiteSpace: "nowrap", marginTop: 12 }}>“{p.quote}”</div>
+                  <div className="v-quote" style={{ fontSize: 26, color: "var(--muted)", fontStyle: "italic", whiteSpace: "nowrap", marginTop: 12 }}>“{p.quote}”</div>
                 </div>
               </div>
             </div>
@@ -132,8 +136,7 @@ function Slide({ step }: SlideProps) {
         <div className="v-gen" style={abs({ left: L, top: 270, width: 620, height: 530 })}>
           <Panel label="Generic" sub="how a template writes it" tone="grey">
             <div style={{ fontSize: 32, fontWeight: 600, color: "var(--navy)", display: "flex", alignItems: "center", gap: 16 }}>
-              <Marked>Hi</Marked>&nbsp;Jordan,
-              <Not>she writes “Hey”</Not>
+              Hi Jordan,
             </div>
             <div style={{ display: "grid", gap: 18, margin: "30px 0 32px" }}>
               {[100, 92, 97, 88, 95, 60].map((w, i) => (
@@ -173,6 +176,7 @@ function Slide({ step }: SlideProps) {
         <h2 className="h2 v-h2" style={abs({ left: L, top: 116, fontSize: 88, whiteSpace: "nowrap" })}>
           Code keeps the AI <span className="hl">honest.</span>
         </h2>
+        <div className="v-mid" style={abs({ left: 0, top: 0, width: 1920, height: 0 })}>
         <div className="v-draft card" style={abs({ left: L, top: 262, width: W, padding: "30px 48px 36px" })}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", height: 44 }}>
             <span style={{ ...mono, color: "var(--muted)" }}>Opener to Maya · example draft</span>
@@ -204,10 +208,11 @@ function Slide({ step }: SlideProps) {
             ✓ Rewritten by the AI, then checked again by code
           </div>
         </div>
+        </div>
         <div className="v-cap2" style={abs({ left: L, top: 680, width: W, fontSize: 36, fontWeight: 700 })}>
           Every message is checked: <span className="hl">no invented facts, only her real offers and prices.</span>
         </div>
-        <div className="v-small" style={abs({ left: L, top: 738, width: W, fontSize: 24, color: "var(--muted)" })}>
+        <div className="v-small" style={abs({ left: L, top: 736, width: W, fontSize: 27, color: "var(--muted)" })}>
           Linted in code. If a rewrite still invents something, code cuts the sentence before she sees it.
         </div>
         <div className="v-rule" style={abs({ left: L, top: 812, width: W, height: 2, background: "var(--mist)" })} />
@@ -275,7 +280,7 @@ const def: SlideDef = {
   steps: 4,
   notes:
     "Part three of the brief: something to talk about. For Maya, Bridge gives Kay two real things to bring up, and each one links to the page it came from. " +
-    "→ This is the ask to her friend Jordan. A generic tool writes 'Hi Jordan … Thanks, Kay'. Bridge reads her own Stan page and posts, so it opens the way she does and skips the sign-off she never uses. She sends it herself; Bridge never sends anything. " +
+    "→ This is the ask to her friend Jordan. A generic tool signs off 'Thanks, Kay'. Bridge learns from her own Stan page and posts, so it writes the way she does and skips the sign-off she never uses. She sends it herself; Bridge never sends anything. " +
     "→ And code keeps the AI honest. Here a draft invents who her audience is, and code flags it: that phrase is on none of her pages. " +
     "→ The AI rewrites it once and code checks again; if it still invents, code cuts the sentence. Offers and prices must be her real ones. On our test creators, openers went from 91–114 words to 49–58, and every draft passed.",
   Slide,
