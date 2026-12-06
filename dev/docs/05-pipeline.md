@@ -409,10 +409,14 @@ Return JSON:
   "exampleOrgs": [5-10 real organisations that fit, favouring mid-size ones that
                   work with people at the user's level],
   "queries": [6-10 web search queries that surface NAMED people in those roles at
-              those orgs: team pages, "head of X at Y", interviews, podcast
-              appearances, press releases. Include 2 of the form
+              those orgs: team pages, "head of X at Y", interviews, press releases,
+              whatever pages this field uses to name people. Include 2 of the form
               site:linkedin.com/in "<role>" "<org>"],
   "mustHave": [hard filters, e.g. "based in Canada"],
+  "ties": [2 short search phrases, words joined with OR, for the public pages in
+           this field that show who worked with whom. e.g. for hiring an agency:
+           "case study" OR client; for research: coauthor OR lab; for creators:
+           podcast OR panel OR collab],
   "why": "one sentence"
 }
 Rules:
@@ -421,9 +425,11 @@ Rules:
   reachable people who decide for them (producer, guest booker, partnerships lead,
   chief of staff).
 - Never invent people. Queries must be specific enough to return names.
+- Organisation names are bare names, exactly as the org writes it: no notes,
+  locations or comments in brackets. Leave out an org rather than annotate it.
 ```
 
-- **Clean-up in code:** remove duplicate queries, keep at most 10, keep at most 2 `site:linkedin.com` queries, and make sure at least 3 queries name a specific org from `exampleOrgs`.
+- **Clean-up in code:** remove duplicate queries, keep at most 10, keep at most 2 `site:linkedin.com` queries, and make sure at least 3 queries name a specific org from `exampleOrgs`. Org names (`exampleOrgs`, `namedTargets[].org`) lose a trailing bracketed note ("Fuze (Toronto)" → "Fuze"); an org whose note says "skip" or "not" ("Cleveroad (not Canadian, skip)") is dropped. Ties are cut to 2, one wave query each.
 - Emit `spec.ready`. The UI shows roles and orgs as read-only chips (editing them is cut, D21).
 - **If the call fails:** retry once with the fast model. If that also fails, build a template spec from the goal (`roles = ["partnerships manager", "head of " + domain]`, `queries = [goal.intent + " partnerships manager", goal.intent + " team"]`).
 
@@ -436,7 +442,7 @@ Rules:
 1. **Queries:** `spec.queries` plus, for each named target, `"{name}"` and `"{name}" "{org}"` (or `"{name}" interview OR podcast` when there's no org).
 2. Run them all in parallel, **top 5 results each**. De-duplicate by canonical URL.
 3. **LinkedIn results:** `parseLinkedInTitle(title)` → a mention `{ name, role: headline, org, url, quote: title }`, verified against title + snippet. No fetch, no LLM call.
-4. **Other results:** fetch up to **12 pages** (6 at a time) and run one fast-model call per page (`prompts/people.ts`):
+4. **Other results:** fetch up to **12 pages** (6 at a time) and run one fast-model call per page (`prompts/people.ts`). Extraction stops after 10 s, or as soon as 12 people with a name and an org (or named by the goal) are in; pages still in flight are abandoned:
 
 ```
 From this page, list real people who could match this target:
@@ -450,7 +456,7 @@ PAGE ({url}):
 
 5. Check each quote with `verifyQuote` and that the name is near it; drop failures.
 6. **Named targets:** if a named target has no verified mention yet, take the best search result whose title or snippet contains their name. The quote is the sentence that contains it.
-7. **Filters in code:** drop A, people at A's own orgs, and anyone with a one-word name.
+7. **Filters in code:** drop A, people at A's own orgs, and anyone with a one-word name. A person the goal doesn't name and who has no org is recorded in `snap.rejected` (reason `target_no_org`, from `"targets"`) and never sent to the fit call (D30).
 8. Add every mention to the people index (merges spellings).
 9. **Fit:** one strong-model call scores all distinct people at once (at most 25, preferring ones with a role), so scores are relative (`prompts/fit.ts`):
 
@@ -459,12 +465,15 @@ User: {aboutA}. Goal: {goal.intent}.
 Score each person 0-1 on how well contacting them advances the goal.
 Consider: decision power for this goal, fit with the user's level,
 likelihood they respond to someone like the user.
+Score the person's OWN role: can they themselves say yes to, hire for, buy or
+deliver what the goal asks? Someone only mentioned next to such a person (a guest,
+customer, fan, interviewee or employee of theirs) scores at most 0.3.
 Return JSON {"scores":[{"id","fit","reason"}]}; reason <= 15 words.
 PEOPLE: {id, name, role, org, quote, named}[]
 ```
 
 10. **Pick 3:** named targets first (in the order the goal names them), then the highest fit ≥ 0.5. Emit `target.found` for each, and seed the people index with each D (name, aliases, handles, org).
-11. **If no target qualifies:** generate 4 queries from `exampleOrgs` (`"{org}" partnerships team`, `site:linkedin.com/in "{role}" "{org}"`) and run steps 2–10 once more (`snap.retriedTargets = true`).
+11. **If no target qualifies:** generate 4 queries from `exampleOrgs` (`"{org}" team OR about`, `site:linkedin.com/in "{role}" "{org}"`) and run steps 2–10 once more (`snap.retriedTargets = true`). The retry's extraction gets what's left of the 24 s step after a reserve for its fit call: round 1's measured fit time + 1.5 s (at least 4 s), or 8 s if round 1 had nobody to score; never less than 2 s. Round 1 often ends 18–22 s in (10 s extraction + an 8–12 s fit call), so stopping extraction early at 12 candidates is what leaves the retry room; when it doesn't, the retry gets the 2 s floor (LinkedIn titles, few pages) and its fit call may be cut off, in which case only the new people fall back to role matching. People the first fit call scored keep their scores and only new people are sent.
 
 `Target = { person, fit, fitReason, sourceUrl, sourceQuote, named }`.
 
@@ -496,12 +505,15 @@ A URL is fetched once. If two focal people need the same page, it's extracted on
 | D has an org | D has no org (e.g. a named creator) |
 |---|---|
 | `"{D}" "{org}"` | `"{D}"` |
+| `"{D}" "{headline company}"`, only when the headline names a company that isn't the org ("Founder of Harborview Web Design") | the same |
 | `site:linkedin.com/in "{org}"` (titles and snippets only, D17) | — |
-| `"{D}" "{org}" podcast OR interview OR panel` | `"{D}" podcast OR interview` |
-| `"{D}" "{org}" partnered OR collaborated OR campaign` | `"{D}" collab OR "worked with" OR featuring` |
-| `"{org}" team OR about` | `"{D}" team OR manager OR agency` |
+| `"{D}" "{org}" {tie 1}` | `"{D}" {tie 1}` |
+| `"{D}" "{org}" {tie 2}` | `"{D}" {tie 2}` |
+| `"{org}" team OR about` | `"{D}" team OR company OR agency` |
 
-When D has an org, every query names it: a name alone finds namesakes (D30). A candidate the goal doesn't name becomes a target only if they have an org (D30).
+`{tie 1}`, `{tie 2}` are the spec's `ties` (step 2): how people in this goal's field show they worked together. Bridge finds people for any goal, so no field is built in (D34). Without usable ties the default is `interview OR podcast OR panel OR talk` and `"worked with" OR partnered OR client OR collaborated`.
+
+When D has an org, every query names it, or the company D's headline names as their employer (`headlineOrgs`: the last "at X" / "@ X" of each headline part, and "of X" only after founder, owner, CEO, president or partner; job-title words such as "Head of Partnerships" never count). A name alone finds namesakes (D30). A page counts as about D if it names the org or that headline company. A candidate the goal doesn't name becomes a target only if they have an org (D30).
 
 ### Orbit extraction prompt (`prompts/orbit.ts`, fast, one call per page per focal person)
 
@@ -524,8 +536,9 @@ Return JSON:
 }]}
 
 - "linked": the page states a direct relationship between this person and
-  {focal.name}: hosted, interviewed, co-authored, ran a campaign together, spoke
-  on the same panel, worked together.
+  {focal.name}: worked together, co-founded, hired or was hired by, client or
+  vendor, invested in, co-authored, hosted or interviewed, spoke at the same
+  event, ran a project or campaign together.
 - "org": the page only shows this person works at {focal.org} (e.g. a team page).
   {orgRingRule}
 - Full names only. A first name plus a handle is fine for creators.
@@ -819,7 +832,7 @@ Check: Jordan → Maya = 1 − (1 − 0.80)(1 − 0.56) = 0.912. The older campa
 A hook is a recent, specific thing D said or did: `{ hook, url, date }`. Hooks make the opener and the talking points personal.
 
 - **Prefetch:** during phase 1, step 4 queues hooks work for each D at priority 10 (it runs when the queue is otherwise idle). Phase 2 reuses `snap.hooks[dId]`, or gathers hooks now if they're missing.
-- **Gather:** 2 searches (`"{D}" "{org}" interview OR podcast OR post 2026`, or `"{D}" …` when D has no org; `"{org}" campaign OR launch`), read up to 3 pages, one fast-model call. **The same quote check applies**, and when D has an org, a page that never names it is dropped (D30). At most 3 hooks per D.
+- **Gather:** 2 searches (`"{D}" "{org}" interview OR talk OR post OR announcement 2026`, or `"{D}" …` when D has no org; `"{org}" news OR launch OR announcement`), read up to 3 pages, one fast-model call. **The same quote check applies**, and when D has an org, a page that never names it is dropped (D30). At most 3 hooks per D.
 
 ```
 From these pages, list up to 3 recent, specific things {D.name} ({D.headline}) said or did.

@@ -15,6 +15,20 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Claude: review follow-ups for any-goal research (D34)
+**Did:** `headlineOrgs` read job titles as orgs ("Head of Partnerships at Glow Recipe" gave "Partnerships", "Head of Growth @ Stripe" gave "Growth" and missed Stripe), so orbit ran a name-only `"{name}" "Partnerships"` query and a page that just said "partnerships" counted as about the target (the D30 namesake hole). Now only the employer part counts: the last "at X" / "@ X" of each headline part, and "of X" only after founder, owner, CEO, president or partner. Step 3 stops round-1 extraction once 12 people with an org are in and sizes the retry's fit reserve from round 1's measured fit call (it was the 2 s floor, so the retry's fit call was cut off). Org-less candidates the goal doesn't name are recorded as rejected (`target_no_org`) and no longer sent to the fit call. Spec org names lose bracketed notes ("Fuze (Toronto)"); "(not Canadian, skip)" orgs are dropped. Ties capped at 2, matching the two wave queries.
+**Numbers:** 453 tests with main merged in (+6 on this branch); offline eval PASS.
+
+---
+
+## Sun Dec 6 — Tim + Claude: research works for any goal (D34)
+**Did:** removed the creator and media vocabulary built into research. The spec now returns `ties` (how people in the goal's field show they worked together) and the wave queries use them; orbit, lead and hooks prompts and objectives list every kind of tie (clients, vendors, hires, co-authors, investors, events); the org-ring cap prefers the spec's roles; the fit prompt scores a person's own role (a guest or customer next to a decider scores at most 0.3); the path explanation knows who each edge connects. Target picking keeps model scores across its two rounds and gives the retry an extraction cap (it was usually the 2 s floor, fixed in the follow-up below); retry queries are `"{org}" team OR about`. A company named in a target's headline ("Founder of Harborview Web Design") counts as theirs and gets a query.
+**Numbers (live, through the app, no mock):** podcast goal: 3 targets, 3 verified links, path + messages in ~20 s after a tap. Agency goal ("Find a small web design agency to rebuild our company website", HVAC owner in Austin), 3 runs: the spec's ties were `"case study" OR client OR portfolio` and `testimonial OR review OR "website by"`. Run 1 lost its fit scores to a timed-out retry and picked a 0.3-scored person; run 3 (all fixes): Isaac Simon, Founder/Owner of Austin Web and Design (0.9), and Austin Miedema (0.6) with his co-founder found on harborviewwebdesign.com. 425 tests; offline eval PASS.
+**Broke / learned:** a LinkedIn title's last part can be an old or side employer ("Logos") while the headline names the person's own company. Tavily returns few LinkedIn profiles below founders, so org rings stay thin.
+**Next:** junk LinkedIn "names" that are company pages ("Logos Travel Support Logos") still reach the org ring.
+
+---
+
 ## Sun Dec 6 — Mars + Claude: connections CSV without a company column
 **Did:** LinkedIn's Connections.csv loses its Company and Position columns on Dec 20, 2026. The parser already read columns by name, so the new header parses; the #31 booster now glows an orbit person from a company-less row only on an exact normalised full-name match (two or more tokens, never surname-only), labelled "your LinkedIn connection (no company in export)", and never adds such a row to an org ring. Rows with a company work as before.
 **Numbers:** 423 tests (+3).

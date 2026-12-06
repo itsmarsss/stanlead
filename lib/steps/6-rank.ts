@@ -79,7 +79,7 @@ export function whyInput(p: Path, snap: RunSnapshot): WhyPath {
   return {
     pathId: p.id, kind: p.kind,
     nodes: p.nodes.map(node),
-    edges: p.edges.map(e => ({ relation: e.relation, quote: e.evidenceQuote })),
+    edges: p.edges.map(e => ({ between: [node(e.from).name, node(e.to).name] as [string, string], relation: e.relation, quote: e.evidenceQuote })),
     orgEvidence: p.orgEvidence?.quote ?? null,
     sharedContext: snap.parsedNotes[p.nodes[1]]?.sharedContext ?? null,
   };
