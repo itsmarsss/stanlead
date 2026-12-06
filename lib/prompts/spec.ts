@@ -15,6 +15,7 @@ export const schema = z.object({
   queries: z.array(z.string()),
   mustHave: z.array(z.string()),
   ties: z.array(z.string()).nullish(),
+  prefer: z.array(z.string()).nullish(),
   why: z.string(),
 });
 
@@ -37,7 +38,10 @@ Return JSON:
               site:linkedin.com/in "<role>" "<org>"],
   "mustHave": [0-3 short hard constraints the goal or the user states or clearly
                implies: location, field, kind of person or org. e.g. "based in
-               Canada", "works on indie games", "hosts a podcast". [] if none],
+               Canada", "works on indie games", "hosts a podcast". Never the user's
+               own audience, customers or clients. [] if none],${i.offers?.length || i.audience ? `
+  "prefer": [0-3 short soft signals that make a person a better fit without being
+             required, e.g. "customers include women over 40". [] if none],` : ""}
   "ties": [2 short search phrases, words joined with OR, for the public pages in
            this field that show who worked with whom. e.g. for hiring an agency:
            "case study" OR client; for research: coauthor OR lab; for creators:
@@ -59,10 +63,13 @@ function sells(i: SpecInput): string {
   return `${offers ? `What they sell (their Stan Store): ${offers}\n` : ""}${i.audience ? `Who it is for: ${i.audience}\n` : ""}`;
 }
 
+// A's audience is a preference, never a must-have (D44 follow-up 2): live, "customers include
+// women founders and entrepreneurs" (a coach's own clients) capped every skincare candidate at 0.3.
 const SELLS_RULE = `
 - Use what they sell and who it is for to shape the plan: for a brand deal, brands
   whose customers match that audience and price point; for a podcast, shows whose
-  listeners match; for a collab, creators with the same audience. Add at most one
-  mustHave naming that audience, e.g. "customers include women over 40".`;
+  listeners match; for a collab, creators with the same audience. That audience
+  match goes in "prefer" (e.g. "customers include women over 40"), NEVER in
+  mustHave: a good target whose customers differ is still a good target.`;
 
 export const specPrompt = { build, schema, system };

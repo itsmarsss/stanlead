@@ -122,6 +122,7 @@ export const TargetSpecSchema = z.object({
   namedTargets: z.array(z.object({ name: z.string(), org: z.string().optional(), why: z.string() }).strict()),
   roles: z.array(z.string()), orgTypes: z.array(z.string()), exampleOrgs: z.array(z.string()),
   queries: z.array(z.string()), mustHave: z.array(z.string()), why: z.string(), ties: z.array(z.string()).optional(),
+  prefer: z.array(z.string()).optional(),
 }).strict();
 
 export const TargetSchema = z.object({
