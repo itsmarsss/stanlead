@@ -36,6 +36,7 @@ export const EnvSchema = z.object({
   MAX_PAGES_PER_TARGET: int(10),
   MAX_PAGES_ASIDE: int(8),
 
+  LLM_REASONING_EFFORT: z.preprocess(blankToUndef, z.enum(["low", "medium", "high", "default"]).default("low")),
   LOG_LEVEL: z.preprocess(blankToUndef, z.enum(["debug", "info", "warn", "error"]).default("info")),
 });
 
