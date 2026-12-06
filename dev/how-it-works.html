@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bridge · How it works</title>
+<title>StanLead · How it works</title>
 <style>
 :root{--bg:#f7f6f2;--surface:#fff;--ink:#17181c;--muted:#666b75;--line:#e4e2dc;--accent:#4f46e5;--accent-soft:#eceafd;--ok:#15803d;--ok-soft:#e3f4e8;--warn:#b45309;--warn-soft:#fbefdc;--bad:#b91c1c;--bad-soft:#fbe4e4;--mono:ui-monospace,SFMono-Regular,Menlo,monospace}
 @media (prefers-color-scheme:dark){:root{--bg:#121317;--surface:#1b1d22;--ink:#ecebe7;--muted:#9a9ea8;--line:#2c2f36;--accent:#8b85ff;--accent-soft:#25234a;--ok:#4ade80;--ok-soft:#14301f;--warn:#fbbf24;--warn-soft:#36290f;--bad:#f87171;--bad-soft:#3a1717}}
@@ -66,18 +66,18 @@ footer{margin-top:56px;color:var(--muted);font-size:13px}
 </div></nav>
 <div class="wrap">
 
-<h1>Bridge: how it all connects</h1>
+<h1>StanLead: how it all connects</h1>
 <p class="sub">Spec v3 (the recognition flow) as built on <code>main</code>. Detail lives in <code>dev/docs/</code>; work lives in GitHub issues (start at the pinned tracker, #35).</p>
 
 <section id="idea" class="card hero">
-  <big>Say a goal → Bridge finds the person who can say yes → shows the people around them, each with a public source → you tap the ones you know → you get a warm path, things to talk about, messages in your voice, and a Path Card your friend vouches on by voice.</big>
+  <big>Say a goal → StanLead finds the person who can say yes → shows the people around them, each with a public source → you tap the ones you know → you get a warm path, things to talk about, messages in your voice, and a Path Card your friend vouches on by voice.</big>
   <p class="small" style="margin:10px 0 0"><b>The insight:</b> you already know someone who knows them; you just can't remember who. Recall is hard, recognition is easy. The public web says a lot about the <i>target's</i> side and little about yours, so we research their side and let you recognise.</p>
 </section>
 
 <div class="grid g3" style="margin-top:12px">
   <div class="card"><h3>A · you</h3><p class="small muted">The user. Person id is always <code>"a"</code>.</p></div>
   <div class="card"><h3>B · the bridge</h3><p class="small muted">Someone you <b>tapped</b> in the orbit, linked to D by a source.</p></div>
-  <div class="card"><h3>D · the target</h3><p class="small muted">The person who can say yes. Bridge picks 3.</p></div>
+  <div class="card"><h3>D · the target</h3><p class="small muted">The person who can say yes. StanLead picks 3.</p></div>
 </div>
 
 <!-- JOURNEY -->
@@ -253,7 +253,7 @@ public sources  you tapped B     B recorded a vouch    D pressed "Book a call"</
 <!-- LATER -->
 <h2 id="next">Later / on hold</h2>
 <div class="grid g2">
-  <div class="card"><h3>Text Bridge (#58, #59)</h3><p class="small">Text your goal, get the path back. A conversation engine on the same runner, built against a fake phone page first; swap to iMessage (BlueBubbles on a team Mac) by Sun 8 AM. Do the 15-minute macOS 26 smoke test early.</p></div>
+  <div class="card"><h3>Text StanLead (#58, #59)</h3><p class="small">Text your goal, get the path back. A conversation engine on the same runner, built against a fake phone page first; swap to iMessage (BlueBubbles on a team Mac) by Sun 8 AM. Do the 15-minute macOS 26 smoke test early.</p></div>
   <div class="card"><h3>New ideas (#54)</h3><p class="small">Steer the target-side search toward your world (a deterministic score), shared places as meeting points, and a bounded two-ring search if recognition is low. Not scheduled.</p></div>
 </div>
 

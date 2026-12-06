@@ -1,6 +1,6 @@
 # Deploy (Railway)
 
-How the hosted Bridge is built, configured, checked and rolled back. The design is in [07 § Hosting](07-cache-ops-testing.md#hosting) (one instance, one volume, D18); this page is the runbook.
+How the hosted StanLead is built, configured, checked and rolled back. The design is in [07 § Hosting](07-cache-ops-testing.md#hosting) (one instance, one volume, D18); this page is the runbook.
 
 ## What Railway runs
 
@@ -29,7 +29,7 @@ Set them in the service's **Variables**. `lib/env.ts` validates lazily: the app 
 
 | Variable | Required | Hosted value / default | Without it |
 |---|---|---|---|
-| `OPENROUTER_API_KEY` | **yes** (live runs) | team key | Live runs, the doctor's LLM rows, Text Bridge runs fail; replays and `/?mock=1` still work |
+| `OPENROUTER_API_KEY` | **yes** (live runs) | team key | Live runs, the doctor's LLM rows, Text StanLead runs fail; replays and `/?mock=1` still work |
 | `MODEL_FAST` | **yes** (live runs) | `anthropic/claude-haiku-5.5` | Extraction calls fail: no live run |
 | `MODEL_STRONG` | **yes** (live runs) | `anthropic/claude-sonnet-5.5` | Spec, rank, messages fail: no live run |
 | `MODEL_VISION` | optional | `anthropic/claude-haiku-5.5` | Only the mutuals screenshot booster (#30) answers 503 |
@@ -39,15 +39,15 @@ Set them in the service's **Variables**. `lib/env.ts` validates lazily: the app 
 | `SEARCH_FALLBACK` | recommended | `tavily` | No fallback when the primary is out of credits or rate-limited (the #81 breaker has nowhere to go) |
 | `SEARCH_FALLBACK_KEY` | recommended | Tavily key | Same as above |
 | `JINA_API_KEY` | optional | | Jina Reader runs keyless at a lower rate limit; login-walled pages fall back to snippets sooner |
-| `PUBLIC_BASE_URL` | **yes** | `https://<app>.up.railway.app` (the HTTPS deploy URL, no trailing slash) | Card and Text Bridge links fall back to the request origin or `http://localhost:$PORT`; texted links don't open. Must be HTTPS or the vouch mic won't work on phones. The doctor fails when unset and warns on localhost or http |
+| `PUBLIC_BASE_URL` | **yes** | `https://<app>.up.railway.app` (the HTTPS deploy URL, no trailing slash) | Card and Text StanLead links fall back to the request origin or `http://localhost:$PORT`; texted links don't open. Must be HTTPS or the vouch mic won't work on phones. The doctor fails when unset and warns on localhost or http |
 | `DATA_DIR` | set by the image | `/data` (the volume) | Image default is right; a wrong value loses vouch audio on every redeploy |
 | `CACHE_PATH` | set by the image | `/data/bridge.db` | Image default is right; a wrong value loses the database on every redeploy |
 | `ALLOW_MOCK` | demo: **1** | `1` today | `0` (the default) turns off `/api/mock-run`, `/?mock=1`, the `demo` card, `/dev/phone`, `/api/sms/sim`, and `pnpm smoke`'s stream check fails. See the trade-off below |
-| `MESSAGING` | optional | `sim` (default) or `bluebubbles` | `sim`: Text Bridge is the `/dev/phone` fake phone (needs `ALLOW_MOCK=1`), `/api/sms/inbound` is 404 |
+| `MESSAGING` | optional | `sim` (default) or `bluebubbles` | `sim`: Text StanLead is the `/dev/phone` fake phone (needs `ALLOW_MOCK=1`), `/api/sms/inbound` is 404 |
 | `BLUEBUBBLES_URL` | with `bluebubbles` | the BlueBubbles Cloudflare/ngrok URL | Sends throw "BLUEBUBBLES_URL is not set": no replies. Changes when BlueBubbles restarts |
 | `BLUEBUBBLES_PASSWORD` | with `bluebubbles` | the BlueBubbles server password | Sends fail: no replies |
-| `SMS_WEBHOOK_SECRET` | with `bluebubbles` | long random string; webhook is `/api/sms/inbound?secret=<it>` | Every inbound webhook is 403: texts to Bridge are never answered |
-| `MEMORY` | optional | `1` (default) | `0` turns off "Bridge remembers" (D40), reads and writes |
+| `SMS_WEBHOOK_SECRET` | with `bluebubbles` | long random string; webhook is `/api/sms/inbound?secret=<it>` | Every inbound webhook is 403: texts to StanLead are never answered |
+| `MEMORY` | optional | `1` (default) | `0` turns off "StanLead remembers" (D40), reads and writes |
 | `REPLAY_SPEED` | optional | `0.35` | Default is the tuned value |
 | `TARGETS`, `MAX_PAGES_PER_TARGET`, `MAX_PAGES_ASIDE` | optional | `3`, `10`, `8` | Defaults are the tuned values |
 | `BLOCK_DOMAINS`, `SNIPPET_ONLY_DOMAINS`, `JINA_DOMAINS` | optional | see `.env.example` | Defaults built in; `linkedin.com` stays snippet-only |
@@ -59,7 +59,7 @@ An invalid value (e.g. `MESSAGING=imessage`, a `PUBLIC_BASE_URL` that isn't a UR
 
 ### `ALLOW_MOCK` on the demo deploy
 
-Keep `ALLOW_MOCK=1` on the demo deploy. It's the in-place fallback: `/?mock=1` (recorded streams, no keys), the `demo` Path Card, and `/dev/phone` for the sim Text Bridge, all on the same URL the judges already have. The cost: anyone with the URL can open those pages and the mock card. They contain only the fixtures in `eval/fixtures/`, no keys, no real users, and the live app is unchanged. Set it to `0` after judging if the URL stays public.
+Keep `ALLOW_MOCK=1` on the demo deploy. It's the in-place fallback: `/?mock=1` (recorded streams, no keys), the `demo` Path Card, and `/dev/phone` for the sim Text StanLead, all on the same URL the judges already have. The cost: anyone with the URL can open those pages and the mock card. They contain only the fixtures in `eval/fixtures/`, no keys, no real users, and the live app is unchanged. Set it to `0` after judging if the URL stays public.
 
 ## Railway shell: doctor, warm, pin
 
@@ -109,6 +109,6 @@ Service → **Deployments** → the last good deployment → **⋮ → Redeploy*
 5. Live runs need the internet and keys in `.env.local`; on a dead network, replay only (`/?demo=demo`), type instead of speaking.
 6. Local build broken too: `localhost:3000/?mock=1` (or `pnpm dev`, then `/?mock=1`). Say it's recorded data.
 7. Nothing runs: play the 60-second recording and narrate over it.
-8. Text Bridge without the deploy: say "the same flow, on the web" and show the replay.
+8. Text StanLead without the deploy: say "the same flow, on the web" and show the replay.
 9. After the slot: Deployments → Redeploy the last good build, `pnpm smoke`, then fix forward.
 10. Write what broke in DEVLOG.

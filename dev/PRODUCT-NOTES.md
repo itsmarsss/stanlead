@@ -4,7 +4,7 @@ What Mars and the agent discussed while the overnight build ran. Decisions that 
 
 ## 1. What we are pitching
 
-**One sentence:** Bridge lets you reach anyone through people you already know.
+**One sentence:** StanLead lets you reach anyone through people you already know.
 
 **Updated Sun morning (team lead): the demo is the real run.** Kenny's own goal (a 20-minute chat with a Shopify PM), his GitHub link, Nicolas Grasset recognised in the orbit, Nicolas's voice vouch on the Path Card (run `r_dbbaeb5f713f`, card `zcbf-LQGr0`). Creators are the sponsor-shaped use case, not the demo's story: "built for creators; our first real user is a student, and the same engine runs a creator's brand deal." The creator persona (40k followers, skincare, her Stan link) is out of the main beats; one "for creators" moment stays in the close, and the Path Card as a media kit with Book a call on her Stan page is "next / for creators". Script: `dev/demo/pitch.md`.
 
@@ -30,7 +30,7 @@ Every team has voice input and model-written messages. Lead with what tooling do
 
 1. Proof, not plausibility: every link quote-checked; the rejected count on screen.
 2. It works live: several live rounds overnight, a real user's run, a preflight doctor, deterministic targets on a warm cache, a fallback chain.
-3. The judge participates: they text Bridge from their own phone.
+3. The judge participates: they text StanLead from their own phone.
 4. Built for creators: the same engine runs a brand deal from her Stan link; the card as her media kit is next.
 5. Recognition, not import: we never ask for contacts.
 
@@ -38,14 +38,14 @@ The pitch opens on Kenny's real ask and Nicolas's vouch (no reply claimed) and t
 
 ## 4. Not locked into Stan
 
-- **Using it:** name or link + goal. Links can be anything (personal site, Linktree, Substack, YouTube) or nothing. A Stan link adds offers/audience to the spec and the "Book a call" button; without it the button falls back to Calendly/cal.com or is absent. Text Bridge needs a phone number and a sentence.
-- **Being found:** targets and orbits come from public search and public pages. Bridge never queries Stan; nobody needs an account anywhere to appear.
+- **Using it:** name or link + goal. Links can be anything (personal site, Linktree, Substack, YouTube) or nothing. A Stan link adds offers/audience to the spec and the "Book a call" button; without it the button falls back to Calendly/cal.com or is absent. Text StanLead needs a phone number and a sentence.
+- **Being found:** targets and orbits come from public search and public pages. StanLead never queries Stan; nobody needs an account anywhere to appear.
 
 Framing for the room: built with creators and Stan in mind, works for anyone with a goal, finds anyone with a public footprint.
 
 ## 5. Friction
 
-"Uploading LinkedIn is crazy." Agreed. The LinkedIn export and the mutuals screenshot are optional boosters, never in the main path, never mentioned on stage. The front door is now a goal plus one link (D48): the name is read off the page, about is optional. On Text Bridge: two texts. If a judge asks "how do you know who I know": "you tell us by tapping; we never ask for your contacts."
+"Uploading LinkedIn is crazy." Agreed. The LinkedIn export and the mutuals screenshot are optional boosters, never in the main path, never mentioned on stage. The front door is now a goal plus one link (D48): the name is read off the page, about is optional. On Text StanLead: two texts. If a judge asks "how do you know who I know": "you tell us by tapping; we never ask for your contacts."
 
 ## 6. What the orbit is for
 
@@ -59,7 +59,7 @@ Only tapped people become paths (rule 2), so the orbit is also the consent gate.
 
 ## 7. She does not need to know the target
 
-Order of operations: goal → Bridge finds who can say yes (three named deciders with sources and fit) → the orbit around each → she recognises people. The other direction (crawl outward from her) was v2 and failed on sparse public data about ordinary people.
+Order of operations: goal → StanLead finds who can say yes (three named deciders with sources and fit) → the orbit around each → she recognises people. The other direction (crawl outward from her) was v2 and failed on sparse public data about ordinary people.
 
 ## 8. The real risk: recognition yield
 
@@ -79,14 +79,14 @@ Proposed: a local agent that logs into her LinkedIn/Instagram to read her networ
 - The judges are a creator platform; "do you log into my creators' accounts?" must be answered no.
 - Flaky, slow, most likely thing to die on stage.
 
-The version that works, post-hackathon: official creator APIs with consent (Instagram professional-account API for tagged posts/mentions/collaborators; YouTube API for collaborations and featured channels), the way Stanley connects to a creator's account; plus a local, consented click-to-save. Pitch line for "what's next": "with your permission, Bridge reads your collaborations through the platforms' own creator APIs, never by logging in as you."
+The version that works, post-hackathon: official creator APIs with consent (Instagram professional-account API for tagged posts/mentions/collaborators; YouTube API for collaborations and featured channels), the way Stanley connects to a creator's account; plus a local, consented click-to-save. Pitch line for "what's next": "with your permission, StanLead reads your collaborations through the platforms' own creator APIs, never by logging in as you."
 
 ## 10. Handoff to the frontend (Tim)
 
 Backend fields and events waiting on UI, all additive:
 
 - Input: drop the name/about questions when a link is present (D48); optional "Anyone you already know here?" names (D49); example goals creator-first.
-- Orbit: `place.shared` cue chip; `edge.added` chip updates; `Target.stale` "may no longer fit" label on the target tab; "You told Bridge…" pill already renders.
+- Orbit: `place.shared` cue chip; `edge.added` chip updates; `Target.stale` "may no longer fit" label on the target tab; "You told StanLead…" pill already renders.
 - Results: `Edge.displayQuote ?? evidenceQuote` on receipts, `alsoAt` for syndicated copies; `Person.honorific`; `Fallback.note`.
 - Path Card target view: the card API's `creator` block (offers, audience, proof) as the media kit.
 - Halftone UI: `halftone-integrate` = #73 + main with the a11y fixes re-applied (D36 reserved).
@@ -97,5 +97,5 @@ Backend fields and events waiting on UI, all additive:
 - Set `PUBLIC_BASE_URL` to the HTTPS deploy (card links, vouch mic on phones).
 - BlueBubbles smoke test at the Mac (#59, Sun 8 AM); until it passes, the stage uses the simulated phone (`/dev/phone`) and says so.
 - `./scripts/demo.sh doctor` 2 h and 15 min before; `./scripts/demo.sh warm` while Search shows PASS; `caffeinate -dims` on the demo laptop (the Mac slept mid-run tonight).
-- Fill the [BRACKETS] in `dev/demo/*` (path order and scores after the re-pin, Text Bridge time, user tally).
+- Fill the [BRACKETS] in `dev/demo/*` (path order and scores after the re-pin, Text StanLead time, user tally).
 - Final Build in Public post before 4:30 PM.

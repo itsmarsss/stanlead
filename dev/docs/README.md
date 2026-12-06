@@ -1,6 +1,6 @@
-# Bridge — HackAI 3.0 docs
+# StanLead — HackAI 3.0 docs
 
-**Bridge** (working name): say a goal, and it finds the person who can say yes. It shows you the people around them, each linked by a public source, and you tap the ones you know. One tap becomes a warm path, things to talk about, the messages for each step, and a Path Card your friend can vouch on with their voice.
+**StanLead** (working name): say a goal, and it finds the person who can say yes. It shows you the people around them, each linked by a public source, and you tap the ones you know. One tap becomes a warm path, things to talk about, the messages for each step, and a Path Card your friend can vouch on with their voice.
 
 > **The insight:** you already know someone who knows them. You just can't remember who. Recall is hard; recognition is easy.
 

@@ -4,12 +4,12 @@ HackAI 3.0 · Dec 5–6, 2026 · spec **v3 (recognition flow)**. Replaces the v2
 
 ## Overview
 
-**Bridge** (working name): say a goal, and it finds the person who can say yes. Then it shows you the people around that person, each linked to them by a public source, and you tap the ones you know. One tap becomes a ranked warm path, things to talk about, the messages for each step, and a **Path Card** your friend can vouch on with their voice. The target opens the card and books a call on Stan.
+**StanLead** (working name): say a goal, and it finds the person who can say yes. Then it shows you the people around that person, each linked to them by a public source, and you tap the ones you know. One tap becomes a ranked warm path, things to talk about, the messages for each step, and a **Path Card** your friend can vouch on with their voice. The target opens the card and books a call on Stan.
 
 > **The insight:** you already know someone who knows them. You just can't remember who. People are bad at listing their network on demand, imports are friction (and LinkedIn is locked down), and the public web barely records an ordinary person's relationships. But the public web is rich on the *target's* side (team pages, panels, podcasts, campaigns), and people are excellent at *recognising* names. So we research the target's side and let the user recognise.
 
 **Illustrative example** (the real demo path is chosen in #24): "I'm a 40k beauty creator and I want a skincare brand deal."
-1. Bridge picks **Maya Lee, Creator Partnerships at Glow Recipe** (source: a search result).
+1. StanLead picks **Maya Lee, Creator Partnerships at Glow Recipe** (source: a search result).
 2. Around Maya it shows 30-odd people with receipts: creators from her campaigns, co-speakers at Creator Week, her team.
 3. You tap **Jordan Park**: "we did two collabs, talked in the spring." It had already guessed, from a video you both appear in.
 4. You get the path, three things to talk about with Jordan and with Maya, the ask to Jordan, a blurb Jordan can forward, and the opener for Maya, all in your writing voice.
@@ -32,12 +32,12 @@ HackAI 3.0 · Dec 5–6, 2026 · spec **v3 (recognition flow)**. Replaces the v2
 
 ## What's scored or awarded
 
-| What's scored or awarded | How Bridge addresses it |
+| What's scored or awarded | How StanLead addresses it |
 |---|---|
 | **Requirements** | Three labelled parts on screen: **Who can say yes** (targets), **Who can introduce you** (the orbit and paths), **Things to talk about** (its own panel, first tab) |
 | **Functionality** | Works live on a judge's own goal: they tap names they know. No import, no pre-seeded graph |
 | **Creativity** | Recognition instead of recall or import; a source on every link that opens the page at the quote; a friend's voice vouch on a shareable card |
-| **First Place ($15,000)** | All of the above, plus a real intro we sent through Bridge and its reply, plus real users at the event |
+| **First Place ($15,000)** | All of the above, plus a real intro we sent through StanLead and its reply, plus real users at the event |
 | **Build in Public ($5,000)** | Posts every few hours; real-user reactions as clips; final post before 3:30 PM Sunday |
 | **Most AI Native ($1,000)** | Agents pick the target, research outward, follow leads, verify, rank and write; the honesty counter shows the work |
 | **Best for Creators ($1,000)** | Reads your Stan Store or link-in-bio, writes in your voice, ends in a booked call on Stan |

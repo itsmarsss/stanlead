@@ -1,5 +1,7 @@
 # Decisions
 
+Product renamed to StanLead on Sun Dec 6; earlier entries say Bridge.
+
 **D1–D13** were made while writing the v2 spec. They're listed, with which ones were later replaced, in [docs/03-architecture.md § Design decisions log](docs/03-architecture.md#design-decisions-log).
 
 **D14–D27** below make up the **v3 recognition flow**, approved Sat Dec 5, ~10:30 AM, after two critical review passes (see [plan-compare.html](plan-compare.html) for the earlier comparison of Bridge and Keystone).
