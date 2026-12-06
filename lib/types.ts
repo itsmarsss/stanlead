@@ -32,6 +32,9 @@ export type TargetSpec = {
   namedTargets: { name: string; org?: string; why: string }[];
   roles: string[]; orgTypes: string[]; exampleOrgs: string[];
   queries: string[]; mustHave: string[]; why: string;
+  // How people in this goal's field show they worked together, as search phrases ("case study"
+  // OR client; coauthor OR lab; podcast OR panel). Optional: older runs and templates omit it (D33).
+  ties?: string[];
 };
 
 export type Target = { person: Person; fit: number; fitReason: string; sourceUrl: string; sourceQuote: string; named: boolean };

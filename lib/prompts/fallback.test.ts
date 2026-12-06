@@ -22,3 +22,41 @@ describe("earn-a-link and hooks prompts keep the target's current org", () => {
     expect(hooksPrompt.build({ name: "Rachel Aaker", pages: [] })).not.toContain("They work at");
   });
 });
+
+import { fitPrompt } from "./fit";
+import { whyPrompt } from "./why";
+import { cleanTies } from "../steps/2-spec";
+import { DEFAULT_TIES } from "../steps/ties";
+
+describe("goal-agnostic research (D33)", () => {
+  it("keeps the spec's own ties, else the generic default", () => {
+    expect(cleanTies(['"case study" OR client', ' "case study" OR client ', "x".repeat(90)])).toEqual(['"case study" OR client']);
+    expect(cleanTies(undefined)).toEqual(DEFAULT_TIES);
+    expect(DEFAULT_TIES.join(" ")).not.toMatch(/campaign|creator|brand/i);
+  });
+  it("scores a person's own role, not who they appeared next to", () => {
+    expect(fitPrompt.build({ aboutA: "x", intent: "y", people: [] })).toContain("Score the person's OWN role");
+  });
+  it("tells the path writer who each edge connects", () => {
+    const p = whyPrompt.build([{ pathId: "p1", kind: "known", nodes: [], edges: [{ between: ["Lorraine Lee", "Alanah Joseph"], relation: "collaborated", quote: "q" }], orgEvidence: null, sharedContext: null }]);
+    expect(p).toContain('"between":["Lorraine Lee","Alanah Joseph"]');
+    expect(p).toContain("never say the user worked");
+  });
+});
+
+import { headlineOrgs } from "../steps/extract";
+import { waveQueries } from "../steps/4-orbit";
+
+describe("a founder's own company from the headline (D33)", () => {
+  it("reads the companies a headline names", () => {
+    expect(headlineOrgs("Founder of Harborview Web Design")).toEqual(["Harborview Web Design"]);
+    expect(headlineOrgs("Partner at Acme & Co, advisor at Northwind")).toEqual(["Acme & Co", "Northwind"]);
+    expect(headlineOrgs("Creative Director")).toEqual([]);
+    expect(headlineOrgs(undefined)).toEqual([]);
+  });
+  it("adds a query for it when it isn't the org", () => {
+    const q = waveQueries({ name: "Austin Miedler", org: "Logos", headline: "Founder of Harborview Web Design" });
+    expect(q[1]).toBe('"Austin Miedler" "Harborview Web Design"');
+    expect(waveQueries({ name: "Maya Lee", org: "Glow Recipe", headline: "Partnerships at Glow Recipe" })).toHaveLength(5);
+  });
+});

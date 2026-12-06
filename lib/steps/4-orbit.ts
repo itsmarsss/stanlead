@@ -11,7 +11,9 @@ import { createQueue, orbitRegistrars, type OrbitWork } from "../queue";
 import { search } from "../search";
 import type { Person } from "../types";
 import { norm, pageNamesOrg, tok } from "../verify";
-import { focalOf, processResult, startOrbitState, type OrbitState } from "./extract";
+import { normOrg } from "../people";
+import { DEFAULT_TIES } from "./ties";
+import { focalOf, headlineOrgs, processResult, startOrbitState, type OrbitState } from "./extract";
 import { soft } from "./shared";
 import type { Step, StepCtx } from "./types";
 import "./aside";
@@ -38,8 +40,10 @@ export const orbit: Step = {
 };
 
 /** First-wave queries for one target (05 § Step 4 → First-wave queries). */
-export function waveQueries(d: Pick<Person, "name" | "org">): string[] {
+export function waveQueries(d: Pick<Person, "name" | "org"> & { headline?: string }, ties: string[] = DEFAULT_TIES): string[] {
   const n = `"${d.name}"`;
+  // A company named in the headline that isn't the org (a founder's own firm) gets a query too.
+  const own = headlineOrgs(d.headline).filter(h => !d.org || normOrg(h) !== normOrg(d.org)).slice(0, 1).map(h => `${n} "${h}"`);
   if (d.org) {
     const o = `"${d.org}"`;
     // The org goes in every name query: a name alone finds namesakes (live run, Dec 5: "Rachel
@@ -47,9 +51,11 @@ export function waveQueries(d: Pick<Person, "name" | "org">): string[] {
     // The second finds colleagues from LinkedIn result titles ("Name - Role at Org"), read as
     // snippets only, never fetched (D17). It runs early: a company site often lists nobody below
     // the founders, and namesake pages from the name queries can use up the page cap first.
-    return [`${n} ${o}`, `site:linkedin.com/in ${o}`, `${n} ${o} podcast OR interview OR panel`, `${n} ${o} partnered OR collaborated OR campaign`, `${o} team OR about`];
+    // The middle queries are the goal's own kinds of tie (spec.ties, D33): case studies and
+    // clients for an agency, panels and podcasts for a creator. Never hard-coded to one field.
+    return [`${n} ${o}`, ...own, `site:linkedin.com/in ${o}`, ...ties.slice(0, 2).map(t => `${n} ${o} ${t}`), `${o} team OR about`];
   }
-  return [n, `${n} podcast OR interview`, `${n} collab OR "worked with" OR featuring`, `${n} team OR manager OR agency`];
+  return [n, ...ties.slice(0, 2).map(t => `${n} ${t}`), `${n} team OR company OR agency`];
 }
 
 async function run(ctx: StepCtx) {
@@ -82,7 +88,7 @@ async function run(ctx: StepCtx) {
   };
   targets.forEach((t, i) => {
     const priority = WAVE_PRIORITY[i] ?? WAVE_PRIORITY.at(-1)! - i;
-    waveQueries(t.person).forEach((query, k) => q.push(wave(t.person.id, priority, async () => {
+    waveQueries(t.person, ctx.snap.spec?.ties?.length ? ctx.snap.spec.ties : DEFAULT_TIES).forEach((query, k) => q.push(wave(t.person.id, priority, async () => {
       const results = await soft(() => search(query, TOP_N, ctx.signal, ctx.run, orbitObjective(t.person)), []);
       for (const r of results) {
         q.push(wave(t.person.id, priority, async () => {

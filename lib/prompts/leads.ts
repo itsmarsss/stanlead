@@ -24,9 +24,10 @@ Found so far:
 ${found.join("\n")}
 Pages already read: ${[...i.read].sort().join(", ")}
 Suggest up to 3 web searches that would find MORE people directly connected to
-${i.name}: the full speaker list of a panel they were on, the guest list of an
-episode, the creators in a campaign they ran, their team at a named event.
-Each query must name a specific event, episode, campaign or team from the list above.
+${i.name}: everyone on a project, deal, client engagement, event, episode,
+publication or team named above (the speaker list of their panel, the client list
+of their agency, the co-authors of their paper, their team at a named company).
+Each query must name a specific project, company, event, episode, publication or team from the list above.
 ${i.org ? `Other people share the name ${i.name}: each query must also name ${i.org} or a person
 already found above, and never follow a page about a different ${i.name}.
 ` : ""}Return JSON {"queries":[{"q":"...","lead":"<= 10 words: what this follows up"}]}.

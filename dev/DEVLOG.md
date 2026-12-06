@@ -15,6 +15,14 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Tim + Claude: research works for any goal (D33)
+**Did:** removed the creator and media vocabulary built into research. The spec now returns `ties` (how people in the goal's field show they worked together) and the wave queries use them; orbit, lead and hooks prompts and objectives list every kind of tie (clients, vendors, hires, co-authors, investors, events); the org-ring cap prefers the spec's roles; the fit prompt scores a person's own role (a guest or customer next to a decider scores at most 0.3); the path explanation knows who each edge connects. Target picking keeps model scores across its two rounds and caps the retry so its fit call finishes; retry queries are `"{org}" team OR about`. A company named in a target's headline ("Founder of Harborview Web Design") counts as theirs and gets a query.
+**Numbers (live, through the app, no mock):** podcast goal: 3 targets, 3 verified links, path + messages in ~20 s after a tap. Agency goal ("Find a small web design agency to rebuild our company website", HVAC owner in Austin), 3 runs: the spec's ties were `"case study" OR client OR portfolio` and `testimonial OR review OR "website by"`. Run 1 lost its fit scores to a timed-out retry and picked a 0.3-scored person; run 3 (all fixes): Isaac Siler, Founder/Owner of Austin Web and Design (0.9), and Austin Miedler (0.6) with his co-founder found on harborviewwebdesign.com. 425 tests; offline eval PASS.
+**Broke / learned:** a LinkedIn title's last part can be an old or side employer ("Logos") while the headline names the person's own company. Tavily returns few LinkedIn profiles below founders, so org rings stay thin.
+**Next:** junk LinkedIn "names" that are company pages ("Logos Travel Support Logos") still reach the org ring.
+
+---
+
 ## Sun Dec 6 — Tim + Claude: earn-a-link stays on the current org; spike speaks Tavily
 **Did:** the fallback and hooks prompts now get the target's org. Run 6's plan told the user to review a product from Rachel Aaker's previous employer (Bubble) and tag BYOMA; the fallback prompt now keeps every step on the current org, and the hooks prompt names an earlier employer when a hook is from one. `spike/recognition.ts` accepts `SEARCH_PROVIDER=tavily` (raw page text with the result, LinkedIn titles only), so the spike runs on our current key.
 **Numbers (live):** run 7, same goal, 35 s: 3 steps, all about BYOMA; the Bubble launch post appears only as a comment topic. 405 tests; offline eval PASS.
