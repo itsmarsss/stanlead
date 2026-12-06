@@ -3,7 +3,7 @@
 // badges. Missing footage renders a tasteful placeholder so the whole cut renders end to end.
 import React, { useMemo } from "react";
 import { AbsoluteFill, Freeze, interpolate, OffthreadVideo, Sequence, staticFile, useCurrentFrame } from "remotion";
-import { buildKeys, Cam, camAt, transformFor } from "../camera";
+import { buildKeys, Cam, camAt, transformFor, widthFit } from "../camera";
 import { C, EASE_OUT, FONT } from "../theme";
 import { ADDRESS_BAR_HOST, FPS, ResolvedClip, Segment } from "../timeline";
 import { Badge, Callout, ClickRipple, MockBadge, SimBadge, SpeedBadge } from "./Overlays";
@@ -14,7 +14,8 @@ const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
 // ─── Geometry per layout ────────────────────────────────────────────────────────────────────
 const BROWSER = {
   h: { x: 220, y: 22, w: 1480, chrome: 48, vh: 832, mode: "fit" as const, radius: 18 }, // bottom at 902: captions sit below
-  v: { x: 60, y: 236, w: 960, chrome: 46, vh: 800, mode: "cover" as const, radius: 22 },
+  // 9:16: label at y 270 (below the Reels/TikTok top bar), window 330–1120, captions 1130–1280
+  v: { x: 40, y: 330, w: 1000, chrome: 46, vh: 744, mode: "cover" as const, radius: 22 },
 };
 
 // ─── Placeholder ────────────────────────────────────────────────────────────────────────────
@@ -48,19 +49,22 @@ function Placeholder({ id, label, w, h }: { id: string; label: string; w: number
 }
 
 // ─── One clip, inside its viewport, with camera + overlays ──────────────────────────────────
-function ClipLayer({ clip, seg, vw, vh, mode, defaultZoom, uiScale, radius }: { clip: ResolvedClip; seg: Segment; vw: number; vh: number; mode: "fit" | "cover"; defaultZoom: number; uiScale: number; radius: string }) {
+function ClipLayer({ clip, seg, vw, vh, mode, defaultZoom, uiScale, radius, still, fixed }: { clip: ResolvedClip; seg: Segment; vw: number; vh: number; mode: "fit" | "cover"; defaultZoom: number; uiScale: number; radius: string; still?: boolean; fixed?: Cam }) {
   const rel = useCurrentFrame(); // frame within the clip
   const f = rel + clip.from; // frame within the segment
   const cw = clip.width, ch = clip.height;
   const keys = useMemo(() => {
     // Without key moments, a slow 3 % push keeps the frame alive.
-    const ms = clip.moments;
-    const base: Cam = { s: 1, cx: 0.5, cy: 0.5 };
-    const k = buildKeys(ms, base, 2.0, defaultZoom, clip.from); // 2560-wide captures: <= ~1.33x upscale at 2.0
+    // phones never zoom (any push crops the page's left/right edge); the base frame shows full width
+    const view = { vw, vh, cw, ch, mode };
+    const base: Cam = { s: widthFit(view), cx: 0.5, cy: 0.5 };
+    if (fixed) return [{ f: 0, ...fixed }];
+    if (still) return [{ f: 0, ...base }];
+    const k = buildKeys(clip.moments, base, 2.0, defaultZoom, clip.from, view); // 2560-wide captures: <= ~1.33x upscale at 2.0
     return k.map((x) => ({ ...x, f: x.f - clip.from }));
-  }, [clip, defaultZoom]);
+  }, [clip, defaultZoom, vw, vh, cw, ch, mode, still, fixed]);
   // a slow 2–3 % push keeps every frame alive, including held frames
-  const drift = clip.def.blurRects ? 1 : interpolate(rel, [0, clip.frames], [1, clip.moments.some((m) => !m.noZoom && (m.rect || m.x != null)) ? 1.02 : 1.03]); // live clip: keep its clock overlay fully in frame
+  const drift = clip.def.blurRects || still || fixed ? 1 : interpolate(rel, [0, clip.frames], [1, clip.moments.some((m) => !m.noZoom && (m.rect || m.x != null)) ? 1.02 : 1.03]); // live clip: keep its clock overlay fully in frame
   const cam0 = camAt(keys, rel);
   const cam = { ...cam0, s: cam0.s * drift };
   const tf = transformFor(cam, cw, ch, vw, vh, mode);
@@ -95,18 +99,18 @@ function ClipLayer({ clip, seg, vw, vh, mode, defaultZoom, uiScale, radius }: { 
       </div>
       {callouts.map((c, i) => {
         const p = tf.map(c.x, c.y);
-        return <Callout key={i} text={c.text} x={p.x} y={p.y} f={f - c.f} frames={c.frames} side={c.side} scale={uiScale} />;
+        return <Callout key={i} text={c.text} x={p.x} y={p.y} f={f - c.f} frames={c.frames} side={c.side} scale={uiScale} len={c.len} />;
       })}
     </AbsoluteFill>
   );
 }
 
-function Clips({ seg, vw, vh, mode, defaultZoom, uiScale, radius = "0" }: { seg: Segment; vw: number; vh: number; mode: "fit" | "cover"; defaultZoom: number; uiScale: number; radius?: string }) {
+function Clips({ seg, vw, vh, mode, defaultZoom, uiScale, radius = "0", still }: { seg: Segment; vw: number; vh: number; mode: "fit" | "cover"; defaultZoom: number; uiScale: number; radius?: string; still?: boolean }) {
   return (
     <>
       {seg.clips.map((clip, i) => clip.def.float ? null : (
         <Sequence key={i} from={clip.from} durationInFrames={clip.frames} layout="none">
-          <ClipLayer clip={clip} seg={seg} vw={vw} vh={vh} mode={mode} defaultZoom={defaultZoom} uiScale={uiScale} radius={radius} />
+          <ClipLayer clip={clip} seg={seg} vw={vw} vh={vh} mode={mode} defaultZoom={defaultZoom} uiScale={uiScale} radius={radius} still={still} />
         </Sequence>
       ))}
     </>
@@ -145,7 +149,7 @@ export function BrowserShot({ seg }: { seg: Segment }) {
     <AbsoluteFill style={{ fontFamily: FONT }}>
       <GradientBackdrop />
       {v && seg.shot.chapter && (
-        <div style={{ position: "absolute", left: 84, top: 140, right: 150, opacity: kick, transform: `translateY(${(1 - kick) * 12}px)` }}>
+        <div style={{ position: "absolute", left: 84, top: 270, right: 150, opacity: kick, transform: `translateY(${(1 - kick) * 12}px)` }}>
           <Kicker size={28}>{seg.shot.chapter}</Kicker>
         </div>
       )}
@@ -169,7 +173,7 @@ export function BrowserShot({ seg }: { seg: Segment }) {
           </div>
         )}
         <div style={{ position: "relative", width: g.w, height: g.vh }}>
-          <Clips seg={seg} vw={g.w} vh={g.vh} mode={g.mode} defaultZoom={v ? 1.15 : 1.3} uiScale={v ? 0.9 : 1} radius={chrome ? `0 0 ${g.radius}px ${g.radius}px` : `${g.radius}px`} />
+          <Clips seg={seg} vw={g.w} vh={g.vh} mode={g.mode} defaultZoom={1.3} uiScale={v ? 0.9 : 1} radius={chrome ? `0 0 ${g.radius}px ${g.radius}px` : `${g.radius}px`} />
           {(v || !chrome) && <div style={{ position: "absolute", left: 18, top: 18 }}><Badges seg={seg} size={v ? 22 : 17} tone="dark" /></div>}
         </div>
       </div>
@@ -186,7 +190,8 @@ function FloatingClips({ seg }: { seg: Segment }) {
     <>
       {seg.clips.map((clip, i) => {
         if (!clip.def.float) return null;
-        const w = Math.round(clip.width * clip.def.float), h = Math.round(clip.height * clip.def.float);
+        const c = clip.def.crop ?? [0, 0, 1, 1];
+        const w = Math.round(clip.width * c[2] * clip.def.float), h = Math.round(clip.height * c[3] * clip.def.float);
         return (
           <Sequence key={i} from={clip.from} durationInFrames={clip.frames} layout="none">
             <FloatCard clip={clip} seg={seg} w={w} h={h} v={v} />
@@ -204,7 +209,8 @@ function FloatCard({ clip, seg, w, h, v }: { clip: ResolvedClip; seg: Segment; w
   return (
     <div style={{ position: "absolute", left: (W - w) / 2, top: cy - h / 2, width: w, height: h, borderRadius: 22, overflow: "hidden", background: "#fff",
       boxShadow: "0 50px 140px rgba(3,6,30,.55), 0 0 0 1px rgba(255,255,255,.10)", opacity: p, transform: `translateY(${(1 - p) * 16}px) scale(${0.98 + 0.02 * p})` }}>
-      <ClipLayer clip={clip} seg={seg} vw={w} vh={h} mode="fit" defaultZoom={1} uiScale={1} radius="22px" />
+      <ClipLayer clip={clip} seg={seg} vw={w} vh={h} mode="fit" defaultZoom={1} uiScale={1} radius="22px"
+        fixed={clip.def.crop ? { s: 1 / Math.min(clip.def.crop[2], clip.def.crop[3]), cx: clip.def.crop[0] + clip.def.crop[2] / 2, cy: clip.def.crop[1] + clip.def.crop[3] / 2 } : undefined} />
       <div style={{ position: "absolute", right: 14, top: 14 }}><Badges seg={seg} clip={clip} size={v ? 20 : 17} tone="light" /></div>
     </div>
   );
@@ -222,7 +228,7 @@ export function PhoneShot({ seg }: { seg: Segment }) {
   const simParts = seg.shot.sim?.split(" · ");
   const sim = simParts ? [simParts[0], simParts.slice(1).join(" · ")] : undefined;
   const cx = v ? 540 : 1290; // 16:9: phone right of centre, type + captions in the left column
-  const top = v ? 200 : (1080 - bodyH) / 2;
+  const top = v ? 330 : (1080 - bodyH) / 2;
   const float = Math.sin(f / 45) * 5;
   const enter = interpolate(f, [0, 16], [0, 1], { ...clamp, easing: EASE_OUT });
   const r = bodyW * 0.15;
@@ -236,7 +242,7 @@ export function PhoneShot({ seg }: { seg: Segment }) {
         </div>
       )}
       {v && seg.shot.chapter && (
-        <div style={{ position: "absolute", left: 84, top: 110, right: 150 }}><Kicker size={28} color={C.purple}>{sim ? seg.shot.sim : seg.shot.chapter}</Kicker></div>
+        <div style={{ position: "absolute", left: 84, top: 270, right: 150 }}><Kicker size={28} color={C.purple}>{sim ? seg.shot.sim : seg.shot.chapter}</Kicker></div>
       )}
       <div style={{
         position: "absolute", left: cx - bodyW / 2, top: top + float + (1 - enter) * 30, width: bodyW, height: bodyH, borderRadius: r,
@@ -248,12 +254,12 @@ export function PhoneShot({ seg }: { seg: Segment }) {
         <div style={{ position: "absolute", left: -4, top: bodyH * 0.2, width: 4, height: bodyH * 0.06, borderRadius: 3, background: "#1A1E38" }} />
         <div style={{ position: "absolute", left: -4, top: bodyH * 0.29, width: 4, height: bodyH * 0.06, borderRadius: 3, background: "#1A1E38" }} />
         <div style={{ position: "relative", width: screenW, height: screenH }}>
-          <Clips seg={seg} vw={screenW} vh={screenH} mode="fit" defaultZoom={1.2} uiScale={0.8} radius={`${r - bezel}px`} />
+          <Clips seg={seg} vw={screenW} vh={screenH} mode="fit" defaultZoom={1.2} uiScale={0.8} radius={`${r - bezel}px`} still />
           {/* camera dot */}
           <div style={{ position: "absolute", left: "50%", top: 14, width: 14, height: 14, marginLeft: -7, borderRadius: 99, background: "#05060F", boxShadow: "0 0 0 2px rgba(255,255,255,.05)" }} />
         </div>
       </div>
-      <div style={{ position: "absolute", ...(v ? { left: 84, top: 160 } : { left: 180, top: 64 }) }}>
+      <div style={{ position: "absolute", ...(v ? { left: 84, top: 320 } : { left: 180, top: 64 }) }}>
         <Badges seg={seg} size={v ? 22 : 18} tone="light" />
       </div>
     </AbsoluteFill>

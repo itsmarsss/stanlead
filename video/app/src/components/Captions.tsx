@@ -54,7 +54,7 @@ export function Captions({ seg }: { seg: Segment }) {
   // 16:9 phone shots: the phone sits right of centre, so captions go in the left column.
   const side = !v && seg.shot.visual.kind === "phone";
   const pos: React.CSSProperties = v
-    ? { left: 72, right: 150, top: 1112, height: 168, alignItems: "flex-start", justifyContent: "center" } // above the bottom third (y < 1280), off the right edge
+    ? { left: 72, right: 150, top: 1132, height: 148, alignItems: "flex-start", justifyContent: "center" } // under the window, above the bottom third (y < 1280), off the right edge
     : side
       ? { left: 180, width: 720, top: 560, alignItems: "flex-start", justifyContent: "flex-start" }
       : { left: 0, right: 0, bottom: 26, alignItems: "flex-end", justifyContent: "center" };

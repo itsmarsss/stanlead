@@ -29,6 +29,7 @@ export const MUSIC = {
   lufsNoVo: -24, // bed level between lines
   lufsUnderVo: -32, // ducked under VO (VO is mastered at -16 LUFS)
   lufsSwell: -20, // chapter cards and the end card
+  endPad: 2.5, // the edit fades out over its last ~5 s: end it this long after the cut, fade under the final second
 };
 export const ADDRESS_BAR_HOST = CREDITS.appUrl || "bridge.app";
 
@@ -88,6 +89,8 @@ export interface ClipDef {
   blurRects?: Rect[];
   /** Show this clip as a floating panel (no browser window) at this scale of its pixel size. */
   float?: number;
+  /** With `float`: show only this source rect (normalised), edges in whitespace so nothing is cut. */
+  crop?: Rect;
   /** Fade the top of the viewport to white (fraction of its height): hides a top bubble on phone threads. */
   maskTop?: number;
   /** Use this clip instead when the footage for `id` doesn't exist. */
@@ -108,6 +111,7 @@ export interface CalloutDef {
   at: number; // fallback time, seconds from the clip's start in the shot
   dur?: number;
   wholeClip?: boolean; // on screen for the whole clip, from its first frame
+  len?: number; // leader length in px (default 92)
   side?: "left" | "right" | "above" | "below";
 }
 export type Visual =
@@ -181,7 +185,7 @@ export const SHOTS: Record<string, ShotDef> = {
         },
         {
           // the loading screens, compressed (≥ 0.5 s of "Reading about you…" at 4×)
-          id: "S05", label: "Reading about you… (loading, sped up)", slot: 2, fit: "speed", fromMoment: "reading-your-page", lead: 0.3, untilMoment: "first-target", tail: -0.25,
+          id: "S05", label: "Reading about you… (loading, sped up)", slot: 1.4, fit: "speed", fromMoment: "reading-your-page", lead: 0.5, untilMoment: "first-target", tail: -0.25,
         },
         {
           // land on the three target tabs and hold there: never into the orbit (S08 restarts it)
@@ -192,7 +196,7 @@ export const SHOTS: Record<string, ShotDef> = {
     },
     vo: "Paste your Stan Store link and a goal. Bridge reads who you are off your page, and finds the people at the brand who can say yes, each with a public source.",
     target: 11, tail: 1.5, // VO reads fast (204 wpm): give the picture room
-    callouts: [{ text: "your Stan Store", moment: "paste-stan-link", x: 0.34, y: 0.6, at: 0.8, dur: 2.2, side: "above" }],
+    callouts: [{ text: "your Stan Store", moment: "paste-stan-link", x: 0.425, y: 0.605, at: 0.8, dur: 2.2, side: "right", len: 46 }], // right of the URL, leader ends at its end
   },
   C2: {
     id: "C2", name: "Chapter 2", visual: { kind: "chapter", n: 2, kicker: "The path", title: "See who can introduce you" },
@@ -204,17 +208,18 @@ export const SHOTS: Record<string, ShotDef> = {
       kind: "browser",
       clips: [
         {
-          id: "S07", label: "orbit filling", slot: 4, fit: "speed", untilMoment: "glow-legend", tail: 3, // 0–8 s at 2×
-          zooms: [{ moment: "targets-visible", x: 0.56, y: 0.5, zoom: 1.6, hold: 10 }], // orbit + counter card, readable
+          id: "S07", label: "orbit filling", slot: 4, fit: "speed", fromMoment: "first-orbit-chip", lead: 0.2, untilMoment: "glow-legend", tail: 3,
+          zooms: [{ moment: "first-orbit-chip", x: 0.5, y: 0.8, zoom: 1.22, hold: 10 }], // orbit + counter card; tabs and edges in whitespace
         },
         {
           // straight to the source chip + quote tooltip (the full popover is S10's)
+          // just the quote tooltip + source chips, as a floating card (the popover itself is first seen in S10)
           id: "S08", label: "source chip → quote", fromMoment: "hover-source-chip", lead: 0.3, untilMoment: "^quote-visible", tail: 3,
-          zooms: [{ moment: "hover-source-chip", rect: [0.32, 0.52, 0.3, 0.2], hold: 10 }],
+          float: 1.3, crop: [0.355, 0.596, 0.29, 0.14],
         },
         {
           // the rejected list, on screen for "Links that fail are thrown out, and shown to you."
-          id: "S08c", label: "rejected list (tight crop)", startAtSentence: 1, fromMoment: "list-open|click-rejected|^start", lead: 0.3, float: 1.6,
+          id: "S08c", label: "rejected list (tight crop)", startAtSentence: 1, fromMoment: "list-open|click-rejected|^start", lead: -0.3, float: 1.6, // populated from frame 1
           fallback: {
             id: "S08b", label: "rejected list", fromMoment: "list-open", lead: 0.3,
             zooms: [{ moment: "list-open", x: 0.77, y: 0.79, zoom: 2.3, hold: 10 }], // counters + goal bar out of frame
@@ -238,10 +243,13 @@ export const SHOTS: Record<string, ShotDef> = {
       clips: [{
         // ~22 → 58 s at 8×, ending on the final counters (before the layout moves at research-done)
         id: "S16", label: "live run", fit: "speed", fromMoment: "first-orbit-chip", lead: 3.7, untilMoment: "research-done", tail: -0.1, holdEnd: 0.3,
-        blurRects: [[0.3, 0.72, 0.18, 0.1]], // the centre target's name + title under the photo
+        blurRects: [
+          [0.3, 0.72, 0.18, 0.1], // the centre target's name + title under the photo
+          [0.655, 0.582, 0.235, 0.058], // the per-run counters (would read as clashing with the 4-run totals)
+        ],
       }],
     },
-    caption: "This one's live: real pages, real counts, names blurred.",
+    caption: "This one's live: real pages, names blurred.",
     target: 4.8, sfx: "whoosh",
   },
   S10: {
@@ -251,21 +259,19 @@ export const SHOTS: Record<string, ShotDef> = {
       clips: [
         {
           id: "S10", label: "Jordan: chip → Know well → Done", slot: 6.2, fromMoment: "click-chip", lead: 0.6, untilMoment: "click-done", tail: 0.6,
-          zooms: [
-            { moment: "click-chip", x: 0.46, y: 0.49, zoom: 1.5, hold: 0.8 },
-            { moment: "click-know-well", x: 0.44, y: 0.45, zoom: 1.5, hold: 1.4 },
-          ],
+          // one framing for the whole beat: chip + popover, the right panel (and its label change) out of frame
+          zooms: [{ moment: "click-chip", offset: -0.6, x: 0.35, y: 0.457, zoom: 1.65, hold: 12 }],
         },
         {
           // the other taps, 4×, cropped to the orbit + "You know N" card (tab switch out of frame)
           id: "S10", label: "Priya, Sam → Find my path · 3 tapped", rate: 4, fromMoment: "click-done", lead: -0.6, untilMoment: "click-find-path", tail: 0.8,
-          zooms: [{ moment: "click-done", offset: 0.6, x: 0.56, y: 0.5, zoom: 1.6, hold: 10 }],
+          zooms: [{ moment: "click-done", offset: 0.6, x: 0.5, y: 0.6, zoom: 1.25, hold: 10 }], // orbit + "You know N" card; tabs out of frame
         },
       ],
     },
     vo: "You don't remember your network. You recognise it. Tap who you know.",
     target: 6, min: 9.4, // Jordan at 1×, the flurry at 4× (badged), land on Find my path
-    callouts: [{ text: "+ tap everyone you know", clip: 1, x: 0.75, y: 0.38, at: 0.15, dur: 2.4, side: "left" }],
+    callouts: [{ text: "+ tap everyone you know", clip: 1, x: 0.77, y: 0.325, at: 0.15, dur: 2.4, side: "above", len: 44 }], // above the panel, in whitespace
   },
   C3: {
     id: "C3", name: "Chapter 3", visual: { kind: "chapter", n: 3, kicker: "The conversation", title: "Get things to talk about" },
@@ -280,18 +286,18 @@ export const SHOTS: Record<string, ShotDef> = {
           id: "S12", label: "path · things to talk about", slot: 6.9, fit: "speed", fromMoment: "results-visible", lead: 0.2, untilMoment: "click-things-to-talk-about", tail: 2.6,
           zooms: [
             { moment: "results-visible", rect: [0.1, 0.2, 0.34, 0.44], hold: 2.4 }, // path card with a receipt on each hop
-            { moment: "click-things-to-talk-about", rect: [0.44, 0.22, 0.46, 0.52], hold: 2.6 },
+            { moment: "click-things-to-talk-about", x: 0.69, y: 0.47, zoom: 1.95, hold: 2.6 }, // left edge in the gutter between the panels
           ],
         },
         {
           id: "S12b", label: "Your voice / Generic flip", fit: "speed", fromMoment: "click-generic", lead: 0.6, untilMoment: "click-your-voice", tail: 2.4,
-          zooms: [{ moment: "click-generic", rect: [0.45, 0.22, 0.45, 0.44], hold: 10 }], // the toggle + the message box
+          zooms: [{ moment: "click-generic", x: 0.69, y: 0.47, zoom: 1.95, hold: 10 }], // the toggle + the message box; left edge in the gutter
         },
       ],
     },
     vo: "You get the path, with proof on every step, something real you share, and the ask in your own voice. You send it. Bridge never sends anything.",
     target: 12, min: 14.5,
-    callouts: [{ text: "learned from your own writing", clip: 1, x: 0.79, y: 0.27, at: 0, wholeClip: true, side: "left" }],
+    callouts: [{ text: "learned from your own writing", clip: 1, x: 0.752, y: 0.27, at: 0, wholeClip: true, side: "left", len: 26 }], // in the gap left of the toggle; leader stops at its edge
   },
   S13: {
     id: "S13", name: "Path Card on a phone", chapter: CH3, mock: true,
@@ -301,17 +307,17 @@ export const SHOTS: Record<string, ShotDef> = {
         {
           // Intro → recording; ends on the countdown ring (before the "0:00" player appears)
           id: "S13a", label: "Path Card → Intro → voice vouch", slot: 5, fit: "speed", fromMoment: "tap-intro", lead: 0.5, untilMoment: "tap-stop", tail: 0.3,
-          zooms: [{ moment: "tap-intro", x: 0.5, y: 0.455, zoom: 1.09, hold: 12 }], // crops the bottom "Send Intro, no voice note" bar
+
         },
         {
           id: "S13b", label: "target view → Book a call", fit: "speed", fromMoment: "tap-book", lead: 1.5, untilMoment: "booked", tail: 0.9,
-          zooms: [{ moment: "tap-book", offset: -1.5, x: 0.5, y: 0.8, zoom: 1.25, hold: 10 }], // lower half: note + Book a call
+
         },
       ],
     },
     vo: "Your friend vouches by voice on a Path Card, and the brand books a call right on your Stan page.",
     target: 9, min: 9, tail: 1.8, // 232 wpm: picture room after the line
-    callouts: [{ text: "stan.store/kaybeauty", clip: 1, moment: "tap-book", x: 0.12, y: 0.95, at: 1.5, dur: 2.2, side: "left" }], // outside the phone: never over "Open booking page"
+    callouts: [{ text: "stan.store/kaybeauty", clip: 1, moment: "tap-book", x: 0.02, y: 0.945, at: 1.5, dur: 2.2, side: "left", len: 70 }], // dot on the button's left edge, pill outside the phone
   },
   S14: {
     id: "S14", name: "Text Bridge (sim)", chapter: CH3, mock: true,
@@ -334,7 +340,7 @@ export const SHOTS: Record<string, ShotDef> = {
   S15: {
     id: "S15", name: "End card", visual: { kind: "end" },
     vo: "Bridge. A source for every link, and someone who knows you, vouching for you.",
-    target: 10, min: 8, captions: false, transitionIn: "dissolve", music: "swell",
+    target: 6, captions: false, transitionIn: "dissolve", music: "swell",
   },
   // Teaser-only beats
   T00: {
@@ -372,11 +378,11 @@ export const CUTS: Record<string, CutDef> = {
   },
   BIP60: {
     id: "BIP60", width: 1920, height: 1080, layout: "h", maxSeconds: 59.5,
-    items: ["S01", { shot: "S08", transitionIn: "dissolve" }, "S10", "S12", "S15"],
+    items: ["S01", "S08", "S09", "S10", "S12", { shot: "S15", sentences: [0], target: 3.5, min: 3.5 }],
   },
   BIP60Vertical: {
     id: "BIP60Vertical", width: 1080, height: 1920, layout: "v", maxSeconds: 59.5,
-    items: ["S01", { shot: "S08", transitionIn: "dissolve" }, "S10", "S12", "S15"],
+    items: ["S01", "S08", "S09", "S10", "S12", { shot: "S15", sentences: [0], target: 3.5, min: 3.5 }],
   },
   Teaser15: {
     id: "Teaser15", width: 1080, height: 1920, layout: "v", maxSeconds: 18,
@@ -385,7 +391,7 @@ export const CUTS: Record<string, CutDef> = {
       {
         shot: "S08", sentences: [1], target: 4.5, min: 3.8,
         clips: [{
-          id: "S08c", label: "rejected list (tight crop)", fromMoment: "list-open|click-rejected|^start", lead: 0.3, float: 1.6,
+          id: "S08c", label: "rejected list (tight crop)", fromMoment: "list-open|click-rejected|^start", lead: -0.3, float: 1.6,
           fallback: {
             id: "S08b", label: "rejected list", fromMoment: "list-open", lead: 0.3,
             zooms: [{ moment: "list-open", x: 0.77, y: 0.79, zoom: 2.3, hold: 10 }],
@@ -409,7 +415,7 @@ export interface ResolvedClip {
   width: number; height: number;
   moments: ResolvedMoment[];
 }
-export interface ResolvedCallout { text: string; f: number; frames: number; x: number; y: number; clip: number; side?: CalloutDef["side"] }
+export interface ResolvedCallout { text: string; f: number; frames: number; x: number; y: number; clip: number; side?: CalloutDef["side"]; len?: number }
 export interface VoPiece { srcStart: number; srcEnd: number; at: number /* frame in segment */ }
 export interface Segment {
   key: string; shot: ShotDef; layout: Layout;
@@ -668,7 +674,7 @@ function buildPass(cut: CutDef, extra: Record<string, number>): BuiltCut {
         const mr = m && clip?.moments.find((x) => x.t === m.t);
         const hasPt = m && m.x != null && m.y != null;
         return {
-          text: c.text, clip: c.clip ?? 0, side: c.side,
+          text: c.text, clip: c.clip ?? 0, side: c.side, len: c.len,
           f: c.wholeClip ? clip?.from ?? 0 : mr ? mr.f + 6 : (clip?.from ?? 0) + sec(c.at),
           frames: c.wholeClip ? clip?.frames ?? sec(3) : sec(c.dur ?? 3),
           x: hasPt ? m!.x! : c.x, y: hasPt ? m!.y! : c.y,
@@ -706,7 +712,7 @@ export function musicPlan(built: BuiltCut) {
   const pick = assets.music.find((m) => MUSIC.match.test(m.name)) ?? musicFile(built.seconds);
   if (!pick) return null;
   const dur = pick.duration ?? built.seconds;
-  const offset = dur - built.seconds; // > 0: skip the file's head; < 0: start the bed later
+  const offset = dur - built.seconds - MUSIC.endPad; // > 0: skip the file's head; < 0: start the bed later
   const trimBefore = Math.max(0, Math.round(offset * FPS));
   const startAt = Math.max(0, Math.round(-offset * FPS));
   const swellFrame = startAt + Math.round((MUSIC.swellAt - Math.max(0, offset)) * FPS);

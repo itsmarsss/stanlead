@@ -65,7 +65,7 @@ function musicGains(built: BuiltCut, gain: { noVo: number; underVo: number; swel
   }
   // fade in 12 frames, fade out the last 1.5 s
   for (let f = 0; f < Math.min(12, n); f++) g[f] *= f / 12;
-  for (let f = Math.max(0, n - 45); f < n; f++) g[f] *= (n - f) / 45;
+  for (let f = Math.max(0, n - 30); f < n; f++) g[f] *= (n - f) / 30;
   return g;
 }
 

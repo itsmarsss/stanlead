@@ -1,0 +1,48 @@
+{
+ "model": "elevenlabs/eleven-v4",
+ "voice": "matilda",
+ "speed": 1.0,
+ "text": "You don't remember your network. You recognise it.",
+ "words": [
+  {
+   "text": "You",
+   "start": 0,
+   "end": 0.16
+  },
+  {
+   "text": "don't",
+   "start": 0.24,
+   "end": 0.4
+  },
+  {
+   "text": "remember",
+   "start": 0.48,
+   "end": 0.96
+  },
+  {
+   "text": "your",
+   "start": 1.04,
+   "end": 1.2
+  },
+  {
+   "text": "network.",
+   "start": 1.48,
+   "end": 2
+  },
+  {
+   "text": "You",
+   "start": 2.24,
+   "end": 2.4
+  },
+  {
+   "text": "recognise",
+   "start": 2.6,
+   "end": 3.04
+  },
+  {
+   "text": "it.",
+   "start": 3.16,
+   "end": 3.6
+  }
+ ]
+}

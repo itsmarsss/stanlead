@@ -45,13 +45,13 @@ export const SimBadge = ({ tone = "light", size }: { tone?: "light" | "dark"; si
  * Lower-third callout: a purple pill with a thin arrow pointing at (x, y) in its parent's pixels.
  * `f` is frames since the callout started; `frames` its length.
  */
-export function Callout({ text, x, y, f, frames, side = "above", scale = 1 }: { text: string; x: number; y: number; f: number; frames: number; side?: "left" | "right" | "above" | "below"; scale?: number }) {
+export function Callout({ text, x, y, f, frames, side = "above", scale = 1, len: lenPx }: { text: string; x: number; y: number; f: number; frames: number; side?: "left" | "right" | "above" | "below"; scale?: number; len?: number }) {
   const { fps } = useVideoConfig();
   if (f < 0 || f > frames) return null;
   const pop = spring({ frame: f, fps, config: { damping: 18, stiffness: 180 } });
   const out = interpolate(f, [frames - 10, frames], [0, 1], { ...clamp, easing: EASE_OUT });
   const draw = interpolate(f, [2, 14], [0, 1], { ...clamp, easing: EASE_OUT });
-  const len = 92 * scale;
+  const len = (lenPx ?? 92) * scale;
   const dir = { above: [0, -1], below: [0, 1], left: [-1, 0], right: [1, 0] }[side];
   const ex = x + dir[0] * len, ey = y + dir[1] * len; // pill anchor
   const fs = 28 * scale;

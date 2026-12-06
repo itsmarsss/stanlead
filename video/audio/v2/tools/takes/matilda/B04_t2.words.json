@@ -1,0 +1,113 @@
+{
+ "model": "elevenlabs/eleven-v4",
+ "voice": "matilda",
+ "speed": 1.0,
+ "text": "Paste your Stan Store link and a goal. It reads their side of the web, and finds who can say yes.",
+ "words": [
+  {
+   "text": "Paste",
+   "start": 0,
+   "end": 0.32
+  },
+  {
+   "text": "your",
+   "start": 0.4,
+   "end": 0.48
+  },
+  {
+   "text": "Stan",
+   "start": 0.56,
+   "end": 0.8
+  },
+  {
+   "text": "Store",
+   "start": 0.88,
+   "end": 1.12
+  },
+  {
+   "text": "link",
+   "start": 1.28,
+   "end": 1.44
+  },
+  {
+   "text": "and",
+   "start": 1.6,
+   "end": 1.76
+  },
+  {
+   "text": "a",
+   "start": 1.787,
+   "end": 1.813
+  },
+  {
+   "text": "goal.",
+   "start": 1.84,
+   "end": 2.52
+  },
+  {
+   "text": "It",
+   "start": 2.8,
+   "end": 2.88
+  },
+  {
+   "text": "reads",
+   "start": 2.96,
+   "end": 3.28
+  },
+  {
+   "text": "their",
+   "start": 3.36,
+   "end": 3.52
+  },
+  {
+   "text": "side",
+   "start": 3.6,
+   "end": 3.84
+  },
+  {
+   "text": "of",
+   "start": 3.88,
+   "end": 3.92
+  },
+  {
+   "text": "the",
+   "start": 3.96,
+   "end": 4
+  },
+  {
+   "text": "web,",
+   "start": 4.08,
+   "end": 4.56
+  },
+  {
+   "text": "and",
+   "start": 4.64,
+   "end": 4.72
+  },
+  {
+   "text": "finds",
+   "start": 4.8,
+   "end": 5.12
+  },
+  {
+   "text": "who",
+   "start": 5.2,
+   "end": 5.28
+  },
+  {
+   "text": "can",
+   "start": 5.36,
+   "end": 5.44
+  },
+  {
+   "text": "say",
+   "start": 5.52,
+   "end": 5.6
+  },
+  {
+   "text": "yes.",
+   "start": 5.76,
+   "end": 6.48
+  }
+ ]
+}
