@@ -23,9 +23,9 @@ function Slide({ step }: SlideProps) {
       .addLabel("s0");
 
     tl.to(word, { xPercent: 0, x: WORD_S1.left - 960, y: WORD_S1.top, scale: WORD_S1.scale, duration: 0.95, ease: "power3.inOut" }, "s0+=0.1")
-      .from(tag.words, { yPercent: 110, autoAlpha: 0, duration: 0.7, ease: "expo.out", stagger: 0.035 }, "s0+=0.45")
-      .from(".t-rule", { scaleX: 0, duration: 0.8, ease: "power3.inOut" }, "s0+=0.7")
-      .from(".t-meta > span", { y: 18, opacity: 0, duration: 0.5, stagger: 0.07 }, "s0+=0.85")
+      .from(tag.words, { yPercent: 110, autoAlpha: 0, duration: 0.7, ease: "expo.out", stagger: 0.035 }, "s0+=0.75")
+      .from(".t-rule", { scaleX: 0, duration: 0.8, ease: "power3.inOut" }, "s0+=0.95")
+      .from(".t-meta > span", { y: 18, opacity: 0, duration: 0.5, stagger: 0.07 }, "s0+=1.05")
       .addLabel("s1");
   });
 
