@@ -10,7 +10,7 @@ import { simTransport } from "@/lib/messaging/sim";
 
 const SimInbound = z.object({ from: z.string().trim().min(1).max(64), text: z.string().trim().min(1).max(1000) }).strict();
 
-// POST { from, text }: a text to Bridge from the /dev/phone fake phone (#58). Replies arrive on
+// POST { from, text }: a text to StanLead from the /dev/phone fake phone (#58). Replies arrive on
 // GET /api/sms/sim/stream?from=. Only with ALLOW_MOCK=1 and MESSAGING=sim.
 export async function POST(req: Request) {
   const env = getEnv();

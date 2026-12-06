@@ -29,7 +29,7 @@ export const EnvSchema = z.object({
   PUBLIC_BASE_URL: z.preprocess(blankToUndef, z.string().url().default("http://localhost:3000")),
   DATA_DIR: z.preprocess(blankToUndef, z.string().default("./data")),
   CACHE_PATH: z.preprocess(blankToUndef, z.string().default("./data/bridge.db")),
-  MESSAGING: z.preprocess(blankToUndef, z.enum(["sim", "bluebubbles"]).default("sim")),   // Text Bridge transport (#58, #59)
+  MESSAGING: z.preprocess(blankToUndef, z.enum(["sim", "bluebubbles"]).default("sim")),   // Text StanLead transport (#58, #59)
   BLUEBUBBLES_URL: str(),        // MESSAGING=bluebubbles (#59): the server's public URL, no trailing path
   BLUEBUBBLES_PASSWORD: str(),
   SMS_WEBHOOK_SECRET: str(),     // the ?secret= on the BlueBubbles webhook to /api/sms/inbound
@@ -67,7 +67,7 @@ export function getEnv(): Env {
   return cached;
 }
 
-// Local dev on another port (`PORT=3001 npm run dev`): with PUBLIC_BASE_URL unset, Text Bridge
+// Local dev on another port (`PORT=3001 npm run dev`): with PUBLIC_BASE_URL unset, Text StanLead
 // links follow the port instead of pointing at :3000. A set PUBLIC_BASE_URL always wins.
 export function withDerivedDefaults(env: Record<string, string | undefined>): Record<string, string | undefined> {
   const port = env.PORT?.trim();

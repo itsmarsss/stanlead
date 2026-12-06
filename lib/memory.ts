@@ -1,6 +1,6 @@
-// Bridge remembers who you know (D40). A tap is A's own data (D29): kept per owner, never
+// StanLead remembers who you know (D40). A tap is A's own data (D29): kept per owner, never
 // public, never matched across owners, and a remembered person only glows as a suggestion
-// ("you told Bridge you know them"); a path still needs a tap in this run (rule 2).
+// ("you told StanLead you know them"); a path still needs a tap in this run (rule 2).
 // Keys and matching are pure; remember / recall / forget go through lib/db.ts.
 import { deleteKnown, listKnown, upsertKnown, type KnownRow } from "./db";
 import { getEnv } from "./env";
@@ -30,7 +30,7 @@ export function handleKey(handle: string): string | undefined {
   return `sms:${h}`;
 }
 
-// The first link as host + path ("linktr.ee/kay"), else a full name. "You" (Text Bridge's
+// The first link as host + path ("linktr.ee/kay"), else a full name. "You" (Text StanLead's
 // placeholder) and one-word names are too weak to key anyone's memory.
 export function profileKey(p: Profile): string | undefined {
   for (const link of p.links) {
@@ -112,9 +112,9 @@ export function matchKnown(known: Known[], people: Person[]): { person: Person; 
 const dayLabel = (t: number) =>
   new Date(t).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }).replace(",", "");
 
-// "You told Bridge you know Jordan Park (Sat Dec 6), know well". The note stays out of it.
+// "You told StanLead you know Jordan Park (Sat Dec 6), know well". The note stays out of it.
 export const memoryQuote = (k: Known) =>
-  `You told Bridge you know ${k.name} (${dayLabel(k.lastSeen)}), ${k.closeness === 3 ? "know well" : "know a bit"}`;
+  `You told StanLead you know ${k.name} (${dayLabel(k.lastSeen)}), ${k.closeness === 3 ? "know well" : "know a bit"}`;
 
 // ---- Storage ----
 
@@ -149,7 +149,7 @@ export function remember(ownerKey: string, taps: Remembered[], source: KnownSour
   upsertKnown(rows, { refresh, cap: MAX_KNOWN });
 }
 
-/** Everyone this owner told Bridge they know, newest first. Empty when memory is off. */
+/** Everyone this owner told StanLead they know, newest first. Empty when memory is off. */
 export function recall(ownerKey: string | undefined): Known[] {
   if (!memoryOn() || !ownerKey) return [];
   return listKnown(ownerKey);

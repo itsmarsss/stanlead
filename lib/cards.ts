@@ -269,7 +269,7 @@ export function vouch(id: string, k: string, level: VouchLevel, audio?: { bytes:
     conn.prepare("UPDATE cards SET rung = ? WHERE id = ?").run(rungAfterVouch(row.rung, level), id);
   })();
   const card = toPublic(rowOf(id)!, true);
-  textVouch(card, row.run_id, level, old?.level);   // Text Bridge runs only; never throws
+  textVouch(card, row.run_id, level, old?.level);   // Text StanLead runs only; never throws
   return card;
 }
 
