@@ -15,6 +15,13 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: the Path Card is a media kit (D45)
+**Did:** the card API now serves a `creator` block on both views: name, handle, Stan Store and booking links, up to 3 offers, audience, platforms, and `proof` (only the path's verified edges and the places shared with D). Frozen with the card from the run snapshot, no new column. Text Bridge asks creator-first ("a brand deal, a podcast slot, a collab?", then "Send your Stan Store or link-in-bio") and, when the run read offers, says the card shows what you sell. The demo card fixture carries a filled-in block for the frontend; `eval/goals.example.json` has brand deal / podcast / collab / sponsor templates. The engine is untouched (D34).
+**Numbers:** 702 → 708 tests; offline eval PASS. No live calls.
+📸 the target view with Kay's course, call and audience above the path receipts
+
+---
+
 ## Sun Dec 6 — Mars + Claude: Your voice learns from the Stan Store bio and posts (D38 follow-up)
 **Did:** "Your voice vs Generic" only works with writing samples, and they came only from what the model picked out of Readability's text, which drops a store's bio. Step 1 now reads A's own pages with `fetchPage(..., { keepShort: true })`, which adds `Page.ownText` (whole body, short lines kept; `text` unchanged), and takes samples in code: the Stan Store bio and block descriptions, first-person passages on A's links and link-in-bio targets, and the first 2 posts of A's own Substack / Beehiiv / Medium (read alongside the profile call, 2.5 s cap each). Boilerplate, links, menus and quoted voices are dropped; first-person first, 4 per page, 8 in all. Each sample keeps its page and kind in `normalized.styleSampleSources`, so the UI can say "learned from your Stan bio".
 **Numbers:** 2 real public stores through fetchPage: one gave 4 samples (bio + 3 descriptions), and the full step 1 run live took 3.7 s with `hasVoice` true; the other gave 4 (4 block descriptions; its bio is a 28-character label, under the 40-character minimum), `hasVoice` true. Kay's fixture run now has 5 samples (it had 1). 700 tests; offline eval PASS.

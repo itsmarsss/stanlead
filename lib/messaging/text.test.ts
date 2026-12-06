@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { RunEvent } from "../events";
 import { emptySnapshot } from "../testing/ctx";
 import type { Person } from "../types";
-import { isReset, orbitList, parseProfile, parseReply, resolveId, resultTexts, splitText } from "./text";
+import { KIT_LINE, isReset, orbitList, parseProfile, parseReply, resolveId, resultTexts, splitText } from "./text";
 
 describe("parseReply", () => {
   it("reads 1,4 and 1 and 4 as two taps at closeness 2", () => {
@@ -135,6 +135,19 @@ describe("resultTexts", () => {
     expect(t[1]).toBe("Things to talk about with Maya:\n1. one\n2. two\n3. three");
     expect(t[2]).toContain("Your ask to Jordan (ready to forward):\n\nHey Jordan");
     expect(t[3]).toBe("Path Card (send it to Jordan to vouch for you): http://x/c/abc?k=t");
+    expect(t.join("\n")).not.toContain(KIT_LINE);
+  });
+
+  it("says the card is a media kit when the run read offers (D45)", () => {
+    const s = base();
+    s.paths = [{ id: "p1", kind: "direct", nodes: ["a", "jordan", "maya"], edges: [], fit: 1, linkStrengths: [], score: 1, weakest: { index: 0, label: "" }, flags: [], why: "Jordan did a panel with Maya." }];
+    s.messages.p1 = { toB: "Hey Jordan", toD: "Hi Maya", style: "generic", talkingPoints: { withB: [], withD: [] } };
+    s.normalized = { aboutA: "", goal: { intent: "", domain: "", constraints: [] }, aliases: [], handles: [], orgs: [], isCreator: true, styleSamples: [],
+      offers: [{ title: "Oily Skin Routine Course", kind: "course", price: "$49" }] };
+    const t = resultTexts(s, "http://x/c/abc?k=t");
+    expect(t).toContain(`Path Card (send it to Jordan to vouch for you): http://x/c/abc?k=t\n${KIT_LINE}`);
+    expect(KIT_LINE).toBe("Your Path Card shows what you sell and who it's for.");
+    expect(resultTexts({ ...s, normalized: { ...s.normalized, offers: [] } }, "http://x/c/abc?k=t").join("\n")).not.toContain(KIT_LINE);
   });
 
   it("sends the earn-a-link steps with no path", () => {
