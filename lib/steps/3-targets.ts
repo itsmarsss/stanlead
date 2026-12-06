@@ -7,9 +7,9 @@
 import { getEnv } from "../env";
 import { fetchPage } from "../fetchPage";
 import { anySignal, timeoutSignal } from "../http";
-import { knownOrgIn, linkedInEvidenceText, parseLinkedInTitle, snippetHeadline } from "../linkedin";
+import { knownOrgIn, linkedInEvidenceText, linkedInTitle, parseLinkedInTitle, snippetHeadline, stripOrgNoise } from "../linkedin";
 import { llm } from "../llm";
-import { indexFor, normName, normOrg } from "../people";
+import { indexFor, normName, normOrg, sameOrg } from "../people";
 import { fitPrompt, type FitPerson } from "../prompts/fit";
 import { peoplePrompt } from "../prompts/people";
 import { search, type SearchResult } from "../search";
@@ -23,11 +23,15 @@ import { targetsObjective } from "../objectives";
 
 const TOP_N = 5;
 const MAX_PAGES = 12;
-const MAX_FIT = 25;
+// People sent to the fit call per round, taken one org at a time (byOrgTurns, D61). With Exa's
+// LinkedIn results read, a round finds 30-40 people; 25 of them in 3 calls took 5.1 s where 8
+// had taken 2.0 s. Before D61 a round rarely had more than 12.
+const MAX_FIT = 12;
 const MIN_FIT = 0.5;
-// Fit calls per round. A person's bucket comes from a hash of their id, so it doesn't move when
-// someone else is added or arrives first, and the same candidates send the same prompts (D41).
-const FIT_CHUNKS = 3;
+// Fit calls per round: 5, two or three people each, so the slowest stays near 2 s (D61). A person's
+// bucket comes from a hash of their id, so it doesn't move when someone else is added or arrives
+// first, and the same candidates send the same prompts (D41).
+const FIT_CHUNKS = 5;
 // A must-have the model says a person violates caps their fit here, below MIN_FIT (D41).
 const VIOLATION_CAP = 0.3;
 const MAX_MUST_HAVE = 3;
@@ -196,11 +200,13 @@ async function discover(ctx: StepCtx, spec: TargetSpec, queries: string[], cands
     // Known orgs read "Naturium Influencer Marketing Manager"; a title with no org still gets one
     // from the snippet's headline when it names a known org ("Senior Scientist at Princess Margaret…").
     const known = knownOrgs(spec);
+    // Exa's bare-name titles are read with the snippet's headline (linkedInTitle, D61).
     for (const r of all.filter(r => r.snippetOnly)) {
-      const li = parseLinkedInTitle(r.title, r.url, known);
+      const t = linkedInTitle(r.title, r.snippet);
+      const li = parseLinkedInTitle(t.title, r.url, known);
       if (!li) continue;
       const orgText = [li.headline, snippetHeadline(r.snippet)].filter(Boolean).join("\n");
-      consider(ctx, spec, cands, { name: li.name, role: li.headline, org: li.org, url: r.url, quote: r.title, src: src(r), orgText }, linkedInEvidenceText(r.title, r.snippet));
+      consider(ctx, spec, cands, { name: li.name, role: li.headline, org: li.org, url: r.url, quote: t.quote, src: src(r), orgText }, linkedInEvidenceText(r.title, r.snippet));
     }
 
     // Now search order is known: the top MAX_PAGES are read (a read started from a different
@@ -330,12 +336,13 @@ const better = (c: Cand, have: Cand) =>
       : c.src < have.src;
 
 /**
- * A target's org as a bare name (D41): a bracketed note removed (cleanOrg, as for the spec), the
- * first of a ";" list, and nothing that's still longer than a name. undefined when nothing's left.
+ * A target's org as a bare name (D41): emoji and hiring taglines removed (stripOrgNoise, D61), a
+ * bracketed note removed (cleanOrg, as for the spec), the first of a ";" list, and nothing that's
+ * still longer than a name. undefined when nothing's left.
  */
 export function targetOrg(raw: string | undefined): string | undefined {
   if (!raw) return undefined;
-  let org = cleanOrg(raw) ?? "";
+  let org = cleanOrg(stripOrgNoise(raw)) ?? "";
   org = org.split(/\s*;\s*/)[0].split(/\s*[([]/)[0].replace(/[,;:\s]+$/, "").trim();
   if (org.length > MAX_ORG) org = org.split(/\s*,\s*/)[0];
   return org && org.length <= MAX_ORG ? org : undefined;
@@ -345,9 +352,9 @@ type Score = { fit: number; reason: string };
 type Scores = Map<string, Score>;
 
 /**
- * Fit calls for the people not scored yet (at most 25, in FIT_CHUNKS stable buckets), then the
- * pick (`choose`). Model scores are kept across rounds (`scores`); only people the model never
- * scored fall back to role matching (specFit).
+ * Fit calls for the people not scored yet (at most MAX_FIT, one org at a time, in FIT_CHUNKS
+ * stable buckets), then the pick (`choose`). Model scores are kept across rounds (`scores`); only
+ * people the model never scored fall back to role matching (specFit).
  */
 async function pick(ctx: StepCtx, spec: TargetSpec, cands: Map<string, Cand>, scores: Scores): Promise<{ picked: Target[]; weak: Target[]; fitMs: number | null }> {
   // Merges can retire ids; follow them to the surviving person.
@@ -362,7 +369,7 @@ async function pick(ctx: StepCtx, spec: TargetSpec, cands: Map<string, Cand>, sc
   const live = found.filter(c => pickable(ctx, c));
   if (!live.length) return { picked: [], weak: [], fitMs: null };
   const ordered = [...live].sort(byOrder);
-  const fresh = ordered.filter(c => !scores.has(c.pid)).slice(0, MAX_FIT);
+  const fresh = byOrgTurns(ordered.filter(c => !scores.has(c.pid))).slice(0, MAX_FIT);
   const pool = [...ordered.filter(c => scores.has(c.pid)), ...fresh];
   const { aboutA, goal } = inputs(ctx.snap);
   const mustHave = mustHaves(spec);
@@ -385,7 +392,7 @@ async function pick(ctx: StepCtx, spec: TargetSpec, cands: Map<string, Cand>, sc
     sourceUrl: c.url, sourceQuote: c.quote, named: c.named >= 0, ...(weak ? { weak: true as const } : {}),
   });
   const n = getEnv().TARGETS;
-  return { picked: choose(pool, scores, spec, n).map(x => toTarget(x, false)), weak: weakPicks(pool, scores, spec, n).map(x => toTarget(x, true)), fitMs };
+  return { picked: choose(pool, scores, spec, n, goal.intent).map(x => toTarget(x, false)), weak: weakPicks(pool, scores, spec, n, goal.intent).map(x => toTarget(x, true)), fitMs };
 }
 
 const toFitPerson = (c: Cand): FitPerson => ({
@@ -426,21 +433,81 @@ export function fitChunks<T extends { id: string }>(people: T[], n = FIT_CHUNKS)
  * matching (specFit), not arrival order: the first live run picked three founders that way while
  * a Director of Brand Marketing sat unscored.
  */
-export function choose(cands: Cand[], scores: Scores, spec: Pick<TargetSpec, "roles" | "exampleOrgs">, n: number): { c: Cand; fit: number; reason: string }[] {
+export function choose(cands: Cand[], scores: Scores, spec: PickSpec, n: number, intent = ""): { c: Cand; fit: number; reason: string }[] {
   const { fitOf, reasonOf } = scorers(scores, spec);
   const named = cands.filter(c => c.named >= 0).sort((a, b) => a.named - b.named || byOrder(a, b));
   const rest = cands.filter(c => c.named < 0 && fitOf(c) >= MIN_FIT).sort((a, b) => fitOf(b) - fitOf(a) || byOrder(a, b));
-  return distinctPeople([...named, ...rest]).slice(0, n).map(c => ({ c, fit: fitOf(c), reason: reasonOf(c) }));
+  return spread(distinctPeople([...named, ...rest]), n, fitOf, focusOrgs(spec, intent)).map(c => ({ c, fit: fitOf(c), reason: reasonOf(c) }));
 }
 
 /**
  * When nobody reaches MIN_FIT: the best-scored candidates anyway (fit above 0, highest first, ties
- * by search order then id), shown as weak targets. Pure, like `choose`.
+ * by search order then id), shown as weak targets. Pure, like `choose`, and spread the same way.
  */
-export function weakPicks(cands: Cand[], scores: Scores, spec: Pick<TargetSpec, "roles" | "exampleOrgs">, n: number): { c: Cand; fit: number; reason: string }[] {
+export function weakPicks(cands: Cand[], scores: Scores, spec: PickSpec, n: number, intent = ""): { c: Cand; fit: number; reason: string }[] {
   const { fitOf, reasonOf } = scorers(scores, spec);
   const ranked = cands.filter(c => fitOf(c) > 0).sort((a, b) => fitOf(b) - fitOf(a) || byOrder(a, b));
-  return distinctPeople(ranked).slice(0, n).map(c => ({ c, fit: fitOf(c), reason: reasonOf(c) }));
+  return spread(distinctPeople(ranked), n, fitOf, focusOrgs(spec, intent)).map(c => ({ c, fit: fitOf(c), reason: reasonOf(c) }));
+}
+
+/**
+ * The fit call's candidates one org at a time (D61): the first of each org in `ordered` order,
+ * then the second of each, and so on; a named person is an org of their own. Cutting this list at
+ * MAX_FIT keeps every org in the pool instead of the first query's org filling it. Pure.
+ */
+export function byOrgTurns<T extends Pick<Cand, "org" | "named">>(ordered: T[]): T[] {
+  const groups: T[][] = [];
+  for (const c of ordered) {
+    const g = c.named >= 0 || !c.org ? undefined : groups.find(g => g[0].named < 0 && g[0].org && sameOrg(g[0].org, c.org));
+    if (g) g.push(c); else groups.push([c]);
+  }
+  const out: T[] = [];
+  for (let i = 0; out.length < ordered.length; i++) for (const g of groups) if (g[i]) out.push(g[i]);
+  return out;
+}
+
+type PickSpec = Pick<TargetSpec, "roles" | "exampleOrgs"> & Partial<Pick<TargetSpec, "mustHave" | "namedTargets">>;
+
+// A second target at an org already picked counts its fit this much lower for each one there
+// (D61): a 0.85 second Wealthsimple loses to a 0.65 at another org, not to a 0.55.
+export const REPEAT_PENALTY = 0.25;
+
+/**
+ * The org spread (D61, from Tim's proposal): picks in `ranked` order, except that each target
+ * already at an org lowers the next one there by REPEAT_PENALTY. A person the goal names, and an
+ * org the goal itself is about (`focus`), are never lowered, so "a PM at Shopify" keeps all three
+ * at Shopify. With no one else above the line, a second at the same org is still picked: fewer
+ * targets is worse than two at one org. Pure; ties keep `ranked` order. Returned named first,
+ * then by fit, as before.
+ */
+export function spread<T extends Pick<Cand, "org" | "named">>(ranked: T[], n: number, fitOf: (c: T) => number, focus: (org?: string) => boolean): T[] {
+  const pool = [...ranked], out: T[] = [];
+  while (out.length < n && pool.length) {
+    let best = 0, top = -Infinity;
+    pool.forEach((c, i) => {
+      const repeats = c.named >= 0 || focus(c.org) ? 0 : out.filter(o => o.org && c.org && sameOrg(o.org, c.org)).length;
+      const s = c.named >= 0 ? Infinity : fitOf(c) - REPEAT_PENALTY * repeats;
+      if (s > top) { top = s; best = i; }
+    });
+    out.push(pool.splice(best, 1)[0]);
+  }
+  return out.sort((a, b) => ranked.indexOf(a) - ranked.indexOf(b));
+}
+
+/**
+ * Whether an org is one the goal is about: a named target's org, or an org whose name (or first
+ * word, 4+ letters) the goal or a must-have says ("product manager at Shopify", "works on MrBeast
+ * videos"). A false match only switches the spread off for that org.
+ */
+export function focusOrgs(spec: Partial<Pick<TargetSpec, "mustHave" | "namedTargets">>, intent: string): (org?: string) => boolean {
+  const text = ` ${normOrg([intent, ...(spec.mustHave ?? [])].join(" "))} `;
+  const named = (spec.namedTargets ?? []).flatMap(t => (t.org ? [t.org] : []));
+  return org => {
+    const n = normOrg(org ?? "");
+    if (!n) return false;
+    const first = n.split(" ")[0];
+    return named.some(o => sameOrg(o, org)) || text.includes(` ${n} `) || (first.length >= 4 && text.includes(` ${first} `));
+  };
 }
 
 function scorers(scores: Scores, spec: Pick<TargetSpec, "roles" | "exampleOrgs">) {
