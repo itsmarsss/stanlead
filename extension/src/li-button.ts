@@ -110,7 +110,7 @@ async function open() {
   const headline = el("input", { type: "text", id: "h", value: read.headline ?? "", autocomplete: "off" });
   const org = el("input", { type: "text", id: "o", value: read.org ?? "", autocomplete: "off" });
   const note = el("textarea", { id: "note", placeholder: "Met at CreatorCon, talked about brand deals" });
-  const tags = el("input", { type: "text", id: "tags", placeholder: "brand, podcast, Waterloo", autocomplete: "off" });
+  const tags = el("input", { type: "text", id: "tags", placeholder: "brand, podcast, design", autocomplete: "off" });
   const status = el("p", { class: "muted", role: "status", "aria-live": "polite" });
   const save = el("button", { class: "save", type: "button" }, "Save");
   const seg = el("div", { class: "seg", role: "radiogroup", "aria-label": "How do you know them?" });
