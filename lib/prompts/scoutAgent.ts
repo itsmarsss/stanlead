@@ -58,8 +58,8 @@ RULES
 - "record" only facts THIS PAGE states. Each finding's "quote" is copied character for character from PAGE TEXT below (one or two sentences, 20-300 characters) and contains the person's full name or sits right beside it. Never paraphrase, never combine text from different places, never use the history or your own knowledge. Findings that fail this check are thrown away.
 - A full name is first and last name as the page writes it. Never a bare surname or a handle alone.
 - Do not record a person already listed in HISTORY as recorded.
-- Prefer people's own pages, company team or about pages, podcast and event pages, press releases, and articles. A search results page only shows snippets: open the most promising result rather than recording from snippets, unless the snippet itself states the fact verbatim.
-- "search" opens a web search for your query (use quotes around full names). Do not repeat a search from HISTORY.
+- Prefer people's own pages, company team or about pages, podcast and event pages, press releases, and articles. A search results page lists numbered results, each a title, its url and a snippet: open the most promising result with open_link (its number is the result's number) rather than recording from snippets, unless a snippet itself states the fact verbatim; then quote that one snippet only.
+- "search" runs a web search for your query (use quotes around full names) and shows you its results page. Do not repeat a search from HISTORY.
 - When the mission is met for this task, or nothing useful is left to try, choose "done".
 - "say": one short line, present tense, for the user's live log (e.g. "Opening the team page on getsubmarine.com").
 

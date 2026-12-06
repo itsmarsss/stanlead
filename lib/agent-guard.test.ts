@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isSearchPage, refusedLink, searchUrl, unwrapSearchLink } from "./agent-guard";
+import { refusedLink } from "./agent-guard";
 
 describe("refusedLink (D53)", () => {
   it("refuses links that act instead of read", () => {
@@ -35,12 +35,3 @@ describe("refusedLink (D53)", () => {
   });
 });
 
-describe("search links", () => {
-  it("builds the read-only search page and unwraps its result redirects", () => {
-    expect(searchUrl(' casting producers "MrBeast" ')).toBe("https://duckduckgo.com/html/?q=casting%20producers%20%22MrBeast%22");
-    expect(isSearchPage(searchUrl("x"))).toBe(true);
-    expect(isSearchPage("https://example.com/html/")).toBe(false);
-    expect(unwrapSearchLink("https://duckduckgo.com/l/?uddg=https%3A%2F%2Frachelmills.com%2Fabout&rut=abc")).toBe("https://rachelmills.com/about");
-    expect(unwrapSearchLink("https://rachelmills.com/")).toBe("https://rachelmills.com/");
-  });
-});
