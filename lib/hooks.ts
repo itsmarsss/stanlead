@@ -21,8 +21,8 @@ export function hookQueries(d: Pick<Person, "name" | "org">, year = new Date().g
   // The org is in the name query and every hook page must name it (D30): hooks become talking
   // points and the earn-a-link plan, so a namesake's podcast must never become one.
   const who = d.org ? `"${d.name}" "${d.org}"` : `"${d.name}"`;
-  const out = [`${who} interview OR podcast OR post ${year}`];
-  if (d.org) out.push(`"${d.org}" campaign OR launch`);
+  const out = [`${who} interview OR talk OR post OR announcement ${year}`];
+  if (d.org) out.push(`"${d.org}" news OR launch OR announcement`);
   return out;
 }
 

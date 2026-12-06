@@ -12,7 +12,7 @@ afterEach(() => resetNet());
 
 describe("hooks", () => {
   it("queries name the person, and the org when known", () => {
-    expect(hookQueries({ name: "Maya Lee", org: "Glow Recipe" }, 2026)).toEqual(['"Maya Lee" "Glow Recipe" interview OR podcast OR post 2026', '"Glow Recipe" campaign OR launch']);
+    expect(hookQueries({ name: "Maya Lee", org: "Glow Recipe" }, 2026)).toEqual(['"Maya Lee" "Glow Recipe" interview OR talk OR post OR announcement 2026', '"Glow Recipe" news OR launch OR announcement']);
     expect(hookQueries({ name: "Maya Lee" }, 2026)).toHaveLength(1);
   });
 

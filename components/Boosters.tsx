@@ -7,6 +7,8 @@ import { parseConnections } from "@/lib/client/connections";
 import type { Connection } from "@/lib/types";
 import { firstName } from "@/lib/client/labels";
 import { VoiceButton } from "./VoiceButton";
+import { useCharLimit } from "./CharLimit";
+import { LIMITS } from "@/lib/client/limit";
 
 type Msg = { ok: boolean; text: string } | null;
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -168,6 +170,7 @@ export function KnowAnyone({ org, onSubmit }: { org: string; onSubmit: (name: st
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const limit = useCharLimit(LIMITS.knowName, name, setName);
 
   const submit = async (value = name) => {
     const n = value.trim();
@@ -185,12 +188,13 @@ export function KnowAnyone({ org, onSubmit }: { org: string; onSubmit: (name: st
       <label htmlFor="know-name" className="text-[14px] text-muted">Type or say a name. We check public results first.</label>
       <form className="mt-3 flex items-center gap-2" onSubmit={e => { e.preventDefault(); void submit(); }}>
         <VoiceButton size="sm" label="Hold to say a name" onInterim={setName} onFinal={t => { if (t) { setName(t); void submit(t); } }} />
-        <input id="know-name" value={name} onChange={e => setName(e.target.value)} placeholder="First and last name" maxLength={80}
+        <input id="know-name" value={name} onChange={e => setName(e.target.value)} placeholder="First and last name" {...limit.inputProps}
           className="field min-w-0 flex-1 py-2 text-[16px]" />
         <button type="submit" disabled={busy || name.trim().length < 3} className="btn btn-ink btn-sm shrink-0">
           {busy ? "Checking…" : "Check"}
         </button>
       </form>
+      <p className="mt-1 text-right">{limit.counter}</p>
       <Status msg={msg} />
     </div>
   );

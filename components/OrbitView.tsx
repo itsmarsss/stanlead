@@ -9,12 +9,14 @@ import type { Geometry, Placement } from "@/lib/client/orbit";
 import { chipLabel, firstName, pct } from "@/lib/client/labels";
 import { Avatar } from "./Avatar";
 import { OrbitChip } from "./OrbitChip";
+import { useStaggerIn } from "./motion";
 import type { ChipState } from "./OrbitChip";
 
 export type OrbitViewProps = {
   target: Target; people: Record<string, Person>; near: Near[]; edges: Record<string, Edge>;
   knows: Record<string, Know>; suggested: Record<string, { dId: string; edgeId: string }[]>;
   dismissed: Record<string, true>;
+  loading?: boolean;                    // research still running: show placeholder chips
   onChip(personId: string): void; onCentre(): void;
 };
 
@@ -90,6 +92,11 @@ function OrbitRings(props: OrbitViewProps) {
   useEffect(() => { if (!overflow.length) setDrawer(false); }, [overflow.length]);
 
   const pos = (ring: Ring, slot: number) => g!.slots[ring][slot];
+  // People stagger in as they arrive (and again when switching targets).
+  useStaggerIn(box, "[data-enter]", [near.length, dId, !!g], { opacity: 0, scale: 0.85, y: 6 });
+  const placeholders = props.loading && g && !ordered.length
+    ? ([["linked", 0], ["linked", 1], ["linked", 2], ["org", 0], ["org", 1], ["org", 2]] as const).filter(([r, i]) => g.order[r][i] !== undefined).map(([r, i]) => g.slots[r][g.order[r][i]])
+    : [];
   const known = (id: string) => !!knows[id];
 
   return (
@@ -108,13 +115,18 @@ function OrbitRings(props: OrbitViewProps) {
             return (
               <div key={id} className="slot absolute left-0 top-0" data-ring={pl.ring}
                 style={{ transform: `translate(${s.x - CHIP.w / 2}px, ${s.y - CHIP.h / 2}px)` }}>
-                <div className={`chip-in ${pl.ring === "org" && !known(id) ? "opacity-85" : ""}`}>
+                <div data-enter className={pl.ring === "org" && !known(id) ? "opacity-85" : ""}>
                   <OrbitChip person={p} ring={pl.ring} state={chipState(id, props)} closeness={knows[id]?.closeness}
                     label={chipLabel(p, dId, edges)} onClick={() => onChip(id)} />
                 </div>
               </div>
             );
           })}
+
+          {placeholders.map((s, i) => (
+            <span key={`ph-${i}`} aria-hidden className="skeleton absolute left-0 top-0 !rounded-full"
+              style={{ width: CHIP.w, height: CHIP.h, transform: `translate(${s.x - CHIP.w / 2}px, ${s.y - CHIP.h / 2}px)` }} />
+          ))}
 
           {leaving.filter(l => people[l.id] && l.slot < g.slots[l.ring].length).map(l => {
             const s = pos(l.ring, l.slot);
@@ -212,6 +224,8 @@ function CentreNode({ g, target, known, onCentre }: { g: Geometry; target: Targe
 // Under 900 px: a grouped list instead of rings.
 export function OrbitList(props: OrbitViewProps) {
   const { target, people, near, edges, knows, onChip, onCentre } = props;
+  const root = useRef<HTMLDivElement>(null);
+  useStaggerIn(root, "[data-enter]", [near.length, target.person.id]);
   const p = target.person;
   const linked = new Set(near.filter(n => n.ring === "linked").map(n => n.personId));
   const groups: { ring: Ring; title: string }[] = [
@@ -219,7 +233,7 @@ export function OrbitList(props: OrbitViewProps) {
     { ring: "org", title: `At ${p.org ?? "their organisation"}` },
   ];
   return (
-    <div className="flex flex-col gap-4" data-orbit-list={p.id}>
+    <div ref={root} className="flex flex-col gap-4" data-orbit-list={p.id}>
       <div className="flex items-center gap-4 rounded-card border border-line p-4">
         <Avatar name={p.name} photoUrl={p.photoUrl}
           className={`h-16 w-16 rounded-full bg-soft text-xl font-semibold ${knows[p.id] ? "ring-2 ring-accent text-accent" : "ring-1 ring-line"}`} />
@@ -244,7 +258,7 @@ export function OrbitList(props: OrbitViewProps) {
             <h3 className="mb-3 text-[15px] font-semibold">{gr.title} · {list.length}</h3>
             <ul className="flex flex-col gap-2">
               {list.map(n => (
-                <li key={n.personId} className="chip-in">
+                <li key={n.personId} data-enter>
                   <OrbitChip wide person={people[n.personId]} ring={n.ring} state={chipState(n.personId, props)}
                     closeness={knows[n.personId]?.closeness} label={chipLabel(people[n.personId], p.id, edges)}
                     onClick={() => onChip(n.personId)} />

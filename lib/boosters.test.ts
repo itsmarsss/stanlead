@@ -96,6 +96,46 @@ describe("POST /api/run/:id/connections (#31)", () => {
     expect(h.snap.near[MAYA.id]).toHaveLength(2);
   });
 
+  // From Dec 20, 2026 the export has no Company / Position columns.
+  it("a row with no company glows an orbit person by exact full name only, labelled, and never joins an org ring", () => {
+    const h = handle();
+    const jo = { id: "jo-park@glow-recipe", name: "Jo Park", aliases: [], handles: [], urls: [], org: "Glow Recipe" };
+    const lee = { id: "lee-ortiz@x", name: "Lee Ortiz", aliases: [], handles: [], urls: [] };
+    const kim = { id: "kim@x", name: "Kim", aliases: [], handles: [], urls: [] };
+    for (const p of [jo, lee, kim]) h.snap.people[p.id] = p;
+    h.snap.near[MAYA.id] = [jo, lee, kim].map(p => ({ personId: p.id, ring: "linked" as const }));
+    const r = connectionsRoute(h, { connections: [
+      { name: "Jo Park", url: JO.url },          // full name, no company: glows
+      { name: "Kim" },                           // one token: never matched
+      { name: "Ortiz" },                         // surname only: never matched
+      { name: "Dana Ortiz" },                    // same surname, different person
+      { name: "Riley Stone", connectedOn: "02 Jan 2021" },   // not in any orbit: not added
+    ] });
+    expect(r.body).toMatchObject({ matched: 1, added: 0 });
+    expect(Object.keys(h.snap.suggested)).toEqual([jo.id]);
+    expect(h.snap.near[MAYA.id]).toHaveLength(3);
+    expect(Object.values(h.snap.people).some(p => p.name === "Riley Stone")).toBe(false);
+    const edge = h.snap.edges.find(e => e.id === h.snap.suggested[jo.id][0].edgeId)!;
+    expect(edge).toMatchObject({ from: "a", to: jo.id, evidenceVia: "import", evidenceQuote: "your LinkedIn connection (no company in export)" });
+    expect(h.snap.people[jo.id].orgEvidence).toBeUndefined();
+    // Still only a suggestion: no path until a tap.
+    expect(findPaths(buildGraph(h.snap.people, h.snap.edges), "a", [MAYA.id], h.snap.knows)).toEqual([]);
+  });
+
+  it("a mixed export: rows with a company still fill the org ring, rows without one only glow", () => {
+    const h = handle();
+    h.snap.people[JORDAN.id] = JORDAN;
+    h.snap.near[MAYA.id] = [{ personId: JORDAN.id, ring: "linked" }];
+    const r = connectionsRoute(h, { connections: [SAM, { name: "Jordan Park" }, { name: "Priya Shah" }] });
+    expect(r.body).toMatchObject({ matched: 1, added: 1 });
+    const ids = h.snap.near[MAYA.id]!.map(n => n.personId);
+    expect(ids).toHaveLength(2);
+    const sam = h.snap.people[ids[1]];
+    expect(sam.orgEvidence).toMatchObject({ quote: "Brand Manager at Glow Recipe Inc. (your LinkedIn connection)", via: "import" });
+    expect(Object.keys(h.snap.suggested).sort()).toEqual([JORDAN.id, sam.id].sort());
+    expect(h.snap.edges.find(e => e.to === JORDAN.id)!.evidenceQuote).toBe("your LinkedIn connection (no company in export)");
+  });
+
   it("caps the org ring additions per target and 409s while ranking", () => {
     const many = Array.from({ length: 30 }, (_, i) => ({ name: `Person Number${String.fromCharCode(97 + (i % 26))}${i}`, company: "Glow Recipe" }));
     const h = handle();

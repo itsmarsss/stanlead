@@ -16,8 +16,8 @@ export function targetsObjective(spec: TargetSpec, goal: string): string {
 }
 
 export function orbitObjective(d: Pick<Person, "name" | "org">): string {
-  return `Find pages that name people directly connected to ${d.name}${at(d)}: panels or events they spoke at, ` +
-    "podcast episodes, campaigns, collaborations, and their team page. " +
+  return `Find pages that name people directly connected to ${d.name}${at(d)}: projects and clients they worked on, ` +
+    "partners, events they spoke at, interviews or podcasts, co-authored work, and their team page. " +
     "Rank first pages that list the other people by full name; exclude job postings and generic company pages. " +
     `Pull each person's name, role and how they're connected to ${d.name}.`;
 }
@@ -28,14 +28,14 @@ export function leadObjective(d: Pick<Person, "name" | "org">, lead: string): st
 
 export function asideObjective(a: Pick<Person, "name" | "handles">): string {
   const handles = list(a.handles ?? [], 3);
-  return `Find pages showing who ${a.name}${handles ? ` (${handles})` : ""} has worked with: collaborations, videos, ` +
-    "podcast episodes, co-authored or co-hosted work. Rank first pages that name the other people; " +
+  return `Find pages showing who ${a.name}${handles ? ` (${handles})` : ""} has worked with: projects, clients, collaborations, ` +
+    "co-authored or co-hosted work, interviews. Rank first pages that name the other people; " +
     "pull their names and how they're connected.";
 }
 
 export function hooksObjective(d: Pick<Person, "name" | "org">): string {
-  return `Find recent, specific things ${d.name}${at(d)} said or did: interviews, podcast appearances, posts, ` +
-    "launches or campaigns. Rank the newest first; exclude job postings and profile pages; pull what they said or did and when.";
+  return `Find recent, specific things ${d.name}${at(d)} said or did: interviews, talks, posts, ` +
+    "announcements, launches or projects. Rank the newest first; exclude job postings and profile pages; pull what they said or did and when.";
 }
 
 export function knowNameObjective(name: string, org: string): string {

@@ -50,10 +50,13 @@ Return JSON:
 }]}
 
 - "linked": the page states a direct relationship between this person and
-  ${f.name}: hosted, interviewed, co-authored, ran a campaign together, spoke
-  on the same panel, worked together.
+  ${f.name}: worked together, co-founded, hired or was hired by, client or
+  vendor, invested in, co-authored, hosted or interviewed, spoke at the same
+  event, ran a project or campaign together.
 - "org": the page only shows this person works at ${f.org || "their organisation"} (e.g. a team page).
   ${orgRingRule(f, i.allowOrgRing)}
+- On a case study, client list or partner page, the people named as working with
+  ${f.name} on it count as "linked" (relation worked_with / collaborated).
 - On a podcast, interview or event page, the host, interviewer, co-guests and co-panelists
   of ${f.name} count as "linked" (relation hosted / guest_of / collaborated).
 - The quote must name the other person, and should be the sentence closest to where
