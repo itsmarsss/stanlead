@@ -63,7 +63,9 @@ const labelAt = (t: gsap.core.Timeline, step: number) => t.labels[`s${step}`] ??
 function go(t: gsap.core.Timeline, step: number, from: number) {
   driving.get(t)?.kill();
   const at = labelAt(t, step);
-  if (reducedMotion()) { t.pause(at); return; }
+  // Jump straight there, with callbacks on: number tickers write their text in onUpdate, and
+  // pause(at) would seek with events suppressed and leave them showing 0.
+  if (reducedMotion()) { t.pause(); t.seek(at, false); return; }
   const span = Math.abs(at - t.time());
   let tw: gsap.core.Tween;
   if (from >= 0 && step < from) {
