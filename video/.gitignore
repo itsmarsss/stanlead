@@ -1,0 +1,6 @@
+out/
+audio/tools/takes/
+audio/auditions/
+capture/node_modules/
+audio/music/*.wav
+footage/*.mp4
