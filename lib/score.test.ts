@@ -212,4 +212,17 @@ describe("same-organisation links (D46)", () => {
     expect(weak[0].linkStrengths[1]).toBe(COMPANY_LINK);                 // never below the company path it replaced
     expect(only([])[0].linkStrengths[1]).toBe(COMPANY_LINK);
   });
+
+  it("a very large org: the target's own post naming B (D42 follow-up 2) beats the 0.12 company path", () => {
+    const people: Record<string, Person> = { a: person("a", "Sam", "", "") };
+    for (let i = 0; i < 13; i++) people[`s${i}`] = person(`s${i}`, `S ${i}`, "Shopify", "PM");
+    people.b = person("b", "Nicolas Grasset", "Shopify", "", "https://www.linkedin.com/posts/paul-nuschke-11a6a34_x");
+    people.d = person("d", "Paul Nuschke", "Shopify", "Senior Product Lead");
+    const knows = { b: know("b", 2) };
+    const own: Edge = { ...labEdge, id: "e_own", from: "d", to: "b", relation: "worked_with", confidence: .8, authorMatch: "byline" };
+    const rated = (edges: Edge[]) => findPaths(buildGraph(people, edges), "a", ["d"], knows).map(p => ratePath(p, { fit: .6, people, knows }))[0];
+    const company = rated([]), direct = rated([own]);
+    expect([company.kind, company.linkStrengths[1], +company.score.toFixed(3)]).toEqual(["company", BIG_ORG_LINK, .072]);
+    expect([direct.kind, direct.linkStrengths[1], +direct.score.toFixed(3)]).toEqual(["direct", .8, .42]);
+  });
 });
