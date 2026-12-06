@@ -12,6 +12,7 @@ import { canonicalUrl } from "./search";
 import { PHASE1, PHASE2 } from "./steps";
 import type { Step, StepCtx } from "./steps/types";
 import type { Profile, RunSnapshot, RunStats, StepId } from "./types";
+import { timeoutSignal, anySignal } from "./http";
 
 // ---- Keys and creation ----
 
@@ -139,7 +140,7 @@ export function endEventFor(h: RunHandle): "research.done" | "run.completed" {
 
 async function runStep(h: RunHandle, step: Step, phaseSignal: AbortSignal) {
   const t0 = Date.now();
-  const signal = AbortSignal.any([phaseSignal, AbortSignal.timeout(step.timeoutMs)]);
+  const signal = anySignal(phaseSignal, timeoutSignal(step.timeoutMs));
   h.emit({ type: "step.started", step: step.id, label: step.label });
   const { ctx, flush } = makeCtx(h, step, signal);
   let partial = false;

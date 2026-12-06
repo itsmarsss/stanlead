@@ -54,6 +54,11 @@ Return JSON:
   on the same panel, worked together.
 - "org": the page only shows this person works at ${f.org || "their organisation"} (e.g. a team page).
   ${orgRingRule(f, i.allowOrgRing)}
+- On a podcast, interview or event page, the host, interviewer, co-guests and co-panelists
+  of ${f.name} count as "linked" (relation hosted / guest_of / collaborated).
+- The quote must name the other person, and should be the sentence closest to where
+  ${f.name} is named (a code check requires both names within a few sentences of it).
+  Never use a sentence that only says "my guest" or "our team" without the name.
 - Full names only. A first name plus a handle is fine for creators.
 - Never infer a relationship from two names appearing on the same page.
 - Return {"people": []} if nothing qualifies.

@@ -46,7 +46,7 @@ describe("llm", () => {
     const h = new RunHandle(emptySnapshot({ name: "T", links: [] }, "goal goal"));
     expect(await llm({ tier: "fast", prompt: "Q?", schema: Schema, tag: "t" }, h)).toEqual({ answer: "yes" });
     expect(calls[0].url).toBe("https://openrouter.ai/api/v1/chat/completions");
-    expect(calls[0].body).toMatchObject({ model: "test/fast", temperature: 0, max_tokens: 1500, response_format: { type: "json_object" } });
+    expect(calls[0].body).toMatchObject({ model: "test/fast", temperature: 0, max_tokens: 1500, response_format: { type: "json_object" }, reasoning: { effort: "low" } });
     expect(calls[0].headers.get("x-title")).toBe("Bridge");
     expect(calls[0].headers.get("http-referer")).toBe("http://localhost:3000");
     expect(JSON.stringify(calls[0].body)).toContain("Return only JSON.");

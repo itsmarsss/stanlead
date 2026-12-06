@@ -3,7 +3,7 @@
 // last resort, clean-up with a focal window, and the cache (failures for 1 hour only).
 import { cacheKey, get, put } from "./cache";
 import { getEnv } from "./env";
-import { anySignal, httpFetch } from "./http";
+import { anySignal, httpFetch, timeoutSignal } from "./http";
 import { pools } from "./limits";
 import type { RunHandle } from "./registry";
 import { canonicalUrl, domainOf, hostMatches, hostOf, isSnippetOnly, toIsoDate } from "./search";
@@ -106,7 +106,7 @@ export function assertFetchable(url: string): void {
 // ---- Direct fetch ----
 
 async function fetchDirect(url: string, signal?: AbortSignal): Promise<Parsed | null> {
-  const sig = anySignal(signal, AbortSignal.timeout(DIRECT_TIMEOUT_MS));
+  const sig = anySignal(signal, timeoutSignal(DIRECT_TIMEOUT_MS));
   let current = url;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     // Redirects are followed by hand so a hop to linkedin.com is dropped, never requested.
@@ -281,7 +281,7 @@ async function fetchJina(url: string, signal?: AbortSignal): Promise<Parsed | nu
   const key = getEnv().JINA_API_KEY;
   const res = await httpFetch(`https://r.jina.ai/${url}`, {
     headers: { Accept: "text/plain", ...(key ? { Authorization: `Bearer ${key}` } : {}) },
-    signal: anySignal(signal, AbortSignal.timeout(JINA_TIMEOUT_MS)),
+    signal: anySignal(signal, timeoutSignal(JINA_TIMEOUT_MS)),
   });
   if (!res.ok) { await res.body?.cancel(); return null; }
   return parseJina(await readCapped(res, MAX_BYTES));
