@@ -1,8 +1,9 @@
 // Step 2 target-spec prompt (dev/docs/05-pipeline.md § Step 2), strong model.
 import { z } from "zod";
-import type { Goal } from "../types";
+import type { Goal, Offer } from "../types";
 
-export type SpecInput = { aboutA: string; goal: Goal };
+// offers and audience come from A's Stan Store (D43); without them the prompt is unchanged.
+export type SpecInput = { aboutA: string; goal: Goal; offers?: Offer[]; audience?: string };
 
 export const system = "You plan who someone should contact to reach a goal.";
 
@@ -22,7 +23,7 @@ export type SpecOut = z.infer<typeof schema>;
 export function build(i: SpecInput): string {
   return `About the user: ${i.aboutA || "unknown"}
 Goal: ${i.goal.intent} (domain: ${i.goal.domain || "unknown"}; constraints: ${i.goal.constraints.join("; ") || "none"})
-
+${sells(i)}
 Return JSON:
 {
   "namedTargets": [people the goal names explicitly: {"name","org","why"}],
@@ -50,7 +51,18 @@ Rules:
   chief of staff).
 - Never invent people. Queries must be specific enough to return names.
 - Organisation names are bare names, exactly as the org writes it: no notes,
-  locations or comments in brackets. Leave out an org rather than annotate it.`;
+  locations or comments in brackets. Leave out an org rather than annotate it.${i.offers?.length || i.audience ? SELLS_RULE : ""}`;
 }
+
+function sells(i: SpecInput): string {
+  const offers = (i.offers ?? []).map(o => `${o.title} (${o.kind}${o.price ? `, ${o.price}` : ""})`).join("; ");
+  return `${offers ? `What they sell (their Stan Store): ${offers}\n` : ""}${i.audience ? `Who it is for: ${i.audience}\n` : ""}`;
+}
+
+const SELLS_RULE = `
+- Use what they sell and who it is for to shape the plan: for a brand deal, brands
+  whose customers match that audience and price point; for a podcast, shows whose
+  listeners match; for a collab, creators with the same audience. Add at most one
+  mustHave naming that audience, e.g. "customers include women over 40".`;
 
 export const specPrompt = { build, schema, system };
