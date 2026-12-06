@@ -73,24 +73,31 @@ export function seenRows(targets: Target[], seen: Record<string, Seen[]>, people
   return out;
 }
 
-export type GraphNode = { id: string; dIds: string[] };
+// sure: the targets this person reaches through a verified link (an Edge, or the "linked" ring),
+// drawn solid; the rest of dIds (same company only, the "org" ring or a company path) are dashed.
+export type GraphNode = { id: string; dIds: string[]; sure: string[] };
 export type PathGraph = {
   known: GraphNode[];        // tapped people (not targets), each with the targets they reach
   direct: string[];          // targets you said you know yourself
   reached: string[];         // targets with at least one way in, in target order
 };
 
-// A tapped person reaches a target when they're in its orbit or a verified edge joins them.
-// Paths only go through people you tapped (rule 2), so nothing else is drawn.
+// A tapped person reaches a target when they're in its orbit, a verified edge joins them, or a
+// ranked path goes through them to it (a company path can exist with no orbit entry: seen live,
+// You → Ricky → John Hu ranked first but not drawn). Paths only go through people you tapped
+// (rule 2), so nothing else is drawn.
 export function pathGraph(
   targets: Target[], near: Record<string, Near[]>, edges: Record<string, Edge>, knows: Record<string, Know>,
+  paths: Path[] = [],
 ): PathGraph {
   const order = targets.map(t => t.person.id);
   const targetIds = new Set(order);
-  const known = Object.keys(knows).filter(id => !targetIds.has(id)).map(id => ({
-    id,
-    dIds: order.filter(d => (near[d] ?? []).some(n => n.personId === id) || edgesBetween(edges, id, d).length > 0),
-  }));
+  const viaPath = (id: string, d: string) => paths.some(p => p.kind !== "known" && p.nodes[1] === id && p.nodes.at(-1) === d);
+  const known = Object.keys(knows).filter(id => !targetIds.has(id)).map(id => {
+    const dIds = order.filter(d => (near[d] ?? []).some(n => n.personId === id) || edgesBetween(edges, id, d).length > 0 || viaPath(id, d));
+    const sure = dIds.filter(d => edgesBetween(edges, id, d).length > 0 || (near[d] ?? []).some(n => n.personId === id && n.ring === "linked"));
+    return { id, dIds, sure };
+  });
   const direct = order.filter(d => knows[d]);
   const reached = order.filter(d => direct.includes(d) || known.some(k => k.dIds.includes(d)));
   return { known, direct, reached };

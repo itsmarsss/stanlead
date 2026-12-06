@@ -128,7 +128,7 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <h2 className="run-h2">{s.ranking ? "Ranking your warmest paths…" : "Your paths"}</h2>
               </div>
-              <PathsGraph targets={s.targets} people={s.people} near={s.near} edges={s.edges} knows={s.knows} onPerson={open} />
+              <PathsGraph targets={s.targets} people={s.people} near={s.near} edges={s.edges} knows={s.knows} paths={s.paths} onPerson={open} />
             </section>
             <section aria-label="People around them" className="card flex min-w-0 flex-col gap-4 p-5">
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
