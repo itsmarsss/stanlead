@@ -5,6 +5,13 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 **Template**
 
 ```
+## Sun Dec 6, 4:20 AM — Mars + Claude: judge panel on the Kenny run (school places, card proof, isCreator)
+**Did:** three fixes from the judges' read of run r_dbbaeb5f713f and card zcbf-LQGr0, no live calls. A school now matches any checked place of a target's whose quote names it, through a small alias table (Waterloo, UofT, McGill, UBC, Western; D39 follow-up 2), and step 1 keeps A's school from A's own words as a labelled place. The card's proof on a company path now carries the org evidence ("Nikolai works at Shopify (Paul Neuhart's post)") and A's own Devpost places (BorderHacks 2021 win); it was empty. `isCreator` is code's call: a store or content-platform handle plus audience words (D45 follow-up).
+**Numbers:** on the real card inputs proof goes 0 → 3 items. 1054 tests, eval offline 0 blocking failures.
+**Broke / learned:** Lorinda's "Waterloo" is the Working Centre in Waterloo, a city reference, and the run's orbit model never proposed that sentence as a place, so this run still shares nothing until the orbit prompt proposes it. The 3-targets "reads 10+ pages" test is timing-flaky on main too.
+
+---
+
 ## Sun Dec 6 — Mars + Claude: why a link was thrown out
 **Did:** every rejection now carries `detail`, a plain-English reason from `explainReject` in `lib/verify.ts` (pure, no model calls, at most ~20 words), filled in by `reject()`. Text Bridge results add "I threw out N links I couldn't prove, e.g. {detail}." when there are rejections. HonestyCounter needs one line from Tim: `r.detail ?? REASON[r.reason]`.
 **Numbers:** run r_dbbaeb5f713f's one rejection, re-explained from the cached transcript page: "the page spells the name 'Paul Nuhort', not Neuhart; we don't guess".

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { placeIsTheirs, placeKey, placeOnPage, samePlace, sharedPlaces, specificPlace } from "./places";
+import { placeIsTheirs, placeKey, placeOnPage, samePlace, schoolIn, schoolOf, sharedPlaces, specificPlace } from "./places";
 import type { Place } from "./types";
 
 const ev = (name: string) => ({ name, type: "event" as const });
@@ -98,5 +98,57 @@ describe("places on real page shapes (D39 follow-up)", () => {
     expect(placeOnPage({ name: "Creator Week 2025", type: "event", quote: q }, far)).toBe(-1);
     // The words other than the year must still be in the quote.
     expect(placeOnPage({ name: "VidCon 2025", type: "event", quote: q }, page)).toBe(-1);
+  });
+});
+
+describe("schools named in a quote (D39 follow-up 2: a school never matched an event)", () => {
+  // The real demo run (r_dbbaeb5f713f): Kenny Ro, "Waterloo CS/BBA double degree student", and
+  // Lorinda Chaney's LinkedIn post, read as a search result (title + snippet).
+  const LORINDA = "https://www.linkedin.com/posts/lorindachaney_shopify-coverletters-activity-6476851642661769216-jcld";
+  const POST = "It’s Hack Days @Shopify 🛠We’re working with @WRConnectors and the Working Centre in Waterloo to deliver an interactive workshop on writing powerful cover letters.”";
+  const PAGE = `# ${POST} | Lorinda Chaney · LinkedIn · 2018-12-07T00:00:00+00:00\n\n**Lorinda Chaney**: Product Manager, Talent at Shopify.\n\n---\n\n${POST} #shopify #coverletters`;
+  const QUOTE = "It’s Hack Days @Shopify 🛠We’re working with @WRConnectors and the Working Centre in Waterloo to deliver an interactive workshop on writing powerful cover letters.";
+  const kenny: Place = { name: "Waterloo", type: "school", quote: "Waterloo CS/BBA double degree student", url: "", fromProfile: true };
+  const hackDays: Place = { name: "Hack Days", type: "event", quote: QUOTE, url: LORINDA };
+
+  it("the alias table: other names of the same school match, cities and other schools don't", () => {
+    expect(schoolIn("University of Waterloo CS/BBA")).toEqual({ school: "University of Waterloo", said: "University of Waterloo" });
+    expect(schoolIn("the Working Centre in Waterloo")).toEqual({ school: "University of Waterloo", said: "Waterloo" });
+    expect(schoolOf("UWaterloo")).toBe("University of Waterloo");
+    expect(schoolOf("UofT")).toBe("University of Toronto");
+    expect(schoolOf("U of T")).toBe("University of Toronto");
+    expect(schoolOf("UBC")).toBe("University of British Columbia");
+    expect(schoolOf("McGill")).toBe("McGill University");
+    expect(schoolOf("UWO")).toBe("Western University");
+    expect(schoolIn("our Toronto office")).toBeNull();               // a city alone isn't UofT
+    expect(schoolIn("Western Canada")).toBeNull();
+    expect(schoolIn("Waterlootown")).toBeNull();                     // whole words only
+    const school = (name: string) => ({ name, type: "school" as const });
+    expect(samePlace(school("Waterloo"), school("University of Waterloo"))).toBe(true);
+    expect(samePlace(school("UofT"), school("University of Toronto"))).toBe(true);
+    expect(samePlace(school("Waterloo"), school("University of Toronto"))).toBe(false);
+    expect(samePlace(school("Waterloo"), ev("Waterloo Hackathon"))).toBe(false);   // still never an event by name
+  });
+
+  it("A's school matches a target's checked event whose quote names it: the Lorinda quote", () => {
+    expect(placeOnPage(hackDays, PAGE)).toBeGreaterThanOrEqual(0);
+    const [m] = sharedPlaces([kenny], [hackDays]);
+    expect(m.a).toBe(kenny);
+    expect(m.their).toEqual({ name: "Waterloo", type: "school", quote: QUOTE, url: LORINDA });
+    // Their side passes the same place check again on their page (the eval's checkPlaces).
+    const at = placeOnPage(m.their, PAGE);
+    expect(at).toBeGreaterThanOrEqual(0);
+    expect(placeIsTheirs({ name: "Lorinda Chaney", aliases: [] }, PAGE, at)).toBe(true);
+    expect(samePlace(m.a, m.their)).toBe(true);
+  });
+
+  it("needs a school on A's side and the school in their quote; a public page of A's wins over A's own words", () => {
+    expect(sharedPlaces([{ ...kenny, type: "org" }], [hackDays])).toEqual([]);
+    expect(sharedPlaces([{ ...kenny, name: "McGill" }], [hackDays])).toEqual([]);
+    expect(sharedPlaces([kenny], [{ ...hackDays, quote: "Hack Days at Shopify in Toronto." }])).toEqual([]);
+    const devpost: Place = { name: "University of Waterloo", type: "school", quote: "University of Waterloo CS/BBA", url: "https://devpost.com/kennyxwu" };
+    const pairs = sharedPlaces([kenny, devpost], [hackDays]);
+    expect(pairs).toHaveLength(1);
+    expect(pairs[0].a).toBe(devpost);
   });
 });

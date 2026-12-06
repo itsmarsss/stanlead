@@ -10,7 +10,7 @@ import { GET as cardGET } from "../app/api/cards/[id]/route";
 import { POST as vouchPOST } from "../app/api/cards/[id]/vouch/route";
 import { GET as lookupGET, POST as createPOST } from "../app/api/cards/route";
 import { DEMO_TAPS, GOAL, PROFILE, world } from "../eval/fixtures/research/world";
-import { creatorOf, freezePayload, isCardError, parseRange, rungAfterVouch, tokenOk } from "./cards";
+import { companyProof, creatorOf, freezePayload, isCardError, parseRange, rungAfterVouch, tokenOk } from "./cards";
 import { db, saveSnapshot } from "./db";
 import { resetEnvForTests } from "./env";
 import { loadCard } from "./mock/fixtures";
@@ -19,7 +19,7 @@ import { applyKnow, createRun, phase2, startOrReplay } from "./runner";
 import { PublicCardSchema } from "./schemas";
 import { emptySnapshot } from "./testing/ctx";
 import { fakeNet, resetNet, stubKeys } from "./testing/fakeNet";
-import type { Edge, RunSnapshot } from "./types";
+import type { Edge, Path, RunSnapshot } from "./types";
 
 const BASE = "http://cards.test";
 const params = (id: string) => ({ params: Promise.resolve({ id }) });
@@ -219,6 +219,63 @@ describe("D45: the media kit", () => {
     expect(target.creator).toEqual(creatorOf(snap, snap.paths![0]));
     expect(bridge.creator).toEqual(target.creator);
     expect(target.creator.offers).toHaveLength(3);
+  });
+});
+
+describe("proof on a company path (the real demo card zcbf-LQGr0)", () => {
+  // Inputs from run r_dbbaeb5f713f: Kenny Ro → Nikolai Garnett (tapped) → Lorinda Chaney, both at
+  // Shopify. The card had proof: [] because the path has no edges and nothing was shared.
+  const POST = "https://www.linkedin.com/posts/paul-neuhart-11a6a34_product-careers-internships-and-jobs-activity-7387914975073431552-kFMd";
+  const LORINDA_POST = "https://www.linkedin.com/posts/lorindachaney_shopify-coverletters-activity-6476851642661769216-jcld";
+  const orgEvidence = { url: POST, quote: "Work with Nikolai Garnett on our analytics product and how we enable developers to leverage it for great merchant experiences." };
+  const path: Path = {
+    id: "p_nikolai-garnett_lorinda-chaney", kind: "company", nodes: ["a", "nikolai-garnett", "lorinda-chaney"], edges: [], orgEvidence,
+    fit: 0.75, linkStrengths: [0.7, 0.12], score: 0.09, weakest: { index: 1, label: "Nikolai and Lorinda are both at Shopify, a large organisation" }, flags: [], why: "",
+  };
+  const kenny = (extra: Partial<RunSnapshot> = {}): RunSnapshot => ({
+    ...emptySnapshot({ name: "Kenny Ro", about: "Waterloo CS/BBA double degree student", links: ["https://github.com/itsmarsss"] }, "Get a 20-minute chat with a product manager at Shopify"),
+    people: {
+      a: { id: "a", name: "Kenny Ro", aliases: ["itsmarsss", "Kenny"], handles: ["@itsmarsss"], urls: ["https://github.com/itsmarsss"] },
+      "nikolai-garnett": { id: "nikolai-garnett", name: "Nikolai Garnett", aliases: [], handles: [], urls: [POST], org: "Shopify", orgEvidence },
+      "lorinda-chaney": { id: "lorinda-chaney", name: "Lorinda Chaney", aliases: [], handles: [], urls: ["https://ca.linkedin.com/in/lorindachaney"], headline: "Product Manager, Talent", org: "Shopify" },
+      "paul-neuhart": { id: "paul-neuhart", name: "Paul Neuhart", aliases: [], handles: [], urls: ["https://unofficialshopifypodcast.com/episodes/shopify-flow-pmflpn67"], headline: "Senior Product Lead", org: "Shopify" },
+    },
+    paths: [path],
+    places: {
+      found: {
+        a: [
+          { name: "University of Waterloo", type: "school", quote: "University of Waterloo CS/BBA", url: "https://devpost.com/kennyxwu" },
+          { name: "University of Waterloo", type: "school", quote: "University of Waterloo CS/BBA", url: "https://devpost.com/software/aloso" },
+          { name: "BorderHacks 2021", type: "event", quote: "BorderHacks 2021 Winner Best Unfinished Hack", url: "https://devpost.com/software/aloso" },
+          { name: "Waterloo", type: "school", quote: "Waterloo CS/BBA double degree student", url: "", fromProfile: true },
+        ],
+      },
+      shared: [],
+    },
+    ...extra,
+  });
+
+  it("adds the org evidence that puts B at D's org and A's own checked places, each with its url", () => {
+    expect(creatorOf(kenny(), path).proof).toEqual([
+      { label: "Nikolai works at Shopify (Paul Neuhart's post)", url: POST },
+      { label: "Kenny Ro: University of Waterloo CS/BBA (devpost.com)", url: "https://devpost.com/kennyxwu" },
+      { label: "Kenny Ro: BorderHacks 2021 Winner Best Unfinished Hack (devpost.com)", url: "https://devpost.com/software/aloso" },
+    ]);
+  });
+
+  it("a school shared from A's own words cites the target's checked page; A's own words are never a proof url", () => {
+    const shared = { personId: "lorinda-chaney", place: { name: "Waterloo", type: "school" as const }, aQuote: "Waterloo CS/BBA double degree student", theirQuote: "…the Working Centre in Waterloo…", urls: ["", LORINDA_POST] };
+    const { proof } = creatorOf(kenny({ places: { ...kenny().places!, shared: [shared] } }), path);
+    expect(proof).toContainEqual({ label: "Kenny Ro and Lorinda Chaney: both at Waterloo", url: LORINDA_POST });
+    expect(proof.every(x => /^https:\/\//.test(x.url))).toBe(true);
+  });
+
+  it("no org proof for an import row, an unknown author falls back to the domain", () => {
+    expect(companyProof(kenny(), { ...path, orgEvidence: { ...orgEvidence, url: "", via: "import" } })).toBeUndefined();
+    const s = kenny();
+    delete s.people["paul-neuhart"];
+    expect(companyProof(s, path)).toEqual({ label: "Nikolai works at Shopify (linkedin.com)", url: POST });
+    expect(companyProof(s, { ...path, kind: "direct" })).toBeUndefined();
   });
 });
 
