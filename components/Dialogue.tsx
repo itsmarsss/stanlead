@@ -6,6 +6,7 @@
 // Earlier answers stay as a compact transcript; clicking one jumps back to edit it.
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { gsap, reducedMotion, useGSAP, EASE } from "./motion";
+import { Mark } from "./Brand";
 
 const WORD_STAGGER = 0.03;
 
@@ -21,15 +22,9 @@ function words(text: string) {
 }
 export const plainLine = (text: string) => text.replace(/\*\*/g, "");
 
-// StanLead's open door as the guide's face.
+// StanLead's mark (the flat tile with the open door) as the guide's face.
 export function GuideFace({ size = "md" }: { size?: "sm" | "md" }) {
-  return (
-    <span aria-hidden className={`guide-face ${size === "sm" ? "!h-9 !w-9 !rounded-xl" : ""}`}>
-      <svg viewBox="0 0 128 128" className={size === "sm" ? "h-6 w-6" : "h-9 w-9"}>
-        <path d="M74 100.66A38 38 0 1 0 54 100.66V66a10 10 0 0 1 20 0Z" fill="#fff" />
-      </svg>
-    </span>
-  );
+  return <Mark className={`shrink-0 ${size === "sm" ? "h-9 w-9" : "h-[52px] w-[52px]"}`} />;
 }
 
 // The guide's line for the current step. `stepKey` changes on every step (and on a revisit),
