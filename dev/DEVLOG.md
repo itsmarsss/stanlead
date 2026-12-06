@@ -15,6 +15,11 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: whose store it is, audience fallback, Text Bridge keeps the profile
+**Did:** step 1 checks a Stan Store is A's before using it (`storeOwner`: title name, or the handle in A's about or other links, or spelled from A's name); someone else's store gives nothing, with a `profile:not-own` debug event and a feed line. The profile prompt asks for `audience` as required, and code derives one from the offer titles when it is empty (`audienceSource`). Text Bridge: a goal texted after a result starts the next run on the saved profile ("New goal: … Using your saved profile. Reply 'profile' to change it."), "new" keeps the profile, "profile" changes it; the list says "hosted Oyéta" / "was hosted by Oyéta" from the edge's direction. Doctor warns when `PORT` and a localhost `PUBLIC_BASE_URL` disagree. D44 follow-up.
+**Numbers:** live, `stan.store/erintremont`: as Erin Tremont 3 offers, `@erintremont`, 4 samples, model audience "Founders ready to step into more visibility, voice, and impact."; as Kay Brooks 0 handles, 0 offers, 0 samples, no model call. 1 llm call, 1 page.
+**Broke / learned:** the Path Card's `storeUrl` still comes from `snap.profile.links` (`lib/cards.ts`, not touched here), so a wrong store link the user typed can still be the store button.
+
 ## Sun Dec 6 — Mars + Claude: why lint wired in, booster edges deduped
 **Did:** step 6 now runs `jargonIn` and `whyInverted` on every why; a failing path gets one regeneration naming the problem and the right `says` sentence, else the template, with a `why.lint` debug event. Booster edges (connections import, mutuals screenshot) go through `storeBoostEdge` (id or `edgeKey`, update in place, id kept), so a re-upload can't store a link twice.
 **Numbers:** 786 → 790 tests (2 rank, 2 boosters); offline eval PASS. No live runs.
