@@ -15,6 +15,13 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Tim + Claude: earn-a-link stays on the current org; spike speaks Tavily
+**Did:** the fallback and hooks prompts now get the target's org. Run 6's plan told the user to review a product from Rachel Aaron's previous employer (Bubble) and tag BYOMA; the fallback prompt now keeps every step on the current org, and the hooks prompt names an earlier employer when a hook is from one. `spike/recognition.ts` accepts `SEARCH_PROVIDER=tavily` (raw page text with the result, LinkedIn titles only), so the spike runs on our current key.
+**Numbers (live):** run 7, same goal, 35 s: 3 steps, all about BYOMA; the Bubble launch post appears only as a comment topic. 405 tests; offline eval PASS.
+**Next:** the spike (#2) needs `spike/goals.json` from real teammates and someone to answer "Know them?".
+
+---
+
 ## Sat Dec 5, 11:55 PM — Tim: first live runs, namesakes and data brokers (D30, D31)
 **Did:** wired keys locally (OpenRouter, Tavily as the search provider) and ran the same goal live 6 times ("Get my first paid brand deal with an indie skincare brand", Haiku 5.5 fast, Sonnet 5.5 strong). Fixed what the runs showed: org in every name query, a target's pages must name its org, leads must name the org / a linked person / a verified page, LinkedIn title parsing, no-org unnamed targets, LinkedIn colleague titles into the org ring, people-data brokers blocked, the CLI no longer searches its placeholder name.
 **Numbers (live):** run 1: 64 s, 99k tokens, **$0.036**, 30 searches; 2 targets, 5 people all around one target, 1 "verified" link that was a namesake's, 5 of 6 leads about other people, empty earn-a-link plan. Run 6 (mostly cached): 2 targets (Rachel Aaron @ BYOMA fit 0.95, Kathy Yang @ Cocokind fit 0.65), 7 people (1 + 6), 0 namesake links, 0 broker pages, 3-step earn-a-link plan. Fresh runs cost $0.025–0.036, far under the 280k-token estimate.
