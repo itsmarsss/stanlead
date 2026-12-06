@@ -124,16 +124,29 @@ describe("ResultsScreen", () => {
 });
 
 describe("PathFlow", () => {
-  it("walks an intro in order, one step on screen at a time", async () => {
-    const { PathFlow, flowSteps } = await import("./PathFlow");
-    expect(flowSteps("Ricky", "John").map(st => st.title)).toEqual(["Ask Ricky", "Ricky forwards it", "What John sees"]);
-    expect(flowSteps(undefined, "John").map(st => st.title)).toEqual(["Your opener for John"]);
+  it("shows only your message to B and one Create Lead action", async () => {
+    const { PathFlow } = await import("./PathFlow");
     const html = renderToStaticMarkup(h(PathFlow, { bName: "Jordan", dName: "Maya", style: "mine", ranking: false,
       onRegenerate: () => {}, onEdit: () => {}, onCreateCard: async () => {} }));
     expect(html).toContain("Ask Jordan");
     expect(html).toContain("Create Lead");
-    expect(html).toContain("Next: Jordan forwards");
-    expect(html).not.toContain("What Maya sees</h3>");
+    expect(html).not.toContain("Next:");
     expect(html).not.toContain("Generic");
+    const direct = renderToStaticMarkup(h(PathFlow, { dName: "Maya", style: "mine", ranking: false,
+      onRegenerate: () => {}, onEdit: () => {}, onCreateCard: async () => {} }));
+    expect(direct).toContain("Your opener for Maya");
+  });
+  it("the Lead modal lays out who gets what, then creates the link", async () => {
+    const { LeadModal } = await import("./LeadModal");
+    const base = { dName: "Maya", withD: [], busy: false, error: null, onCreate: async () => {}, onEdit: () => {}, onClose: () => {} };
+    const intro = renderToStaticMarkup(h(LeadModal, { ...base, bName: "Jordan", first: "Jordan" }));
+    expect(intro).toContain("You send Jordan your Lead");
+    expect(intro).toContain("Jordan forwards it to Maya");
+    expect(intro).toContain("Maya opens your card");
+    expect(intro).toContain("Create Lead");
+    const made = renderToStaticMarkup(h(LeadModal, { ...base, bName: "Jordan", first: "Jordan",
+      card: { id: "c1", bridgeUrl: "/c/c1?t=x", targetUrl: "/c/c1" } }));
+    expect(made).toContain("Send to Jordan");
+    expect(made).not.toContain("Create Lead");
   });
 });

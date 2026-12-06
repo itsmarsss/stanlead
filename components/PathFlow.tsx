@@ -1,22 +1,17 @@
 "use client";
-// The opened path, one step at a time (06 § Results): the intro in the order it happens, and
-// only what that step needs on screen. On an intro:
-//   1. Ask {B}: your message to B, what to mention, and the Path Card you attach.
-//   2. {B} forwards: the note B passes on to D, as is or in their own words.
-//   3. What {D} sees: your note on the card, and what to bring up if D books a call.
-// A direct path (you know D) is one step: your opener and what to bring up.
-// The stepper at the top jumps anywhere; Back / Next walk it in order.
-import { useRef, useState } from "react";
+// The opened path (06 § Results): only your part. Your message to the first person, what to
+// mention, and one action, Create Lead. The Lead opens in its own modal (LeadModal), which shows
+// what each person along the way gets: B's link, the note B forwards, and the card D opens.
+// A direct path (you know D) is the same with D as the first person.
+import { useState } from "react";
 import type { CardRef, MessageField } from "@/app/state";
 import type { Messages } from "@/lib/types";
 import { domainOf } from "@/lib/client/labels";
 import { CopyButton, FlaggedTextarea, flagParts, type RegenStatus } from "./MessagePanel";
-import { CardPanel } from "./CardPanel";
-import { FadeIn } from "./ScreenFade";
+import { LeadModal } from "./LeadModal";
 
 type Field = "toB" | "forwardable" | "toD";
-type Point = { text: string; url?: string };
-type Step = { who: string; short: string; title: string; hint: string; field: Field; points?: Point[]; pointsTitle?: string; card?: boolean; preview?: boolean };
+export type Point = { text: string; url?: string };
 
 type Props = {
   messages?: Messages & { flagged?: string[] };
@@ -27,104 +22,77 @@ type Props = {
   card?: CardRef; cardError?: string; onCreateCard(): Promise<void>;
 };
 
-export function flowSteps(bName: string | undefined, dName: string, m?: Messages): Step[] {
-  const withB: Point[] = (m?.talkingPoints.withB ?? []).map(text => ({ text }));
-  const withD: Point[] = (m?.talkingPoints.withD ?? []).map(t => ({ text: t.point, url: t.url ?? undefined }));
-  if (!bName) return [{
-    who: "You", short: `Message ${dName}`, title: `Your opener for ${dName}`, hint: "You know them, so send it yourself.",
-    field: "toD", points: withD, pointsTitle: "Worth bringing up",
-  }];
-  return [
-    { who: "You", short: `Ask ${bName}`, title: `Ask ${bName}`, hint: `Send this to ${bName} with your Lead.`,
-      field: "toB", points: withB, pointsTitle: "Worth mentioning", card: true },
-    { who: bName, short: `Forwards to ${dName}`, title: `${bName} forwards it`, hint: `${bName} can send this to ${dName} as is, or in their own words.`,
-      field: "forwardable" },
-    { who: dName, short: "Opens your card", title: `What ${dName} sees`, hint: `Your note on the card, and what to bring up if ${dName} books a call.`,
-      field: "toD", points: withD, pointsTitle: "If you get the call", preview: true },
-  ];
+export function pointsFor(m?: Messages) {
+  return {
+    withB: (m?.talkingPoints.withB ?? []).map(text => ({ text })) as Point[],
+    withD: (m?.talkingPoints.withD ?? []).map(t => ({ text: t.point, url: t.url ?? undefined })) as Point[],
+  };
 }
 
 export function PathFlow(p: Props) {
-  const steps = flowSteps(p.bName, p.dName, p.messages);
-  const [at, setAt] = useState(0);
-  const top = useRef<HTMLDivElement>(null);
-  // Moving between steps brings the new step's top into view (Next sits at the bottom).
-  const go = (n: number) => {
-    setAt(n);
-    requestAnimationFrame(() => {
-      const el = top.current;
-      if (el && el.getBoundingClientRect().top < 80) el.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const first = p.bName ?? p.dName;
+  const { withB, withD } = pointsFor(p.messages);
+  const points = p.bName ? withB : withD;
+
+  // The modal is where you review each stage, then create the Lead.
+  const create = async () => {
+    setBusy(true); setError(null);
+    try { await p.onCreateCard(); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   };
-  const i = Math.min(at, steps.length - 1);
-  const st = steps[i];
-  const next = steps[i + 1];
 
   return (
-    <div ref={top} className="pf">
-      {steps.length > 1 && (
-        <ol className="pf-steps" aria-label="How the intro happens">
-          {steps.map((x, n) => (
-            <li key={n}>
-              <button type="button" onClick={() => go(n)} aria-current={n === i ? "step" : undefined}
-                className={`pf-step ${n === i ? "on" : n < i ? "done" : ""}`}>
-                <span className="pf-n" aria-hidden>{n < i ? "✓" : n + 1}</span>
-                <span className="min-w-0 text-left">
-                  <span className="pf-who">{x.who}</span>
-                  <span className="pf-short">{x.short}</span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ol>
-      )}
+    <div className="pf">
+      <div className="min-w-0">
+        <h3 className="text-[20px] font-semibold">{p.bName ? `Ask ${p.bName}` : `Your opener for ${p.dName}`}</h3>
+        <p className="mt-0.5 text-[15px] text-muted">
+          {p.bName ? `Send this to ${p.bName} with your Lead.` : "You know them, so send it yourself, with your Lead."}
+        </p>
+      </div>
 
-      <FadeIn key={i} className="pf-body">
+      <MessageBox field={p.bName ? "toB" : "toD"} label={p.bName ? `Your message to ${p.bName}` : `Your opener for ${p.dName}`} {...p} />
+
+      <PointList title={p.bName ? "Worth mentioning" : "Worth bringing up"} points={points} />
+
+      <div className="pf-lead">
         <div className="min-w-0">
-          <h3 className="text-[20px] font-semibold">{st.title}</h3>
-          <p className="mt-0.5 text-[15px] text-muted">{st.hint}</p>
+          <p className="font-semibold">{p.card ? "Your Lead is ready" : "Create your Lead"}</p>
+          <p className="text-[14px] text-muted">
+            {p.bName ? `A link ${p.bName} vouches on, then passes to ${p.dName}.` : `A link ${p.dName} opens to see your note.`}
+          </p>
         </div>
+        <button type="button" onClick={() => setOpen(true)} className="btn btn-primary">{p.card ? "Open Lead" : "Create Lead"}</button>
+      </div>
 
-        <MessageBox field={st.field} label={st.title} {...p} />
-
-        {!!st.points?.length && (
-          <section className="pf-points" aria-label={st.pointsTitle}>
-            <h4>{st.pointsTitle}</h4>
-            <ul>
-              {st.points.map((pt, n) => (
-                <li key={n}>
-                  {pt.text}
-                  {pt.url && (
-                    <a href={pt.url} target="_blank" rel="noopener noreferrer" className="pf-src">
-                      <span aria-hidden>✓</span>{domainOf(pt.url) ?? "source"}
-                    </a>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-
-        {st.card && (
-          <CardPanel card={p.card} sendTo={p.bName ?? p.dName} target={p.bName ? p.dName : undefined}
-            statusError={p.cardError} onCreate={p.onCreateCard} />
-        )}
-        {st.preview && p.card && (
-          <a href={p.card.targetUrl} target="_blank" rel="noopener noreferrer" className="pf-preview">Preview {p.dName}&apos;s card</a>
-        )}
-
-        <div className="pf-nav">
-          {i > 0
-            ? <button type="button" className="btn btn-outline btn-sm" onClick={() => go(i - 1)}>Back</button>
-            : <span />}
-          {next && (
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => go(i + 1)}>
-              Next: {next.short.toLowerCase().startsWith("forwards") ? `${next.who} forwards` : next.title}
-            </button>
-          )}
-        </div>
-      </FadeIn>
+      {open && (
+        <LeadModal bName={p.bName} dName={p.dName} first={first} messages={p.messages} withD={withD}
+          card={p.card} cardError={p.cardError} busy={busy} error={error} onCreate={create}
+          onEdit={p.onEdit} onClose={() => setOpen(false)} />
+      )}
     </div>
+  );
+}
+
+export function PointList({ title, points }: { title: string; points: Point[] }) {
+  if (!points.length) return null;
+  return (
+    <section className="pf-points" aria-label={title}>
+      <h4>{title}</h4>
+      <ul>
+        {points.map((pt, n) => (
+          <li key={n}>
+            {pt.text}
+            {pt.url && (
+              <a href={pt.url} target="_blank" rel="noopener noreferrer" className="pf-src">
+                <span aria-hidden>✓</span>{domainOf(pt.url) ?? "source"}
+              </a>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
