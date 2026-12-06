@@ -10,9 +10,11 @@ import { domainOf, edgesBetween } from "@/lib/client/labels";
 import type { RunEvent } from "@/lib/events";
 import { RunRequest } from "@/lib/schemas";
 import type { Edge, PublicCard, RunSnapshot } from "@/lib/types";
-import { runBody, summarize, type RunForm } from "./format";
+import { parseLinks, runBody, summarize, type RunForm } from "./format";
+import { People } from "./People";
 
-type Tab = "research" | "paths" | "snapshot" | "doctor";
+type Tab = "research" | "paths" | "snapshot" | "doctor" | "people";
+const TABS: Tab[] = ["research", "paths", "snapshot", "doctor", "people"];
 type CardView = { links: CardLinks; target?: PublicCard; bridge?: PublicCard; error?: string };
 
 const TERMINAL: RunEvent["type"][] = ["research.done", "run.completed"];
@@ -83,7 +85,12 @@ export function Lab() {
     if (q.get("mock") === "1") setMock(true);
     if (q.get("run")) setLoadId(q.get("run")!);
     if (q.get("go") === "1") setGo(q.get("mock") === "1" ? "start" : q.get("run") ? "load" : undefined);
+    // #people (or any tab name) opens that tab.
+    const h = window.location.hash.slice(1) as Tab;
+    if (TABS.includes(h)) setTab(h);
   }, []);
+
+  const pickTab = (t: Tab) => { setTab(t); window.history.replaceState(null, "", `#${t}`); };
 
   const api = (): Api => makeApi({ mock, speed: mock ? 0.2 : undefined });
 
@@ -291,8 +298,8 @@ export function Lab() {
       </section>
 
       <nav className="mb-2 flex gap-1">
-        {(["research", "paths", "snapshot", "doctor"] as Tab[]).map(t => (
-          <button key={t} className={tab === t ? btnOn : btn} onClick={() => setTab(t)}>{t}</button>
+        {TABS.map(t => (
+          <button key={t} className={tab === t ? btnOn : btn} onClick={() => pickTab(t)}>{t}</button>
         ))}
       </nav>
 
@@ -421,6 +428,10 @@ export function Lab() {
             <button className={btn} onClick={() => void navigator.clipboard.writeText(snapshotText)}>Copy</button></div>
           <pre className="max-h-[75vh] overflow-auto bg-gray-100 p-2 text-xs">{snapshotText}</pre>
         </section>
+      )}
+
+      {tab === "people" && (
+        <People defaultOwner={parseLinks(form.links)[0] ?? PROFILES.kenny.links} run={{ knows, people: s.people, targets: s.targets }} />
       )}
 
       {tab === "doctor" && (
