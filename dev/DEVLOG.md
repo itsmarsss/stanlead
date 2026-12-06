@@ -15,6 +15,13 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: security pass before the public demo
+**Did:** SSRF guard on every page read and every redirect hop (scheme, internal names, private / loopback / link-local / metadata addresses, and DNS answers in those ranges). Per-IP token-bucket rate limits on run, paths, taps, messages, know-name, mutuals, cards and the sms sim (`RATE_LIMIT_PER_MIN`, 429 with a clear message), a per-IP cap on open SSE streams, 413 body caps, a team bypass (`RATE_LIMIT_ALLOW_IPS`, `x-bridge-team: TEAM_SECRET`). Pinning a demo label needs the team in production; `/api/demo/:label` no longer returns the run id. Webhook body capped at 256 KB. Security headers in `next.config.ts` (nosniff, frame-ancestors self, no referrer on the card page so `?k=` stays put). Verified: card tokens are 128 bits and constant-time, audio file names come from the card id only, the webhook compares its secret in constant time and dedupes, mock and dev routes 404 without `ALLOW_MOCK`, no keys or `NEXT_PUBLIC_` secrets in the repo, error logs print messages, never keys.
+**Numbers:** 921 → 994 tests (security.test.ts: SSRF ranges, redirects to private hosts, DNS, limiter, stream cap, token compare, webhook cap, pin gate). Offline eval PASS.
+**Broke / learned:** the first IPv4 range check used `<<` and went negative above 127.x, so 169.254 / 172.16 / 192.168 passed; the test table caught it. Left as issues: the run id is the only owner credential and sits in the URL (#118), web memory keys are claims (#119), DNS rebinding and chunked bodies (#120).
+
+---
+
 ## Sun Dec 6 — Mars + Claude: names, not titles (D43 fourth follow-up)
 **Did:** live round 6's people finding. A job title used as a name ("Marketing Manager at Province Apothecary") is never a person: `normName` gives `""` so every step's `hasFullName` drops it, and orbit extraction logs `skip:not-a-name`. Two people on one profile url (`profileKey`, any LinkedIn host) are one when the slug is one of theirs (`sameProfile`), and the better name wins. `splitName` turns "(rudy)" into an alias, drops pronouns and short credentials after a comma ("Chn, Rhnp"), and title-cases lowercase names.
 **Numbers:** replaying `finalPass` over run A's snapshot merges `marketing-manager-at-province-apothecary` into `claire-davidson` (index 26 → 25; `exactCounts.people` stays 8, the title id was never in an orbit). Unit tests with the live strings, `exactCounts.people` asserted (2 → 1 on the merged pair). 921 → 932 tests.

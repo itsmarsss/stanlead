@@ -4,6 +4,7 @@ export const dynamic = "force-dynamic";
 import { z } from "zod";
 import { parseBody } from "@/lib/apiUtil";
 import { getEnv } from "@/lib/env";
+import { guard } from "@/lib/http";
 import { startBridge } from "@/lib/messaging/conversation";
 import { simTransport } from "@/lib/messaging/sim";
 
@@ -14,6 +15,8 @@ const SimInbound = z.object({ from: z.string().trim().min(1).max(64), text: z.st
 export async function POST(req: Request) {
   const env = getEnv();
   if (!env.ALLOW_MOCK || env.MESSAGING !== "sim") return new Response("Not found", { status: 404 });
+  const limited = guard(req, "sms");
+  if (limited) return limited;
   const body = await parseBody(req, SimInbound);
   if ("res" in body) return body.res;
   const sim = simTransport();

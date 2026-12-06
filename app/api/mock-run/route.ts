@@ -12,7 +12,7 @@ export async function GET(req: Request) {
   const phase = q.get("phase") === "2" ? 2 : q.get("phase") === "1" || !q.get("phase") ? 1 : null;
   if (!phase) return Response.json({ error: "phase must be 1 or 2" }, { status: 400 });
   const speed = Number(q.get("speed") ?? "1");
-  if (!Number.isFinite(speed) || speed < 0) return Response.json({ error: "speed must be a number ≥ 0" }, { status: 400 });
+  if (!Number.isFinite(speed) || speed < 0 || speed > 10) return Response.json({ error: "speed must be a number from 0 to 10" }, { status: 400 });
 
   const events = await loadPhase(phase);
   const signal = req.signal;
