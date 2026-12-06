@@ -48,9 +48,9 @@ export function PathCardView({ initial, token }: { initial: PublicCard; token?: 
   return (
     <div className="run min-h-dvh">
     <main className="mx-auto flex min-h-dvh w-full max-w-[520px] flex-col gap-8 px-4 pb-36 pt-4 sm:px-6">
-      <header className="flex h-12 items-center justify-between border-b-[3px] border-ink pb-4 -mx-4 px-4 sm:-mx-6 sm:px-6 box-content">
+      <header className="flex h-12 items-center justify-between border-b border-line pb-4 -mx-4 px-4 sm:-mx-6 sm:px-6 box-content">
         <Logo />
-        <span className="font-display text-[15px] font-extrabold">Path Card</span>
+        <span className="font-display text-[15px] font-extrabold">Lead</span>
       </header>
       <TargetView card={card} onCard={setCard} />
     </main>
@@ -63,7 +63,7 @@ export function PathCardView({ initial, token }: { initial: PublicCard; token?: 
 function Avatar({ person, accent }: { person: Person; accent?: boolean }) {
   const initials = person.name.split(/\s+/).map(w => w[0]).slice(0, 2).join("").toUpperCase();
   return (
-    <span aria-hidden className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[15px] font-semibold ${accent ? "bg-ink text-white" : "bg-soft text-ink"}`}>
+    <span aria-hidden className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[15px] font-semibold ${accent ? "bg-ink text-bg" : "bg-soft text-ink"}`}>
       {initials}
     </span>
   );
@@ -228,7 +228,7 @@ function BridgeView({ card, token, onCard }: { card: PublicCard; token: string; 
   const top = (
     <header className="talk-top">
       <Logo />
-      <span className="rounded-full border-[3px] border-ink bg-cream px-3 py-0.5 font-display text-[15px] font-extrabold">Path Card</span>
+      <span className="rounded-full border-[1.5px] border-line bg-cream px-3 py-0.5 font-display text-[15px] font-extrabold">Lead</span>
     </header>
   );
   const context = (
@@ -391,6 +391,20 @@ function CopyButtonLarge({ text }: { text: string }) {
 
 // ---- Target view ----
 
+// A's goal, said to D. The goal is in A's words for A ("get an introduction to John Hu, the CEO of
+// Stan"), so: none when it names D (meeting D is the goal; the note says the rest), "{A} is hoping
+// to …" when it starts with a verb, and "about …" otherwise ("about skincare brand deals").
+const GOAL_VERB = /^(get|land|find|meet|learn|break|join|start|build|grow|raise|hire|pitch|partner|work|apply|secure|explore|talk|connect|ask|understand|launch|sell|move|switch|become)\b/i;
+export function goalForD(goal: string, aFirst: string, dName: string): { lead: string; goal: string } | null {
+  const g = goal.trim().replace(/[.!?]+$/, "");
+  if (!g) return null;
+  const names = dName.split(/\s+/).filter(t => t.length > 1).map(t => t.toLowerCase());
+  const words = new Set(g.toLowerCase().split(/[^\p{L}']+/u));
+  if (names.some(n => words.has(n)) || /\bintro(duction)?\b/i.test(g)) return null;
+  const low = g.charAt(0).toLowerCase() + g.slice(1);
+  return GOAL_VERB.test(g) ? { lead: `${aFirst} is hoping to `, goal: low } : { lead: "about ", goal: low };
+}
+
 function TargetView({ card, onCard }: { card: PublicCard; onCard: (c: PublicCard) => void }) {
   const { a, b, d } = cast(card);
   const [booked, setBooked] = useState<"done" | "error">();
@@ -426,13 +440,14 @@ function TargetView({ card, onCard }: { card: PublicCard; onCard: (c: PublicCard
   // Accepting records the tap and opens A's page; nothing is booked until D books there.
   const bookLabel = bookingUrl && isStanStore(bookingUrl) ? `Book on ${aFirst}'s Stan page` : `Book a call with ${aFirst}`;
   const vouchLine = card.vouch && b && (card.vouch.level === "intro" || card.vouch.level === "mention");
+  const goalLine = goalForD(card.goal, aFirst, d.name);
   return (
     <>
       <Ladder rung={card.rung} variant="stepper" />
 
       <section className="rise flex flex-col gap-2">
         <h1 className="text-[26px] font-semibold leading-tight">{a.name} would like to talk with you</h1>
-        <p className="text-[17px] leading-snug">about <span className="font-semibold">{card.goal.charAt(0).toLowerCase() + card.goal.slice(1)}</span>.</p>
+        {goalLine && <p className="text-[17px] leading-snug">{goalLine.lead}<span className="font-semibold">{goalLine.goal}</span>.</p>}
         {card.a.about && <p className="text-[15px] text-muted">{card.a.about}</p>}
       </section>
 
@@ -466,7 +481,7 @@ function TargetView({ card, onCard }: { card: PublicCard; onCard: (c: PublicCard
                 {t.point}
                 {t.url && (
                   <a href={t.url} target="_blank" rel="noopener noreferrer"
-                    className="inline-flex min-h-8 items-center gap-1 self-start rounded-full bg-ok-soft px-3 py-0.5 text-[13px] font-medium text-[#14532D] ring-1 ring-ok/15 hover:ring-ok/50">
+                    className="inline-flex min-h-8 items-center gap-1 self-start rounded-full bg-ok-soft px-3 py-0.5 text-[13px] font-medium text-ok ring-1 ring-ok/15 hover:ring-ok/50">
                     <span className="text-ok" aria-hidden>✓</span>{domainOf(t.url) ?? "source"}
                   </a>
                 )}
@@ -482,7 +497,7 @@ function TargetView({ card, onCard }: { card: PublicCard; onCard: (c: PublicCard
         <div className="mx-auto flex max-w-[520px] flex-col gap-2 sm:px-2">
           {booked === "error" && <p role="alert" className="text-center text-[14px] text-warn">Couldn&apos;t record that. Try again.</p>}
           {accepted && !bookingUrl ? (
-            <p className="rounded-ctl bg-ok-soft px-4 py-3 text-center text-[15px] font-medium text-[#14532D]">
+            <p className="rounded-ctl bg-ok-soft px-4 py-3 text-center text-[15px] font-medium text-ok">
               {aFirst} will reach out.{bFirst ? ` Reply to ${bFirst}'s message to say yes.` : ""}
             </p>
           ) : bookingUrl ? (

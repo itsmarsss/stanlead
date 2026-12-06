@@ -1,14 +1,17 @@
 "use client";
-// /people (D57): everything StanLead keeps for her, organised. Goals (every run she started, web or
-// chat), Leads (people she wants to meet or StanLead suggested, with their receipts), Network (her
-// personal CRM: search, filters, inline edits, add someone) and Add from the extension (install
-// steps, or "Save on any profile" with saves appearing live). Same owner as /chat (localStorage),
-// her other links ("Also me") join one network. Reads and writes only the CRM routes; no LLM.
+// /people (D57): everything StanLead keeps for her, organised in sticky tabs. Leads (people she
+// wants to meet or StanLead suggested, with their receipts), Network (her personal CRM: search,
+// filters, inline edits, add someone), Goals (every run she started, web or chat) and Extension
+// (install steps, or "Save on any profile" with saves appearing live). Same owner as /chat
+// (localStorage); her other links ("Also me") join one network, set in the chip by the title.
+// Reads and writes only the CRM routes; no LLM.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Mark, TopBar } from "@/components/Brand";
+import { Avatar } from "@/components/Avatar";
 import { MiniBackdrop } from "@/components/MiniBackdrop";
+import { fetchMe, signOut } from "@/lib/client/auth";
 import { cleanOwner, OWNER_KEY } from "@/lib/client/chat";
 import {
   ago, CLOSENESS_LABEL, extensionState, facets, filterNetwork, groupGoals, isLead, leadGoal, NO_FILTER, ownerLabel, parseTags,
@@ -18,9 +21,12 @@ import {
 import { receiptUrl } from "@/lib/client/receipt";
 import "./people.css";
 
+// Leads first: they are what StanLead made for her and each has a next step (met them, keep,
+// dismiss). Network is the CRM she edits, Goals the history she opens runs from, and the
+// extension tab is setup, so it goes last.
 type Tab = "goals" | "leads" | "network" | "extension";
 const TABS: { id: Tab; label: string }[] = [
-  { id: "goals", label: "Goals" }, { id: "leads", label: "Leads" }, { id: "network", label: "Network" }, { id: "extension", label: "Add from extension" },
+  { id: "leads", label: "Leads" }, { id: "network", label: "Network" }, { id: "goals", label: "Goals" }, { id: "extension", label: "Extension" },
 ];
 type LiStatus = { people: Record<"1" | "2" | "3", number>; links: number; lastSync?: number; jobs: { label: string }[] };
 type Ids = { canonical: string; aliases: string[] };
@@ -45,6 +51,7 @@ async function call<T>(url: string, init?: { method: string; body?: unknown }): 
   return res.json() as Promise<T>;
 }
 
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const isHttp = (u: string) => /^https?:\/\//i.test(u);
 const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } };
 
@@ -52,7 +59,8 @@ export function People() {
   const router = useRouter();
   const [ready, setReady] = useState(false);
   const [owner, setOwner] = useState<string | null>(null);
-  const [tab, setTabState] = useState<Tab>("goals");
+  const [signedIn, setSignedIn] = useState<string | null>(null);
+  const [tab, setTabState] = useState<Tab>("leads");
   const [people, setPeople] = useState<CrmPerson[] | null>(null);
   const [runs, setRuns] = useState<GoalRun[] | null>(null);
   const [ids, setIds] = useState<Ids | null>(null);
@@ -63,12 +71,18 @@ export function People() {
   const [fresh, setFresh] = useState<Set<string>>(new Set());
   const seen = useRef<Set<string> | null>(null);
 
-  // Load: the owner /chat uses, and the tab from the URL.
+  // Load: her session's phone (D65), else the owner /chat uses; and the tab from the URL.
   useEffect(() => {
-    setOwner(store.get(OWNER_KEY));
     const t = new URLSearchParams(window.location.search).get("tab");
     if (TABS.some(x => x.id === t)) setTabState(t as Tab);
-    setReady(true);
+    let live = true;
+    void fetchMe().then(me => {
+      if (!live) return;
+      if (me.signedIn) setSignedIn(me.masked);
+      setOwner(me.signedIn ? me.phone : store.get(OWNER_KEY));
+      setReady(true);
+    });
+    return () => { live = false; };
   }, []);
   const setTab = (t: Tab) => {
     setTabState(t);
@@ -204,11 +218,16 @@ export function People() {
     setOwner(null);
   }
 
+  async function out() {
+    await signOut();
+    setSignedIn(null); setIds(null); setPeople(null); setRuns(null); setLi(null);
+    setOwner(store.get(OWNER_KEY));
+  }
+
   // ---- Screens ----
 
   const bar = (
     <TopBar onHome={() => router.push("/")}>
-      <Link href="/chat" className="btn btn-outline btn-sm">Chat</Link>
     </TopBar>
   );
 
@@ -231,28 +250,47 @@ export function People() {
       {bar}
       <main className="pp-main">
         <header className="pp-head">
-          <h1 className="run-h1">Your people</h1>
-          <p className="pp-sub">Every goal you&rsquo;ve started, the leads StanLead found for them, and everyone you know.</p>
-          <Identity owner={owner} ids={ids} onLink={link} onChange={changeOwner} />
+          <div className="pp-head-text">
+            <h1 className="run-h1">Your people</h1>
+            <p className="pp-sub">The people to meet, everyone you know, and every goal you&rsquo;ve started.</p>
+          </div>
+          <Identity owner={owner} signedIn={signedIn} ids={ids} ext={ext} offer={offer} onLink={link} onChange={signedIn ? () => void out() : changeOwner} onExtension={() => setTab("extension")} />
         </header>
 
-        {offer && <LinkOffer link={offer} onLink={link} />}
         {error && <p className="pp-error" role="alert">{error}</p>}
 
-        <nav className="pp-tabs" role="tablist" aria-label="Sections">
-          {TABS.map(t => (
-            <button key={t.id} type="button" role="tab" id={`pp-tab-${t.id}`} aria-selected={tab === t.id} aria-controls={`pp-panel-${t.id}`}
-              className="pp-tab" onClick={() => setTab(t.id)}>
-              {t.label}{count(t.id) !== undefined && <span className="pp-count">{count(t.id)}</span>}
-            </button>
-          ))}
-        </nav>
+        <div className="pp-tabs-bar">
+          <div className="pp-tabs" role="tablist" aria-label="Sections" onKeyDown={e => {
+            // Arrow keys move between tabs (the ARIA tabs pattern); Home and End jump to the ends.
+            const i = TABS.findIndex(t => t.id === tab);
+            const j = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i - 1 : e.key === "Home" ? 0 : e.key === "End" ? TABS.length - 1 : null;
+            if (j === null) return;
+            e.preventDefault();
+            const next = TABS[(j + TABS.length) % TABS.length]!.id;
+            setTab(next);
+            document.getElementById(`pp-tab-${next}`)?.focus();
+          }}>
+            {TABS.map(t => (
+              <button key={t.id} type="button" role="tab" id={`pp-tab-${t.id}`} aria-selected={tab === t.id} aria-controls={`pp-panel-${t.id}`}
+                tabIndex={tab === t.id ? 0 : -1} className="pp-tab" onClick={() => setTab(t.id)}>
+                {t.label}
+                {count(t.id) !== undefined && <span className="pp-count" aria-label={`, ${count(t.id)}`}>{count(t.id)}</span>}
+                {t.id === "extension" && ext.installed && <span aria-label=", on" className="pp-dot pp-dot-on" />}
+              </button>
+            ))}
+          </div>
+        </div>
 
         <section id={`pp-panel-${tab}`} role="tabpanel" aria-labelledby={`pp-tab-${tab}`} className="pp-panel">
           {tab === "goals" && <Goals runs={runs} />}
           {tab === "leads" && <Leads leads={leads} runs={runs ?? []} fresh={fresh} onPatch={patch} onRemove={remove} />}
-          {tab === "network" && <Network people={people} li={li} fresh={fresh} onPatch={patch} onRemove={remove} onAdd={add} />}
-          {tab === "extension" && <Extension ext={ext} owner={owner} people={people ?? []} fresh={fresh} offer={offer} onLink={link} li={li} />}
+          {tab === "network" && <>
+            {offer && <LinkOffer link={offer} onLink={link} />}
+            <Network people={people} li={li} fresh={fresh} onPatch={patch} onRemove={remove} onAdd={add} />
+          </>}
+          {/* The extension has no session (D65): it keeps a link, which must be linked to her phone. */}
+          {tab === "extension" && <Extension ext={ext} owner={signedIn ? ids?.aliases.find(a => a.startsWith("web:")) ?? "a link to you, then link it here (Link your link too…)" : owner}
+            people={people ?? []} fresh={fresh} offer={offer} onLink={link} li={li} />}
         </section>
       </main>
       {toast && <p className="pp-toast" role="status">{toast}</p>}
@@ -282,11 +320,50 @@ function Setup({ onDone }: { onDone: (owner: string) => void }) {
         <button type="submit" className="btn btn-primary" disabled={!v.trim()}>Open</button>
       </div>
       {err && <p id="pp-owner-err" className="pp-error" role="alert">{err}</p>}
+      <p className="pp-sub">Or <Link className="pp-link" href="/login?next=/people">sign in with your phone</Link>: the number you text StanLead from is the same network.</p>
     </form>
   );
 }
 
-function Identity({ owner, ids, onLink, onChange }: { owner: string; ids: Ids | null; onLink: (alias: string) => Promise<string | null>; onChange: () => void }) {
+// Whose network this is, her other links and the extension's state: setup, so it folds into one
+// chip beside the title instead of sitting above the tabs. A dot on the chip asks for attention
+// when the extension saves under a link that isn't linked yet.
+function Identity({ owner, signedIn, ids, ext, offer, onLink, onChange, onExtension }: {
+  owner: string; signedIn: string | null; ids: Ids | null; ext: ExtensionState; offer?: string;
+  onLink: (alias: string) => Promise<string | null>; onChange: () => void; onExtension: () => void;
+}) {
+  const box = useRef<HTMLDetailsElement>(null);
+  // Close on Escape or a click outside, like a menu.
+  useEffect(() => {
+    const close = (e: Event) => {
+      const d = box.current;
+      if (!d?.open) return;
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !d.contains(e.target as Node)) { d.open = false; if (e instanceof KeyboardEvent) d.querySelector("summary")?.focus(); }
+    };
+    document.addEventListener("keydown", close); document.addEventListener("pointerdown", close);
+    return () => { document.removeEventListener("keydown", close); document.removeEventListener("pointerdown", close); };
+  }, []);
+  return (
+    <details ref={box} className="pp-me">
+      <summary aria-label={`Your setup: ${signedIn ?? ownerLabel(owner)}`}>
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><circle cx="12" cy="8.5" r="3.5" /><path d="M5 20c.8-3.6 3.6-5.6 7-5.6s6.2 2 7 5.6" /></svg>
+        <span className="pp-me-name">{signedIn ?? ownerLabel(owner)}</span>
+        {offer && <span aria-hidden className="pp-dot" />}
+        <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden className="pp-me-caret" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m4 6 4 4 4-4" /></svg>
+      </summary>
+      <div className="card pp-me-pop">
+        <IdentityForm owner={owner} signedIn={signedIn} ids={ids} onLink={onLink} onChange={onChange} />
+        <p className="pp-ident-line">
+          <span>Extension: <b>{ext.installed ? (ext.ownerSet ? "on" : "needs setup") : "not installed"}</b></span>
+          <button type="button" className="pp-link" onClick={() => { if (box.current) box.current.open = false; onExtension(); }}>{ext.installed ? "Open" : "Get it"}</button>
+        </p>
+        {offer && <LinkOffer link={offer} onLink={onLink} />}
+      </div>
+    </details>
+  );
+}
+
+function IdentityForm({ owner, signedIn, ids, onLink, onChange }: { owner: string; signedIn: string | null; ids: Ids | null; onLink: (alias: string) => Promise<string | null>; onChange: () => void }) {
   const [open, setOpen] = useState(false);
   const [v, setV] = useState("");
   const [err, setErr] = useState("");
@@ -300,14 +377,15 @@ function Identity({ owner, ids, onLink, onChange }: { owner: string; ids: Ids | 
     setBusy(false);
     if (r) setErr(r); else { setV(""); setOpen(false); }
   }
-  const others = ids ? [ids.canonical, ...ids.aliases].filter(k => ownerLabel(k) !== ownerLabel(owner)) : [];
+  const others = ids ? [ids.canonical, ...ids.aliases].filter(k => ownerLabel(k) !== ownerLabel(owner) && !(signedIn && k.startsWith("sms:"))) : [];
   return (
     <div className="pp-ident">
       <p className="pp-ident-line">
-        <span>As <b title={owner}>{ownerLabel(owner)}</b></span>
+        {signedIn ? <span>Signed in as <b>{signedIn}</b></span> : <span>Your link: <b title={owner}>{ownerLabel(owner)}</b></span>}
         {others.length > 0 && <span className="pp-muted">Also you: {others.map(ownerLabel).join(", ")}</span>}
-        <button type="button" className="pp-link" onClick={() => setOpen(o => !o)} aria-expanded={open}>Also me…</button>
-        <button type="button" className="pp-link" onClick={onChange}>Change</button>
+        <button type="button" className="pp-link" onClick={() => setOpen(o => !o)} aria-expanded={open}>{signedIn ? "Link your link too…" : "Also me…"}</button>
+        <button type="button" className="pp-link" onClick={onChange}>{signedIn ? "Sign out" : "Change"}</button>
+        {!signedIn && <Link className="pp-link" href="/login?next=/people">Sign in</Link>}
       </p>
       {open && (
         <form className="pp-row pp-also" onSubmit={go}>
@@ -348,12 +426,17 @@ function Goals({ runs }: { runs: GoalRun[] | null }) {
   if (!runs) return <Loading />;
   if (!runs.length) return (
     <Empty title="No goals yet" body="Start one in the chat (“Get me a 20-minute chat with a PM at Shopify”) or on the home page. Every run shows up here.">
-      <Link href="/chat" className="btn btn-primary btn-sm">Open the chat</Link>
+      <Link href="/" className="btn btn-primary btn-sm">Start a goal</Link>
+      <Link href="/chat" className="btn btn-ghost btn-sm">Open the chat</Link>
     </Empty>
   );
   const sections: [keyof typeof g, string][] = [["active", "Running now"], ["done", "Done"], ["failed", "Didn’t finish"]];
   return (
     <div className="pp-stack">
+      <div className="pp-toolbar">
+        <p className="pp-muted">{plural(runs.length, "run")} for {plural(g.active.length + g.done.length + g.failed.length, "goal")}, newest first</p>
+        <Link href="/" className="btn btn-outline btn-sm">New goal</Link>
+      </div>
       {sections.filter(([k]) => g[k].length).map(([k, label]) => (
         <div key={k} className="pp-section">
           <h2 className="pp-h2">{label} <span className="pp-muted">{g[k].length}</span></h2>
@@ -398,7 +481,7 @@ function GoalCard({ g }: { g: GoalGroup }) {
       )}
       <div className="pp-actions">
         <a className="btn btn-outline btn-sm" href={`/?run=${encodeURIComponent(r.runId)}`}>Open run</a>
-        {card && <a className="btn btn-ghost btn-sm" href={card}>Path Card</a>}
+        {card && <a className="btn btn-ghost btn-sm" href={card}>Lead</a>}
       </div>
       {g.earlier.length > 0 && (
         <details className="pp-earlier">
@@ -424,35 +507,45 @@ type Edits = { onPatch: (p: CrmPerson, body: Patch, done: string) => Promise<voi
 function Leads({ leads, runs, fresh, onPatch, onRemove }: { leads: CrmPerson[] | null; runs: GoalRun[]; fresh: Set<string> } & Edits) {
   if (!leads) return <Loading />;
   if (!leads.length) return (
-    <Empty title="No leads yet" body="Ask the chat to find people for a goal (“Find casting producers at MrBeast”), or save someone you want to meet from the extension. They land here with where StanLead found them." />
+    <Empty title="No leads yet" body="Ask the chat to find people for a goal (“Find casting producers at MrBeast”), or save someone you want to meet from the extension. They land here with where StanLead found them.">
+      <Link href="/chat" className="btn btn-primary btn-sm">Find people in the chat</Link>
+      <Link href="/" className="btn btn-ghost btn-sm">Start a goal</Link>
+    </Empty>
   );
   const sorted = [...leads].sort((a, b) => Number(!!b.suggested) - Number(!!a.suggested) || b.lastSeen - a.lastSeen);
+  const suggested = leads.filter(p => p.suggested).length;
   return (
-    <ul className="pp-list">
-      {sorted.map(p => {
-        const from = leadGoal(p, runs);
-        return (
-          <li key={p.personKey}>
-            <article className={`card pp-card${fresh.has(p.personKey) ? " pp-fresh" : ""}`}>
-              <PersonTop p={p} fresh={fresh.has(p.personKey)} tag={p.suggested ? "Suggested" : "Want to meet"} />
-              {from && (
-                <p className="pp-from">For <b>{from.goal}</b>{from.runId && <> · <a href={`/?run=${encodeURIComponent(from.runId)}`}>open the run</a></>}</p>
-              )}
-              <Receipts p={p} />
-              {p.lastContact && <p className="pp-done">Met or contacted {ago(p.lastContact)}</p>}
-              <div className="pp-actions">
-                <button type="button" className="btn btn-outline btn-sm" onClick={() => void onPatch(p, { contacted: true, ...(p.closeness ? {} : { closeness: 1 }) }, `Marked ${p.name} as met`)}>Met them</button>
-                {p.suggested
-                  ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => void onPatch(p, { wantToMeet: true }, `Kept ${p.name}`)}>Keep</button>
-                  : <button type="button" className="btn btn-ghost btn-sm" onClick={() => void onPatch(p, { wantToMeet: false }, `${p.name} moved to your network`)}>Not anymore</button>}
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => void onRemove(p)}>{p.suggested ? "Dismiss" : "Delete"}</button>
-                {p.urls.find(isHttp) && <a className="btn btn-ghost btn-sm" href={p.urls.find(isHttp)} target="_blank" rel="noreferrer">Open source</a>}
-              </div>
-            </article>
-          </li>
-        );
-      })}
-    </ul>
+    <div className="pp-stack pp-stack-tight">
+      <div className="pp-toolbar">
+        <p className="pp-muted">{suggested ? `${suggested} suggested by StanLead, ${leads.length - suggested} you want to meet` : `${leads.length} you want to meet`}</p>
+        <Link href="/chat" className="btn btn-outline btn-sm">Find more</Link>
+      </div>
+      <ul className="pp-list">
+        {sorted.map(p => {
+          const from = leadGoal(p, runs);
+          return (
+            <li key={p.personKey}>
+              <article className={`card pp-card${fresh.has(p.personKey) ? " pp-fresh" : ""}`}>
+                <PersonTop p={p} fresh={fresh.has(p.personKey)} tag={p.suggested ? "Suggested" : "Want to meet"} />
+                {from && (
+                  <p className="pp-from">For <b>{from.goal}</b>{from.runId && <> · <a href={`/?run=${encodeURIComponent(from.runId)}`}>open the run</a></>}</p>
+                )}
+                <Receipts p={p} />
+                {p.lastContact && <p className="pp-done">Met or contacted {ago(p.lastContact)}</p>}
+                <div className="pp-actions">
+                  <button type="button" className="btn btn-outline btn-sm" onClick={() => void onPatch(p, { contacted: true, ...(p.closeness ? {} : { closeness: 1 }) }, `Marked ${p.name} as met`)}>Met them</button>
+                  {p.suggested
+                    ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => void onPatch(p, { wantToMeet: true }, `Kept ${p.name}`)}>Keep</button>
+                    : <button type="button" className="btn btn-ghost btn-sm" onClick={() => void onPatch(p, { wantToMeet: false }, `${p.name} moved to your network`)}>Not anymore</button>}
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => void onRemove(p)}>{p.suggested ? "Dismiss" : "Delete"}</button>
+                  {p.urls.find(isHttp) && <a className="btn btn-ghost btn-sm" href={p.urls.find(isHttp)} target="_blank" rel="noreferrer">Open source</a>}
+                </div>
+              </article>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 
@@ -461,7 +554,7 @@ function PersonTop({ p, fresh, tag }: { p: CrmPerson; fresh?: boolean; tag?: str
   const role = [p.headline, p.org && !p.headline?.includes(p.org) ? p.org : undefined].filter(Boolean).join(" · ");
   return (
     <div className="pp-top">
-      <span className="pp-avatar" aria-hidden>{initials}</span>
+      <Avatar name={p.name} photoUrl={p.photoUrl} className="pp-avatar">{initials}</Avatar>
       <div className="pp-who">
         <h3 className="pp-name">{p.name}</h3>
         {role && <p className="pp-muted pp-role">{role}</p>}
@@ -504,15 +597,17 @@ function Network({ people, li, fresh, onPatch, onRemove, onAdd }: {
   const known = people.filter(p => p.closeness).length;
   return (
     <div className="pp-stack">
-      <div className="pp-stats">
-        <span><b>{people.length}</b> people</span>
-        <span><b>{known}</b> you know</span>
-        <span><b>{people.reduce((n, p) => n + p.nudges.length, 0)}</b> updates</span>
-        {li && (li.people["1"] > 0 || li.people["2"] > 0) && (
-          <span title="From your LinkedIn, read in your own browser by the extension">Your LinkedIn: <b>{li.people["1"]}</b> connections, <b>{li.people["2"]}</b> one step away</span>
-        )}
+      <div className="pp-toolbar">
+        <div className="pp-stats">
+          <span><b>{people.length}</b> people</span>
+          <span><b>{known}</b> you know</span>
+          <span><b>{people.reduce((n, p) => n + p.nudges.length, 0)}</b> updates</span>
+          {li && (li.people["1"] > 0 || li.people["2"] > 0) && (
+            <span title="From your LinkedIn, read in your own browser by the extension">Your LinkedIn: <b>{li.people["1"]}</b> connections, <b>{li.people["2"]}</b> one step away</span>
+          )}
+        </div>
+        <AddPerson onAdd={onAdd} />
       </div>
-      <AddPerson onAdd={onAdd} />
       <div className="pp-filters" role="search">
         <label className="sr-only" htmlFor="pp-q">Search your network</label>
         <input id="pp-q" className="field pp-field" type="search" value={f.q} onChange={set("q")} placeholder="Search names, orgs, notes, tags" />
@@ -575,7 +670,7 @@ function NetworkRow({ p, fresh, onPatch, onRemove }: { p: CrmPerson; fresh: bool
           <label className="label" htmlFor={`n-${p.personKey}`}>Note</label>
           <textarea id={`n-${p.personKey}`} className="field pp-field" rows={2} maxLength={1000} value={note} onChange={e => setNote(e.target.value)} placeholder="How you know them, what you talked about" />
           <label className="label" htmlFor={`t-${p.personKey}`}>Tags</label>
-          <input id={`t-${p.personKey}`} className="field pp-field" value={tags} onChange={e => setTags(e.target.value)} placeholder="waterloo, investor" />
+          <input id={`t-${p.personKey}`} className="field pp-field" value={tags} onChange={e => setTags(e.target.value)} placeholder="alumni, investor" />
           <div className="pp-actions">
             <button type="submit" className="btn btn-primary btn-sm" disabled={saving}>{saving ? "Saving…" : "Save"}</button>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(false)}>Cancel</button>
@@ -604,7 +699,7 @@ function AddPerson({ onAdd }: { onAdd: (f: { name: string; org: string; url: str
   const [closeness, setCloseness] = useState<0 | 1 | 2 | 3>(2);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  if (!open) return <button type="button" className="btn btn-outline btn-sm pp-add-btn" onClick={() => setOpen(true)}>+ Add someone</button>;
+  if (!open) return <button type="button" className="btn btn-primary btn-sm pp-add-btn" onClick={() => setOpen(true)}>+ Add someone</button>;
   async function go(e: React.FormEvent) {
     e.preventDefault();
     const link = /^https?:\/\//i.test(url.trim()) ? url.trim() : `https://${url.trim()}`;

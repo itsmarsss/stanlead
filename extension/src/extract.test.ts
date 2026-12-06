@@ -3,6 +3,9 @@ import { readFileSync } from "node:fs";
 import { JSDOM } from "jsdom";
 import { extractPage, firstSegment, handleFromUrl, isMutualsList, looksLikeName, parseMutuals, readVisible, siteOf, VISIBLE_TEXT_MAX } from "./extract";
 
+/** A constructed LinkedIn photo url, as the fixtures carry (D62). */
+const PHOTO = (who: string) => `https://media.licdn.com/dms/image/v2/C4E03AQ${who}/profile-displayphoto-shrink_100_100/0/1600000000000?e=1767225600&v=beta&t=fixture`;
+
 const fixture = (name: string) => new JSDOM(readFileSync(new URL(`../test/fixtures/${name}`, import.meta.url), "utf8")).window.document;
 
 describe("extractPage on saved fixtures", () => {
@@ -18,6 +21,7 @@ describe("extractPage on saved fixtures", () => {
       handles: ["linkedin.com/in/lorinda-chaney"],
       mutuals: ["Cole Ashworth", "Paul Neuhart"],
       mutualCount: 14,
+      photo: PHOTO("Lorinda"),   // D62: the top card's own photo
     });
   });
 
@@ -89,7 +93,7 @@ describe("LinkedIn's mutual-connections list (D52)", () => {
     const r = extractPage(fixture("linkedin-mutuals.html"), URL_A);
     expect(r).toMatchObject({ site: "linkedin", kind: "mutuals-list", mutualsOf: "Lorinda Chaney", name: "Lorinda Chaney", handles: [] });
     expect(r.mutualCards).toEqual([
-      { name: "Paul Neuhart", headline: "Partnerships at Shopify | Ecommerce automation", location: "Ottawa, Ontario, Canada", url: "https://www.linkedin.com/in/paul-neuhart/" },
+      { name: "Paul Neuhart", headline: "Partnerships at Shopify | Ecommerce automation", location: "Ottawa, Ontario, Canada", url: "https://www.linkedin.com/in/paul-neuhart/", photo: PHOTO("Paul") },
       { name: "Cole Ashworth", headline: "Product Manager III at Lightspeed Commerce", location: "Toronto, Ontario, Canada", url: "https://www.linkedin.com/in/cole-ashworth-1a2b3c/" },
       { name: "Ana de la Cruz", headline: "Host, Small Rooms Podcast", url: "https://www.linkedin.com/in/ana-de-la-cruz-77/" },
     ]);   // the hidden "LinkedIn Member" card is skipped; the photo link doesn't double a card

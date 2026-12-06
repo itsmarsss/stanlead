@@ -2,10 +2,11 @@
 // The web chat's rows (D55 in the web app): what each conversation item looks like. Server text is
 // rendered as text nodes, <strong> and checked <a> only (lib/client/chat.ts formatText), never HTML.
 import Link from "next/link";
+import { Avatar } from "@/components/Avatar";
 import { Mark as BrandMark } from "@/components/Brand";
 import { Fragment } from "react";
 import {
-  ACTION_LABEL, formatText, hostOf, initials, runHref, safeHref, STATUS_LABEL, workLabel,
+  ACTION_LABEL, formatText, hostOf, runHref, safeHref, STATUS_LABEL, workLabel,
   type CardItem, type Item, type MessagesCard, type NudgeCard, type PathCard, type PersonAction, type PersonCard, type WorkItem,
 } from "@/lib/client/chat";
 
@@ -60,7 +61,7 @@ function Person({ item, c, h }: { item: CardItem; c: PersonCard; h: Handlers }) 
   return (
     <article className="card sc-card" aria-label={c.name}>
       <div className="sc-top">
-        <span className="sc-avatar" aria-hidden>{initials(c.name)}</span>
+        <Avatar name={c.name} photoUrl={c.photoUrl} className="sc-avatar" />
         <div className="sc-who">
           <h3 className="sc-name">{c.name}</h3>
           {role && <p className="sc-role">{role}</p>}
@@ -127,8 +128,8 @@ function Messages({ item, c, h }: { item: CardItem; c: MessagesCard; h: Handlers
       ))}
       <div className="sc-actions">
         {item.cardUrl
-          ? <a href={item.cardUrl} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-sm">Open the Path Card</a>
-          : <button type="button" className="btn btn-outline btn-sm" disabled={h.pending.has(item.id)} onClick={() => h.onPathCard(item, c)}>Make the Path Card</button>}
+          ? <a href={item.cardUrl} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-sm">Open the Lead</a>
+          : <button type="button" className="btn btn-outline btn-sm" disabled={h.pending.has(item.id)} onClick={() => h.onPathCard(item, c)}>Create Lead</button>}
         <Link href={runHref(c.runId)} className="btn btn-ghost btn-sm">Open the run</Link>
       </div>
       {item.error && <p className="sc-error" role="alert">{item.error}</p>}

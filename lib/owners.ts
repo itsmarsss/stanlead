@@ -28,6 +28,8 @@ export function mergeRows(keep: CrmRow, other: CrmRow): CrmRow {
   const org = keep.org ?? other.org, headline = keep.headline ?? other.headline, note = keep.note ?? other.note;
   const lastContact = Math.max(keep.lastContact ?? 0, other.lastContact ?? 0);
   const suggested = !!keep.suggested && !!other.suggested;
+  // D62: the newer row's photo when it has one, else whichever there is.
+  const photoUrl = other.lastSeen > keep.lastSeen ? other.photoUrl ?? keep.photoUrl : keep.photoUrl ?? other.photoUrl;
   return {
     ownerKey: keep.ownerKey, personKey: keep.personKey, name: keep.name,
     source: keep.suggested && !other.suggested ? other.source : keep.source,
@@ -35,7 +37,7 @@ export function mergeRows(keep: CrmRow, other: CrmRow): CrmRow {
     ...(closeness ? { closeness: closeness as 1 | 2 | 3 } : {}), ...(org ? { org } : {}), ...(headline ? { headline } : {}), ...(note ? { note } : {}),
     ...(urls.length ? { urls } : {}), ...(handles.length ? { handles } : {}), ...(tags.length ? { tags } : {}),
     ...(keep.wantToMeet || other.wantToMeet ? { wantToMeet: true } : {}), ...(lastContact ? { lastContact } : {}),
-    ...(suggested ? { suggested: true } : {}),
+    ...(suggested ? { suggested: true } : {}), ...(photoUrl ? { photoUrl } : {}),
   };
 }
 
@@ -110,4 +112,16 @@ export function linkOwner(ownerClaim: string, aliasClaim: string, now = Date.now
 export function identities(ownerKey: string): { canonical: string; aliases: string[] } {
   const canonical = canonicalOwner(ownerKey);
   return { canonical, aliases: listAliases(canonical).map(a => a.alias) };
+}
+
+/**
+ * Makes `key` the canonical key of its network (D65: a phone that just signed in). When a claim
+ * had made it an alias of another key, that key and all its aliases become aliases of `key` and
+ * the network's data moves to it. A no-op when it already is canonical.
+ */
+export function makeCanonical(key: string, now = Date.now()): { merged: number } {
+  const was = canonicalOwner(key);
+  if (was === key) return { merged: 0 };
+  putAlias(was, key, now);
+  return { merged: mergeOwnerData(was, key).people };
 }

@@ -11,6 +11,7 @@ import type { DistributiveOmit, RunEvent } from "./events";
 import { linkedInEvidenceText, parseLinkedInTitle, snippetHeadline } from "./linkedin";
 import { edgeKey, exactCounts } from "./graph";
 import { isFatal, llm } from "./llm";
+import { adoptPhoto } from "./li-photo";
 import { noteHash } from "./notes";
 import { applyMerge, indexFor, normHandle, normName, normOrg, profileKey } from "./people";
 import { mutualsPrompt, type MutualsOut } from "./prompts/mutuals";
@@ -572,6 +573,7 @@ export function applyLinkedInMutuals(h: RunHandle, dId: string, mutuals: LinkedI
     accepted.push(m);
     if (r.isNew) added++; else matched++;
     const p = h.snap.people[pid];
+    adoptPhoto(h.snap, pid, m.photo);   // D62: her LinkedIn's photo of them, on the person.near below
     const bd = linkedInEdge(h, dId, pid, dUrl || m.url, label.bd(p.name, d.name));
     const list = (h.snap.near[dId] ??= []);
     const near = list.find(n => n.personId === pid);

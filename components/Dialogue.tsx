@@ -6,6 +6,7 @@
 // Earlier answers stay as a compact transcript; clicking one jumps back to edit it.
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { gsap, reducedMotion, useGSAP, EASE } from "./motion";
+import { Mark } from "./Brand";
 
 const WORD_STAGGER = 0.03;
 
@@ -21,16 +22,9 @@ function words(text: string) {
 }
 export const plainLine = (text: string) => text.replace(/\*\*/g, "");
 
-// Bridge's mark as the guide's face.
+// StanLead's mark (the flat tile with the open door) as the guide's face.
 export function GuideFace({ size = "md" }: { size?: "sm" | "md" }) {
-  return (
-    <span aria-hidden className={`guide-face ${size === "sm" ? "!h-9 !w-9 !rounded-xl" : ""}`}>
-      <svg viewBox="0 0 64 64" className={size === "sm" ? "h-6 w-6" : "h-9 w-9"}>
-        <path d="M14 42c4-13 10-19 18-19s14 6 18 19" fill="none" stroke="#fff" strokeWidth="6" strokeLinecap="round" />
-        <circle cx="14" cy="44" r="5.5" fill="#fff" /><circle cx="50" cy="44" r="5.5" fill="#fff" />
-      </svg>
-    </span>
-  );
+  return <Mark className={`shrink-0 ${size === "sm" ? "h-9 w-9" : "h-[52px] w-[52px]"}`} />;
 }
 
 // The guide's line for the current step. `stepKey` changes on every step (and on a revisit),
@@ -137,7 +131,7 @@ export function QuickReplies({ options, stepKey, label, role = "group", numbered
           {numbered && <span className="k" aria-hidden>{i + 1}</span>}
           <span className="flex flex-col">
             <span>{o.label}</span>
-            {o.sub && <span className={`font-sans text-[12px] font-bold ${o.pressed ? "text-paper" : "text-muted"}`}>{o.sub}</span>}
+            {o.sub && <span className={`font-sans text-[12px] font-bold ${o.pressed ? "text-on-accent" : "text-muted"}`}>{o.sub}</span>}
           </span>
         </button>
       ))}

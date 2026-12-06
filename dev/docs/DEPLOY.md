@@ -43,10 +43,14 @@ Set them in the service's **Variables**. `lib/env.ts` validates lazily: the app 
 | `DATA_DIR` | set by the image | `/data` (the volume) | Image default is right; a wrong value loses vouch audio on every redeploy |
 | `CACHE_PATH` | set by the image | `/data/bridge.db` | Image default is right; a wrong value loses the database on every redeploy |
 | `ALLOW_MOCK` | demo: **1** | `1` today | `0` (the default) turns off `/api/mock-run`, `/?mock=1`, the `demo` card, `/dev/phone`, `/api/sms/sim`, and `pnpm smoke`'s stream check fails. See the trade-off below |
-| `MESSAGING` | optional | `sim` (default) or `bluebubbles` | `sim`: Text StanLead is the `/dev/phone` fake phone (needs `ALLOW_MOCK=1`), `/api/sms/inbound` is 404 |
+| `MESSAGING` | optional | `sim` (default), `bluebubbles` or `pingram` | `sim`: Text StanLead is the `/dev/phone` fake phone (needs `ALLOW_MOCK=1`), `/api/sms/inbound` is 404 |
 | `BLUEBUBBLES_URL` | with `bluebubbles` | the BlueBubbles Cloudflare/ngrok URL | Sends throw "BLUEBUBBLES_URL is not set": no replies. Changes when BlueBubbles restarts |
 | `BLUEBUBBLES_PASSWORD` | with `bluebubbles` | the BlueBubbles server password | Sends fail: no replies |
 | `SMS_WEBHOOK_SECRET` | with `bluebubbles` | long random string; webhook is `/api/sms/inbound?secret=<it>` | Every inbound webhook is 403: texts to StanLead are never answered |
+| `PINGRAM_API_KEY` | with `pingram` | `pingram_sk_…` from app.pingram.io → Environments | Sends throw "PINGRAM_API_KEY is not set": no replies |
+| `PINGRAM_BASE_URL` | with `pingram` outside the US | `https://api.ca.pingram.io` (Canada) | Sends go to the US region and fail for a Canada account |
+| `PINGRAM_WEBHOOK_SECRET` | with `pingram` | the webhook endpoint's signing secret (`pingram_whsecret_…`); webhook is `/api/sms/pingram` | Every inbound webhook is 403: texts to StanLead are never answered |
+| `PINGRAM_SMS_TYPE` | optional | Pingram notification type; default `stanlead_reply` | — |
 | `MEMORY` | optional | `1` (default) | `0` turns off "StanLead remembers" (D40), reads and writes |
 | `REPLAY_SPEED` | optional | `0.35` | Default is the tuned value |
 | `TARGETS`, `MAX_PAGES_PER_TARGET`, `MAX_PAGES_ASIDE` | optional | `3`, `10`, `8` | Defaults are the tuned values |

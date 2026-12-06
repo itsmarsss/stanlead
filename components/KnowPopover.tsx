@@ -132,7 +132,7 @@ export function KnowPopover(p: KnowPopoverProps) {
           {chosen !== 0 && <>
           <label htmlFor="voice-note" className="mt-1 flex items-center justify-between text-[14px] text-muted">
             <span>How you know {first} <span className="opacity-60">Optional</span></span>
-            {listening && <span className="shimmer text-[13px] text-accent-strong">Listening…</span>}
+            {listening && <span className="shimmer text-[13px] text-accent-text">Listening…</span>}
           </label>
           <div className="modal-field">
             <VoiceButton size="sm" label="Hold to record a voice note" onAvailable={setVoice}

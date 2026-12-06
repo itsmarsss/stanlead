@@ -97,7 +97,7 @@ export function makeApi(opts: ApiOptions) {
       return json(await fetch(run(runId)));
     },
 
-    async demo(label: string): Promise<{ profile: Profile; goal: string; runId: string }> {
+    async demo(label: string): Promise<{ profile: Profile; goal: string; knows?: string[] }> {
       return json(await fetch(`${b}/api/demo/${encodeURIComponent(label)}`));
     },
 
@@ -106,9 +106,9 @@ export function makeApi(opts: ApiOptions) {
       return json(await post(`${b}/api/messages`, { runId, pathId, ...o }));
     },
 
-    async createCard(runId: string, pathId: string): Promise<CardLinks> {
+    async createCard(runId: string, pathId: string, edits?: { toB?: string; forwardable?: string; toD?: string }): Promise<CardLinks> {
       if (opts.mock) return MOCK_CARD;
-      return json(await post(`${b}/api/cards`, { runId, pathId }));
+      return json(await post(`${b}/api/cards`, { runId, pathId, ...(edits ? { edits } : {}) }));
     },
 
     // The owner's links for this path's existing card (after a reload), or null when there's none.

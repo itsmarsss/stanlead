@@ -5,6 +5,12 @@ import { useEffect, useState } from "react";
 import { GrainGradient } from "@paper-design/shaders-react";
 import { currentTheme, watchTheme } from "@/lib/client/theme";
 
+// The shader takes colour strings, so it reads the palette's tokens off <html> (dev/brand/palette.md).
+function tokens() {
+  const css = getComputedStyle(document.documentElement);
+  const v = (n: string) => css.getPropertyValue(n).trim();
+  return { back: v("--bg"), colors: [v("--surface"), v("--accent-strong"), v("--soft"), v("--line")] };
+}
 
 export function MiniBackdrop() {
   const [still, setStill] = useState(false);
@@ -14,16 +20,23 @@ export function MiniBackdrop() {
   useEffect(() => { setDark(currentTheme() === "dark"); return watchTheme(t => setDark(t === "dark")); }, []);
   return (
     <div aria-hidden className="mini-bg">
-      {/* One steady turn: the gradient and its light rotate together, a full circle a minute. */}
-      {dark && <div className="mini-spin">
-        <GrainGradient style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }} colorBack="#101118"
-          colors={["#161B45", "#3B32A8", "#1F2238", "#4C58B0"]}
-          shape="corners" softness={1} intensity={0.35} noise={0.5} speed={still ? 0 : 0.25} scale={1.1}
-          // The square is 150vmax a side: cap the pixels so phones (DPR 3) don't render ~13 MP a frame.
-          maxPixelCount={1600 * 1600} />
-        <div className="mini-light" />
-      </div>}
+      {dark && <Spin still={still} />}
       <div className="mini-veil" />
+    </div>
+  );
+}
+
+// One steady turn: the gradient and its light rotate together, a full circle a minute.
+function Spin({ still }: { still: boolean }) {
+  const [t] = useState(tokens);
+  return (
+    <div className="mini-spin">
+      <GrainGradient style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }} colorBack={t.back}
+        colors={t.colors}
+        shape="corners" softness={1} intensity={0.35} noise={0.5} speed={still ? 0 : 0.25} scale={1.1}
+        // The square is 150vmax a side: cap the pixels so phones (DPR 3) don't render ~13 MP a frame.
+        maxPixelCount={1600 * 1600} />
+      <div className="mini-light" />
     </div>
   );
 }

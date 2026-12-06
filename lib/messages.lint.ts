@@ -822,10 +822,11 @@ function leadFirst(points: Messages["talkingPoints"]["withD"], i: MessagesInput,
  */
 export function repairMessages(m: Messages, i: MessagesInput, greeting = "Hi"): Messages {
   const today = i.today ?? new Date().toISOString().slice(0, 10);
-  // Round seven: Your voice follows the card. No greeting in A's writing: "Lorinda," (the name, the
-  // courtesy floor); no sign-off: none. Generic keeps "Hi Lorinda," and "Thanks,\nKenny".
+  // Round seven: Your voice follows the card; no sign-off in A's writing: none. Generic keeps
+  // "Hi Lorinda," and "Thanks,\nKenny". Round eight: no greeting in A's writing used to mean the
+  // bare name ("Ricky,"), which read curt; now it's "Hey Ricky," to B and "Hi John," to D.
   const card = i.style === "mine" ? i.styleCard : undefined;
-  const nameOnly = !!card && !card.greeting;
+  const warm = !!card && !card.greeting;
   const noSignOff = !!card && !card.signOff;
   const src = pronounSources(i);
   const people = [i.aName, ...(i.b ? [i.b.name] : []), ...(i.c ? [i.c.name] : []), i.d.name];
@@ -847,11 +848,11 @@ export function repairMessages(m: Messages, i: MessagesInput, greeting = "Hi"): 
     if (f === "forwardable") t = bFirstPerson(t, i);
     if (f !== "forwardable" && f !== "forwardableToD") t = noSignOff ? dropSignOff(t, i.aName) : signOffName(t, i.aName);
     const to = f === "toB" ? i.b?.name : f === "toD" ? i.d.name : undefined;
+    const word = warm && f === "toB" ? "Hey" : greeting;
     if (to && t && !greetsByName(t, to)) {
       const rest = t.replace(/^\s*(hi|hey|hello|dear)\b[ \t]*[,!.]?[ \t]*\n*/i, "");
-      t = `${nameOnly ? "" : `${greeting} `}${firstName(to)},\n\n${rest}`;
-    }
-    if (to && nameOnly) t = t.replace(/^\s*(?:hi|hey|hello|dear)[ \t]+(?=\S)/i, "");
+      t = `${word} ${firstName(to)},\n\n${rest}`;
+    } else if (to && t && !/^\s*(hi|hey|hello|dear)\b/i.test(t)) t = `${word} ${t.trimStart()}`;   // "Ricky," → "Hey Ricky,"
     return t;
   };
   const point = (f: LintField, raw: string): string | null => {

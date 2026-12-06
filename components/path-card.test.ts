@@ -14,7 +14,7 @@ describe("PathCardView", () => {
   it("target view: the ladder, the ask, the chain with receipts, the voice, the opener, talking points and Book a call", async () => {
     const card = { ...(await loadCard()), vouch: { level: "intro" as const, hasAudio: true, at: Date.UTC(2026, 11, 5, 15) } };
     const html = render(card);
-    expect(html).toContain('aria-label="Path Card progress"');
+    expect(html).toContain('aria-label="Lead progress"');
     expect(html).toContain("Kay Brooks would like to talk with you");
     expect(html).toContain("How you&#x27;re connected");
     expect(html).toContain("creatorweek.example · collab");

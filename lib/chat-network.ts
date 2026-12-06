@@ -23,6 +23,7 @@ export function graphCard(p: GraphPerson): PersonCard {
   return {
     kind: "person", id: `li:${p.url}`, name: p.name, ...(p.headline ? { role: p.headline } : {}), ...(p.org ? { org: p.org } : {}),
     why: graphWhy(p), sourceUrl: p.url, sourceLabel: "your LinkedIn", ...(p.degree === 1 ? { status: "known" as const } : p.degree === 2 ? { status: "near" as const } : {}), actions: [],
+    ...(p.photoUrl ? { photoUrl: p.photoUrl } : {}),
   };
 }
 

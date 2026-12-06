@@ -13,3 +13,7 @@ spike/goals.json
 
 # Deck builds
 deck/dist/
+
+# Real demo/test profiles stay local
+scripts/demo.local.env
+dev/lab-profiles.local.json

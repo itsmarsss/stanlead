@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>StanLead Smart Scout</title><link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="styles.css">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>StanLead Smart Scout</title><script src="theme.js"></script><link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="styles.css">
 <style>
   .wrap { max-width: 760px; margin: 0 auto; }
   .missions { display: grid; gap: 8px; }
-  .mission { display: flex; gap: 12px; align-items: flex-start; border: 1px solid var(--line); border-radius: var(--r); padding: 12px; cursor: pointer; background: var(--panel); transition: border-color .15s, background-color .15s; }
+  .mission { display: flex; gap: 12px; align-items: flex-start; border: var(--bw) solid var(--line); border-radius: var(--r); padding: 12px; cursor: pointer; background: var(--panel); transition: border-color .15s, background-color .15s; }
   .mission:hover { border-color: var(--outline-hover-line); }
   .mission:has(input:checked) { border-color: var(--accent); background: var(--panel); box-shadow: 0 0 0 3px var(--accent-soft); }
   .mission input { accent-color: var(--accent); margin-top: 3px; flex: none; }
@@ -12,9 +12,9 @@
   .opts { display: grid; grid-template-columns: 120px 1fr; gap: 12px; align-items: end; }
   .opts .check { display: flex; gap: 8px; align-items: center; font-size: 13px; min-height: 40px; }
   .counter { font-size: 13px; font-weight: 600; color: var(--ink); }
-  .counter b { color: var(--accent); }
+  .counter b { color: var(--accent-text); }
   .results { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-  .result { display: grid; gap: 8px; border: 1px solid var(--line); border-radius: var(--r); padding: 12px; background: var(--panel); }
+  .result { display: grid; gap: 8px; border: var(--bw) solid var(--line); border-radius: var(--r); padding: 12px; background: var(--panel); }
   .result .who { font-weight: 600; color: var(--ink); display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
   .result .who .role { font-weight: 400; color: var(--muted); font-size: 13px; }
   .result blockquote { margin: 0; padding: 0 0 0 10px; border-left: 2px solid var(--line); color: var(--muted); font-size: 12px; }
@@ -28,7 +28,7 @@
 </style></head>
 <body>
 <header class="appbar">
-  <svg class="mark" viewBox="0 0 128 128" aria-hidden="true"><rect width="128" height="128" rx="30"/><path d="M74 100.66A38 38 0 1 0 54 100.66V66a10 10 0 0 1 20 0Z"/></svg>
+  <svg class="mark" viewBox="0 0 128 128" aria-hidden="true"><rect width="128" height="128" rx="28"/><path d="M74 100.66A38 38 0 1 0 54 100.66V66a10 10 0 0 1 20 0Z"/></svg>
   <span class="wordmark">StanLead</span>
   <h1 class="crumb">Smart Scout</h1>
   <div class="actions"><button class="btn btn-ghost" id="open-options" type="button">Options</button></div>

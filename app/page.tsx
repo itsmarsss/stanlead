@@ -1,6 +1,7 @@
 "use client";
 // The app: one page, three screens (input → orbit → results) plus Error, chosen by the reducer
 // in app/state.ts. Every side effect from dev/docs/06-frontend.md § Side effects lives here.
+import { MOCK_INPUTS, type MockInputs } from "@/lib/client/mock-inputs";
 import { ScreenFade } from "@/components/ScreenFade";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { cardToLookUp, initial, msgKey, reducer } from "./state";
@@ -287,7 +288,10 @@ export default function Home() {
   // Path Cards (#21) may not exist on the server yet: a failure is shown in the panel, not thrown.
   const onCreateCard = async (pathId: string) => {
     if (!api || !runId.current) throw new Error("no run yet");
-    const links = await api.createCard(runId.current, pathId);
+    // Your edits go on the card: the text you see is the text B and D get.
+    const m = latest.current.messages[msgKey(pathId, latest.current.style)];
+    const edits = m ? { toB: m.toB || undefined, forwardable: m.forwardable || undefined, toD: m.toD || undefined } : undefined;
+    const links = await api.createCard(runId.current, pathId, edits);
     setCardError(undefined);
     dispatch({ type: "cardCreated", pathId, card: links });
   };
@@ -335,7 +339,20 @@ export default function Home() {
 
   // The question screen's Mock data switch: on puts ?mock=1 in the URL (kept for later runs
   // until switched off), off takes it out, so real searches never run on recorded data by accident.
-  const setMockMode = (on: boolean) => {
+  // Mock data with a pinned demo: the fields fill with that run's inputs (Kenny → Ricky → John)
+  // and submitting replays it (a pinned run wins for its key), so nothing live runs. Without one,
+  // the recorded fixture: ?mock=1 and its own inputs.
+  const [demoFill, setDemoFill] = useState<MockInputs>();
+  const setMockMode = async (on: boolean) => {
+    if (on && !opts?.mock) {
+      try {
+        const d = await makeApi({ mock: false }).demo(DEMO_LABEL);
+        setDemoFill({ profile: d.profile, goal: d.goal, knows: d.knows ?? [] });
+        return;
+      } catch { /* no pinned demo: the fixture below */ }
+    }
+    setDemoFill(undefined);
+    if (!on && !opts?.mock) return;
     const q = new URLSearchParams(window.location.search);
     if (on) q.set("mock", "1"); else q.delete("mock");
     const qs = q.toString();
@@ -348,7 +365,8 @@ export default function Home() {
 
   let screen: React.ReactNode = null;
   if (!opts || loading) screen = <Loading text={loading ? "Opening your run…" : undefined} />;
-  else if (s.screen === "input") screen = <InputScreen onSubmit={submit} initial={prefill} mock={opts.mock} onMock={setMockMode} />;
+  else if (s.screen === "input") screen = <InputScreen onSubmit={submit} initial={prefill} mock={opts.mock || !!demoFill} onMock={on => void setMockMode(on)}
+    fill={demoFill ?? (opts.mock ? MOCK_INPUTS : undefined)} />;
   else if (s.screen === "orbit") screen = (
     <OrbitScreen s={s} h={{ onKnow, onUnknow, onDismiss, onFocus: dId => dispatch({ type: "focusTarget", dId }), onFindPaths: findPaths, onRetry: retry, onLoadRejected: loadRejected, onNewGoal: newGoal, onChangeGoal: changeGoal, onKnowName, onConnections, onMutuals }} />
   );
@@ -363,7 +381,7 @@ export default function Home() {
       <ScreenFade key={!opts || loading ? "loading" : s.screen}>{screen}</ScreenFade>
       <DebugOverlay state={s} />
       {toast && (
-        <div role="status" className="rise fixed inset-x-4 bottom-24 z-50 mx-auto max-w-md rounded-ctl bg-ink px-5 py-3 text-center text-[15px] font-medium text-white shadow-lift lg:bottom-6">
+        <div role="status" className="rise fixed inset-x-4 bottom-24 z-50 mx-auto max-w-md rounded-ctl bg-ink px-5 py-3 text-center text-[15px] font-medium text-bg shadow-lift lg:bottom-6">
           {toast}
         </div>
       )}

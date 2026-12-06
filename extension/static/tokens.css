@@ -1,67 +1,61 @@
-/* StanLead extension tokens: the web app's look, lifted from app/globals.css so the extension and
-   the app read as one product. Same token names and values as the app's run screens
-   ([data-theme="light"] .run for light, .run for dark). The app switches with data-theme; the
-   extension has no toggle, so dark follows the browser (prefers-color-scheme). Import this first
-   on every extension page. The in-page LinkedIn button (src/li-button.ts) lives in a shadow root
-   and repeats these values inline. */
+/* StanLead extension tokens: exactly the palette in dev/brand/palette.md (one source of truth with
+   the web app's app/globals.css; brand colour #594DE5). Change a value there first, then here.
+   data-theme on <html> wins: theme.js sets it from Options' Theme (System / Light / Dark) before
+   first paint; with no data-theme, dark follows the browser (prefers-color-scheme). The dark
+   palette is written twice below (system dark, forced dark): change both. Import this first on
+   every extension page. The in-page LinkedIn button (src/li-button.ts) lives in a shadow root and
+   repeats these values inline. */
 :root {
-  /* App tokens ([data-theme="light"] .run, globals.css). */
-  --bg: #F7F7F9; --surface: #FFFFFF; --ink: #1A1A2E; --muted: #6B6B7E; --line: #E6E6EB;
-  --soft: #F2F3F6; --accent: #7C5CF0; --accent-strong: #6A48E8; --accent-soft: rgb(124 92 240 / .12);
-  --ok: #16A34A; --ok-soft: rgb(52 211 153 / .16); --warn: #B45309; --warn-soft: rgb(245 158 11 / .14); --err: #DC2626;
-  --shadow-lift: 0 16px 40px -12px rgb(16 24 40 / .18);
-  --g-indigo: #7C5CF0; --g-mint: #1A1A2E; --g-dim: rgb(26 26 46 / .56);
+  --accent: #594DE5; --accent-strong: #4638C9; --accent-soft: #EEECFD; --accent-text: #4F43D6; --on-accent: #FFFFFF;
+  --bg: #F6F6FB; --surface: #FFFFFF; --soft: #EFEEF8; --ink: #16142B; --muted: #5D5A73; --line: #E1E0EE;
+  --ok: #13733A; --ok-soft: #E8F5EC; --warn: #A14A07; --warn-soft: #FDF2E2; --err: #D12B1F;
+  --shadow-lift: 0 16px 40px -12px rgb(22 20 43 / .18);
+  --panel-shadow: 0 1px 2px rgb(22 20 43 / .04), 0 12px 28px -20px rgb(22 20 43 / .14);
+  --field-shadow: 0 1px 2px rgb(22 20 43 / .04); --row-shadow: 0 1px 2px rgb(22 20 43 / .04);
+  --topbar-bg: rgb(246 246 251 / .86);
+  --tick-ink: #FFFFFF;                                 /* the check on an --ok fill */
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%235D5A73' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  color-scheme: light;
+  /* Component names the extension CSS uses, all derived from the palette above (no other hues). */
+  --panel: var(--surface); --panel-line: var(--line);
+  --field-bg: var(--surface); --field-line: var(--line); --field-hover: color-mix(in srgb, var(--muted) 45%, var(--line));
+  --field-focus: var(--accent); --field-ring: color-mix(in srgb, var(--accent) 18%, transparent);
+  --placeholder: color-mix(in srgb, var(--muted) 80%, transparent);
+  --primary-bg: var(--accent); --primary-ink: var(--on-accent); --primary-hover: var(--accent-strong);   /* .btn-primary */
+  --outline-bg: var(--surface); --outline-line: var(--line); --outline-hover-line: var(--field-hover); --outline-hover-bg: var(--soft);
+  --hover: var(--soft);
+  --on-ink: var(--surface);                            /* text on an --ink fill */
+  --knob: #FFFFFF; --knob-shadow: 0 1px 2px rgb(22 20 43 / .25);
+  --warn-line: color-mix(in srgb, var(--warn) 30%, transparent);
+  --err-soft: color-mix(in srgb, var(--err) 8%, transparent); --err-line: color-mix(in srgb, var(--err) 30%, transparent);
+  --mark-bg: var(--accent); --mark-fg: var(--on-accent);   /* the mark: a flat accent tile, white door */
   --font: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
-
-  /* The app's component values, named once (globals.css light overrides). */
-  --panel: #FFFFFF;                                   /* cards, folds, modals */
-  --panel-line: #E6E6EB;
-  --panel-shadow: 0 1px 2px rgb(16 24 40 / .04), 0 16px 36px -20px rgb(16 24 40 / .16);
-  --topbar-bg: rgb(247 247 249 / .82);                /* header.sticky */
-  --field-bg: #FFFFFF; --field-line: #E4E4E8; --field-hover: #C9C9D2;
-  --field-focus: rgb(124 92 240 / .6); --field-ring: rgb(124 92 240 / .14);
-  --placeholder: rgb(26 26 46 / .35);
-  --primary-bg: #1A1A2E; --primary-ink: #FFFFFF; --primary-hover: #000000;   /* .btn-primary: ink pill */
-  --outline-bg: #FFFFFF; --outline-line: #E4E4E8; --outline-hover-line: #C9C9D2; --outline-hover-bg: #FAFAFB;
-  --hover: rgb(26 26 46 / .05);                       /* .btn-ghost:hover */
-  --on-ink: #FFFFFF;                                  /* text on an ink fill (.seg button.on, "You") */
-  --on-accent: #FFFFFF;                               /* text on the accent or --err (.pl-badge.known) */
-  --field-shadow: 0 1px 2px rgb(16 24 40 / .04), 0 12px 32px -16px rgb(16 24 40 / .14);   /* .mini-field */
-  --row-shadow: 0 1px 2px rgb(16 24 40 / .04);
-  --knob: #FFFFFF; --knob-shadow: 0 1px 2px rgb(0 0 0 / .25);
-  --tick-ink: #FFFFFF;                                /* the check on an --ok fill */
-  --warn-line: #F5D9A8;                               /* .stale-pill */
-  --err-soft: rgb(220 38 38 / .07); --err-line: rgb(220 38 38 / .28);   /* the app's field error ring, as a fill */
-  --mark-bg: var(--accent); --mark-fg: #FFFFFF;       /* the app's Mark: white on the accent */
+  --bw: 1.5px;                                         /* outlines: 1.5px var(--line), no ink offset shadows */
   --r-lg: 16px; --r: 12px; --r-sm: 8px; --r-field: 14px;
-  color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
-  :root {
-    /* App tokens (.run, globals.css). */
-    --bg: #101118; --surface: rgb(24 25 38 / .78); --ink: #F2F4F8; --muted: #9A9CB0; --line: rgb(242 244 248 / .1);
-    --soft: rgb(242 244 248 / .06); --accent: #6B5CFF; --accent-strong: #8577FF; --accent-soft: rgb(107 92 255 / .18);
-    --ok: #4BE3A4; --ok-soft: rgb(48 255 180 / .1); --warn: #F5B25C; --warn-soft: rgb(245 178 92 / .12); --err: #FF6B6B;
+  :root:not([data-theme="light"]) {
+    --accent: #6C61EE; --accent-strong: #5D51E6; --accent-soft: rgb(89 77 229 / .20); --accent-text: #A59EF8; --on-accent: #FFFFFF;
+    --bg: #0E0D1A; --surface: #17162A; --soft: #1F1D35; --ink: #F2F1FA; --muted: #A6A3BD; --line: #2C2A44;
+    --ok: #4ADE80; --ok-soft: rgb(74 222 128 / .14); --warn: #FBBF24; --warn-soft: rgb(251 191 36 / .14); --err: #F87171;
     --shadow-lift: 0 12px 40px rgb(0 0 0 / .45);
-    --g-indigo: #6B5CFF; --g-mint: #30FFB4; --g-dim: rgb(242 244 248 / .5);
-
-    /* Component values (the "Stan-like" panels and run-screen controls). */
-    --panel: #13162E;
-    --panel-line: rgb(242 244 248 / .08);
-    --panel-shadow: 0 28px 56px -28px rgb(0 0 0 / .7);
-    --topbar-bg: #0C0E1E;
-    --field-bg: rgb(255 255 255 / .04); --field-line: rgb(242 244 248 / .12); --field-hover: rgb(242 244 248 / .22);
-    --field-focus: rgb(107 92 255 / .7); --field-ring: rgb(107 92 255 / .18);
-    --placeholder: rgb(242 244 248 / .35);
-    --primary-bg: #30FFB4; --primary-ink: #0B1033; --primary-hover: #6BFFCB;   /* .run .btn-primary: mint pill */
-    --outline-bg: transparent; --outline-line: rgb(242 244 248 / .18); --outline-hover-line: rgb(242 244 248 / .4); --outline-hover-bg: rgb(242 244 248 / .04);
-    --hover: rgb(242 244 248 / .06);
-    --on-ink: #101118;
-    --field-shadow: 0 0 0 transparent; --row-shadow: none;   /* the dark field has no drop shadow */
-    --tick-ink: #0B1033;
-    --warn-line: rgb(251 191 36 / .3);
-    --err-soft: rgb(255 107 107 / .1); --err-line: rgb(255 107 107 / .3);
+    --panel-shadow: none; --field-shadow: none; --row-shadow: none;
+    --topbar-bg: rgb(14 13 26 / .86);
+    --tick-ink: #0E0D1A;
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%23A6A3BD' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
     color-scheme: dark;
   }
+}
+/* Forced dark (Options → Theme → Dark): the same values as the block above. */
+:root[data-theme="dark"] {
+  --accent: #6C61EE; --accent-strong: #5D51E6; --accent-soft: rgb(89 77 229 / .20); --accent-text: #A59EF8; --on-accent: #FFFFFF;
+  --bg: #0E0D1A; --surface: #17162A; --soft: #1F1D35; --ink: #F2F1FA; --muted: #A6A3BD; --line: #2C2A44;
+  --ok: #4ADE80; --ok-soft: rgb(74 222 128 / .14); --warn: #FBBF24; --warn-soft: rgb(251 191 36 / .14); --err: #F87171;
+  --shadow-lift: 0 12px 40px rgb(0 0 0 / .45);
+  --panel-shadow: none; --field-shadow: none; --row-shadow: none;
+  --topbar-bg: rgb(14 13 26 / .86);
+  --tick-ink: #0E0D1A;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%23A6A3BD' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  color-scheme: dark;
 }
