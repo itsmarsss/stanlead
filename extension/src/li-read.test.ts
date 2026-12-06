@@ -2,7 +2,11 @@
 import { readFileSync } from "node:fs";
 import { JSDOM } from "jsdom";
 import { describe, expect, it, vi } from "vitest";
-import { allowedLinkedInUrl, detectLinkedInWall, findControl, firstDegreeSearchUrl, pageCommand, peopleSearchUrl, profileUrl, readProfile, readResultCards, shownTotal } from "./li-read";
+import { liPhotoUrl } from "./extract";
+import { allowedLinkedInUrl, detectLinkedInWall, findControl, firstDegreeSearchUrl, pageCommand, peopleSearchUrl, profileUrl, readConnectionCards, readProfile, readResultCards, shownTotal } from "./li-read";
+
+/** A constructed LinkedIn photo url, as the fixtures carry (D62). */
+const PHOTO = (who: string) => `https://media.licdn.com/dms/image/v2/C4E03AQ${who}/profile-displayphoto-shrink_100_100/0/1600000000000?e=1767225600&v=beta&t=fixture`;
 
 const fixture = (name: string) => new JSDOM(readFileSync(new URL(`../test/fixtures/${name}`, import.meta.url), "utf8")).window.document;
 const SEARCH = "https://www.linkedin.com/search/results/people/?facetConnectionOf=%5B%22ACoAAB1%22%5D&origin=MEMBER_PROFILE_CANNED_SEARCH";
@@ -50,7 +54,7 @@ describe("allowedLinkedInUrl", () => {
 describe("reading LinkedIn pages (fixtures)", () => {
   it("reads the mutual-connections results, skipping hidden members", () => {
     expect(readResultCards(fixture("linkedin-mutuals.html"), SEARCH)).toEqual([
-      { name: "Paul Neuhart", headline: "Partnerships at Shopify | Ecommerce automation", location: "Ottawa, Ontario, Canada", url: "https://www.linkedin.com/in/paul-neuhart/" },
+      { name: "Paul Neuhart", headline: "Partnerships at Shopify | Ecommerce automation", location: "Ottawa, Ontario, Canada", url: "https://www.linkedin.com/in/paul-neuhart/", photo: PHOTO("Paul") },
       { name: "Cole Ashworth", headline: "Product Manager III at Lightspeed Commerce", location: "Toronto, Ontario, Canada", url: "https://www.linkedin.com/in/cole-ashworth-1a2b3c/" },
       { name: "Ana de la Cruz", headline: "Host, Small Rooms Podcast", url: "https://www.linkedin.com/in/ana-de-la-cruz-77/" },
     ]);
@@ -59,7 +63,7 @@ describe("reading LinkedIn pages (fixtures)", () => {
   // Wolcott & 60 other mutual connections · 15,045 followers" gave three mutuals, and a false path.
   it("takes only each card's own title, never its insight line, follower line or avatars", () => {
     const one = readResultCards(fixture("linkedin-mutuals-insight.html"), SEARCH);
-    expect(one).toEqual([{ name: "Dietrich van Loorn", headline: "CTO at Wealthsimple", location: "Toronto, Ontario, Canada", url: "https://www.linkedin.com/in/dietrichvanloorn/" }]);
+    expect(one).toEqual([{ name: "Dietrich van Loorn", headline: "CTO at Wealthsimple", location: "Toronto, Ontario, Canada", url: "https://www.linkedin.com/in/dietrichvanloorn/", photo: PHOTO("Dietrich") }]);
     const two = readResultCards(fixture("linkedin-mutuals-insight-2.html"), SEARCH);
     expect(two.map(p => p.name)).toEqual(["Dietrich van Loorn", "Priya Raman"]);
     expect(two[1]).toEqual({ name: "Priya Raman", headline: "Engineering Manager at Shopify", location: "Waterloo, Ontario, Canada", url: "https://www.linkedin.com/in/priya-raman-42/" });
@@ -152,5 +156,39 @@ describe("the only things Scout may press", () => {
   it("knows LinkedIn's walls", () => {
     expect(detectLinkedInWall({ url: "https://www.linkedin.com/checkpoint/challenge/", title: "Security Verification | LinkedIn", text: "Let's do a quick security check" })).not.toBeNull();
     expect(detectLinkedInWall({ url: SEARCH, title: "Search | LinkedIn", text: "Paul Neuhart\n".repeat(400) })).toBeNull();
+  });
+});
+
+// D62: each person's own photo, from their own card only; never a neighbour's, an insight avatar or the ghost.
+describe("LinkedIn photos (D62)", () => {
+  const CONNECTIONS = "https://www.linkedin.com/mynetwork/invite-connect/connections/";
+  it("accepts only LinkedIn member photos", () => {
+    expect(liPhotoUrl(PHOTO("Ana"))).toBe(PHOTO("Ana"));
+    for (const u of [
+      "data:image/gif;base64,R0lGODlhAQABAAAAACw=", "https://static.licdn.com/aero-v1/sc/h/9c8pery4andzj6ohjkjp54ma2",
+      "http://media.licdn.com/dms/image/x/y", "https://media.licdn.com/media/x.jpg", "https://evil.com/dms/image/x",
+      "https://media.licdn.com.evil.com/dms/image/x", "https://media.licdn.com/dms/image/ghost-person/x", `https://media.licdn.com/dms/image/${"x".repeat(1_000)}`, "",
+    ]) expect(liPhotoUrl(u), u.slice(0, 60)).toBeUndefined();
+  });
+  it("a profile's top-card photo", () => {
+    expect(readProfile(fixture("linkedin-profile.html"), PROFILE).photo).toBe(PHOTO("Lorinda"));
+  });
+  it("never the insight line's avatars: a card with no photo of its own gets none", () => {
+    const two = readResultCards(fixture("linkedin-mutuals-insight-2.html"), SEARCH);
+    expect(two.map(p => p.photo)).toEqual([undefined, undefined]);
+  });
+  it("never the ghost avatar", () => {
+    const cole = readResultCards(fixture("linkedin-mutuals.html"), SEARCH).find(p => p.name === "Cole Ashworth");
+    expect(cole?.photo).toBeUndefined();
+  });
+  it("her connections list: each card's own photo (alt or own link), never the next card's", () => {
+    const doc = new JSDOM(`<main><ul>
+      <li class="mn-connection-card"><a href="/in/ana-77/"><img alt="" src="${PHOTO("Ana")}"><span class="mn-connection-card__name">Ana de la Cruz</span></a><span class="mn-connection-card__occupation">Host</span></li>
+      <li class="mn-connection-card"><a href="/in/bo-88/"><span class="mn-connection-card__name">Bo Chen</span></a><img alt="Ana de la Cruz" src="${PHOTO("Ana2")}"></li>
+      <li class="mn-connection-card"><a href="/in/cy-99/"><img alt="Cy Park’s profile picture" src="${PHOTO("Cy")}"><span class="mn-connection-card__name">Cy Park</span></a></li>
+    </ul></main>`).window.document;
+    expect(readConnectionCards(doc, CONNECTIONS).map(p => [p.name, p.photo])).toEqual([
+      ["Ana de la Cruz", PHOTO("Ana")], ["Bo Chen", undefined], ["Cy Park", PHOTO("Cy")],
+    ]);
   });
 });

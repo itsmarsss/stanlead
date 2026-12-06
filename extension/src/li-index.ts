@@ -26,7 +26,7 @@ export const SYNC_CAP = 500;
 export const MAX_SEED_JOBS = 4;
 
 export interface IndexJob { id: string; kind: "sync_connections" | "index"; keyword?: string; degree?: Degree; target?: string; maxPages?: number }
-export interface IngestPerson { url: string; name: string; headline?: string; org?: string; location?: string; degree: 1 | 2 | 3 }
+export interface IngestPerson { url: string; name: string; headline?: string; org?: string; location?: string; degree: 1 | 2 | 3; photo?: string }
 export interface IngestLink { a: string; b?: string; bName?: string; via: "shared" }
 export type JobPatch = { state: "pending" | "running" | "done" | "failed"; pages?: number; found?: number; note?: string };
 export interface IndexStatus { state: "idle" | "running" | "held" | "stopped"; label: string; jobId?: string; pages?: number; maxPages?: number; found?: number; queued: number }
@@ -186,7 +186,7 @@ export class LinkedInIndexer {
         await this.deps.ingest({
           jobId: job.id,
           people: fresh.map(c => ({ url: c.url, name: c.name, degree: c.degree ?? d,
-            ...(c.headline ? { headline: c.headline } : {}), ...(c.org ? { org: c.org } : {}), ...(c.location ? { location: c.location } : {}) })),
+            ...(c.headline ? { headline: c.headline } : {}), ...(c.org ? { org: c.org } : {}), ...(c.location ? { location: c.location } : {}), ...(c.photo ? { photo: c.photo } : {}) })),
           // Shared links only from a 2nd-degree card: its insight line names her own connections.
           links: fresh.filter(c => (c.degree ?? d) === 2).flatMap(c => c.mutuals.map(m => ({ a: c.url, ...(m.url ? { b: m.url } : {}), bName: m.name, via: "shared" as const }))),
         });

@@ -140,6 +140,15 @@ export function addNear(s: UIState, e: Extract<RunEvent, { type: "person.near" }
   };
 }
 
+// D62: a suggestion may carry the person again (their LinkedIn photo): merged into people and their target card.
+export function withPerson(s: UIState, p: Person | undefined): UIState {
+  if (!p) return s;
+  return {
+    ...s, people: { ...s.people, [p.id]: { ...s.people[p.id], ...p } },
+    targets: s.targets.some(t => t.person.id === p.id) ? s.targets.map(t => (t.person.id === p.id ? { ...t, person: { ...t.person, ...p } } : t)) : s.targets,
+  };
+}
+
 export function addSuggestion(
   sug: UIState["suggested"], e: Extract<RunEvent, { type: "person.suggested" }>,
 ): UIState["suggested"] {
@@ -242,7 +251,7 @@ export function applyBoost(s: UIState, events: BoostEvent[], know?: Know): UISta
   for (const e of events) {
     const ev = { ...e, seq: s.lastSeq, t: 0 } as RunEvent;
     if (ev.type === "person.near") n = addNear(n, ev);
-    else if (ev.type === "person.suggested") n = { ...n, suggested: addSuggestion(n.suggested, ev), edges: ev.edge ? { ...n.edges, [ev.edge.id]: ev.edge } : n.edges };
+    else if (ev.type === "person.suggested") n = withPerson({ ...n, suggested: addSuggestion(n.suggested, ev), edges: ev.edge ? { ...n.edges, [ev.edge.id]: ev.edge } : n.edges }, ev.person);
     else if (ev.type === "people.merged") n = applyMergeUI(n, ev);
   }
   return know ? { ...n, knows: { ...n.knows, [know.personId]: know } } : n;
@@ -266,8 +275,8 @@ export function reducer(s: UIState, a: Action): UIState {
                                           focusD: n.focusD ?? e.target.person.id };
         case "person.near":      return addNear(n, e);
         case "edge.added":       return { ...n, edges: { ...n.edges, [e.edge.id]: e.edge } };
-        case "person.suggested": return { ...n, suggested: addSuggestion(n.suggested, e),
-                                          edges: e.edge ? { ...n.edges, [e.edge.id]: e.edge } : n.edges };
+        case "person.suggested": return withPerson({ ...n, suggested: addSuggestion(n.suggested, e),
+                                          edges: e.edge ? { ...n.edges, [e.edge.id]: e.edge } : n.edges }, e.person);
         case "person.seen":      return { ...n, seen: { ...n.seen, [e.dId]: [...(n.seen[e.dId] ?? []), e.seen] } };
         case "people.merged":    return applyMergeUI(n, e);
         case "stats":

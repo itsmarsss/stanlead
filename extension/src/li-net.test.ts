@@ -7,6 +7,9 @@ import { describe, expect, it } from "vitest";
 import { allowedLinkedInUrl } from "./li-read";
 import { networkRead, networkSearchUrl, orgOf, parseInsight, readNetworkCards, readOwnTopCard, searchDegree } from "./li-net";
 
+/** A constructed LinkedIn photo url, as the fixtures carry (D62). */
+const PHOTO = (who: string) => `https://media.licdn.com/dms/image/v2/C4E03AQ${who}/profile-displayphoto-shrink_100_100/0/1600000000000?e=1767225600&v=beta&t=fixture`;
+
 const fixture = (name: string) => new JSDOM(readFileSync(new URL(`../test/fixtures/${name}`, import.meta.url), "utf8")).window.document;
 const S2 = networkSearchUrl("Shopify", 2);
 const S3 = networkSearchUrl("Maya Lee Glow Recipe", 3);
@@ -75,7 +78,7 @@ describe("the same one-person-per-card rule as the mutuals reader (its fixtures)
     const u = networkSearchUrl("Wealthsimple", 2);
     expect(readNetworkCards(fixture("linkedin-mutuals-insight.html"), u)).toEqual([{
       name: "Dietrich van Loorn", url: "https://www.linkedin.com/in/dietrichvanloorn/", degree: 1, headline: "CTO at Wealthsimple", location: "Toronto, Ontario, Canada",
-      org: "Wealthsimple", mutualCount: 62,
+      org: "Wealthsimple", mutualCount: 62, photo: PHOTO("Dietrich"),
       mutuals: [{ name: "Oskar Ahn-Clifford", url: "https://www.linkedin.com/in/oskarac/" }, { name: "Byron Wolcott", url: "https://www.linkedin.com/in/byronwolcott/" }],
     }]);
   });
