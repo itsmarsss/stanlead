@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { cleanText, parseHtml } from "./fetchPage";
 import {
-  deriveAudience, isStoreOf, storeOwner,
+  deriveAudience, isPlaceholderName, isStoreOf, looksLikePersonName, nameFromPages, nameFromTitle, storeOwner, verifiedName,
   firstPersonPassages, handleFromUrl, handlesFromUrls, isFirstPerson, isLinkInBio, isStorefront, newsletterIndex, offerKind,
   offersOnPages, parseStorefront, pickBookingUrl, pickStyleSamples, postLinks, productUrlFor, storeSamples, storefrontUrl,
 } from "./handles";
@@ -259,5 +259,62 @@ describe("deriveAudience (live round 4)", () => {
     expect(deriveAudience([{ title: "Free Oily Skin Guide", kind: "freebie" }])).toBe("people who want free resources on oily skin");
     expect(deriveAudience([{ title: "Free Oily Skin Guide", kind: "freebie" }, { title: "Book a Call", kind: "coaching" }])).toBe("people who buy coaching on oily skin");
     expect(deriveAudience([])).toBe("");
+  });
+});
+
+describe("A's name from A's pages (D48)", () => {
+  it("reads the display name from Stan, link-in-bio and platform profile titles", () => {
+    expect(nameFromTitle("Erin Treloar (@erintreloar) | Stan", "https://stan.store/erintreloar")).toBe("Erin Treloar");
+    expect(nameFromTitle("Kay Brooks | Linktree", "https://linktr.ee/kaybeauty")).toBe("Kay Brooks");
+    expect(nameFromTitle("Kay Brooks - Beacons", "https://beacons.ai/kaybeauty")).toBe("Kay Brooks");
+    // Live, Dec 6: Linktree adds the top links' kinds after the name.
+    expect(nameFromTitle("Selena Gomez Songs, Instagram & Twitter Links | Linktree", "https://linktr.ee/selenagomez")).toBe("Selena Gomez");
+    expect(nameFromTitle("Kay Brooks (@kaybeauty) • Instagram photos and videos", "https://www.instagram.com/kaybeauty/")).toBe("Kay Brooks");
+    expect(nameFromTitle("Kay Brooks (@kaybeauty) Official | TikTok", "https://www.tiktok.com/@kaybeauty")).toBe("Kay Brooks");
+    expect(nameFromTitle("Kay Brooks - YouTube", "https://www.youtube.com/@kaybeauty")).toBe("Kay Brooks");
+  });
+
+  it("a personal site counts only when the name is in its host; brands, handles and videos never do", () => {
+    expect(nameFromTitle("Home | Erin Treloar", "https://erintreloar.com/")).toBe("Erin Treloar");
+    expect(nameFromTitle("Jane Doe — Writer", "https://janedoe.net/about")).toBe("Jane Doe");
+    expect(nameFromTitle("Paul Graham Essays", "http://paulgraham.com/")).toBe("Paul Graham");
+    expect(nameFromTitle("Welcome to Kay Brooks", "https://kaybrooks.com/")).toBe("Kay Brooks");
+    expect(nameFromTitle("Morning Light", "https://acme.example/")).toBeUndefined();
+    expect(nameFromTitle("Morning Routine - YouTube", "https://www.youtube.com/watch?v=abc")).toBeUndefined();
+    expect(nameFromTitle("Glow Skin Co | Linktree", "https://linktr.ee/glowskin")).toBeUndefined();
+    expect(nameFromTitle("Kay Beauty | Linktree", "https://linktr.ee/kaybeauty")).toBeUndefined();
+    expect(nameFromTitle("Morning Brew | Linktree", "https://linktr.ee/mbdaily")).toBeUndefined();
+    expect(nameFromTitle("@kaybeauty | Linktree", "https://linktr.ee/kaybeauty")).toBeUndefined();
+    expect(nameFromTitle("", "https://linktr.ee/kaybeauty")).toBeUndefined();
+  });
+
+  it("takes the Stan title first, then link-in-bio, platform profiles and own sites", () => {
+    expect(nameFromPages([
+      { url: "https://janedoe.net/", title: "Jane Doe" },
+      { url: "https://linktr.ee/jd", title: "Jane D Doe | Linktree" },
+      { url: "https://stan.store/jd", title: "Jane Doe Smith (@jd) | Stan" },
+    ])).toBe("Jane Doe Smith");
+    expect(nameFromPages([{ url: "https://janedoe.net/", title: "Jane Doe" }, { url: "https://linktr.ee/jd", title: "@jd | Linktree" }])).toBe("Jane Doe");
+    expect(nameFromPages([])).toBeUndefined();
+  });
+
+  it("the model's name is kept only when it is written on one of A's pages", () => {
+    const pages = [{ title: "Welcome", text: "Hi, I'm Kay  Brooks. I review skincare." }];
+    expect(verifiedName("Kay Brooks", pages)).toBe("Kay Brooks");
+    expect(verifiedName("Kay Brookes", pages)).toBeUndefined();
+    expect(verifiedName("You", pages)).toBeUndefined();
+    expect(verifiedName(null, pages)).toBeUndefined();
+    expect(verifiedName("@kaybeauty", [{ title: "", text: "@kaybeauty" }])).toBeUndefined();
+  });
+
+  it("names and placeholders", () => {
+    expect(isPlaceholderName("You")).toBe(true);
+    expect(isPlaceholderName(" you ")).toBe(true);
+    expect(isPlaceholderName(undefined)).toBe(true);
+    expect(isPlaceholderName("Kay Brooks")).toBe(false);
+    expect(looksLikePersonName("Mary-Kate O'Neil")).toBe(true);
+    expect(looksLikePersonName("ERIN TRELOAR")).toBe(false);
+    expect(looksLikePersonName("The Skincare Podcast")).toBe(false);
+    expect(looksLikePersonName("Erin")).toBe(false);
   });
 });

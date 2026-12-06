@@ -1,4 +1,4 @@
-// Text Bridge (#58): one conversation per sender, new → profile → researching → numbers → done,
+// Text Bridge (#58): one conversation per sender, new → profile → knows → researching → numbers → done,
 // stored in the conversations table. The profile is kept across goals: once Bridge has it, a new
 // goal (texted after a result, or after "new") starts straight away; "profile" changes it. It drives the runner the way scripts/run-cli.ts does
 // (startOrReplay, applyKnow, phase2) and only ever texts the sender back: never B or D.
@@ -9,11 +9,11 @@ import { memoryOn, ownerKeyFor } from "../memory";
 import { getRun, type RunHandle } from "../registry";
 import { applyKnow, phase2, startOrReplay, type KnowResult } from "../runner";
 import type { KnowBody, RunRequest } from "../schemas";
-import type { Profile } from "../types";
+import type { KnownName, Profile } from "../types";
 import { getTransport, type Transport } from "./transport";
 import {
-  ASK_GOAL, ASK_PROFILE, ASK_PROFILE_AGAIN, NEXT_GOAL, isAck, isProfileWord, isReset, listText, newGoalLine, orbitList, parseProfile,
-  parseReply, resolveId, resultTexts, splitText,
+  ASK_GOAL, ASK_KNOWS, ASK_KNOWS_AGAIN, ASK_PROFILE, ASK_PROFILE_AGAIN, NEXT_GOAL, isAck, isProfileWord, isReset, isSkip, listText,
+  newGoalLine, orbitList, parseKnows, parseProfile, parseReply, resolveId, resultTexts, splitText,
 } from "./text";
 
 export type BridgeDeps = {
@@ -28,7 +28,7 @@ export type BridgeDeps = {
   minPeople: number;       // …and found at least this many
 };
 
-export { ASK_GOAL, ASK_PROFILE } from "./text";
+export { ASK_GOAL, ASK_KNOWS, ASK_PROFILE } from "./text";
 export const LOOKING = "Looking for who can say yes…";
 
 // Live watchers per handle (a run's events → texts). In memory: after a restart the next text
@@ -75,7 +75,7 @@ async function step(d: BridgeDeps, from: string, text: string) {
   if (isProfileWord(text)) return onChangeProfile(d, c);
   switch (c.state) {
     case "new": return onGoal(d, c, text);
-    case "profile": return onProfile(d, c, text);
+    case "profile": return askingKnows(c) ? onKnows(d, c, text) : onProfile(d, c, text);
     case "researching": return onWaiting(d, c);
     case "numbers": return onNumbers(d, c, text);
     // After a result, any text that isn't a reset word is the next goal (thanks and okays aside).
@@ -94,8 +94,21 @@ async function onGoal(d: BridgeDeps, c: Conversation, text: string) {
   return startRun(d, { ...freshKeeping(c), goal }, c.profile, newGoalLine(goal));
 }
 
+// The knows question (D49) is stored as state "profile" with the new profile saved: the
+// conversations table's states are fixed in lib/db.ts. A saved profile there means "asked".
+const askingKnows = (c: Conversation) => c.state === "profile" && !!c.profile;
+
+// A new profile, then one optional question: who do you already know in this world?
 async function onProfile(d: BridgeDeps, c: Conversation, text: string) {
-  return startRun(d, c, parseProfile(text), LOOKING);
+  save({ ...c, state: "profile", profile: parseProfile(text) });
+  return say(d, c.handle, ASK_KNOWS);
+}
+
+// Names become the run's knows (searched against each target, tapped when found); "skip" moves on.
+async function onKnows(d: BridgeDeps, c: Conversation, text: string) {
+  const knows = isSkip(text) ? [] : parseKnows(text);
+  if (!knows) return say(d, c.handle, ASK_KNOWS_AGAIN);
+  return startRun(d, c, c.profile!, LOOKING, knows);
 }
 
 // "profile": forget the saved one. While a goal is in progress (the run just started from the
@@ -110,8 +123,8 @@ async function onChangeProfile(d: BridgeDeps, c: Conversation) {
   return say(d, c.handle, ASK_PROFILE_AGAIN);
 }
 
-async function startRun(d: BridgeDeps, c: Conversation, profile: Profile, first: string) {
-  const h = await d.start({ profile, goal: c.goal!, mode: "auto" }, ownerKeyFor({ handle: c.handle }));
+async function startRun(d: BridgeDeps, c: Conversation, profile: Profile, first: string, knows: KnownName[] = []) {
+  const h = await d.start({ profile, goal: c.goal!, mode: "auto", ...(knows.length ? { knows } : {}) }, ownerKeyFor({ handle: c.handle }));
   if (!h) return say(d, c.handle, `I couldn't start that one. Text "new" to try again.`);
   save({ ...c, state: "researching", profile, runId: h.snap.id });
   await say(d, c.handle, first === LOOKING ? LOOKING : `${first}\n${LOOKING}`);

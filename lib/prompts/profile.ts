@@ -7,6 +7,9 @@ export type ProfileInput = {
   pages: { url: string; text: string }[];
   // Set when one of the pages is A's Stan Store (D43): the offers code already read from it.
   store?: { offers: Offer[] };
+  // Set when the user gave no name (D48): the reply may propose one, which code keeps only if
+  // it is written on one of their pages.
+  askName?: boolean;
 };
 
 export const schema = z.object({
@@ -25,20 +28,22 @@ export const schema = z.object({
   // string so an unexpected one can't fail the whole reply; code maps it.
   offers: z.array(z.object({ title: z.string(), kind: z.string().nullish(), price: z.string().nullish() })).nullish(),
   audience: z.string().nullish(),
+  // Only asked when the user gave no name (D48).
+  name: z.string().nullish(),
 });
 
 export type ProfileOut = z.infer<typeof schema>;
 
 export function build(i: ProfileInput): string {
   return `You summarise who the user is and what they want, from their own words and pages.
-USER: ${i.name}
+USER: ${i.askName ? "(no name given)" : i.name}
 ABOUT (their one line): ${i.about?.trim() || "none"}
 GOAL (their words): ${i.goal}
 PAGES THEY LINKED:
 ${i.pages.map(p => `--- ${p.url} ---\n${p.text}`).join("\n")}
 ${i.store ? storeLines(i.store.offers) : ""}
 Return JSON:
-{
+{${i.askName ? NAME_FIELD : ""}
   "aboutA": "<= 60 words: who they are, their audience or role, their level",
   "goal": { "intent": "one sentence", "domain": "e.g. creator brand deals", "constraints": ["e.g. based in Canada"] },
   "aliases": ["other names they go by on these pages: channel names, short names"],
@@ -52,6 +57,10 @@ Return JSON:
 }
 Use only what the pages and the user's words say. Leave unknown fields empty.`;
 }
+
+// Only without a name: with one the prompt is exactly what it was before D48.
+const NAME_FIELD = `
+  "name": "their full name exactly as written on these pages, \"\" if no page shows it",`;
 
 // Only for a Stan Store: without one the prompt is exactly what it was before D43.
 function storeLines(offers: Offer[]): string {

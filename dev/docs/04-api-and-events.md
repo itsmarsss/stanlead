@@ -11,7 +11,7 @@ Every event carries `seq` (global across phases) and `t` (milliseconds since the
 
 | Method + path | Body | Response | Notes |
 |---|---|---|---|
-| `POST /api/run` | `{ profile, goal, mode?: "auto" \| "live" \| "replay" }` | SSE · phase 1 | `auto` (the default) replays a cached run for the same (profile, goal), otherwise runs live. `replay` returns 404 if nothing is cached |
+| `POST /api/run` | `{ profile, goal, mode?: "auto" \| "live" \| "replay", knows?: { name, closeness?: 1 \| 2 \| 3, note? }[] }` | SSE · phase 1 | `auto` (the default) replays a cached run for the same (profile, goal, known names), otherwise runs live. `knows` (D49, optional, at most 10, each name 3–80 characters, note ≤ 1,000) is who the user already knows in this world: step 4 searches each name against every target and taps a match found with a checked link (closeness default 2, the note as its voice note); names join the run key, none keeps the old key. `replay` returns 404 if nothing is cached. `profile` is `{ name?, about?, links }` with a name or at least one link (D48): a goal plus one link is enough, and step 1 reads the name from the page. With neither, 400 "Give a name or a link" |
 | `POST /api/run/:id/know` | tap / untap / dismiss (see below) | `{ ok: true }` | Allowed while `researching`, `ready` or `completed` |
 | `POST /api/run/:id/know-name` | `{ dId, name }` (name 3–80 characters) | `{ ok: true, person, near, know, events } \| { ok: false, reason }` | #29 "Know anyone at {org}?". 2 searches (`"{name}" "{org}"`, `site:linkedin.com/in "{name}" "{org}"`, 7 s budget); the person is added to D's org ring and tapped (closeness 2) **only** if a LinkedIn title (name + org match) or a snippet sentence passes `orgEvidenceOk`. `events` are `person.near` / `people.merged` without `seq`, applied by the client (the phase-1 stream may be closed). 404 unknown run or target, 409 while ranking, 503 without a search key |
 | `POST /api/run/:id/connections` | `{ connections: { name, company?, position?, connectedOn?, url? }[] }` (≤ 30,000, strict: any other field, e.g. an email, is a 400) | `{ ok: true, events, matched, added }` | #31. The browser parses `Connections.csv` (skipping the "Notes:" lines) and sends only these fields. Stored in `snap.connections`. Orbit people matching a connection (name + org) glow (`person.suggested`, A-side edge `evidenceVia: "import"`); connections at a target's org (≤ 15 per target) join its org ring with `orgEvidence.via: "import"` (D29). From Dec 20, 2026 LinkedIn's export drops the Company and Position columns: the parser accepts both headers, and a row with no company only glows an orbit person whose normalised full name (two or more tokens) matches exactly, labelled "your LinkedIn connection (no company in export)"; it never joins an org ring. 409 while ranking |
@@ -38,14 +38,17 @@ Pages: `/` (the app: input → orbit → results), `/c/[id]` (Path Card: bridge 
 
 ### Text Bridge states (`lib/messaging/conversation.ts`)
 
-One conversation per sender handle, in the `conversations` table: `new → profile → researching → numbers → done`. The profile is kept across goals.
+One conversation per sender handle, in the `conversations` table: `new → profile → knows → researching → numbers → done`. The profile is kept across goals. `knows` (D49) is stored as state `profile` with the new profile saved (the states are fixed in `lib/db.ts`).
 
 | State | A text that is… | Bridge does |
 |---|---|---|
 | any | `new`, `reset`, `start over` | Stops the run being watched, goes to `new` **keeping the saved profile**, replies "Fresh start. {ASK_GOAL}" |
 | any | `profile`, `change profile`, `new profile`, `update profile` | Forgets the saved profile. While a goal is in progress (`researching`, `numbers`, `profile`) that run is dropped and the goal waits in `profile` ("Send your Stan Store or link-in-bio, or tell me who you are in one line."); otherwise back to `new` |
 | `new` | a goal (5+ characters) | With no saved profile: `profile`, asks for it. With one: starts the run at once ("New goal: {goal}. Using your saved profile. Reply \"profile\" to change it." then "Looking for who can say yes…") |
-| `profile` | anything | Parses the profile line, starts the run, saves the profile |
+| `profile` | anything | Parses the profile line, saves it, asks "Anyone you already know in this world? Send names, or 'skip'." (`knows`) |
+| `knows` | full names (comma, semicolon, newline or "and" separated, 2+ capitalised words each; "know well" / "close" after one = closeness 3) | Starts the run with them as `knows` (at most 10) |
+| `knows` | `skip`, `no`, `none`, `nobody`, `pass`, … | Starts the run with no names |
+| `knows` | anything else | Asks again with an example; still skippable |
 | `researching` | anything | "Still looking…" |
 | `numbers` | numbers or `none` | Taps, then phase 2 |
 | `done` | thanks or OK ("thanks", "ok", "got it", …) | "Anytime. Text me your next goal anytime." |
@@ -66,14 +69,15 @@ The result ends "Text me your next goal anytime." The numbered list labels a one
 ### Input validation (zod, on every body)
 
 - `goal`: 5–500 characters, trimmed.
-- `profile.name`: 1–100 characters. `profile.about`: at most 200. `profile.links`: at most 5, each a valid `http(s)` URL.
+- `profile.name`: optional, 1–100 characters. `profile.about`: at most 200. `profile.links`: at most 5, each a valid `http(s)` URL. A name or at least one link is required ("Give a name or a link", D48).
 - `closeness`: 1, 2 or 3. `voiceNote`: at most 1,000 characters.
 - `level`: `intro`, `mention`, `advice` or `not_now`. `audio`: `audio/webm`, `audio/mp4`, `audio/mpeg` or `audio/ogg`, at most 2 MB.
 
 ## Core types (`lib/types.ts`)
 
 ```ts
-type Profile = { name: string; about?: string; links: string[] };
+type Profile = { name: string; about?: string; links: string[] };          // the run's: always a name ("You" until read, D48)
+type ProfileInput = { name?: string; about?: string; links: string[] };    // what POST /api/run takes: a name or a link (D48)
 
 type Goal = { intent: string; domain: string; constraints: string[] };
 
@@ -108,6 +112,8 @@ type TargetSpec = {
   namedTargets: { name: string; org?: string; why: string }[];
   roles: string[]; orgTypes: string[]; exampleOrgs: string[];
   queries: string[]; mustHave: string[]; why: string;
+  ties?: string[];
+  prefer?: string[];   // soft fit signals, A's audience among them; never a cap (D44 follow-up 2); additive
 };
 
 type Target = { person: Person; fit: number; fitReason: string; sourceUrl: string; sourceQuote: string; named: boolean };

@@ -2,7 +2,8 @@
 // around each target, each linked by a checked quote, streamed as person.near. One priority
 // queue runs each target's first wave, one lead-following round per target, and whatever other
 // issues register (A side #14 at 90, hooks #16 at 10). Pages are capped per target. Leads run
-// in lead-affinity order (D39): code scores each proposed lead toward A's world.
+// in lead-affinity order (D39): code scores each proposed lead toward A's world. Names the user
+// said they know (D49) are searched against each target first, above everything else.
 import { affinityNote, footprintOf, leadDomain, pagesByDomain, rankLeads } from "../affinity";
 import { getEnv } from "../env";
 import { HOOK_PAGES } from "../hooks";
@@ -10,10 +11,10 @@ import { sleep } from "../http";
 import { isFatal, llm } from "../llm";
 import { leadsPrompt } from "../prompts/leads";
 import { createQueue, orbitRegistrars, type OrbitWork } from "../queue";
-import { search } from "../search";
-import type { Person } from "../types";
+import { search, type SearchResult } from "../search";
+import type { KnownName, Person, RunSnapshot } from "../types";
 import { norm, pageNamesOrg, tok } from "../verify";
-import { normOrg } from "../people";
+import { normName, normOrg } from "../people";
 import { DEFAULT_TIES, MAX_TIES } from "./ties";
 import { focalOf, headlineOrgs, processResult, startOrbitState, type OrbitState } from "./extract";
 import { soft } from "./shared";
@@ -27,6 +28,8 @@ export { registerOrbitWork } from "../queue";
 const TIMEOUT_MS = 40_000;
 const WAVE_PRIORITY = [100, 80, 70];
 const LEAD_PRIORITY = 60;
+const KNOWN_PRIORITY = 110;    // names the user said they know (D49): above every wave and lead
+const KNOWN_PAGES = 3;         // pages per known name per target, on their own budget
 const TOP_N = 4;
 const MAX_LEADS = 3;
 const LEAD_RESERVE = 3;        // of each target's 10 pages, kept for its lead round
@@ -60,14 +63,42 @@ export function waveQueries(d: Pick<Person, "name" | "org"> & { headline?: strin
   return [n, ...ties.slice(0, MAX_TIES).map(t => `${n} ${t}`), `${n} team OR company OR agency`];
 }
 
+/**
+ * Queries for one name the user said they know, against one target (D49): the name with the
+ * target's org, with the target's name, and with a company the headline names that isn't the org.
+ */
+export function knownQueries(name: string, d: Pick<Person, "name" | "org"> & { headline?: string }): string[] {
+  const n = `"${name.replace(/"/g, "").trim()}"`;
+  const own = headlineOrgs(d.headline).filter(h => !d.org || normOrg(h) !== normOrg(d.org)).slice(0, 1);
+  return [...(d.org ? [d.org] : []), d.name, ...own].map(x => `${n} "${x.replace(/"/g, "")}"`);
+}
+
+/**
+ * The given name this person is (D49): the normalised full name (two or more tokens) equals their
+ * name or an alias, the way network memory matches (lib/memory.ts matchKnown).
+ */
+export function givenFor(given: KnownName[] | undefined, p: Pick<Person, "name" | "aliases">): KnownName | undefined {
+  const names = new Set([p.name, ...p.aliases].map(normName).filter(n => n.split(" ").length >= 2));
+  return given?.find(k => names.has(normName(k.name)));
+}
+
+/** The given names that match no target and nobody around one. */
+export function unmatchedKnows(snap: Pick<RunSnapshot, "knowsGiven" | "targets" | "near" | "people">): string[] {
+  const ids = new Set([...snap.targets.map(t => t.person.id), ...Object.values(snap.near).flat().map(n => n.personId)]);
+  const people = [...ids].map(id => snap.people[id]).filter((p): p is Person => !!p);
+  return (snap.knowsGiven ?? []).filter(k => !people.some(p => givenFor([k], p))).map(k => k.name.trim());
+}
+
 async function run(ctx: StepCtx) {
   const targets = ctx.snap.targets;
   if (!targets.length) return;
   const env = getEnv();
+  const given = (ctx.snap.knowsGiven ?? []).filter(k => normName(k.name).split(" ").length >= 2);
   const caps: Record<string, number> = { aside: env.MAX_PAGES_ASIDE };
   for (const t of targets) {
     caps[t.person.id] = env.MAX_PAGES_PER_TARGET;
     caps[`hooks:${t.person.id}`] = HOOK_PAGES;     // the hooks prefetch (#16) has its own budget
+    caps[`knows:${t.person.id}`] = KNOWN_PAGES * given.length;
   }
 
   const waveLeft = new Map<string, number>();
@@ -102,6 +133,26 @@ async function run(ctx: StepCtx) {
     })));
   });
 
+  // Names the user said they know (D49), first. Each page goes through the normal extraction for
+  // the target, so a link is stored only if it passes acceptEdge; the runner taps a match as its
+  // person.near arrives. The org query's results also go to the "Know anyone at {org}?" check.
+  const announced = new Set<string>();
+  for (const k of given) {
+    targets.forEach((t, i) => knownQueries(k.name, t.person).forEach((query, j) => q.push({
+      priority: KNOWN_PRIORITY, kind: "wave",
+      run: async () => {
+        if (!announced.has(k.name)) { announced.add(k.name); ctx.progress(`Checking ${k.name.trim()}, who you said you know`); }
+        const results = await soft(() => search(query, TOP_N, ctx.signal, ctx.run, orbitObjective(t.person)), []);
+        if (j === 0 && t.person.org) await knownAtOrg(ctx, t.person.id, k.name, results);
+        for (const r of results) {
+          q.push({ priority: KNOWN_PRIORITY, kind: "wave", run: async () => {
+            await processResult(ctx, st, focal(ctx, t.person.id), r, { capKey: `knows:${t.person.id}`, allowOrgRing: true, foundVia: [`D${i + 1}:know${j + 1}`] });
+          } });
+        }
+      },
+    })));
+  }
+
   function scheduleLead(dId: string) {
     if (leadsQueued.has(dId) || q.stopped()) return;
     leadsQueued.add(dId);
@@ -123,8 +174,25 @@ async function run(ctx: StepCtx) {
     ctx.signal.removeEventListener("abort", stopNow);
     q.stop();
   }
+  if (given.length) reportUnmatched(ctx);
   const fatal = q.fatal();
   if (fatal) throw fatal;
+}
+
+// The "Know anyone at {org}?" booster's proof (lib/boosters.ts proveAtOrg), on results already
+// fetched: a LinkedIn title or a snippet sentence that says this person works at the target's org
+// puts them in the org ring with that evidence. Imported late: boosters imports the runner.
+async function knownAtOrg(ctx: StepCtx, dId: string, name: string, results: SearchResult[]) {
+  if (!results.length || ctx.signal.aborted) return;
+  const { knownToOrgRing } = await import("../boosters");
+  for (const e of knownToOrgRing(ctx.run, dId, name, results)) ctx.run.emit(e);
+}
+
+// D49: a given name found near no target is recorded, with one feed line each.
+function reportUnmatched(ctx: StepCtx) {
+  const missing = unmatchedKnows(ctx.snap);
+  ctx.snap.knowsUnmatched = missing;
+  for (const name of missing) ctx.progress(`Couldn't find ${name} near any target (yet)`);
 }
 
 // The target as it is now: merges and later mentions may have added aliases or handles.

@@ -182,6 +182,14 @@ describe("step 7", () => {
 });
 
 describe("prompt variants", () => {
+  it("A with no name read is \"\" in the prompt input, never You (D48)", () => {
+    const snap = snapshot();
+    snap.people.a = { ...snap.people.a!, name: "You" };
+    expect(messagesInput(snap, path("direct", JM, snap), "generic").aName).toBe("");
+    snap.people.a = { ...snap.people.a!, name: "Kay Brooks" };
+    expect(messagesInput(snap, path("direct", JM, snap), "generic").aName).toBe("Kay Brooks");
+  });
+
   it("company paths say the link is the org, never personal; known paths ask for toD only", () => {
     const snap = snapshot();
     const company = messagesPrompt.build(messagesInput(snap, path("company", ["a", "priya-shah@glow-recipe", "maya-lee@glow-recipe"], snap), "mine"));

@@ -57,6 +57,12 @@ describe("keys", () => {
     expect(ownerKeyFor({ name: "Kay", links: [] })).toBeUndefined();
   });
 
+  it("a run with only a link is keyed by the link; one with neither has no memory (D48)", () => {
+    expect(ownerKeyFor({ name: "You", links: ["https://stan.store/KayBeauty"] })).toBe("web:stan.store/kaybeauty");
+    expect(createRun({ links: ["https://stan.store/kaybeauty"] }, "a goal", []).snap.ownerKey).toBe("web:stan.store/kaybeauty");
+    expect(createRun({ name: "You", links: [] }, "a goal", []).snap.ownerKey).toBeUndefined();
+  });
+
   it("keys a person by name plus org, so namesakes at other orgs stay apart", () => {
     expect(personKeyFor({ name: "Jordan Park" })).toBe("jordan park");
     expect(personKeyFor({ name: "Jordan Park", org: "Glow Recipe Inc" })).toBe("jordan park@glow recipe");
@@ -262,6 +268,7 @@ describe("Text Bridge", () => {
     };
     await handleText(d, "+1 555 0100", "get booked on a skincare podcast");
     await handleText(d, "+1 555 0100", "Kay Brooks, beauty creator");
+    await handleText(d, "+1 555 0100", "skip");                      // the knows question (D49)
     expect(keys).toEqual(["sms:+15550100"]);
     await runs[0].phase1Done;
     const until = async (ok: () => boolean) => { for (let i = 0; i < 200 && !ok(); i++) await new Promise(r => setTimeout(r, 5)); };

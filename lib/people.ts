@@ -60,8 +60,33 @@ export function sameOrg(a?: string, b?: string): boolean {
   const x = words(normOrg(a ?? "")), y = words(normOrg(b ?? ""));
   if (!x.length || !y.length) return false;
   if (x.join("") === y.join("")) return true;
+  if (acronymOf(x, y) || acronymOf(y, x)) return true;
   const [short, long] = x.length <= y.length ? [x, y] : [y, x];
   return short.every((w, i) => long[i] === w);
+}
+
+// Live round 5 (goal d): "OICR and University of Toronto" and "Ontario Institute for Cancer
+// Research" were two Jüri Reimands. One org's initials (3+, joining words skipped) as a whole word
+// of the other, or all of it, name the same org.
+const JOINERS = new Set(["of", "for", "and", "at", "in", "on", "de", "du", "la"]);
+function acronymOf(full: string[], other: string[]): boolean {
+  const sig = full.filter(w => !JOINERS.has(w));
+  if (sig.length < 3) return false;
+  const ac = sig.map(w => w[0]).join("");
+  return other.includes(ac) || other.join("") === ac;
+}
+
+// Leading org words that don't identify an org on their own ("University of …", "Digital …").
+const GENERIC_LEAD = new Set(["university", "universite", "institute", "national", "international", "american", "canadian",
+  "global", "united", "royal", "city", "state", "first", "north", "south", "east", "west", "centre", "center", "school",
+  "college", "hospital", "department", "ministry", "government", "bank", "digital", "media", "creative", "health"]);
+
+// Two spellings of one brand: sameOrg, or the same distinctive leading word ("The MindSpa Podcast"
+// and "MindSpa Mental Health Centre", live round 5). Only used to match a seed (a target or A).
+function sameBrand(a?: string, b?: string): boolean {
+  if (sameOrg(a, b)) return true;
+  const x = words(normOrg(a ?? ""))[0], y = words(normOrg(b ?? ""))[0];
+  return !!x && x === y && x.length >= 4 && !GENERIC_LEAD.has(x);
 }
 
 // Does this headline name the org as a whole phrase ("Head of Growth at Tiller Digital")?
@@ -136,7 +161,7 @@ export class PeopleIndex {
     const handle = m.handle ? normHandle(m.handle) : undefined;
     const byHandle = handle ? this.byHandle.get(handle) : undefined;
     const byName = this.matchName(m);
-    const found = byHandle ?? byName;
+    const found = byHandle ?? byName ?? this.pageAuthor(m);
 
     if (!found) {
       const { name, honorific } = splitName(m.name);
@@ -157,6 +182,23 @@ export class PeopleIndex {
       return { id: merged.into, isNew: false, merged };
     }
     return { id: found, isNew: false };
+  }
+
+  // Live round 5: on Michelle Massunken's own post, "my co-host Tina Wilston and I" came back as
+  // "Michelle Antwi" and became a new person. A first-person quote on a seed's own page (url or
+  // slug spelled from their name) is that seed speaking: a mention with the seed's first name and
+  // a surname the quote never says is the seed, never someone new.
+  private pageAuthor(m: Mention): string | undefined {
+    if (!FIRST_PERSON.test(m.quote ?? "")) return undefined;
+    const w = nameWords(m.name);
+    if (w.length < 2 || new RegExp(`\\b${w.at(-1)}`).test(fold(m.quote))) return undefined;
+    for (const id of this.seeds) {
+      const s = this.snap.people[id];
+      const sw = s ? nameWords(s.name) : [];
+      if (sw.length < 2 || sw[0] !== w[0] || sw.at(-1) === w.at(-1)) continue;
+      if (s.urls.includes(m.url) || urlOwnedBy(m.url, sw)) return id;
+    }
+    return undefined;
   }
 
   // Rules 2b/2c over everyone, then "Maya L." merges into "Maya Lee" when the first name matches,
@@ -220,7 +262,7 @@ export class PeopleIndex {
       const names = [s.name, ...s.aliases].map(normName);
       const handles = s.handles.map(normHandle);
       const hit = names.includes(nn) || handles.includes(normHandle(m.name)) || (m.handle && handles.includes(normHandle(m.handle)));
-      if (hit && !(s.org && no && !sameOrg(s.org, no))) return id;
+      if (hit && !(s.org && no && !sameBrand(s.org, no))) return id;
     }
     return undefined;
   }
@@ -249,7 +291,8 @@ export class PeopleIndex {
       const p = this.snap.people[into];
       if (!p) break;
       const others = [...(this.byName.get(normName(p.name)) ?? [])].filter(q => q !== into && this.snap.people[q] && !(this.seeds.has(q) && this.seeds.has(into)));
-      const other = others.find(q => samePerson(p, this.snap.people[q])) ?? others.find(q => this.orglessSame(p, this.snap.people[q]));
+      const other = others.find(q => samePerson(p, this.snap.people[q])) ?? others.find(q => this.orglessSame(p, this.snap.people[q]))
+        ?? others.find(q => (this.seeds.has(q) || this.seeds.has(into)) && seedSame(p, this.snap.people[q]));
       if (!other) break;
       const m = this.merge(into, other);
       from.push(...m.from);
@@ -323,7 +366,7 @@ export class PeopleIndex {
 export function samePerson(p: Person, q: Person): boolean {
   const nn = normName(p.name);
   if (nn.split(" ").length < 2 || nn !== normName(q.name)) return false;
-  if (sameOrg(p.org, q.org)) return true;
+  if (sameOrg(p.org, q.org) || sameLongName(p.name, q.name)) return true;
   if (p.urls.some(u => u && q.urls.includes(u))) return true;
   const qh = q.handles.map(normHandle);
   if (p.handles.some(h => qh.includes(normHandle(h)))) return true;
@@ -343,6 +386,35 @@ export function compatible(p: Person, q: Person): boolean {
   if (!other.org) return true;
   const named = headlineOrg(orgless.headline);
   return !named || sameOrg(named, other.org) || headlineNames(orgless.headline, other.org);
+}
+
+// The same name in full, with three or more whole words ("Romeo Martin Rosales"): a tie on its
+// own. Live round 5 (goal a): the intern at "Solvera Studio" and at "Higher Ground Studio", both
+// around Armando Ascione, was two people because normName keeps only "romeo rosales".
+function sameLongName(a: string, b: string): boolean {
+  const x = nameWords(a), y = nameWords(b);
+  return x.length >= 3 && x.every(w => w.length > 1) && x.join(" ") === y.join(" ");
+}
+
+// A mention and a seed are one person: the same full name and the same brand (sameBrand), or one
+// side has no org. Two different seeds never get here.
+function seedSame(p: Person, q: Person): boolean {
+  const nn = normName(p.name);
+  if (nn.split(" ").length < 2 || nn !== normName(q.name)) return false;
+  return !p.org || !q.org || sameBrand(p.org, q.org) || samePerson(p, q);
+}
+
+const nameWords = (name: string) => words(splitName(name).name).filter(x => !TITLES.has(x) && !SUFFIXES.has(x));
+const FIRST_PERSON = /\b(?:I|[Mm]e|[Mm]y|[Mm]yself)\b/;
+
+// The page belongs to this person: a LinkedIn /in/ or post slug, or any path segment, that is
+// their first and last name joined ("michelle-massunken-msw-rsw"), with anything after a hyphen.
+function urlOwnedBy(url: string, nameW: string[]): boolean {
+  let path = "";
+  try { path = new URL(url).pathname.toLowerCase(); } catch { return false; }
+  const [f, l] = [nameW[0], nameW.at(-1)!];
+  return path.split("/").map(seg => seg.split("_")[0]).some(seg =>
+    [`${f}-${l}`, `${f}${l}`].some(form => seg === form || seg.startsWith(form + "-")));
 }
 
 function addAll(list: string[], items: (string | undefined)[]) {
