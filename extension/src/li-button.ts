@@ -29,6 +29,13 @@ const CSS = `
 .mark { width: 20px; height: 20px; display: block; flex: none; }
 .mark svg { width: 100%; height: 100%; display: block; }
 .mark rect { fill: var(--accent); } .mark path { fill: var(--on-accent); }
+  background: var(--act); color: var(--on-act); font-size: 14px; font-weight: 600; cursor: pointer;
+  box-shadow: 0 1px 2px rgb(16 24 40 / .04), 0 12px 32px -16px rgb(16 24 40 / .14); transition: background-color .15s; }
+.btn:hover { background: var(--act-hover); }
+.btn:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.mark { width: 20px; height: 20px; display: block; flex: none; }
+.mark svg { width: 100%; height: 100%; display: block; }
+.mark rect { fill: #594DE5; } .mark path { fill: #fff; }   /* the flat mark (dev/brand/palette.md) */
 .float { position: fixed; right: 24px; bottom: 24px; z-index: 2147483000; }
 .wrap { display: inline-block; margin: 8px 0 0; }
 .panel { position: fixed; top: 72px; right: 24px; width: 360px; max-height: calc(100vh - 96px); overflow: auto; z-index: 2147483001;
@@ -63,9 +70,11 @@ a { color: var(--accent-text); font-weight: 600; }
     --ring: rgb(111 100 240 / .24); }
   .panel { box-shadow: 0 12px 40px rgb(0 0 0 / .45); }
   .btn { box-shadow: none; }
+
+  .mark rect { fill: #6F64F0; }
 }`;
 
-const MARK_SVG = '<svg viewBox="0 0 128 128" aria-hidden="true"><rect width="128" height="128" rx="30"/><path d="M74 100.66A38 38 0 1 0 54 100.66V66a10 10 0 0 1 20 0Z"/></svg>';
+const MARK_SVG = '<svg viewBox="0 0 128 128" aria-hidden="true"><rect width="128" height="128" rx="28"/><path d="M74 100.66A38 38 0 1 0 54 100.66V66a10 10 0 0 1 20 0Z"/></svg>';
 /** The open-door mark (a constant SVG, so innerHTML is safe here). */
 function mark(): HTMLElement { const m = el("span", { class: "mark", "aria-hidden": "true" }); m.innerHTML = MARK_SVG; return m; }
 
