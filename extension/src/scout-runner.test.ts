@@ -63,6 +63,14 @@ describe("ScoutRunner", () => {
     expect(h.logs()[0]).toMatch(/^Skipped: Person 0 · couldn't open/);
   });
 
+  it("stops and says signed out on a 401 (the token is already cleared)", async () => {
+    const h = harness({ ingest: async () => { throw Object.assign(new Error("signed out"), { status: 401 }); } });
+    await h.runner.run(q(3));
+    expect(h.reads).toEqual(["https://p0.example/"]);
+    expect(h.runner.state).toBe("stopped");
+    expect(h.runner.status).toMatch(/Signed out of StanLead/);
+  });
+
   it("pauses, resumes and stops", async () => {
     let release!: () => void;
     const h = harness();

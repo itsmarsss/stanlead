@@ -100,13 +100,13 @@ async function start(msg: Start) {
       answer = ok => { answer = null; asking = null; broadcast({ type: "ask", url: null }); resolve(ok); };
       broadcast({ type: "ask", url });
     }),
-    step: req => agentStep(settings.base, settings.owner, req, ctl.signal),
+    step: req => agentStep(settings.base, settings.token, req, ctl.signal),
     sleep,
     emit: broadcast,
   }, helpers.scoutAllow);
   agent = a;
   try {
-    if (!settings.owner) throw new HttpError("Set your StanLead link in the extension's Options first", 400);
+    if (!settings.token) throw new HttpError("Sign in to StanLead first: open the StanLead side panel", 400);
     await a.run(tasks);
   } catch (err) {
     broadcast({ type: "line", line: { text: (err as Error).message, cls: "error" } });

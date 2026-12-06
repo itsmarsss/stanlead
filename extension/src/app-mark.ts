@@ -4,21 +4,20 @@
 // extension runs her waiting LinkedIn jobs while the app is open. It reads nothing on the page.
 // - data-stanlead-extension = the extension's version
 // - data-stanlead-linkedin = "on" | "off" ("Use my LinkedIn too")
-// - data-stanlead-owner = "set" | "missing" (whether setup has her link)
-// - data-stanlead-owner-link = her link from setup (D57), so the People page can offer "this is also
-//   me" when the web app knows her by another link. Only ever on her StanLead server's own pages,
-//   the server every extension call already sends that link to.
+// - data-stanlead-signed-in = "yes" | "no" (whether this browser is signed in with her phone)
 // - a "stanlead:indexing" event on window with { state, label, pages?, maxPages?, found? } as jobs run
-import { SETTINGS_KEY } from "./settings";
+// Nothing about who she is (no link, number or token) is ever put on the page.
+import { appMarks, SETTINGS_KEY } from "./settings";
 
 const root = document.documentElement;
 root.setAttribute("data-stanlead-extension", chrome.runtime.getManifest().version);
+// Older builds marked her link here; a page that outlived an update must not keep it.
+root.removeAttribute("data-stanlead-owner");
+root.removeAttribute("data-stanlead-owner-link");
 
 async function mark(): Promise<void> {
-  const v = (await chrome.storage.local.get([SETTINGS_KEY]).catch(() => ({})) as Record<string, unknown>)[SETTINGS_KEY] as { linkedin?: boolean; owner?: string } | undefined;
-  root.setAttribute("data-stanlead-linkedin", v?.linkedin ? "on" : "off");
-  root.setAttribute("data-stanlead-owner", v?.owner ? "set" : "missing");
-  if (v?.owner) root.setAttribute("data-stanlead-owner-link", v.owner); else root.removeAttribute("data-stanlead-owner-link");
+  const local = await chrome.storage.local.get([SETTINGS_KEY]).catch(() => ({} as Record<string, unknown>));
+  for (const [k, v] of Object.entries(appMarks(local))) root.setAttribute(k, v);
 }
 void mark();
 chrome.storage.onChanged.addListener((changes, area) => { if (area === "local" && changes[SETTINGS_KEY]) void mark(); });

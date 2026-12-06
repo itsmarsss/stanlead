@@ -136,7 +136,7 @@ async function open() {
     name: name.value, headline: headline.value, org: org.value, url: read.url, handles: read.handles,
     mutuals: mutualBoxes.filter(b => b.checked).map(b => b.value), choice, note: note.value, tags: tags.value,
   });
-  const refresh = () => { const why = saveBlocker(settings.owner, form()); status.textContent = why ?? ""; save.disabled = !!why; };
+  const refresh = () => { const why = saveBlocker(settings.token, form()); status.textContent = why ?? ""; save.disabled = !!why; };
   const closeBtn = el("button", { class: "x", type: "button", "aria-label": "Close" }, "×");
   closeBtn.addEventListener("click", close);
   panel = el("div", { class: "panel", role: "dialog", "aria-label": "Save to StanLead" },
@@ -155,10 +155,10 @@ async function open() {
   panel.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
   save.addEventListener("click", async () => {
     const f = form();
-    if (saveBlocker(settings.owner, f)) return;
+    if (saveBlocker(settings.token, f)) return;
     save.disabled = true; save.textContent = "Saving…";
     const res = await chrome.runtime.sendMessage<{ ok: boolean; merged?: boolean; count?: number; error?: string; peopleUrl?: string }>(
-      { type: "stanlead.save", body: buildSaveBody(settings.owner, f) }).catch(err => ({ ok: false, error: (err as Error).message } as { ok: false; error: string; merged?: boolean; count?: number; peopleUrl?: string }));
+      { type: "stanlead.save", body: buildSaveBody(f) }).catch(err => ({ ok: false, error: (err as Error).message } as { ok: false; error: string; merged?: boolean; count?: number; peopleUrl?: string }));
     if (res?.ok) {
       const done = el("p", { class: "ok", role: "status" }, `${res.merged ? "Updated" : "Saved"}${res.count ? ` · ${res.count} in your network` : ""}`);
       const link = el("a", { href: res.peopleUrl ?? "#", target: "_blank", rel: "noopener" }, "See your People in StanLead");

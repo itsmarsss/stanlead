@@ -5,7 +5,7 @@
 //   corepack pnpm ext:build
 //   node extension/test/smoke-chat.mjs --out /tmp/shots [--base http://localhost:3271] [--mock]
 //        [--ask "Find casting producers at MrBeast"] [--ask "…"] [--onboarding] [--linkedin]
-//        [--owner https://github.com/itsmarsss] [--name "Kenny Ro"] [--timeout 300]
+//        [--token <session token>] [--name "Sam Lee"] [--timeout 300]
 //
 // What it does: copies extension/dist to a temp dir with the optional permissions moved into the
 // required lists (a native permission dialog can't be clicked headless, so the test copy is
@@ -13,7 +13,8 @@
 // Chrome for Testing headless with that copy, opens chrome-extension://<id>/sidepanel.html at
 // 400×800, and:
 //   --onboarding  screenshots the three setup screens (light + dark), with setup not done
-//   (always)      seeds chrome.storage.local settings (setupDone, base, owner, name, linkedin) and
+//   (always)      seeds chrome.storage.local settings (setupDone, base, token, masked phone, name,
+//                 linkedin) and
 //                 screenshots the empty chat (light + dark)
 //   --ask "…"     types and sends each message; screenshots the working state (first progress row)
 //                 and the result when the turn is done, light + dark; prints the transcript
@@ -38,8 +39,9 @@ const all = k => argv.flatMap((a, i) => (a === `--${k}` ? [argv[i + 1]] : []));
 const flag = k => argv.includes(`--${k}`);
 const OUT = resolve(opt("out", join(tmpdir(), "stanlead-shots")));
 const BASE = opt("base", "http://localhost:3271");
-const OWNER = opt("owner", "https://github.com/itsmarsss");
-const NAME = opt("name", "Kenny Ro");
+const TOKEN = opt("token", "smoke-token");
+const ACCOUNT = "smoke-account";
+const NAME = opt("name", "Sam Lee");
 const TIMEOUT = Number(opt("timeout", "300")) * 1000;
 mkdirSync(OUT, { recursive: true });
 
@@ -111,6 +113,9 @@ const MOCK = String.raw`(() => {
   window.fetch = async (url, init) => {
     const u = String(url);
     if (u.endsWith("/api/health")) return json({ ok: true });
+    if (u.endsWith("/api/auth/phone/start")) return json({ ok: true, masked: "+1 •••• 0100", code: "123456", resendAfterMs: 30000 });
+    if (u.endsWith("/api/auth/phone/verify")) return json({ ok: true, owner: "smoke-account", phone: "+15555550100", links: [], token: "smoke-token" });
+    if (u.endsWith("/api/auth/me")) return json({ signedIn: true, owner: "smoke-account", phone: "+15555550100", links: [] });
     if (u.includes("/api/chat/hello")) {
       const n = Number(sessionStorage.getItem("mockHello") || 0); sessionStorage.setItem("mockHello", String(n + 1));
       if (n === 0) return json({ text: "", cards: [], suggestions: [] });   // first open: a quiet network, the empty state
@@ -178,7 +183,7 @@ export async function launch({ onboarding = false, mock = false, linkedin = fals
   };
   const go = async () => { await s("Page.navigate", { url }); await until(() => evaluate("document.readyState === 'complete'"), 10_000, "the panel"); await sleep(400); };
   await go();
-  const seed = setupDone => evaluate(`chrome.storage.local.clear().then(() => chrome.storage.local.set({ settings: { v: 1, setupDone: ${setupDone}, base: ${JSON.stringify(BASE)}, owner: ${JSON.stringify(setupDone ? OWNER : "")}, name: ${JSON.stringify(setupDone ? NAME : "")}, linkedin: ${linkedin}, warned: { linkedin: ${linkedin} } } })).then(() => true)`);
+  const seed = setupDone => evaluate(`chrome.storage.local.clear().then(() => chrome.storage.local.set({ settings: { v: 2, setupDone: ${setupDone}, base: ${JSON.stringify(BASE)}, token: ${JSON.stringify(setupDone ? TOKEN : "")}, phone: ${JSON.stringify(setupDone ? "+1 •••• 0100" : "")}, account: ${JSON.stringify(setupDone ? ACCOUNT : "")}, name: ${JSON.stringify(setupDone ? NAME : "")}, linkedin: ${linkedin}, warned: { linkedin: ${linkedin} } } })).then(() => true)`);
   const page = {
     extId, evaluate,
     async reload() { await go(); },
@@ -191,7 +196,7 @@ export async function launch({ onboarding = false, mock = false, linkedin = fals
       return path;
     },
     async both(name) { return [await page.screenshot(join(OUT, `${name}-light.png`)), await page.screenshot(join(OUT, `${name}-dark.png`), { dark: true })]; },
-    async step(n) { await evaluate(`(() => { const b = { 2: "s1-next", 3: "s2-skip" }; document.querySelectorAll(".step").forEach(s => s.hidden = s.dataset.step !== "${n}"); document.querySelectorAll(".dots li").forEach(d => d.classList.toggle("on", Number(d.dataset.step) <= ${n})); return true; })()`); },
+    async step(n) { await evaluate(`(() => { document.querySelectorAll(".step").forEach(s => s.hidden = s.dataset.step !== "${n}"); document.querySelectorAll(".dots li").forEach(d => d.classList.toggle("on", Number(d.dataset.step) <= ${n})); return true; })()`); },
     async send(text) {
       await evaluate(`(() => { const i = document.getElementById("input"); i.value = ${JSON.stringify(text)}; i.dispatchEvent(new Event("input")); document.getElementById("composer").requestSubmit(); return true; })()`);
       await until(() => evaluate(`document.getElementById("composer").classList.contains("busy")`), 5_000, "the turn to start");
@@ -200,7 +205,7 @@ export async function launch({ onboarding = false, mock = false, linkedin = fals
     async waitDone(ms = TIMEOUT) { return until(() => evaluate(`!document.getElementById("composer").classList.contains("busy")`), ms, "the turn to finish"); },
     async scrollBottom() { await evaluate(`(() => { const t = document.getElementById("thread"); t.style.scrollBehavior = "auto"; t.scrollTop = t.scrollHeight; return true; })()`); await sleep(200); },
     async transcript() {
-      return evaluate(`chrome.storage.local.get(["chat:" + ${JSON.stringify(OWNER.toLowerCase())}]).then(v => (Object.values(v)[0] || {}).items || [])`);
+      return evaluate(`chrome.storage.local.get(null).then(v => { const k = Object.keys(v).find(k => k.startsWith("chat:" + ${JSON.stringify(ACCOUNT)} + ":")); return (k && v[k].items) || []; })`);
     },
   };
   const close = async () => { try { cdp.close(); } catch {} chrome.kill("SIGKILL"); };

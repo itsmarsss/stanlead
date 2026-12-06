@@ -6,7 +6,7 @@
 // without Chrome's tabs, tab groups and linkedin.com permissions; it never asks for them itself.
 // It also keeps app-mark.ts registered on the StanLead base URL only, so the web app can tell
 // the extension is installed.
-import { claimLiJobs, importConnections, ingestLi, postLiJob } from "./api";
+import { claimLiJobs, importConnections, ingestLi, postLiJob, SignedOut } from "./api";
 import { LinkedInIndexer, MAX_PAGES_PER_DAY, type IndexStatus } from "./li-index";
 import { LinkedInRunner } from "./li-runner";
 import { LI_ORIGIN } from "./li-read";
@@ -25,8 +25,9 @@ let indexer: LinkedInIndexer | null = null;
 let held = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let last: IndexStatus = { state: "idle", label: "", queued: 0 };
-/** A wall or a 429 ends indexing until StanLead is closed and opened again. */
+/** A wall or a 429 ends indexing until StanLead is closed and opened again (signing out, until she signs in). */
 let stoppedForSession = false;
+const SIGNED_OUT: IndexStatus = { state: "stopped", label: "Signed out of StanLead. Sign in again to keep indexing.", queued: 0 };
 
 function broadcast(s: IndexStatus) {
   last = s;
@@ -49,27 +50,27 @@ async function spend(): Promise<void> {
 /** Whether this browser may run her LinkedIn jobs now; null = yes, else why not. */
 async function blocked(): Promise<string | null> {
   const s = await loadChatSettings();
-  if (!s.owner) return "Set up StanLead first.";
+  if (!s.token) return "Sign in to StanLead first.";
   if (!s.linkedin) return "Use my LinkedIn too is off.";
   if (!(await chrome.permissions.contains(LI_PERMS).catch(() => false))) return "StanLead isn't allowed to open tabs here yet.";
   return null;
 }
 
-function makeIndexer(base: string, owner: string): LinkedInIndexer {
+function makeIndexer(base: string, token: string): LinkedInIndexer {
   const tab = liTab(undefined, { note: text => ix.note(text), stop: () => ix.stop() });
   const ix = new LinkedInIndexer({
     open: url => tab.open(url),
     read: () => tab.read(),
     page: cmd => tab.page(cmd),
     close: () => tab.close(),
-    ingest: b => ingestLi(base, owner, b),
-    report: (id, p) => postLiJob(base, owner, { id, ...p }),
-    queue: j => postLiJob(base, owner, j),
+    ingest: b => ingestLi(base, token, b),
+    report: (id, p) => postLiJob(base, token, { id, ...p }),
+    queue: j => postLiJob(base, token, j),
     sync: async (cap, progress, signal) => {
       // D54's sync in the same tab; its import writes her CRM rows and her graph's 1st degree.
       const r = new LinkedInRunner({
         open: url => tab.open(url), page: cmd => tab.page(cmd), close: async () => {},
-        importBatch: people => importConnections(base, owner, people),
+        importBatch: people => importConnections(base, token, people),
         postMutuals: async () => ({ added: 0, matched: 0, tapped: 0, paths: 0 }),
         sleep, emit: e => { if (e.type === "state" && e.state === "running") progress(e.read, r.shown); },
       });
@@ -92,24 +93,28 @@ async function poll(): Promise<void> {
     const why = await blocked();
     if (why) { if (!indexer?.busy) broadcast({ state: "idle", label: "", queued: 0 }); return; }
     const s = await loadChatSettings();
-    await onboard(s.base, s.owner);
-    indexer ??= makeIndexer(s.base, s.owner);
+    await onboard(s.base, s.token, s.account);
+    indexer ??= makeIndexer(s.base, s.token);
     const room = Math.min(2, indexer.room());
     if (room > 0 && !indexer.busy && (await pagesLeft()) > 0) {
-      const jobs = await claimLiJobs(s.base, s.owner, room);
+      const jobs = await claimLiJobs(s.base, s.token, room);
       indexer.add(jobs.map(j => ({ id: j.id, kind: j.kind, ...(j.keyword ? { keyword: j.keyword } : {}), ...(j.degree ? { degree: j.degree } : {}),
         ...(j.target ? { target: j.target } : {}), ...(j.maxPages ? { maxPages: j.maxPages } : {}) })));
     }
-  } catch { /* StanLead unreachable: try again next round */ }
+  } catch (err) {
+    // Signed out (the token is already cleared): stop and say so; signing in again resumes.
+    if (err instanceof SignedOut) { indexer?.stop(); indexer = null; broadcast(SIGNED_OUT); }
+    // Otherwise StanLead was unreachable: try again next round.
+  }
   finally { if (ports.size) timer = setTimeout(() => void poll(), POLL_MS); }
 }
 
 /** Onboarding, once per browser with LinkedIn on: queue the connections sync (its end queues her company and school). */
-async function onboard(base: string, owner: string): Promise<void> {
+async function onboard(base: string, token: string, account: string): Promise<void> {
   const v = await chrome.storage.local.get([ONBOARDED_KEY]).catch(() => ({} as Record<string, unknown>));
-  if (v[ONBOARDED_KEY] === owner) return;
-  await postLiJob(base, owner, { kind: "sync_connections", source: "onboarding" });
-  await chrome.storage.local.set({ [ONBOARDED_KEY]: owner });
+  if (v[ONBOARDED_KEY] === account) return;
+  await postLiJob(base, token, { kind: "sync_connections", source: "onboarding" });
+  await chrome.storage.local.set({ [ONBOARDED_KEY]: account });
 }
 
 /** app-mark.ts on the StanLead base URL only (and nowhere else), re-registered when the base changes. */
@@ -140,7 +145,11 @@ export function registerLiIndex(): void {
   });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local" || !changes[SETTINGS_KEY]) return;
-    indexer?.stop(); indexer = null;   // a new owner, base or LinkedIn switch: start over with the new settings
+    const was = (changes[SETTINGS_KEY].oldValue as { token?: string } | undefined)?.token ?? "";
+    const now = (changes[SETTINGS_KEY].newValue as { token?: string } | undefined)?.token ?? "";
+    indexer?.stop(); indexer = null;   // a new account, base or LinkedIn switch: start over with the new settings
+    if (was && !now) broadcast(SIGNED_OUT);
+    if (!was && now) stoppedForSession = false;   // signed in again: indexing may resume
     void registerAppMark();
     void poll();
   });

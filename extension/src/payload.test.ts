@@ -10,29 +10,28 @@ const form = (x: Partial<SaveForm> = {}): SaveForm => ({
 
 describe("buildSaveBody", () => {
   it("sends only the fields the user kept", () => {
-    expect(buildSaveBody("https://stan.store/me", form())).toEqual({
-      owner: "https://stan.store/me",
+    expect(buildSaveBody(form())).toEqual({
       person: { name: "Maya Lin", url: "https://www.instagram.com/mayamakes/", handles: ["@mayamakes"] },
       closeness: 2,
     });
   });
 
   it("maps the three choices", () => {
-    expect(buildSaveBody("o", form({ choice: "well" })).closeness).toBe(3);
-    const meet = buildSaveBody("o", form({ choice: "meet" }));
+    expect(buildSaveBody(form({ choice: "well" })).closeness).toBe(3);
+    const meet = buildSaveBody(form({ choice: "meet" }));
     expect(meet.closeness).toBeNull();
     expect(meet.wantToMeet).toBe(true);
   });
 
   it("carries checked mutuals, note and tags", () => {
-    const b = buildSaveBody("o", form({ mutuals: ["Cole Ashworth"], note: " met at CreatorCon ", tags: "brand, #podcast, Brand" }));
+    const b = buildSaveBody(form({ mutuals: ["Cole Ashworth"], note: " met at CreatorCon ", tags: "brand, #podcast, Brand" }));
     expect(b.person.mutuals).toEqual(["Cole Ashworth"]);
     expect(b.note).toBe("met at CreatorCon");
     expect(b.tags).toEqual(["brand", "podcast"]);
   });
 
-  it("blocks Save without an owner, a name or a choice", () => {
-    expect(saveBlocker("", form())).toMatch(/Set up StanLead first/);
+  it("blocks Save signed out, without a name or a choice", () => {
+    expect(saveBlocker("", form())).toMatch(/Sign in to StanLead first/);
     expect(saveBlocker("o", form({ name: " " }))).toMatch(/name/);
     expect(saveBlocker("o", form({ choice: null }))).toMatch(/how you know/);
     expect(saveBlocker("o", form())).toBeNull();
@@ -72,8 +71,7 @@ describe("mutuals list save (D52)", () => {
   const cards = [{ name: "Paul Neuhart", headline: "Partnerships at Shopify", url: "https://www.linkedin.com/in/paul-neuhart/" }, { name: "Ana de la Cruz" }];
 
   it("saves the cards as mutuals of the saved person, keeping her closeness (none sent)", () => {
-    expect(buildMutualsBody(" o ", lorinda, cards)).toEqual({
-      owner: "o",
+    expect(buildMutualsBody(lorinda, cards)).toEqual({
       person: { name: "Lorinda Chaney", url: "https://www.linkedin.com/in/lorinda-chaney/", mutuals: [
         { name: "Paul Neuhart", headline: "Partnerships at Shopify", url: "https://www.linkedin.com/in/paul-neuhart/" }, { name: "Ana de la Cruz" },
       ] },

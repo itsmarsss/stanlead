@@ -32,7 +32,7 @@ export type ChatEvent =
 export interface HistoryItem { role: "user" | "assistant"; text: string }
 
 export interface ChatBody {
-  owner: string; name?: string; chatId: string; message: string; history: HistoryItem[]; linkedin: boolean;
+  name?: string; chatId: string; message: string; history: HistoryItem[]; linkedin: boolean;
 }
 
 export interface Hello { text: string; cards: NudgeCard[]; suggestions: string[] }

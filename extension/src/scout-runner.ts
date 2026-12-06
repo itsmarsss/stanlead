@@ -88,6 +88,7 @@ export class ScoutRunner {
         const status = (err as { status?: number }).status;
         this.log({ kind: "Error", cls: "error", text: `${item.name} · StanLead couldn't read it: ${(err as Error).message}` });
         if (status === 429) { end = { state: "stopped", status: "StanLead asked Scout to slow down (429). Try again in a minute." }; break; }
+        if (status === 401) { end = { state: "stopped", status: "Signed out of StanLead. Sign in again in the side panel." }; break; }
       }
       this.done++;
       this.set(this.state, this.status);
