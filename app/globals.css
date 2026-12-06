@@ -187,6 +187,8 @@ h1, h2, h3 { letter-spacing: -0.01em; }
      failed Next shakes it once and flashes it once (err-go); the red stays until it's fixed. */
   .composer.err, .composer.err:focus-within { border-color: var(--err); box-shadow: 5px 6px 0 var(--err); }
   .composer.err-go { animation: field-shake .36s cubic-bezier(.36, .07, .19, .97), field-flash .7s ease-out; }
+  /* The inline autocomplete: a soft highlight, lighter than what's typed, set a little apart. */
+  .sugg { margin-left: 2px; padding: 1px 6px; border-radius: 6px; background: rgb(214 31 105 / .1); color: rgb(214 31 105 / .75); font-weight: 500; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
   .field-err { display: inline-flex; align-items: center; gap: 6px; color: var(--err); font-weight: 800; animation: rise .25s var(--ease-out) both; }
   .field-err i { display: inline-grid; width: 16px; height: 16px; flex: none; place-items: center; border-radius: 50%; background: var(--err); color: #fff; font: 900 11px/1 var(--font-sans, system-ui); font-style: normal; }
   /* Quick replies: the NPC choice pills, each with a keycap number. */

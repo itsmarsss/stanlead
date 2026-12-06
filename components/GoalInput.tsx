@@ -221,7 +221,7 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
                 {/* The mirror sizes the field (it grows with the text) and draws the completion. */}
                 <span aria-hidden className="pointer-events-none min-h-[58px] whitespace-pre-wrap py-1 [overflow-wrap:anywhere] text-[18px] leading-snug [grid-area:1/1]">
                   <span className="text-transparent">{goal}</span>
-                  {completion ? <span className="text-muted">{completion}</span> : "\u200b"}
+                  {completion ? <>{/^\s/.test(completion) ? " " : ""}<span className="sugg">{completion.trimStart()}</span></> : "\u200b"}
                 </span>
                 <textarea
                   ref={field}
