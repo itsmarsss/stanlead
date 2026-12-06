@@ -193,7 +193,8 @@ The web app can build her LinkedIn graph without touching LinkedIn: it asks her 
 
 - `document.documentElement.dataset.stanleadExtension`: the extension's version, e.g. `"0.3.0"` (absent: not installed, or not set up for this server).
 - `…dataset.stanleadLinkedin`: `"on"` | `"off"` ("Use my LinkedIn too").
-- `…dataset.stanleadOwner`: `"set"` | `"missing"` (setup has her link; never the link itself).
+- `…dataset.stanleadOwner`: `"set"` | `"missing"` (setup has her link).
+- `…dataset.stanleadOwnerLink`: her setup link itself (D57; extensions built after Dec 6 only), so the People page can offer to link it when the app knows her by another link.
 - A `stanlead:indexing` event on `window` while jobs run: `detail = { state: "idle" | "running" | "held" | "stopped", label, pages?, maxPages?, found?, queued }`.
 
 The attribute appears at `document_idle`: check once on mount and again after ~1 s (or observe the attribute with a `MutationObserver`).
@@ -325,7 +326,15 @@ The extension's side-panel chat as a page of the app, for people without the ext
 - **A turn:** `POST /api/chat` (SSE) → `applyEvent` (one collapsible Working row per turn, cards, reply with suggestion chips, errors). The send button becomes **Stop** (aborts the stream; the server ends the turn).
 - **Cards:** person (Save / Know well / Know a bit / Dismiss → `POST /api/chat/act`, `personAct` builds the body), path (**Write the messages** → act `messages`, the messages card is inserted under it; **Open** → `/?run=<runId>`, the results view), messages (Copy per message; **Make the Path Card** → `POST /api/cards`, then **Open the Path Card** opens its `/c/<id>?k=…` link; **Open the run**), nudge.
 - **Browser tools:** the page can't browse. On a `client_tool` it answers `POST /api/chat/tool-result` with an error the model turns into "That needs the StanLead extension: install it to let me browse and check LinkedIn", and shows an install hint card (once per turn). It reads `data-stanlead-extension` on `<html>` (set by the extension's content script) to word the error; handing the job to the extension needs a job route that isn't on main yet.
-- **Linking it (Tim's call):** `/chat` isn't linked from anywhere yet. The simplest is a `<Link href="/chat" className="btn btn-outline btn-sm">Chat</Link>` as a `TopBar` child on the input and run screens, or a quiet link under the goal field.
+- **Linking it (Tim's call):** `/chat` and `/people` link each other (D57); neither is linked from the input or run screens yet. The simplest is a `<Link href="/chat" className="btn btn-outline btn-sm">Chat</Link>` as a `TopBar` child there.
+
+## /people: goals, leads and her network (`app/people/`, D57)
+
+One page for everything StanLead keeps for her. Files: `app/people/page.tsx`, `app/people/People.tsx`, `app/people/people.css` (`pp-` prefixed), pure parts in `lib/client/people.ts` (+ test). A `.run` screen like `/chat` (run tokens, `.card`, `.btn`, `MiniBackdrop`, `TopBar` with a **Chat** link); `/chat`'s top bar links back with **People**. Works at 390 px (tabs scroll sideways, filters wrap).
+
+- **Owner:** the same `localStorage["stanlead.chat.owner"]` as `/chat`, so it opens straight to her; one field when it's empty. The line under the heading: "As github.com/you · Also you: linkedin.com/in/you · Also me… · Change". **Also me…** links another link of hers (`POST /api/crm/aliases`), so the chat (keyed by the link she typed) and the extension (keyed by its setup link) share one network. When the extension marks `data-stanlead-owner-link` and that link isn't hers yet, a card offers **Link this identity** in one click.
+- **Tabs** (`?tab=goals|leads|network|extension`): **Goals** (`GET /api/crm/goals`): runs grouped by goal (same words), in Running now / Done / Didn't finish; each shows status, date, targets, the best path as a chain, **Open run** (`/?run=<id>`), **Path Card** (`/c/<id>`) when one exists for that goal, and the earlier runs of the same goal. **Leads**: `wantToMeet` or unconfirmed `suggested` people, with the goal they came from (the Smart Scout note, else a run that has them as a target), up to 2 receipts (text-fragment links), and **Met them** (contacted + closeness 1), **Keep** / **Not anymore**, **Dismiss** / **Delete**, **Open source**. **Network**: everyone, with counts (people, known, updates, her LinkedIn 1st/2nd from `/api/li/status`), search (name, org, headline, note, tags), filters (closeness, tag, source), an inline closeness select, **Edit note & tags**, **Contacted today**, receipts and the last two weeks' nudges, **+ Add someone** (name, org, link, closeness or want to meet → `POST /api/crm/save`); 60 at a time. **Add from extension**: without the extension, the install steps (download from `/api/extension` when the server has a build, else `corepack pnpm ext:build`; Load unpacked; finish setup with this link) and **Check again**; with it, "Save on any profile" and a live **Recently saved** list.
+- **Live:** while the tab is visible the page re-reads people every 5 s (a new person is marked **New** for a minute, with a toast), runs every 15 s (5 s while one is active) and the LinkedIn counts every 10 s with the extension (and on each `stanlead:indexing` event). No model calls.
 
 ## Visual design (for Best Design)
 

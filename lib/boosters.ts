@@ -5,7 +5,7 @@
 // client as events, since the phase-1 stream may already be closed.
 import { importConnections } from "./crm";
 import { ingest as graphIngest } from "./li-store";
-import { listRunsByOwner, saveSnapshot } from "./db";
+import { listRunsByOwner, sameOwner, saveSnapshot } from "./db";
 import { requireEnv } from "./env";
 import type { DistributiveOmit, RunEvent } from "./events";
 import { linkedInEvidenceText, parseLinkedInTitle, snippetHeadline } from "./linkedin";
@@ -599,7 +599,7 @@ export function applyLinkedInMutuals(h: RunHandle, dId: string, mutuals: LinkedI
  * by these edges) and re-ranks a run that was already ranked.
  */
 export function linkedInMutualsRoute(h: RunHandle, ownerKey: string, body: LinkedInMutualsBody): RouteResult {
-  if (!h.snap.ownerKey || h.snap.ownerKey !== ownerKey) return { status: 403, body: { error: "This run belongs to someone else" } };
+  if (!sameOwner(h.snap.ownerKey, ownerKey)) return { status: 403, body: { error: "This run belongs to someone else" } };
   if (!isTarget(h, body.dId)) return { status: 404, body: { error: `Unknown target: ${body.dId}` } };
   if (!tapsOpen(h)) return { status: 409, body: { error: tapsClosedReason(h) } };
   const r = applyLinkedInMutuals(h, body.dId, body.mutuals, body.profileUrl);

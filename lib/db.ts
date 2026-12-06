@@ -146,6 +146,15 @@ CREATE TABLE IF NOT EXISTS li_jobs (
   PRIMARY KEY (owner_key, id)
 );
 CREATE INDEX IF NOT EXISTS li_jobs_state ON li_jobs(owner_key, state, created_at);
+
+-- D57: a second link that is the same person (her GitHub and her LinkedIn) points at one owner.
+-- Flat: an alias always names a canonical key that is not itself an alias.
+CREATE TABLE IF NOT EXISTS owner_aliases (
+  alias TEXT PRIMARY KEY,
+  canonical TEXT,
+  created_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS owner_aliases_canonical ON owner_aliases(canonical);
 `;
 
 // Personal CRM columns on known_people (D51). ALTER TABLE, not the CREATE above, so a database
@@ -175,7 +184,7 @@ export function migrate(conn: Database.Database): void {
 // connection opened under an older schema is migrated again on its next use.
 const SCHEMA = JSON.stringify([MIGRATIONS, KNOWN_PEOPLE_COLUMNS, "runs.owner_key"]);
 
-export const TABLES = ["kv", "runs", "run_events", "cards", "vouches", "conversations", "inbound_messages", "known_people", "crm_evidence", "crm_nudges", "li_people", "li_links", "li_jobs"] as const;
+export const TABLES = ["kv", "runs", "run_events", "cards", "vouches", "conversations", "inbound_messages", "known_people", "crm_evidence", "crm_nudges", "li_people", "li_links", "li_jobs", "owner_aliases"] as const;
 
 // Next dev hot reload re-evaluates modules; keeping the connection on globalThis avoids
 // opening a new one (and re-running migrations) on every edit.
@@ -250,10 +259,22 @@ export function findLatestCompleted(runKey: string): { id: string; pinned: boole
   return row ? { id: row.id, pinned: row.pinned_label !== null } : undefined;
 }
 
-/** This owner's newest runs (D54), newest first: the snapshots of runs whose ownerKey is theirs. */
+/**
+ * This owner's newest runs (D54), newest first: the snapshots of runs whose ownerKey is theirs,
+ * or one of their linked identities' (D57: a run started before she linked them keeps its key).
+ */
 export function listRunsByOwner(ownerKey: string, limit: number): RunSnapshot[] {
-  const rows = db().prepare("SELECT snapshot FROM runs WHERE owner_key = ? ORDER BY created_at DESC LIMIT ?").all(ownerKey, limit) as { snapshot: string }[];
+  const rows = db().prepare(`SELECT snapshot FROM runs WHERE owner_key IN (SELECT ? UNION SELECT alias FROM owner_aliases WHERE canonical = ?)
+    ORDER BY created_at DESC LIMIT ?`).all(ownerKey, ownerKey, limit) as { snapshot: string }[];
   return rows.map(r => JSON.parse(r.snapshot) as RunSnapshot);
+}
+
+/** The Path Cards made from these runs (a replay's card is stored on its source run, D25). */
+export function cardsForRuns(runIds: string[]): { id: string; runId: string; pathId: string; rung: string; createdAt: number }[] {
+  if (!runIds.length) return [];
+  const rows = db().prepare(`SELECT id, run_id, path_id, rung, created_at FROM cards WHERE run_id IN (${runIds.map(() => "?").join(",")}) ORDER BY created_at DESC`)
+    .all(...runIds) as { id: string; run_id: string; path_id: string; rung: string; created_at: number }[];
+  return rows.map(r => ({ id: r.id, runId: r.run_id, pathId: r.path_id, rung: r.rung, createdAt: r.created_at }));
 }
 
 // A label names one run: pinning moves it off any run that had it before.
@@ -624,6 +645,55 @@ export function claimLiJobs(ownerKey: string, limit: number, now = Date.now()): 
 /** Claimed or running jobs untouched since `before` go back to pending (the browser closed mid-job). */
 export function requeueStaleLiJobs(ownerKey: string, before: number, now = Date.now()): number {
   return db().prepare("UPDATE li_jobs SET state = 'pending', updated_at = ? WHERE owner_key = ? AND state IN ('claimed', 'running') AND updated_at < ?").run(now, ownerKey, before).changes;
+}
+
+// ---- Owner aliases (D57): one person, several links, one network ----
+
+/** The owner key this key stands for: its canonical key when it is a linked identity, else itself. */
+export function canonicalOwner(key: string): string {
+  const r = db().prepare("SELECT canonical FROM owner_aliases WHERE alias = ?").get(key) as { canonical: string } | undefined;
+  return r?.canonical ?? key;
+}
+
+/** True when both keys are the same owner, directly or through a linked identity. */
+export const sameOwner = (a: string | undefined, b: string | undefined): boolean => !!a && !!b && canonicalOwner(a) === canonicalOwner(b);
+
+/** The identities linked to this canonical key, oldest first. */
+export function listAliases(canonical: string): { alias: string; createdAt: number }[] {
+  const rows = db().prepare("SELECT alias, created_at FROM owner_aliases WHERE canonical = ? ORDER BY created_at, alias").all(canonical) as { alias: string; created_at: number }[];
+  return rows.map(r => ({ alias: r.alias, createdAt: r.created_at }));
+}
+
+/**
+ * Records `alias` → `canonical` and re-points anything that named `alias` as its canonical, so the
+ * table stays flat. Both are keys already resolved by the caller (lib/owners.ts).
+ */
+export function putAlias(alias: string, canonical: string, now = Date.now()): void {
+  const conn = db();
+  conn.transaction(() => {
+    conn.prepare("UPDATE owner_aliases SET canonical = ? WHERE canonical = ?").run(canonical, alias);
+    conn.prepare("DELETE FROM owner_aliases WHERE alias = ?").run(canonical);
+    conn.prepare("INSERT INTO owner_aliases (alias, canonical, created_at) VALUES (?, ?, ?) ON CONFLICT(alias) DO UPDATE SET canonical = excluded.canonical").run(alias, canonical, now);
+  })();
+}
+
+/**
+ * Moves one owner's LinkedIn graph to another (D57): a person seen by both keeps the closest
+ * degree; links and jobs are kept once. CRM rows are merged by lib/owners.ts.
+ */
+export function moveLiGraph(from: string, to: string): void {
+  const conn = db();
+  conn.transaction(() => {
+    conn.prepare(`INSERT INTO li_people (owner_key, li_url, name, name_key, headline, org, location, degree, seen_at)
+      SELECT ?, li_url, name, name_key, headline, org, location, degree, seen_at FROM li_people WHERE owner_key = ? AND true
+      ON CONFLICT(owner_key, li_url) DO UPDATE SET headline = COALESCE(headline, excluded.headline), org = COALESCE(org, excluded.org),
+        location = COALESCE(location, excluded.location), degree = MIN(degree, excluded.degree), seen_at = MAX(seen_at, excluded.seen_at)`).run(to, from);
+    conn.prepare(`INSERT OR IGNORE INTO li_links (owner_key, a_url, b_url, b_name, via, seen_at)
+      SELECT ?, a_url, b_url, b_name, via, seen_at FROM li_links WHERE owner_key = ?`).run(to, from);
+    conn.prepare(`INSERT OR IGNORE INTO li_jobs (owner_key, id, kind, keyword, degree, target, source, state, pages, max_pages, found, note, created_at, updated_at)
+      SELECT ?, id, kind, keyword, degree, target, source, state, pages, max_pages, found, note, created_at, updated_at FROM li_jobs WHERE owner_key = ?`).run(to, from);
+    for (const t of ["li_people", "li_links", "li_jobs"]) conn.prepare(`DELETE FROM ${t} WHERE owner_key = ?`).run(from);
+  })();
 }
 
 // Every emitted event is persisted to run_events. Wired here (not in registry.ts) so the

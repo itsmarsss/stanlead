@@ -64,6 +64,18 @@ export const CrmImportBody = z.object({
 }).strict();
 export type CrmImport = z.infer<typeof CrmImportBody>;
 
+// The People page's inline edits (D57): each field is optional; null clears it.
+export const CrmPatchBody = z.object({
+  owner: CrmOwner,
+  note: z.string().trim().max(1000).nullable().optional(),
+  tags: z.array(short(40)).max(20).optional(),
+  closeness: z.union([z.literal(1), z.literal(2), z.literal(3)]).nullable().optional(),
+  wantToMeet: z.boolean().optional(),
+  /** true: she met or contacted them now; false: clear it. */
+  contacted: z.boolean().optional(),
+}).strict();
+export type CrmPatch = z.infer<typeof CrmPatchBody>;
+
 export const CrmScoutBody = z.object({ owner: CrmOwner, limit: z.number().int().min(1).max(25).optional() });
 
 export type CrmEvidence = { url: string; quote: string; at: number; via: EvidenceVia };
@@ -74,6 +86,8 @@ export type CrmPerson = {
   evidence: CrmEvidence[]; nudges: CrmNudge[];
   /** Found by Smart Scout (a lead or a public connection), not yet saved by her (D53). */
   suggested?: boolean;
+  /** When she last marked them met or contacted (People page, D57). */
+  lastContact?: number;
 };
 
 // ---- Merge (pure) ----
@@ -213,6 +227,29 @@ export function savePerson(ownerKey: string, s: CrmSave, now = Date.now()): { pe
   return { personKey: r.personKey, merged: r.merged };
 }
 
+/**
+ * Applies the People page's edits to one row (pure). A closeness or a "met" makes an agent's
+ * suggestion hers (D53: she confirmed them); tags are replaced as given (deduplicated).
+ */
+export function patchRow(row: CrmRow, p: Omit<CrmPatch, "owner">, now: number): CrmRow {
+  const next: CrmRow = { ...row };
+  if (p.note !== undefined) { if (p.note) next.note = p.note; else delete next.note; }
+  if (p.tags !== undefined) { const t = union([], p.tags); if (t.length) next.tags = t; else delete next.tags; }
+  if (p.closeness !== undefined) { if (p.closeness) next.closeness = p.closeness; else delete next.closeness; }
+  if (p.wantToMeet !== undefined) { if (p.wantToMeet) next.wantToMeet = true; else delete next.wantToMeet; }
+  if (p.contacted !== undefined) { if (p.contacted) next.lastContact = now; else delete next.lastContact; }
+  if (p.closeness || p.contacted || p.wantToMeet) delete next.suggested;
+  return next;
+}
+
+/** PATCH /api/crm/people/:personKey: the edited person, or undefined when she has no such row. */
+export function updatePerson(ownerKey: string, personKey: string, p: Omit<CrmPatch, "owner">, now = Date.now()): CrmPerson | undefined {
+  const row = listCrmRows(ownerKey).find(r => r.personKey === personKey);
+  if (!row) return undefined;
+  putCrmRows([patchRow(row, p, now)], MAX_KNOWN);
+  return listPeople(ownerKey).find(x => x.personKey === personKey);
+}
+
 /** Everyone in this owner's CRM with their receipts and nudges, newest first. */
 export function listPeople(ownerKey: string): CrmPerson[] {
   const ev = group(listEvidence(ownerKey)), nu = group(listNudges(ownerKey));
@@ -221,6 +258,7 @@ export function listPeople(ownerKey: string): CrmPerson[] {
     urls: r.urls ?? [], handles: r.handles ?? [], firstSeen: r.firstSeen, lastSeen: r.lastSeen,
     ...(r.org ? { org: r.org } : {}), ...(r.headline ? { headline: r.headline } : {}),
     ...(r.closeness ? { closeness: r.closeness } : {}), ...(r.note ? { note: r.note } : {}), ...(r.suggested ? { suggested: true } : {}),
+    ...(r.lastContact ? { lastContact: r.lastContact } : {}),
     evidence: (ev.get(r.personKey) ?? []).map(e => ({ url: e.url, quote: e.quote, at: e.at, via: e.via })),
     nudges: (nu.get(r.personKey) ?? []).map(n => ({ kind: n.kind, text: n.text, url: n.url, at: n.at })),
   }));
