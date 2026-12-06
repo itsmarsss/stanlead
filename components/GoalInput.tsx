@@ -268,11 +268,18 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
               inputMode="url" autoComplete="off" spellCheck={false}
               aria-label={plain} aria-describedby={lineId} placeholder={list.length ? "Add another" : "Optional: your site, portfolio, socials"} className="mini-input" />
           ) : (
-            <input key={step.id} data-answer name={step.id} value={value} autoFocus
-              {...(step.id === "first" ? firstLimit.inputProps : step.id === "last" ? lastLimit.inputProps : aboutLimit.inputProps)}
-              onChange={e => set(step.id)(e.target.value)} onKeyDown={enter} aria-label={plain} aria-describedby={lineId}
-              autoComplete={step.id === "first" ? "given-name" : step.id === "last" ? "family-name" : "off"}
-              placeholder={step.id === "first" ? "First name" : step.id === "last" ? "Last name" : "Optional: fitness, photography, personal finance…"} className="mini-input" />
+            // Like the goal, these grow downward as you type instead of scrolling sideways: a
+            // hidden mirror of the text sets the height. One line only (Enter goes on, and a
+            // pasted line break becomes a space).
+            <span className="relative grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)]">
+              <span aria-hidden className="mini-mirror [grid-area:1/1]"><span className="text-transparent">{value}</span>{"​"}</span>
+              <textarea key={step.id} data-answer name={step.id} value={value} rows={1} autoFocus
+                {...(step.id === "first" ? firstLimit.inputProps : step.id === "last" ? lastLimit.inputProps : aboutLimit.inputProps)}
+                onChange={e => set(step.id)(e.target.value.replace(/\s*\n\s*/g, " "))} onKeyDown={enter} aria-label={plain} aria-describedby={lineId}
+                autoComplete={step.id === "first" ? "given-name" : step.id === "last" ? "family-name" : "off"}
+                placeholder={step.id === "first" ? "First name" : step.id === "last" ? "Last name" : "Optional: fitness, photography, personal finance…"}
+                className="mini-input mini-area [grid-area:1/1]" />
+            </span>
           )}
           {limit && <MiniCounter key={`count-${step.id}`} length={value.length} max={limit[1]} tick={limit[0].tick} />}
           {step.id === "links" && draft.trim()
