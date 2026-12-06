@@ -191,6 +191,14 @@ CREATE TABLE IF NOT EXISTS sms_optouts (
   handle TEXT PRIMARY KEY,
   opted_out_at INTEGER
 );
+
+-- D66: texting StanLead is the chat agent (D55). Each number's recent turns, so the next text
+-- has the conversation so far.
+CREATE TABLE IF NOT EXISTS sms_chats (
+  handle TEXT PRIMARY KEY,
+  history TEXT,
+  updated_at INTEGER
+);
 `;
 
 // Personal CRM columns on known_people (D51). ALTER TABLE, not the CREATE above, so a database
@@ -229,7 +237,7 @@ export function migrate(conn: Database.Database): void {
 // connection opened under an older schema is migrated again on its next use.
 const SCHEMA = JSON.stringify([MIGRATIONS, KNOWN_PEOPLE_COLUMNS, LI_PEOPLE_COLUMNS, "runs.owner_key"]);
 
-export const TABLES = ["kv", "runs", "run_events", "cards", "vouches", "conversations", "inbound_messages", "known_people", "crm_evidence", "crm_nudges", "li_people", "li_links", "li_jobs", "owner_aliases", "sms_optouts", "otp_codes", "sessions", "verified_phones"] as const;
+export const TABLES = ["kv", "runs", "run_events", "cards", "vouches", "conversations", "inbound_messages", "known_people", "crm_evidence", "crm_nudges", "li_people", "li_links", "li_jobs", "owner_aliases", "sms_optouts", "sms_chats", "otp_codes", "sessions", "verified_phones"] as const;
 
 // Next dev hot reload re-evaluates modules; keeping the connection on globalThis avoids
 // opening a new one (and re-running migrations) on every edit.
@@ -401,6 +409,22 @@ export function setSmsOptOut(handle: string, out: boolean, now = Date.now()): bo
 
 export const isSmsOptedOut = (handle: string): boolean =>
   !!db().prepare("SELECT 1 FROM sms_optouts WHERE handle = ?").get(handle);
+
+// D66: a texter's chat history with the agent, oldest first.
+export type SmsTurn = { role: "user" | "assistant"; text: string };
+
+export function loadSmsChat(handle: string): SmsTurn[] {
+  const r = db().prepare("SELECT history FROM sms_chats WHERE handle = ?").get(handle) as { history: string | null } | undefined;
+  if (!r?.history) return [];
+  try { return JSON.parse(r.history) as SmsTurn[]; } catch { return []; }
+}
+
+export function saveSmsChat(handle: string, history: SmsTurn[], now = Date.now()): void {
+  db().prepare(`
+    INSERT INTO sms_chats (handle, history, updated_at) VALUES (?, ?, ?)
+    ON CONFLICT(handle) DO UPDATE SET history = excluded.history, updated_at = excluded.updated_at
+  `).run(handle, JSON.stringify(history), now);
+}
 
 // ---- Network memory (D40): who each owner told StanLead they know ----
 
