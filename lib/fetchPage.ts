@@ -143,6 +143,32 @@ function raceBodies(url: string, jinaFirst: boolean, signal?: AbortSignal): Prom
   });
 }
 
+// A's own links get one more try through Jina alone (D58): live r_cbb7d407ebf7 lost A's site
+// after 17.7 s, most of it queued for a page slot, and its failure was then cached for an hour.
+// Short, because the orbit is waiting on it; a miss caches nothing new (rule 5).
+export const JINA_RETRY_MS = 6_000;
+
+/**
+ * Reads `url` through Jina only, with a JINA_RETRY_MS budget. A good body (300+ characters) is
+ * cached as the page, replacing a cached failure; anything else returns null and writes nothing.
+ * Never for linkedin.com or another snippet-only domain (rule 6), or a blocked host.
+ */
+export async function retryViaJina(url: string, opts: Pick<FetchPageOpts, "signal" | "focal" | "h"> = {}): Promise<Page | null> {
+  const canon = canonicalUrl(url);
+  if (isSnippetOnly(canon) || isBlocked(canon) || opts.signal?.aborted) return null;
+  const t0 = Date.now();
+  const parsed = await pools.page(() => fetchJina(canon, anySignal(opts.signal, timeoutSignal(JINA_RETRY_MS))).catch(rethrowGuard));
+  const ok = !!parsed && parsed.text.length >= MIN_TEXT && !opts.signal?.aborted;
+  opts.h?.emit({ type: "debug", kind: "page", detail: { tag: ok ? "jina-retry" : "jina-retry:failed", cache: false, ms: Date.now() - t0, url: canon } });
+  if (!ok) return null;
+  const page: Page = {
+    url: canon, domain: domainOf(canon), via: "jina", title: parsed.title, links: parsed.links,
+    date: parsed.date, text: cleanText(parsed.text, opts.focal),
+  };
+  put(cacheKey("page", canon), "page", page);
+  return page;
+}
+
 function snippetPage(url: string, domain: string, snippet: string, opts: FetchPageOpts): Page {
   return {
     url, domain, via: "snippet", title: opts.title ?? "", links: [],

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { anySignal, timeoutSignal } from "./http";
+import { anySignal, extendableTimeout, timeoutSignal } from "./http";
 
 describe("timeoutSignal / anySignal", () => {
   it("timeoutSignal aborts with a TimeoutError", async () => {
@@ -19,5 +19,19 @@ describe("timeoutSignal / anySignal", () => {
   it("anySignal is already aborted if a source is", () => {
     const c = new AbortController(); c.abort(new Error("stop"));
     expect(anySignal(undefined, c.signal).aborted).toBe(true);
+  });
+});
+
+describe("extendableTimeout (D58)", () => {
+  it("fires at its deadline, later by however much it was extended", async () => {
+    const t = extendableTimeout(30);
+    t.extend(40);
+    await new Promise(r => setTimeout(r, 45));
+    expect(t.signal.aborted).toBe(false);
+    await new Promise(r => setTimeout(r, 45));
+    expect(t.signal.aborted).toBe(true);
+    expect((t.signal.reason as Error).name).toBe("TimeoutError");
+    t.extend(1_000);                              // too late: stays aborted
+    expect(t.signal.aborted).toBe(true);
   });
 });

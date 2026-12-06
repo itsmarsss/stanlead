@@ -3,9 +3,9 @@
 // 40 s budget at the latest. A fake clock proves the early finish needs no timer at all.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GOAL, PAGES, PROFILE, URL, world } from "../../eval/fixtures/research/world";
-import { timeoutSignal } from "../http";
+import { extendableTimeout, timeoutSignal } from "../http";
 import { makeTestCtx } from "../testing/ctx";
-import { fakeNet, resetNet, stubKeys, type FakeWorld } from "../testing/fakeNet";
+import { fakeNet, htmlPage, orbitKey, resetNet, stubKeys, type FakeWorld } from "../testing/fakeNet";
 import { profile } from "./1-profile";
 import { spec } from "./2-spec";
 import { targets } from "./3-targets";
@@ -79,5 +79,67 @@ describe("step 4 · orbit ends when research is done", () => {
     expect(Date.now() - t0).toBeGreaterThanOrEqual(orbit.timeoutMs - 3_000);
     expect(Date.now() - t0).toBeLessThanOrEqual(orbit.timeoutMs + 1_000);
     expect(signal.aborted).toBe(true);            // the runner marks this one partial
+  });
+});
+
+describe("step 4 · top-up for a thin target (D58)", () => {
+  // Maya's wave finds far more pages than her 10-page cap, none naming anyone, and one page's
+  // extraction hangs so the queue is still busy at the halfway point.
+  const HOLD = "https://hold.example/maya";
+  let n = 0;
+  const thin: FakeWorld = {
+    ...world,
+    search: (q, d) => (/^"Maya Lee"|^"Glow Recipe"/.test(q)
+      ? [...(n === 0 ? [{ url: HOLD, title: "Maya Lee at Glow Recipe" }] : []), ...Array.from({ length: 4 }, () => ({ url: `https://many.example/p${n++}`, title: "Glow Recipe" }))]
+      : world.search!(q, d)),
+    pages: new Proxy(PAGES, { get: (t, k: string) => t[k] ?? (/^https:\/\/(many|hold)\.example\//.test(k) ? htmlPage("Glow Recipe", ["Maya Lee of Glow Recipe wrote this long paragraph, and it names nobody else at all."]) : undefined) }),
+  };
+  const holdLlm = (url: string, body?: string) => (url.startsWith("https://openrouter.ai/") && body?.includes(HOLD) ? 3_600_000 : 0);
+  const mayaPages = (net: { llm: { prompt: string }[] }) => new Set(net.llm.map(c => orbitKey(c.prompt)).filter(k => k?.focal === "Maya Lee").map(k => k!.url));
+
+  async function start(extend: boolean) {
+    n = 0;
+    fakeNet(world);
+    const { ctx, events } = makeTestCtx({ profile: PROFILE, goal: GOAL }, { step: "orbit", signal: new AbortController().signal });
+    for (const s of [profile, spec, targets]) await s.run(ctx);
+    const net = fakeNet(thin, holdLlm);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const budget = extendableTimeout(orbit.timeoutMs);
+    const extended: number[] = [];
+    const run = { ...ctx, signal: budget.signal, ...(extend ? { extend: (ms: number) => { extended.push(ms); budget.extend(ms); } } : {}) };
+    const t0 = Date.now();
+    let done = false, doneAt = 0;
+    const p = orbit.run(run).finally(() => { done = true; doneAt = Date.now(); });
+    return { net, events, p, t0, extended, isDone: () => done, took: () => doneAt - t0 };
+  }
+
+  it("at the halfway point gives a thin target 6 more pages, the turned-away results first, and 20 s more", async () => {
+    const { net, events, p, extended, isDone, took } = await start(true);
+    await vi.advanceTimersByTimeAsync(19_900);
+    const before = mayaPages(net).size;
+    expect(before).toBeLessThanOrEqual(10);
+    expect(events.some(e => e.type === "step.progress" && e.message.startsWith("Looking harder"))).toBe(false);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(extended).toEqual([20_000]);
+    expect(events.some(e => e.type === "step.progress" && e.message === "Looking harder around Maya Lee: nobody so far")).toBe(true);
+    const debug = events.find(e => e.type === "debug" && e.detail.tag === "orbit:topup");
+    expect(debug && debug.type === "debug" && debug.detail.note).toMatch(/^Maya Lee: 0 near, \+6 pages, \d+ turned away, \+20 s$/);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(isDone()).toBe(false);                 // past the usual 40 s: the top-up's time
+    await vi.advanceTimersByTimeAsync(25_000);
+    await p;
+    expect(took()).toBeGreaterThan(orbit.timeoutMs);
+    expect(took()).toBeLessThanOrEqual(orbit.timeoutMs + 20_000 + 1_000);
+    expect(mayaPages(net).size).toBeGreaterThan(before);
+    expect(mayaPages(net).size).toBeLessThanOrEqual(10 + 6);
+  });
+
+  it("without a way to extend the step (tests, the deeper pass) it adds pages but not time", async () => {
+    const { p, extended, events, took } = await start(false);
+    await vi.advanceTimersByTimeAsync(45_000);
+    await p;
+    expect(extended).toEqual([]);
+    expect(took()).toBeLessThanOrEqual(orbit.timeoutMs + 1_000);
+    expect(events.some(e => e.type === "step.progress" && e.message.startsWith("Looking harder around Maya Lee"))).toBe(true);
   });
 });

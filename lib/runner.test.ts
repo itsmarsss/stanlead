@@ -163,6 +163,22 @@ describe("resilience", () => {
     expect(h.events.at(-1)?.type).toBe("research.done");
   });
 
+  it("a step that extends its budget (the orbit top-up, D58) is not cut at its timeout", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const longer = quick("orbit", ctx => new Promise<void>((resolve, reject) => {
+      ctx.extend?.(2_000);
+      ctx.signal.addEventListener("abort", () => reject(new Error("cut")), { once: true });
+      setTimeout(resolve, 2_500);
+    }));
+    longer.timeoutMs = 1_000;
+    const h = createRun(PROFILE, "get a brand deal", [longer]);
+    await vi.advanceTimersByTimeAsync(3_000);
+    await h.phase1Done;
+    const done = h.events.find(e => e.type === "step.completed" && e.step === "orbit");
+    expect(done).toBeDefined();
+    expect(done && "partial" in done ? done.partial : undefined).toBeUndefined();
+  });
+
   it("a step left behind that rejects later causes no unhandled rejection", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const late = quick("orbit", () => new Promise<void>((_r, rej) => setTimeout(() => rej(new Error("late")), 60_000)));
