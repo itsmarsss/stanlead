@@ -17,4 +17,4 @@ import close from "./09-close";
 import engineered from "./07c-engineered";
 import type { SlideDef } from "../deck/types";
 
-export const slides: SlideDef[] = [title, problem, recognise, voice, gate, proof, live, card, text, architecture, moat, close, engineered];
+export const slides: SlideDef[] = [title, problem, recognise, voice, gate, proof, live, card, text, moat, close, architecture, engineered];
