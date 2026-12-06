@@ -149,3 +149,19 @@ export function unlinkOwner(ownerKey: string, link: string): boolean {
   const k = claimKey(link);
   return !!k && deleteAlias(k, canonicalOwner(ownerKey));
 }
+
+/**
+ * A run body's profile with her stored name and links filled in where it has none (D67; pure). Her
+ * own values per run win: a name or links in the body are kept as sent.
+ */
+export function fillProfile(raw: unknown, prof: OwnerProfile): unknown {
+  if (!raw || typeof raw !== "object") return raw;
+  const body = raw as { profile?: unknown };
+  const p = (body.profile && typeof body.profile === "object" ? body.profile : {}) as { name?: unknown; links?: unknown };
+  const hasLinks = Array.isArray(p.links) && p.links.length > 0;
+  const hasName = typeof p.name === "string" && p.name.trim().length > 0;
+  return {
+    ...body,
+    profile: { ...p, ...(!hasName && prof.name ? { name: prof.name } : {}), ...(!hasLinks && prof.links.length ? { links: prof.links.slice(0, 5) } : {}) },
+  };
+}

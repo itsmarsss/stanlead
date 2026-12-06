@@ -6,7 +6,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import { canonicalOwner, deleteSession, getSession, markPhoneVerified, putSession, sameOwner, touchSession } from "../db";
 import { handleKey } from "../memory";
-import { makeCanonical } from "../owners";
+import { identities, makeCanonical, profileOf } from "../owners";
+import { maskPhone } from "./phone";
 
 export const SESSION_COOKIE = "stanlead_session";
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60_000;
@@ -80,3 +81,12 @@ const secure = (req: Request) => process.env.NODE_ENV === "production" || new UR
 
 /** True when the request is signed in as this run's owner (D67): only then does a tap write her memory. */
 export const ownsRun = (req: Request, runOwner: string | undefined): boolean => sameOwner(ownerFrom(req), runOwner);
+
+/** Who she is, as /api/auth/me, verify and profile answer it (D67): her owner key, masked phone, name and links. */
+export function meBody(s: Pick<Session, "phone" | "ownerKey">) {
+  const ids = identities(s.ownerKey), prof = profileOf(s.ownerKey), masked = maskPhone(s.phone);
+  return {
+    signedIn: true as const, owner: ids.canonical, ownerKey: ids.canonical, phone: masked, masked,
+    ...(prof.name ? { name: prof.name } : {}), links: prof.links, aliases: ids.aliases,
+  };
+}
