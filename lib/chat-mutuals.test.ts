@@ -46,7 +46,7 @@ function world(): RunHandle {
 function ctxFor(over: Partial<ChatCtx> = {}): { ctx: ChatCtx; events: ChatEvent[] } {
   const events: ChatEvent[] = [];
   const ctx: ChatCtx = {
-    ownerKey: OWNER, owner: CLAIM, name: "Kenny", linkedin: true, signal: new AbortController().signal, emit: e => events.push(e),
+    ownerKey: OWNER, links: [CLAIM], name: "Kenny", linkedin: true, signal: new AbortController().signal, emit: e => events.push(e),
     client: async () => ({ ok: false, error: "no browser" }), deps: { startRun: async () => null, now: () => Date.UTC(2026, 11, 6) }, ...over,
   };
   return { ctx, events };

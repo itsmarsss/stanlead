@@ -57,9 +57,10 @@ describe("keys", () => {
     expect(ownerKeyFor({ name: "Kay", links: [] })).toBeUndefined();
   });
 
-  it("a run with only a link is keyed by the link; one with neither has no memory (D48)", () => {
+  it("a run's owner is only the one it was started for: its profile's link keys no one's memory (D67)", () => {
     expect(ownerKeyFor({ name: "You", links: ["https://stan.store/KayBeauty"] })).toBe("web:stan.store/kaybeauty");
-    expect(createRun({ links: ["https://stan.store/kaybeauty"] }, "a goal", []).snap.ownerKey).toBe("web:stan.store/kaybeauty");
+    expect(createRun({ links: ["https://stan.store/kaybeauty"] }, "a goal", []).snap.ownerKey).toBeUndefined();
+    expect(createRun({ links: ["https://stan.store/kaybeauty"] }, "a goal", [], "sms:+15550100123").snap.ownerKey).toBe("sms:+15550100123");
     expect(createRun({ name: "You", links: [] }, "a goal", []).snap.ownerKey).toBeUndefined();
   });
 
@@ -162,19 +163,21 @@ describe("one row per person (live, Dec 6: 4 rows for Frank and Bill)", () => {
   });
 });
 
+const KAY = "name:kay brooks";   // the owner these runs are started for (D67: never read from the profile)
+
 describe("runs", () => {
   beforeEach(() => { stubKeys(); vi.stubEnv("MEMORY", "1"); vi.stubEnv("REPLAY_SPEED", "0.01"); resetEnvForTests(); });
   afterEach(() => resetNet());
 
   it("a tap in one run glows that person in a later run with another goal, never as a path", async () => {
     fakeNet(world);
-    const r1 = createRun(PROFILE, GOAL);
+    const r1 = createRun(PROFILE, GOAL, undefined, ownerKeyFor(PROFILE));
     await r1.phase1Done;
     const jordan = Object.values(r1.snap.people).find(p => p.name === "Jordan Park")!;
     expect(applyKnow(r1, { personId: jordan.id, ...DEMO_TAPS["Jordan Park"] })).toEqual({ ok: true });
     expect(recall("web:linktr.ee/kaybeauty")).toMatchObject([{ name: "Jordan Park", closeness: 3, note: DEMO_TAPS["Jordan Park"].voiceNote, source: "tap" }]);
 
-    const r2 = createRun(PROFILE, "get booked on a skincare podcast", orbitSteps(HOST, [JORDAN, MAYA]));
+    const r2 = createRun(PROFILE, "get booked on a skincare podcast", orbitSteps(HOST, [JORDAN, MAYA]), ownerKeyFor(PROFILE));
     await r2.phase1Done;
     const s = suggestions(r2.events);
     expect(s).toHaveLength(1);
@@ -195,7 +198,7 @@ describe("runs", () => {
 
   it("a fresh tap overrides the memory; untap or dismiss forgets", async () => {
     remember("name:kay brooks", [{ name: "Jordan Park", closeness: 2 }], "tap", { now: 1 });
-    const h = createRun({ name: "Kay Brooks", links: [] }, "a goal", orbitSteps(HOST, [JORDAN]));
+    const h = createRun({ name: "Kay Brooks", links: [] }, "a goal", orbitSteps(HOST, [JORDAN]), KAY);
     await h.phase1Done;
     expect(suggestions(h.events)).toHaveLength(1);
     applyKnow(h, { personId: JORDAN.id, closeness: 3, voiceNote: "we filmed together" });
@@ -210,7 +213,7 @@ describe("runs", () => {
   it("never matches a namesake at another org, or another owner's people", async () => {
     remember("name:kay brooks", [{ name: "Jordan Park", org: "Glow Recipe", closeness: 3 }], "tap");
     remember("name:sam okafor", [{ name: "Maya Lee", closeness: 3 }], "tap");
-    const h = createRun({ name: "Kay Brooks", links: [] }, "a goal", orbitSteps(HOST, [person("jp@topicals", "Jordan Park", "Topicals"), MAYA]));
+    const h = createRun({ name: "Kay Brooks", links: [] }, "a goal", orbitSteps(HOST, [person("jp@topicals", "Jordan Park", "Topicals"), MAYA]), KAY);
     await h.phase1Done;
     expect(suggestions(h.events)).toEqual([]);
   });
@@ -218,7 +221,7 @@ describe("runs", () => {
   it("MEMORY=0 neither remembers nor glows", async () => {
     remember("name:kay brooks", [{ name: "Jordan Park", closeness: 3 }], "tap");
     vi.stubEnv("MEMORY", "0"); resetEnvForTests();
-    const h = createRun({ name: "Kay Brooks", links: [] }, "a goal", orbitSteps(HOST, [JORDAN, MAYA]));
+    const h = createRun({ name: "Kay Brooks", links: [] }, "a goal", orbitSteps(HOST, [JORDAN, MAYA]), KAY);
     await h.phase1Done;
     expect(suggestions(h.events)).toEqual([]);
     applyKnow(h, { personId: MAYA.id, closeness: 3 });

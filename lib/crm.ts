@@ -20,7 +20,9 @@ import { canonicalUrl } from "./search";
 const httpUrl = z.string().trim().max(2000).url().refine(u => /^https?:\/\//i.test(u), "must be an http(s) URL");
 const short = (max: number) => z.string().trim().min(1).max(max);
 
-export const CrmOwner = short(300);
+// The old typed owner claim (D51). Ignored since D67: the session is the owner; kept optional so an
+// older extension build still validates.
+export const CrmOwner = z.string().max(300).optional();
 export const CrmSaveBody = z.object({
   owner: CrmOwner,
   person: z.object({

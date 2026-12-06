@@ -12,6 +12,7 @@ import "./runner";
 import { rankPaths } from "./steps/6-rank";
 import { emptySnapshot } from "./testing/ctx";
 import { fakeNet, resetNet, stubKeys } from "./testing/fakeNet";
+import { authForClaim } from "./testing/session";
 import type { Edge, RunSnapshot, Target } from "./types";
 
 const OWNER = "web:github.com/itsmarsss";
@@ -20,7 +21,7 @@ const EXT = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
 const COLE_LI = "https://www.linkedin.com/in/cole-atkinson-1a2b3c";
 const save = (person: CrmSave["person"], rest: Partial<CrmSave> = {}): CrmSave => ({ owner: CLAIM, person, ...rest });
 const call = (url: string, init: RequestInit & { origin?: string } = {}) =>
-  new Request(`http://localhost:3000${url}`, { ...init, headers: { "content-type": "application/json", "x-real-ip": "7.7.7.7", ...(init.origin ? { origin: init.origin } : {}) } });
+  new Request(`http://localhost:3000${url}`, { ...init, headers: { "content-type": "application/json", "x-real-ip": "7.7.7.7", ...(init.origin ? { origin: init.origin } : {}), ...authForClaim(url, init.body) } });
 const g = globalThis as { __bridgeSchema?: string };
 
 beforeEach(() => { vi.stubEnv("MEMORY", "1"); resetEnvForTests(); stubKeys(); });
@@ -120,7 +121,7 @@ describe("POST /api/crm/import (D54)", () => {
     expect((await post({ owner: CLAIM, people: many.slice(0, 200), source: "linkedin" })).status).toBe(200);
     expect((await post({ owner: CLAIM, people: [{ name: "Ana de la Cruz", url: "https://ana.example/" }], source: "linkedin" })).status).toBe(400);
     expect((await post({ owner: CLAIM, people: [conn("Ana de la Cruz", "x")], source: "csv" })).status).toBe(400);
-    expect((await post({ owner: "nobody", people: [conn("Ana de la Cruz", "x")], source: "linkedin" })).status).toBe(400);
+    expect((await post({ owner: "nobody", people: [conn("Ana de la Cruz", "x")], source: "linkedin" })).status).toBe(401);
     expect((await post({ owner: CLAIM, people: [{ ...conn("Ana de la Cruz", "x"), email: "a@b.c" }], source: "linkedin" })).status).toBe(400);
   });
 
@@ -176,7 +177,7 @@ describe("GET /api/crm/targets (D54)", () => {
       { dId: MAYA.id, name: "Maya Lee", org: "Glow Recipe", linkedinUrl: "https://www.linkedin.com/in/maya-lee-glow/" },
       { dId: DEV.id, name: "Dev Rao", org: "Topicals", linkedinUrl: "https://www.linkedin.com/in/dev-rao-42" },
     ]);
-    expect((await GET(call("/api/crm/targets?owner=nobody"))).status).toBe(400);
+    expect((await GET(call("/api/crm/targets?owner=nobody"))).status).toBe(401);
     expect(runTargets("web:github.com/nobody")).toEqual([]);
   });
 
@@ -245,7 +246,7 @@ describe("POST /api/run/:id/mutuals with LinkedIn mutuals (D54)", () => {
     expect((await post({ owner: "https://github.com/someone-else", dId: MAYA.id, mutuals: MUTUALS })).status).toBe(403);
     expect((await post({ owner: CLAIM, dId: "nobody", mutuals: MUTUALS })).status).toBe(404);
     expect((await post({ owner: CLAIM, dId: MAYA.id, mutuals: [{ name: "Jordan Park", url: "https://jordan.example/" }] })).status).toBe(400);
-    expect((await post({ owner: "nobody", dId: MAYA.id, mutuals: MUTUALS })).status).toBe(400);
+    expect((await post({ owner: "nobody", dId: MAYA.id, mutuals: MUTUALS })).status).toBe(401);   // signed out
     expect((await post({ dId: MAYA.id, image: "data:text/plain;base64,AAAA" })).status).toBe(400);   // the #30 schema
     expect(registry.get("r_iso")!.snap.edges.filter(e => e.evidenceVia === "linkedin")).toEqual([]);
   });

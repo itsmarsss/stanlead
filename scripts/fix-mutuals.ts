@@ -34,9 +34,11 @@ async function main() {
   const a = parse(process.argv.slice(2));
   if (a.db) process.env.CACHE_PATH = a.db;
   const { db, events, listCrmRows, listEvidence, loadSnapshot, saveSnapshot } = await import("../lib/db");
-  const { ownerKeyForClaim } = await import("../lib/memory");
+  const { claimKey } = await import("../lib/memory");
+  const { canonicalOwner } = await import("../lib/db");
   const { applyFix, crmPlan, planFix } = await import("../lib/fix-mutuals");
-  const ownerKey = ownerKeyForClaim(a.owner!);
+  const k = claimKey(a.owner!);
+  const ownerKey = k && canonicalOwner(k);
   if (!ownerKey) throw new Error(`Not an owner link: ${a.owner}`);
   const snap = loadSnapshot(a.run!);
   if (!snap) throw new Error(`No run ${a.run}`);

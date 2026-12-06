@@ -29,7 +29,7 @@ export const AGENT_SNIPPET_MAX = 700;
 const httpUrl = z.string().trim().max(2000).url().refine(u => /^https?:\/\//i.test(u), "must be an http(s) URL");
 
 export const AgentStepBody = z.object({
-  owner: z.string().trim().min(1).max(300),
+  owner: z.string().max(300).optional(),   // ignored (D67)
   mission: z.enum(["enrich", "leads", "connections"]),
   task: z.object({
     goal: z.string().trim().min(3).max(300).optional(),
