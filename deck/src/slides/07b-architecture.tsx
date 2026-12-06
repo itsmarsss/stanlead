@@ -1,135 +1,129 @@
-import { useRef, type ReactNode } from "react";
+import { useRef } from "react";
 import type { SlideDef, SlideProps } from "../deck/types";
 import { gsap, useStepTimeline } from "../deck/timeline";
-import { focus, lineRise, push, rise } from "../deck/motion";
-import { ACT_X, CHECK_RIGHT, LOOP, PUSH, SPINE_X, STEPS, TEXT_X, Y } from "./architecture/geo";
+import { clipWipe, focus, lineRise, push, rise } from "../deck/motion";
+import {
+  ARROWS, BLOCK, CACHE, GATE, INPUT, LOOP_LABEL, OUT, OUTPUTS, PHASE_Y, PIPE_X, PUSH, STEPS, bx, by, chevron, type Arrow,
+} from "./architecture/geo";
 import "./architecture/architecture.css";
 
-// Backup slide, how it's built. Type-led: the run is a vertical spine of plain step names, each
-// with what the model does in it.
-// s0 the spine: link + goal in, eight steps, the gate (verify.ts · messages.lint.ts).
-// s1 signature: one packet travels the spine; each step brightens as it passes, and a small
-//    purple check appears where code referees what the model did.
-// s2 the camera pushes in toward the gate, the rest dims, the gate turns mint (the one mint moment).
-// s3 pull back: results go out to three surfaces, and the user's taps loop back into phase 2.
-// Facts: README "Architecture", lib/steps, lib/verify.ts, lib/messages.lint.ts, lib/sse.ts.
-
-const BODY = [
-  // Image calls and null results aren't cached (lib/llm.ts), hence "text-model".
-  <>Eight steps on one Next.js server. Every search, page read and text-model call is cached, so a run replays exactly.</>,
-  <>The model researches, ranks and writes in all eight. Code referees six of them.</>,
-  <>Every link quote-checked. Every message checked for invented claims about her.</>,
-  <>Results stream as it works, to the web app, Text StanLead and a Path Card. The run keeps going if you leave.</>,
-];
+// Slide 10, how it's built. A block diagram, built one idea per click:
+// s0 inputs → pipeline: link + goal in, eight steps in two phases, the cache under them.
+// s1 the AI's job appears in each block, left to right, phase by phase.
+// s2 the code checks appear under the jobs, the gate (verify.ts · messages.lint.ts) rises in mint
+//    (the slide's one mint), the camera eases in and the rest dims.
+// s3 results go out to three surfaces, and the user's taps loop from the web app back into phase 2.
+// Facts: README "Architecture", lib/steps, lib/verify.ts, lib/messages.lint.ts, lib/llm.ts, lib/sse.ts.
 
 const Tick = () => (
-  <svg width={22} height={22} viewBox="0 0 22 22" aria-hidden>
-    <path d="M4.5 11.5 L9 16 L17.5 6" fill="none" stroke="var(--purple-soft)" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" />
+  <svg width={18} height={18} viewBox="0 0 22 22" aria-hidden>
+    <path d="M4.5 11.5 L9 16 L17.5 6" fill="none" stroke="var(--purple-soft)" strokeWidth={2.8} strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
 
-// Declared at module level so a re-render (every step change) never remounts the rows GSAP animates.
-const Row = ({ y, cls, children }: { y: number; cls: string; children: ReactNode }) =>
-  <div className={`a-row ${cls}`} style={{ top: y }}>{children}</div>;
-
-const TRAVEL = 1.5;   // s1: the packet's run from the input to the gate
+const LINE = "rgb(255 255 255 / .4)";
+function ArrowPath({ a, cls }: { a: Arrow; cls: string }) {
+  return (
+    <g className={cls} fill="none" stroke={LINE} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
+      <path className="a-draw" d={a.d} />
+      <path className="a-head" d={chevron(a)} />
+    </g>
+  );
+}
 
 function Slide({ step }: SlideProps) {
   const root = useRef<HTMLDivElement>(null);
 
   useStepTimeline(root, step, tl => {
     const q = gsap.utils.selector(root);
-    const swapBody = (to: number, at: number) => {
-      tl.to(q(`.a-b${to - 1}`), { opacity: 0, y: -10, duration: 0.35, ease: "power2.in" }, at);
-      rise(tl, q(`.a-b${to}`), at + 0.2);
+    const draw = (cls: string, at: number, dur = 0.7) => {
+      tl.from(q(`.${cls} .a-draw`), { drawSVG: "0%", duration: dur, ease: "inout" }, at)
+        .from(q(`.${cls} .a-head`), { opacity: 0, duration: 0.25, ease: "out" }, at + dur - 0.15);
     };
 
-    // s0 · the spine
+    // s0 · inputs → pipeline
     lineRise(tl, q(".a-h")[0], 0);
-    tl.from(q(".a-spine"), { drawSVG: "0%", duration: 1.2, ease: "expo.out" }, 0);
-    rise(tl, q(".a-row-in, .a-ph, .a-row-step, .a-row-gate"), 0, { stagger: 0.04 });
-    rise(tl, q(".a-b0"), 0.1);
+    rise(tl, q(".a-in, .a-step"), 0, { stagger: 0.04 });
+    rise(tl, q(".a-ph, .a-cache"), 0);
+    draw("a-e-in", 0.3);
+    draw("a-e-step", 0.3);
+    draw("a-e-cache", 0.4, 0.5);
     tl.addLabel("s0");
 
-    // s1 · one packet down the spine; each step brightens as it passes
+    // s1 · what the AI does in each step, in run order
     const L1 = tl.duration();
-    const span = Y.gate - 16 - Y.input;
-    tl.to(q(".a-pk"), { opacity: 1, duration: 0.2, ease: "out" }, L1)
-      .to(q(".a-pk"), { y: span, duration: TRAVEL, ease: "none" }, L1);
-    STEPS.forEach((s, i) => {
-      const t = L1 + ((Y.steps[i] - Y.input) / span) * TRAVEL - 0.05;
-      tl.to(q(`.a-s${i} .a-dim`), { opacity: 1, duration: 0.35, ease: "out" }, t);
-      if (s.check) rise(tl, q(`.a-s${i} .a-check`), t, { y: 8, duration: 0.6 });
-    });
-    swapBody(1, L1);
-    tl.addLabel("s1", L1 + TRAVEL + 0.3);
+    rise(tl, q(".a-does"), L1, { y: 10, stagger: 0.06 });
+    tl.to(q(".a-ring"), { opacity: 1, duration: 0.5, ease: "out", stagger: 0.06 }, L1);
+    tl.addLabel("s1", L1 + 1.0);
 
-    // s2 · camera in on verify.ts; everything else recedes; the gate passes the packet
+    // s2 · where code referees: the checks, then the gate; camera in, the rest dims
     const L2 = tl.labels.s1;
+    rise(tl, q(".a-chk"), L2, { y: 8, stagger: 0.06 });
+    tl.to(q(".a-ring"), { opacity: 0.35, duration: 0.6, ease: "inout" }, L2);
+    tl.from(q(".a-gate"), { scaleY: 0, transformOrigin: "50% 50%", duration: 1.0, ease: "expo.out" }, L2 + 0.2);
+    draw("a-e-gate", L2 + 0.2, 0.5);
+    rise(tl, q(".a-gate-lab"), L2 + 0.3);
     push(tl, q(".a-cam"), L2, { scale: PUSH.scale, origin: `${PUSH.ox}px ${PUSH.oy}px`, duration: 1.4 });
-    const rows = [
-      { el: q(".a-row-in"), y: Y.input }, { el: q(".a-ph1"), y: Y.phase1 }, { el: q(".a-ph2"), y: Y.phase2 },
-      ...STEPS.map((_, i) => ({ el: q(`.a-s${i}`), y: Y.steps[i] })),
-    ];
-    focus(tl, rows.flatMap(r => r.el), L2, { opacity: 0.3, blur: 0 });
-    tl.to(q(".a-spine"), { opacity: 0.3, duration: 0.6, ease: "inout" }, L2)
-      .to(q(".a-pk"), { y: span + 16, opacity: 0, duration: 0.6, ease: "inout" }, L2 + 0.5)
-      .to(q(".a-gate-mint"), { opacity: 1, duration: 0.6, ease: "out" }, L2 + 0.8)
-      .to(q(".a-gate-lab"), { color: "#ffffff", duration: 0.6, ease: "out" }, L2 + 0.8);
-    swapBody(2, L2);
+    const dimmed = q(".a-in, .a-ph, .a-cache, .a-e-in, .a-e-step, .a-e-cache, .a-does");
+    focus(tl, dimmed, L2, { opacity: 0.3, blur: 0 });
     tl.addLabel("s2", L2 + 1.5);
 
-    // s3 · pull back; results out, taps loop back into phase 2
+    // s3 · out to three surfaces; her taps loop back into phase 2
     const L3 = tl.labels.s2;
     tl.to(q(".a-cam"), { scale: 1, duration: 1.2, ease: "inout" }, L3)
-      .to(rows.flatMap(r => r.el), { opacity: 1, filter: "blur(0px)", duration: 0.6, ease: "inout" }, L3)
-      .to(q(".a-spine"), { opacity: 1, duration: 0.6, ease: "inout" }, L3)
-      .from(q(".a-loop"), { drawSVG: "0%", duration: 1.0, ease: "inout" }, L3 + 0.4);
-    tl.fromTo(q(".a-row-out, .a-loop-lab"), { visibility: "hidden" }, { visibility: "visible", duration: 0.01 }, L3 + 0.39);
-    rise(tl, q(".a-row-out, .a-loop-lab"), L3 + 0.4);
-    swapBody(3, L3);
-    tl.addLabel("s3", L3 + 1.5);
+      .to(dimmed, { opacity: 1, filter: "blur(0px)", duration: 0.6, ease: "inout" }, L3);
+    draw("a-e-fan", L3 + 0.2, 0.6);
+    OUTPUTS.forEach((_, i) => clipWipe(tl, q(`.a-out-${i}`), null, L3 + 0.3 + i * 0.06, { from: "left", duration: 1.0 }));
+    draw("a-e-loop", L3 + 0.6, 1.0);
+    rise(tl, q(".a-loop-lab"), L3 + 0.9);
+    tl.addLabel("s3", L3 + 1.7);
   });
 
   return (
     <div ref={root} className="slide dark arch">
       <h2 className="a-h a-abs">AI does the work.<br /><em>Code referees.</em></h2>
-      {BODY.map((b, i) => <p key={i} className={`a-body a-abs a-b${i}`}>{b}</p>)}
 
       <div className="a-cam">
         <svg width={1920} height={1080} viewBox="0 0 1920 1080">
-          <path className="a-spine" d={`M${SPINE_X} ${Y.input} V${Y.out}`} stroke="rgb(255 255 255 / .28)" strokeWidth={1.5} fill="none" />
-          <path className="a-row-gate" d={`M${SPINE_X - 24} ${Y.gate} H1776`} stroke="rgb(255 255 255 / .45)" strokeWidth={1.5} fill="none" />
-          <path className="a-gate-mint" d={`M${SPINE_X - 24} ${Y.gate} H1776`} stroke="var(--mint)" strokeWidth={2} fill="none" opacity={0} />
-          <path className="a-loop" d={LOOP} stroke="rgb(255 255 255 / .4)" strokeWidth={1.5} fill="none" />
-          <path className="a-loop" d={`M${SPINE_X - 28} ${Y.phase2 - 8} L${SPINE_X - 20} ${Y.phase2} L${SPINE_X - 28} ${Y.phase2 + 8}`}
-            stroke="rgb(255 255 255 / .4)" strokeWidth={1.5} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          <ArrowPath a={ARROWS.input} cls="a-e-in" />
+          {ARROWS.steps.map((a, i) => <ArrowPath key={i} a={a} cls="a-e-step" />)}
+          {ARROWS.cache.map((a, i) => <ArrowPath key={i} a={a} cls="a-e-cache" />)}
+          {ARROWS.toGate.map((a, i) => <ArrowPath key={i} a={a} cls="a-e-gate" />)}
+          {ARROWS.fan.map((a, i) => <ArrowPath key={i} a={a} cls="a-e-fan" />)}
+          <ArrowPath a={ARROWS.loop} cls="a-e-loop" />
+          <rect className="a-gate" x={GATE.x} y={GATE.top} width={GATE.w} height={GATE.bot - GATE.top} rx={GATE.w / 2} fill="var(--mint)" />
         </svg>
 
-        <Row y={Y.input} cls="a-row-in">
-          <i className="a-dot" style={{ left: SPINE_X }} />
-          <span className="a-name" style={{ left: TEXT_X }}>Stan link + goal</span>
-          <span className="a-act" style={{ right: 1920 - CHECK_RIGHT }}>web or iMessage</span>
-        </Row>
-        <div className="a-cap a-ph a-ph1" style={{ left: TEXT_X, top: Y.phase1 - 16 }}>Runs on its own</div>
-        <div className="a-cap a-ph a-ph2" style={{ left: TEXT_X, top: Y.phase2 - 16 }}>After your taps</div>
+        <div className="a-cap a-ph" style={{ left: PIPE_X, top: PHASE_Y[0] }}>Runs on its own</div>
+        <div className="a-cap a-ph" style={{ left: PIPE_X, top: PHASE_Y[1] }}>After your taps</div>
+
+        <div className="a-blk white a-in" style={{ left: INPUT.x, top: INPUT.y, width: INPUT.w, height: INPUT.h }}>
+          <div className="a-t" style={{ whiteSpace: "normal" }}>Stan link + goal</div>
+          <div className="a-sub">Web<br />iMessage</div>
+        </div>
+
         {STEPS.map((s, i) => (
-          <Row key={s.name} y={Y.steps[i]} cls={`a-row-step a-s${i}`}>
-            <i className="a-dot a-dim" style={{ left: SPINE_X }} />
-            <span className="a-name a-dim" style={{ left: TEXT_X }}>{s.name}</span>
-            <span className="a-act a-dim" style={{ left: ACT_X }}>{s.does}</span>
-            {s.check && <span className="a-check" style={{ right: 1920 - CHECK_RIGHT }}><Tick />{s.check}</span>}
-          </Row>
+          <div key={s.name} className="a-blk a-step" style={{ left: bx(i), top: by(i), width: BLOCK.w, height: BLOCK.h }}>
+            <div className="a-ring" />
+            <div className="a-t">{s.name}</div>
+            <div className="a-does">{s.does}</div>
+            {s.check && <div className="a-chk"><Tick />{s.check}</div>}
+          </div>
         ))}
-        <div className="a-gate-lab a-row-gate" style={{ left: TEXT_X, top: Y.gate + 12 }}>verify.ts · messages.lint.ts</div>
 
-        <Row y={Y.out} cls="a-row-out">
-          <i className="a-dot" style={{ left: SPINE_X }} />
-          <span className="a-name" style={{ left: TEXT_X }}>Web app · Text StanLead · Path Card</span>
-        </Row>
-        <div className="a-cap a-loop-lab" style={{ right: 1920 - (SPINE_X - 90), top: (Y.phase2 + Y.out) / 2 - 16 }}>Your taps</div>
+        <div className="a-blk a-cache" style={{ left: CACHE.x, top: CACHE.y, width: CACHE.w, height: CACHE.h }}>
+          <div className="a-t">Cache</div>
+          <div className="a-sub">search · pages · text-model calls</div>
+        </div>
 
-        <i className="a-pk" style={{ left: SPINE_X, top: Y.input, opacity: 0 }} />
+        <div className="a-gate-lab" style={{ left: GATE.x - 10, top: GATE.bot + 16 }}>verify.ts<br />messages.lint.ts</div>
+
+        {OUTPUTS.map((t, i) => (
+          <div key={t} className={`a-blk white a-out a-out-${i}`} style={{ left: OUT.x, top: OUT.ys[i], width: OUT.w, height: OUT.h }}>
+            <div className="a-t">{t}</div>
+          </div>
+        ))}
+        <div className="a-cap a-loop-lab" style={{ left: LOOP_LABEL.x, top: LOOP_LABEL.y }}>your taps</div>
       </div>
     </div>
   );
@@ -138,9 +132,10 @@ function Slide({ step }: SlideProps) {
 const def: SlideDef = {
   id: "architecture", title: "How it's built", section: "How it's built", steps: 4, dark: true, Slide,
   notes:
-    "Backup, for technical questions. It's one Next.js server: her Stan link and a goal come in from the web or by iMessage, and every search, page read and text-model call is cached, so a run replays exactly. " +
-    "A run is eight steps, the second half after her taps. The model does the work in every one: reads her page, finds targets, proposes links, explains the ranking, writes the ask. Code referees six of them: targets and paths are scored in code, links are quote-checked, messages are linted and repaired. " +
-    "The gate is two files: verify.ts quote-checks every link against its page, and messages.lint.ts checks every message for invented claims about her audience and history, and for pronoun errors. " +
-    "Results stream to the web app, Text StanLead and the Path Card as they're found, the run keeps going if she leaves, and her taps go straight back into ranking.",
+    "[s0] Here's what's under the hood: one Next.js server. Her Stan link and a goal come in from the web or by iMessage, and a run is eight steps in two phases. Underneath, every search, page read and text-model call is cached, so a run replays exactly.\n\n" +
+    "[s1] The model does the real work in every step. It reads her page, finds the targets, proposes the links between people, explains each ranking and writes the ask in her voice.\n\n" +
+    "[s2] And code is the referee. Targets and paths are scored in code, links are quote-checked, and nothing reaches her without passing the gate: verify.ts checks every link's quote is on its page, and messages.lint.ts checks every message for invented claims about her audience and history, and what it can't fix gets rewritten in code.\n\n" +
+    "[s3] Results stream out as it works, to the web app, to Text StanLead and to a Path Card, and the run keeps going if she closes the tab. Her taps come straight back into phase two, and it ranks again.\n\n" +
+    "[→ next] An architecture's only worth something if it holds up on stage, so here's what we did to make it work live.",
 };
 export default def;
