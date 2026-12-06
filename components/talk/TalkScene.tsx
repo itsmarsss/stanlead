@@ -9,7 +9,6 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { bubblePath, DotWord, glyphs } from "./dotword";
 import { gsap, reducedMotion } from "../motion";
 
-const SHOUT_COLOR = "rgb(29 26 43 / .13)";
 
 export function TalkScene({ speaker = "Bridge", shout, shoutX = 0.5, line, stepKey, dir = 1, lineId, transcript, children, footer, aside, top, overlay, label, portrait, onTyped }: {
   speaker?: string; shout: string; shoutX?: number; line: string; stepKey: string; dir?: 1 | -1; lineId: string;
@@ -26,7 +25,9 @@ export function TalkScene({ speaker = "Bridge", shout, shoutX = 0.5, line, stepK
     const cv = canvas.current;
     if (!cv) return;
     const dw = new DotWord(cv);
-    dw.color = SHOUT_COLOR;
+    // Ink at low strength (the palette's --ink, so it follows the theme).
+    const ink = getComputedStyle(document.documentElement).getPropertyValue("--ink").trim();
+    if (ink) dw.color = `color-mix(in srgb, ${ink} 13%, transparent)`;
     dw.still = reducedMotion();
     dots.current = dw;
     const fam = getComputedStyle(document.documentElement).getPropertyValue("--font-shout").trim();

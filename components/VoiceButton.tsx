@@ -80,7 +80,7 @@ export function VoiceButton({ onInterim, onFinal, onAvailable, size = "lg", labe
       onKeyUp={e => { if (e.key === " ") { e.preventDefault(); stop(); } }}
       onContextMenu={e => e.preventDefault()}
       className={`${dim} shrink-0 touch-none select-none rounded-full transition duration-200 ${listening
-        ? "bg-accent text-white ring-4 ring-accent-soft"
+        ? "bg-accent text-on-accent ring-4 ring-accent-soft"
         : size === "lg" ? "bg-soft text-ink hover:bg-accent-soft hover:text-accent" : "bg-soft text-ink hover:bg-accent-soft hover:text-accent"}`}
     >
       <svg viewBox="0 0 24 24" className={size === "lg" ? "mx-auto h-6 w-6" : "mx-auto h-5 w-5"} fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>

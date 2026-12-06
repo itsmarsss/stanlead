@@ -338,13 +338,15 @@ One page for everything StanLead keeps for her. Files: `app/people/page.tsx`, `a
 
 ## Visual design (for Best Design)
 
-**Now D34: halftone and an NPC talk scene.** Paper yellow (`--paper #FFD23F`) and cream with ink outlines, hard offset shadows and CSS-only halftone dots (card shadows, page corners, skeleton sheen, dividers). Fonts: Inter body, Nunito for bubbles and replies, Baloo 2 for shout words and titles. Every question is asked in a full-screen talk scene (`components/talk/TalkScene.tsx`): halftone shout word behind, the toon guide (`Npc.tsx`) on the left (above on phones), a boiling speech bubble that types its line 30 ms a letter, then the answer field and quick-reply chips (number keys), with earlier answers above as reply bubbles you can click to edit. Back/Next, Enter = next, Shift+Enter newline, Alt+←/→. State lives in the pure reducer `lib/client/dialogue.ts` (jump-and-return, `dependsOn` invalidation, free text parsed into picks). The know overlay, the "Know anyone at {org}?" booster and the vouch use the same scene; orbit and results get a small guide with a one-line hint. Contrast: ink on paper 11.8:1, muted on page 5.8:1, accent on cream 4.8:1. Under reduced motion it all stands still. The rules below from D32/D33 still hold for layout, copy, limits and evidence; colours and the "white page" are replaced.
+**Colours and outlines: D63.** One palette from #594DE5, defined in `dev/brand/palette.md` (the source of truth) and once in `app/globals.css`, light and dark (dark follows the system unless the user picked a theme). Components use tokens only: `--accent` fills with `--on-accent` text for primary buttons, active pills and selected tabs; `--accent-text` for accent-coloured text and links. Cards: 1px `--line` and a soft shadow; controls: 1.5px `--line`, `--accent` with an `--accent-soft` ring on focus; no ink outlines or hard offset shadows. `scripts/contrast.ts` checks every text pair for WCAG AA in both themes. Older notes below that name pink, yellow paper, ink outlines or hex values are superseded.
+
+**Was D34: halftone and an NPC talk scene.** Paper yellow and cream with ink outlines, hard offset shadows and CSS-only halftone dots (card shadows, page corners, skeleton sheen, dividers). Fonts: Inter body, Nunito for bubbles and replies, Baloo 2 for shout words and titles. Every question is asked in a full-screen talk scene (`components/talk/TalkScene.tsx`): halftone shout word behind, the toon guide (`Npc.tsx`) on the left (above on phones), a boiling speech bubble that types its line 30 ms a letter, then the answer field and quick-reply chips (number keys), with earlier answers above as reply bubbles you can click to edit. Back/Next, Enter = next, Shift+Enter newline, Alt+←/→. State lives in the pure reducer `lib/client/dialogue.ts` (jump-and-return, `dependsOn` invalidation, free text parsed into picks). The know overlay, the "Know anyone at {org}?" booster and the vouch use the same scene; orbit and results get a small guide with a one-line hint. Contrast: ink on paper 11.8:1, muted on page 5.8:1, accent on cream 4.8:1. Under reduced motion it all stands still. The rules below from D32/D33 still hold for layout, copy, limits and evidence; colours and the "white page" are replaced.
 
 Restyled in D32: calm, modern and grid-based, like a good consumer product. A white page, one sans (Inter, self-hosted by `next/font`), a restrained type scale, hairline borders and soft shadows, consistent radii, an 8 px spacing scale and one centred container. Fewer elements per screen, one clear primary action.
 
 - **Layout:** every screen sits in `.page` (max 1280 px, gutters 16 / 24 / 40 px). App screens share a sticky top bar (`TopBar`): logo left, the goal as a compact search pill in the middle (tap it for a new goal), actions right. One layout pattern per screen type: Orbit = tabs, then the orbit beside a sticky 360 px action panel, then two equal cards (boosters, sources checked); Results = a 5/7 grid with the messages and Path Card in a sticky panel; no-path = header, three equal step cards, a grid of other targets. Cards in a row are equal height.
 - **Type:** Inter only. Page titles 28–36 px semibold, section titles 22 px semibold, card titles 18–20 px, body 16 px. Nothing extrabold, nothing oversized.
-- **One accent colour**, used sparingly: the chosen path, known chips, the ladder's current rung and the primary button (plus the logo). Selection elsewhere is a black outline; secondary actions are outlined or plain text buttons.
+- **One accent colour** (`--accent`, #594DE5), used sparingly: the chosen path, known chips, the ladder's current rung, active pills and the primary button (plus the logo). Selection elsewhere is an accent outline; secondary actions are outlined or plain text buttons.
 - **Evidence is always visible:** every claim has a source chip next to it. Public sources are green "✓ domain · relation" pills; the user's own data (D29) is a grey pill with a person icon, never green.
 - **Calm progress:** while research runs, one line under the top bar ("Finding people around them… · Step 3 of 4") with a thin bar; no pulsing dots. The honesty counter is one quiet line (pages read · links verified · rejected). Loading states are skeletons, not spinners.
 - **Short copy:** short labels, one-line helper text, obvious next action. The fit score reads "94% match".
@@ -360,14 +362,15 @@ Restyled in D32: calm, modern and grid-based, like a good consumer product. A wh
 - **Character limits** (`components/CharLimit.tsx`, matching `lib/schemas.ts`): goal 500, name 100, about 200, know-a-name 80. A counter shows from 80% ("430 / 500"). Extra characters are blocked and a paste keeps what fits. A rejected insert shakes the counter, turns it red for a moment and announces "Limit reached: N characters" politely. Under reduced motion it turns red without shaking.
 - **Skeletons** stand in for anything still loading, sized like the content: target tabs, orbit chips, path cards while ranking, messages, the Path Card ladder, the rejected list.
 - **Projector sizes:** body text at least 16 px, chip names at least 15 px, path names at least 20 px. At 1440 × 900 (and 110% zoom) the tabs, the orbit and the action panel fit without scrolling; the boosters and sources checked sit below.
-- **Contrast:** every text colour pair meets WCAG AA (accent on white 4.9:1, muted on white 5.4:1). One focus ring everywhere (`:focus-visible`, ink), except text fields, which show focus with a soft background and the caret.
+- **Contrast:** every text colour pair meets WCAG AA in both themes, checked by `scripts/contrast.ts` (e.g. white on accent 5.8:1, accent-text on bg 6.3:1, muted on bg 6.1:1). One focus ring everywhere (`:focus-visible`, ink), except text fields, which show focus with a soft background and the caret.
 
 ```css
+/* Values: dev/brand/palette.md (light shown; dark in the same file). */
 :root {
-  --bg: #FFFFFF;  --surface: #FFFFFF;  --ink: #222222;  --muted: #6A6A6A;  --line: #EBEBEB;  --soft: #F7F7F7;
-  --accent: #D61F69;  --accent-strong: #B5145A;  --accent-soft: #FDECF3;
-  --ok: #15803D;  --ok-soft: #EDF7F0;  --warn: #B45309;  --warn-soft: #FDF4E7;
-  --radius: 16px;  --radius-sm: 12px;  --page: 1280px;
+  --accent: #594DE5;  --accent-strong: #4638C9;  --accent-soft: #EEECFD;  --accent-text: #4F43D6;  --on-accent: #FFFFFF;
+  --bg: #F6F6FB;  --surface: #FFFFFF;  --soft: #EFEEF8;  --ink: #16142B;  --muted: #5D5A73;  --line: #E1E0EE;
+  --ok: #13733A;  --ok-soft: #E8F5EC;  --warn: #A14A07;  --warn-soft: #FDF2E2;  --err: #D12B1F;
+  --radius: 20px;  --radius-sm: 14px;  --page: 1280px;
   --shadow: 0 1px 2px rgb(0 0 0 / .04), 0 2px 8px rgb(0 0 0 / .05);
 }
 ```

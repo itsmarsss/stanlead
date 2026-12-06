@@ -15,6 +15,13 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Claude: one palette from #594DE5 (D63) 📸
+**Did:** collapsed four stacked palettes in `globals.css` into the one in `dev/brand/palette.md`; tokens replace every hex in app/ and components/ (except the mark, the unused `talk/Npc.tsx` illustration and dev/lab's Tailwind greys); outlines calmed to 1px/1.5px `--line` with soft shadows; dark mode now follows the system when nothing is saved.
+**Numbers:** `scripts/contrast.ts`: 46 text/UI pairs, all AA in both themes after three lightness fixes (dark accent 4.41 → 4.58:1 with white, dark accent-strong 3.24 → 5.55:1, light err on bg 4.48 → 4.78:1).
+**Broke / learned:** a saved "light" from the old `bridge.theme` key pinned light for dark-mode users; the key is now `stanlead.theme`.
+
+---
+
 ## Sun Dec 6 — Claude: phone login (D65) 📸
 **Did:** `/login` texts a 6-digit code (hashed, 10 min, 5 tries, per-phone and per-IP limits) and sets an HttpOnly session; the phone's key is Text StanLead's, so texting and the web are one network. Every owner-taking route prefers the session (`ownerFrom`); signed out, claims still work for the demo, but a verified phone can't be typed in. "Link your link too" merges the old `web:` network into the phone. Partly addresses #118/#119.
 **Next:** founder: test with a real number once Pingram SMS merges.

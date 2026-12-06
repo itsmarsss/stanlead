@@ -8,7 +8,7 @@
 :root {
   --accent: #594DE5; --accent-strong: #4638C9; --accent-soft: #EEECFD; --accent-text: #4F43D6; --on-accent: #FFFFFF;
   --bg: #F6F6FB; --surface: #FFFFFF; --soft: #EFEEF8; --ink: #16142B; --muted: #5D5A73; --line: #E1E0EE;
-  --ok: #13733A; --ok-soft: #E8F5EC; --warn: #A14A07; --warn-soft: #FDF2E2; --err: #D92D20;
+  --ok: #13733A; --ok-soft: #E8F5EC; --warn: #A14A07; --warn-soft: #FDF2E2; --err: #D12B1F;
   --shadow-lift: 0 16px 40px -12px rgb(22 20 43 / .18);
   --panel-shadow: 0 1px 2px rgb(22 20 43 / .04), 0 12px 28px -20px rgb(22 20 43 / .14);
   --field-shadow: 0 1px 2px rgb(22 20 43 / .04); --row-shadow: 0 1px 2px rgb(22 20 43 / .04);
@@ -36,7 +36,7 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --accent: #6F64F0; --accent-strong: #8A80F5; --accent-soft: rgb(89 77 229 / .20); --accent-text: #A59EF8; --on-accent: #FFFFFF;
+    --accent: #6C61EE; --accent-strong: #5D51E6; --accent-soft: rgb(89 77 229 / .20); --accent-text: #A59EF8; --on-accent: #FFFFFF;
     --bg: #0E0D1A; --surface: #17162A; --soft: #1F1D35; --ink: #F2F1FA; --muted: #A6A3BD; --line: #2C2A44;
     --ok: #4ADE80; --ok-soft: rgb(74 222 128 / .14); --warn: #FBBF24; --warn-soft: rgb(251 191 36 / .14); --err: #F87171;
     --shadow-lift: 0 12px 40px rgb(0 0 0 / .45);
@@ -49,7 +49,7 @@
 }
 /* Forced dark (Options → Theme → Dark): the same values as the block above. */
 :root[data-theme="dark"] {
-  --accent: #6F64F0; --accent-strong: #8A80F5; --accent-soft: rgb(89 77 229 / .20); --accent-text: #A59EF8; --on-accent: #FFFFFF;
+  --accent: #6C61EE; --accent-strong: #5D51E6; --accent-soft: rgb(89 77 229 / .20); --accent-text: #A59EF8; --on-accent: #FFFFFF;
   --bg: #0E0D1A; --surface: #17162A; --soft: #1F1D35; --ink: #F2F1FA; --muted: #A6A3BD; --line: #2C2A44;
   --ok: #4ADE80; --ok-soft: rgb(74 222 128 / .14); --warn: #FBBF24; --warn-soft: rgb(251 191 36 / .14); --err: #F87171;
   --shadow-lift: 0 12px 40px rgb(0 0 0 / .45);

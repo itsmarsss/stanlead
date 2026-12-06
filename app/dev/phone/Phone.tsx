@@ -50,14 +50,14 @@ export function Phone() {
         <div className="flex-1 space-y-1.5 overflow-y-auto px-3 py-4">
           {msgs.map((m, i) => (
             <div key={i} className={`rise flex ${m.dir === "in" ? "justify-end" : "justify-start"}`}>
-              <div className={`max-w-[78%] whitespace-pre-wrap rounded-[18px] px-3 py-2 text-[15px] leading-snug ${m.dir === "in" ? "bg-[#0A84FF] text-white" : "bg-[#E9E9EB] text-ink"}`}>
+              <div className={`max-w-[78%] whitespace-pre-wrap rounded-[18px] px-3 py-2 text-[15px] leading-snug ${m.dir === "in" ? "bg-accent text-on-accent" : "bg-soft text-ink"}`}>
                 {linkify(m.text)}
               </div>
             </div>
           ))}
           {typing && (
             <div className="flex justify-start" aria-label="StanLead is typing">
-              <div className="flex gap-1 rounded-[18px] bg-[#E9E9EB] px-3 py-3">
+              <div className="flex gap-1 rounded-[18px] bg-soft px-3 py-3">
                 {[0, 200, 400].map(d => <span key={d} className="shimmer h-2 w-2 rounded-full bg-muted" style={{ animationDelay: `${d}ms` }} />)}
               </div>
             </div>
@@ -66,7 +66,7 @@ export function Phone() {
         </div>
         <form onSubmit={send} className="flex items-center gap-2 border-t border-line px-3 py-3">
           <input value={draft} onChange={e => setDraft(e.target.value)} placeholder="iMessage" className="field flex-1 rounded-full border border-line px-4 py-2 text-[15px]" aria-label="Message" />
-          <button type="submit" disabled={!draft.trim()} className="h-9 w-9 rounded-full bg-[#0A84FF] font-bold text-white disabled:opacity-40" aria-label="Send">↑</button>
+          <button type="submit" disabled={!draft.trim()} className="h-9 w-9 rounded-full bg-accent font-bold text-on-accent disabled:opacity-40" aria-label="Send">↑</button>
         </form>
       </div>
     </main>
