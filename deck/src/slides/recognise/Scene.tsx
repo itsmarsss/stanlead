@@ -10,8 +10,8 @@ import { CENTRE, CHOSEN, JORDAN, PEOPLE, R, STREAM, TARGETS, TILT, YOU, labelEls
 // Slide 3's 3D layer. Everything derives from `step` plus the time since the step was reached
 // (stepping back counts as "long ago", so it lands on that step's resting state), damped every
 // frame. Name labels are DOM on the slide layer; this scene moves them to their projections.
-const PURPLE = new THREE.Color("#6355FF"), SOFT = new THREE.Color("#B5BCFF"), MINT = new THREE.Color("#30FFB4");
-const ROW = [0.3, 2.1, 3.9];                                   // s1: the three targets side by side
+const PURPLE = new THREE.Color("#6355FF"), SOFT = new THREE.Color("#B5BCFF"), WHITE = new THREE.Color("#FFFFFF");
+const ROW = [0.2, 2.1, 3.85];                                   // s1: the three targets side by side
 // Where the two targets not chosen drift to: faint, far back, top right (index = order in TARGETS minus the chosen one).
 const AWAY: [number, number, number][] = [[5.2, 2.6, -8], [7.8, 1.9, -8]];
 const lerp = THREE.MathUtils.lerp;
@@ -68,7 +68,7 @@ export function Scene({ step }: SlideProps) {
     first.current = false;
     const st = (x: number) => d ?? x;
 
-    const chosen = s >= 2 || (s === 1 && t > 1.15);        // hold the three in a row for a beat, then pick (settled by ~2.3 s)
+    const chosen = s >= 2;                                   // s1 shows the three side by side; s2 opens on the pick
     // Targets: rise in a row (s1), then the chosen one takes the centre and the others recede.
     TARGETS.forEach((_, i) => {
       const o = v.tgt[i], g = tg.current[i];
@@ -90,7 +90,7 @@ export function Scene({ step }: SlideProps) {
       place(`t:${TARGETS[i].id}`, g, o.row * o.a);
     });
     easing.damp(v, "maya", chosen ? 1 : 0, st(0.3), dt);
-    place("maya", mayaLabel.current, v.maya * (s >= 2 || t > 1.4 ? 1 : 0));
+    place("maya", mayaLabel.current, v.maya * (s >= 3 || (s === 2 && t > 0.5) ? 1 : 0));
 
     // The orbit: rings fade in, the view tilts down and pans as people stream in.
     const open = s >= 2;
@@ -124,7 +124,7 @@ export function Scene({ step }: SlideProps) {
         g.position.set(x, y, z);
         g.visible = o.a > 0.01;
         const core = g.children[0] as THREE.Mesh;
-        (core.material as THREE.MeshBasicMaterial).color.copy(p.ring === "linked" ? SOFT : PURPLE).lerp(MINT, o.mint);
+        (core.material as THREE.MeshBasicMaterial).color.copy(p.ring === "linked" ? SOFT : PURPLE).lerp(WHITE, o.mint);
         (core.material as THREE.MeshBasicMaterial).opacity = o.a;
         core.scale.setScalar(1 + o.mint * 0.4);
         place(`p:${p.id}`, g, o.a);
@@ -181,14 +181,12 @@ export function Scene({ step }: SlideProps) {
 
   return (
     <>
-      <ambientLight intensity={0.5} />
-      <pointLight position={[0, 3, 6]} intensity={60} color="#B5BCFF" />
       <group ref={root}>
         {TARGETS.map((t, i) => (
           <group key={t.id} ref={el => { tg.current[i] = el; }}>
             <mesh>
-              <sphereGeometry args={[0.3, 32, 32]} />
-              <meshStandardMaterial color="#6355FF" emissive="#4D3DF2" emissiveIntensity={0.55} roughness={0.25} metalness={0.1} transparent />
+              <circleGeometry args={[0.3, 64]} />
+              <meshBasicMaterial color="#6355FF" transparent />
             </mesh>
             {i === CHOSEN && <object3D ref={mayaLabel} position={[0, 0.36, 0]} />}
           </group>
@@ -207,7 +205,7 @@ export function Scene({ step }: SlideProps) {
           {PEOPLE.map((p, i) => (
             <group key={p.id} ref={el => { pg.current[i] = el; }} visible={false}>
               <mesh>
-                <sphereGeometry args={[0.07, 12, 12]} />
+                <sphereGeometry args={[0.07, 16, 16]} />
                 <meshBasicMaterial color={p.ring === "linked" ? SOFT : PURPLE} transparent opacity={0} />
               </mesh>
             </group>
@@ -216,8 +214,8 @@ export function Scene({ step }: SlideProps) {
 
         <group ref={you} visible={false}>
           <mesh>
-            <sphereGeometry args={[0.16, 24, 24]} />
-            <meshStandardMaterial color="#FFFFFF" emissive="#B5BCFF" emissiveIntensity={0.6} roughness={0.3} transparent />
+            <circleGeometry args={[0.13, 48]} />
+            <meshBasicMaterial color="#FFFFFF" transparent />
           </mesh>
         </group>
 
@@ -252,7 +250,7 @@ function arc(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) {
       out.push(w0 * p.x + w1 * M.x + w2 * q.x, w0 * p.y + w1 * M.y + w2 * q.y, w0 * p.z + w1 * M.z + w2 * q.z);
     }
   };
-  seg(a, b, 0.4, 56, false);
+  seg(a, b, 0.15, 56, false);
   seg(b, c, 0.35, 28, true);
   return out;
 }
