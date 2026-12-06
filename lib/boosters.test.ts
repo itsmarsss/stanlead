@@ -84,6 +84,22 @@ describe("POST /api/run/:id/connections (#31)", () => {
     expect(path).toMatchObject({ kind: "company", nodes: ["a", pid, MAYA.id], orgEvidence: sam.orgEvidence });
   });
 
+  it("applying the same connections twice stores one edge and one suggestion, even with the url written differently (edgeKey)", () => {
+    const h = handle();
+    connectionsRoute(h, { connections: [SAM] });
+    const pid = h.snap.near[MAYA.id]![0].personId;
+    const [edge] = h.snap.edges;
+    connectionsRoute(h, { connections: [SAM] });
+    // A re-export: same connection, url without www. and with a tracking param, a later date.
+    connectionsRoute(h, { connections: [{ ...SAM, url: "https://linkedin.com/in/sam-ortiz-example?utm_source=share", connectedOn: "16 Mar 2023" }] });
+    expect(h.snap.edges).toHaveLength(1);
+    expect(h.snap.edges[0].id).toBe(edge.id);
+    expect(h.snap.edges[0].pageDate).toBe("2023-03-16");
+    expect(h.snap.suggested[pid]).toEqual([{ dId: MAYA.id, edgeId: edge.id }]);
+    expect(h.snap.aLinked[pid]).toBe(edge.id);
+    expect(h.snap.near[MAYA.id]).toHaveLength(1);
+  });
+
   it("glows orbit people whose name and org match, and no one else", () => {
     const h = handle();
     const jo = { id: "jo-park@glow-recipe", name: "Jo Park", aliases: [], handles: [], urls: [], org: "Glow Recipe" };
@@ -197,6 +213,17 @@ describe("POST /api/run/:id/mutuals (#30)", () => {
     expect(path.kind).toBe("direct");
     const rated = ratePath(path, { fit: 0.9, people: h.snap.people, knows: h.snap.knows });
     expect(rated.weakest.label).toBe("Jordan → Maya: mutual connection (your screenshot)");
+  });
+
+  it("the same screenshot twice stores each edge and suggestion once", async () => {
+    vision();
+    fakeNet({ llm: p => (p.includes("mutual") ? REPLY : undefined) });
+    const h = withJordan();
+    await mutualsRoute(h, { dId: MAYA.id, image: IMAGE });
+    const edges = h.snap.edges.map(e => e.id), suggested = structuredClone(h.snap.suggested);
+    await mutualsRoute(h, { dId: MAYA.id, image: IMAGE });
+    expect(h.snap.edges.map(e => e.id)).toEqual(edges);
+    expect(h.snap.suggested).toEqual(suggested);
   });
 
   it("503s without a vision model, 502s an unreadable reply, and the body schema bounds the image", async () => {
