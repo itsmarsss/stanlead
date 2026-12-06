@@ -1,0 +1,78 @@
+{
+ "model": "elevenlabs/eleven-v4",
+ "voice": "matilda",
+ "speed": 1.0,
+ "text": "Ask her who she knows: blank. Show her a face: she knows at once.",
+ "words": [
+  {
+   "text": "Ask",
+   "start": 0,
+   "end": 0.32
+  },
+  {
+   "text": "her",
+   "start": 0.4,
+   "end": 0.48
+  },
+  {
+   "text": "who",
+   "start": 0.56,
+   "end": 0.64
+  },
+  {
+   "text": "she",
+   "start": 0.72,
+   "end": 0.88
+  },
+  {
+   "text": "knows:",
+   "start": 0.96,
+   "end": 1.76
+  },
+  {
+   "text": "blank.",
+   "start": 2,
+   "end": 2.56
+  },
+  {
+   "text": "Show",
+   "start": 2.88,
+   "end": 3.12
+  },
+  {
+   "text": "her",
+   "start": 3.2,
+   "end": 3.28
+  },
+  {
+   "text": "a",
+   "start": 3.36,
+   "end": 3.4
+  },
+  {
+   "text": "face:",
+   "start": 3.44,
+   "end": 4.4
+  },
+  {
+   "text": "she",
+   "start": 4.48,
+   "end": 4.64
+  },
+  {
+   "text": "knows",
+   "start": 4.72,
+   "end": 4.96
+  },
+  {
+   "text": "at",
+   "start": 5.04,
+   "end": 5.12
+  },
+  {
+   "text": "once.",
+   "start": 5.2,
+   "end": 6
+  }
+ ]
+}

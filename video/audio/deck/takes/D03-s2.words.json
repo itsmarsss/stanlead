@@ -1,0 +1,58 @@
+{
+ "model": "elevenlabs/eleven-v4",
+ "voice": "matilda",
+ "speed": 1.0,
+ "text": "Part two: who can introduce her, each with a source.",
+ "words": [
+  {
+   "text": "Part",
+   "start": 0,
+   "end": 0.24
+  },
+  {
+   "text": "two:",
+   "start": 0.4,
+   "end": 0.8
+  },
+  {
+   "text": "who",
+   "start": 1.36,
+   "end": 1.44
+  },
+  {
+   "text": "can",
+   "start": 1.52,
+   "end": 1.68
+  },
+  {
+   "text": "introduce",
+   "start": 1.76,
+   "end": 2.24
+  },
+  {
+   "text": "her,",
+   "start": 2.36,
+   "end": 2.88
+  },
+  {
+   "text": "each",
+   "start": 2.96,
+   "end": 3.2
+  },
+  {
+   "text": "with",
+   "start": 3.28,
+   "end": 3.44
+  },
+  {
+   "text": "a",
+   "start": 3.493,
+   "end": 3.547
+  },
+  {
+   "text": "source.",
+   "start": 3.6,
+   "end": 4.4
+  }
+ ]
+}

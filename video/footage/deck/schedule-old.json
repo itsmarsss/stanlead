@@ -1,0 +1,213 @@
+{
+  "file": "footage/deck/deck-walk.mp4",
+  "width": 1920,
+  "height": 1080,
+  "fps": 60,
+  "duration": 113.483,
+  "source": "pitch deck (/tmp/deck-video, Vite), headed Google Chrome, --use-angle=metal, DPR 1; CDP screencast q100 at real timestamps",
+  "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Pro, Unspecified Version)",
+  "rafFps": 120.3,
+  "capturedFps": 90.4,
+  "sourceFrames": 10189,
+  "dwellRule": "max(dur + 0.35, 1.8) s per step; no-VO step 1.8 s; final step dur + 1.5 s; +0.3 s on a slide's first step; placeholder 3.5 s where steps.json has no entry",
+  "stepsJson": "video/audio/deck/steps.json",
+  "endHash": "#/14/2",
+  "steps": [
+    {
+      "deck": 1,
+      "step": 0,
+      "t": 0.15,
+      "dwell": 3.485,
+      "audioDur": 2.835
+    },
+    {
+      "deck": 1,
+      "step": 1,
+      "t": 3.648,
+      "dwell": 2.43,
+      "audioDur": 2.08
+    },
+    {
+      "deck": 2,
+      "step": 0,
+      "t": 6.082,
+      "dwell": 5.095,
+      "audioDur": 4.445
+    },
+    {
+      "deck": 2,
+      "step": 1,
+      "t": 11.198,
+      "dwell": 4.19,
+      "audioDur": 3.84
+    },
+    {
+      "deck": 2,
+      "step": 2,
+      "t": 15.398,
+      "dwell": 3.895,
+      "audioDur": 3.545
+    },
+    {
+      "deck": 3,
+      "step": 0,
+      "t": 19.298,
+      "dwell": 6.665,
+      "audioDur": 6.015
+    },
+    {
+      "deck": 3,
+      "step": 1,
+      "t": 25.978,
+      "dwell": 5.97,
+      "audioDur": 5.62
+    },
+    {
+      "deck": 3,
+      "step": 2,
+      "t": 31.973,
+      "dwell": 4.56,
+      "audioDur": 4.21
+    },
+    {
+      "deck": 3,
+      "step": 3,
+      "t": 36.546,
+      "dwell": 3.11,
+      "audioDur": 2.76
+    },
+    {
+      "deck": 3,
+      "step": 4,
+      "t": 39.68,
+      "dwell": 4.46,
+      "audioDur": 4.11
+    },
+    {
+      "deck": 4,
+      "step": 0,
+      "t": 44.147,
+      "dwell": 3.495,
+      "audioDur": 2.845
+    },
+    {
+      "deck": 4,
+      "step": 1,
+      "t": 47.655,
+      "dwell": 4.645,
+      "audioDur": 4.295
+    },
+    {
+      "deck": 4,
+      "step": 2,
+      "t": 52.313,
+      "dwell": 2.41,
+      "audioDur": 2.06
+    },
+    {
+      "deck": 4,
+      "step": 3,
+      "t": 54.747,
+      "dwell": 2.44,
+      "audioDur": 2.09
+    },
+    {
+      "deck": 5,
+      "step": 0,
+      "t": 57.205,
+      "dwell": 4.845,
+      "audioDur": 4.195
+    },
+    {
+      "deck": 5,
+      "step": 1,
+      "t": 62.06,
+      "dwell": 4.61,
+      "audioDur": 4.26
+    },
+    {
+      "deck": 5,
+      "step": 2,
+      "t": 66.705,
+      "dwell": 3.99,
+      "audioDur": 3.64
+    },
+    {
+      "deck": 5,
+      "step": 3,
+      "t": 70.728,
+      "dwell": 3.95,
+      "audioDur": 3.6
+    },
+    {
+      "deck": 6,
+      "step": 0,
+      "t": 74.702,
+      "dwell": 5.29,
+      "audioDur": 4.64
+    },
+    {
+      "deck": 6,
+      "step": 1,
+      "t": 80.006,
+      "dwell": 3.17,
+      "audioDur": 2.82
+    },
+    {
+      "deck": 8,
+      "step": 0,
+      "t": 83.19,
+      "dwell": 4.395,
+      "audioDur": 3.745
+    },
+    {
+      "deck": 8,
+      "step": 1,
+      "t": 87.604,
+      "dwell": 3.97,
+      "audioDur": 3.62
+    },
+    {
+      "deck": 8,
+      "step": 2,
+      "t": 91.601,
+      "dwell": 3.185,
+      "audioDur": 2.835
+    },
+    {
+      "deck": 9,
+      "step": 0,
+      "t": 94.796,
+      "dwell": 3.28,
+      "audioDur": 2.63
+    },
+    {
+      "deck": 9,
+      "step": 1,
+      "t": 98.094,
+      "dwell": 2.65,
+      "audioDur": 2.3
+    },
+    {
+      "deck": 14,
+      "step": 0,
+      "t": 100.747,
+      "dwell": 3.185,
+      "audioDur": 2.535
+    },
+    {
+      "deck": 14,
+      "step": 1,
+      "t": 103.95,
+      "dwell": 1.8,
+      "audioDur": 0
+    },
+    {
+      "deck": 14,
+      "step": 2,
+      "t": 105.772,
+      "dwell": 6.9,
+      "audioDur": 5.4
+    }
+  ]
+}

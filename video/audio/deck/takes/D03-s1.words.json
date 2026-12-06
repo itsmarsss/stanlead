@@ -1,0 +1,68 @@
+{
+ "model": "elevenlabs/eleven-v4",
+ "voice": "matilda",
+ "speed": 1.0,
+ "text": "Part one: three people who can say yes. Maya's the best fit.",
+ "words": [
+  {
+   "text": "Part",
+   "start": 0,
+   "end": 0.24
+  },
+  {
+   "text": "one:",
+   "start": 0.4,
+   "end": 1.2
+  },
+  {
+   "text": "three",
+   "start": 1.28,
+   "end": 1.44
+  },
+  {
+   "text": "people",
+   "start": 1.6,
+   "end": 2
+  },
+  {
+   "text": "who",
+   "start": 2.08,
+   "end": 2.24
+  },
+  {
+   "text": "can",
+   "start": 2.32,
+   "end": 2.4
+  },
+  {
+   "text": "say",
+   "start": 2.48,
+   "end": 2.56
+  },
+  {
+   "text": "yes.",
+   "start": 2.72,
+   "end": 3.68
+  },
+  {
+   "text": "Maya's",
+   "start": 3.76,
+   "end": 4.16
+  },
+  {
+   "text": "the",
+   "start": 4.24,
+   "end": 4.4
+  },
+  {
+   "text": "best",
+   "start": 4.48,
+   "end": 4.8
+  },
+  {
+   "text": "fit.",
+   "start": 4.88,
+   "end": 5.44
+  }
+ ]
+}

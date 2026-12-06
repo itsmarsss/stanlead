@@ -1,0 +1,78 @@
+{
+ "model": "elevenlabs/eleven-v4",
+ "voice": "matilda",
+ "speed": 1.0,
+ "text": "A friend vouches by voice. The brand books a call on your Stan page.",
+ "words": [
+  {
+   "text": "A",
+   "start": 0,
+   "end": 0.16
+  },
+  {
+   "text": "friend",
+   "start": 0.32,
+   "end": 0.48
+  },
+  {
+   "text": "vouches",
+   "start": 0.56,
+   "end": 1.12
+  },
+  {
+   "text": "by",
+   "start": 1.2,
+   "end": 1.28
+  },
+  {
+   "text": "voice.",
+   "start": 1.36,
+   "end": 1.92
+  },
+  {
+   "text": "The",
+   "start": 2.48,
+   "end": 2.56
+  },
+  {
+   "text": "brand",
+   "start": 2.64,
+   "end": 2.96
+  },
+  {
+   "text": "books",
+   "start": 3.04,
+   "end": 3.28
+  },
+  {
+   "text": "a",
+   "start": 3.32,
+   "end": 3.36
+  },
+  {
+   "text": "call",
+   "start": 3.44,
+   "end": 3.76
+  },
+  {
+   "text": "on",
+   "start": 3.84,
+   "end": 3.92
+  },
+  {
+   "text": "your",
+   "start": 4,
+   "end": 4.08
+  },
+  {
+   "text": "Stan",
+   "start": 4.16,
+   "end": 4.4
+  },
+  {
+   "text": "page.",
+   "start": 4.48,
+   "end": 5.2
+  }
+ ]
+}
