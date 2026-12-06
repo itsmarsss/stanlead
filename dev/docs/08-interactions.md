@@ -52,7 +52,7 @@ The three outreach steps at the top say who does what:
 | Action | You give | Call | You get back |
 |---|---|---|---|
 | Pick a path | a click | none | its messages and card |
-| Messages tabs | none | from `messages.ready` | Things to talk about; **Ask {B}** (`toB`, you send it); **Forward to {D}** (`forwardable`, B sends it); **Opener for {D}** (`toD`) |
+| Messages tabs | none | from `messages.ready` | Things to talk about; **Ask {B}** (`toB`, you send it to B); **{B} forwards** (`forwardable`, B sends it to D); **Your note on the card** (`toD`, D reads it on the card B forwards; only a direct path calls it **Opener for {D}**, which you send yourself) |
 | Your voice / Generic | a toggle | `POST /api/messages { runId, pathId, style }` | the set rewritten; a note when your voice came from too few samples |
 | Regenerate | casual or formal | `POST /api/messages { runId, pathId, tone }` | a new set |
 | Edit a message | text | kept in the client | your edit is what you copy |

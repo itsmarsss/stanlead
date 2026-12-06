@@ -51,7 +51,7 @@ describe("MessagePanel", () => {
     const { messages } = await phase2();
     const html = renderToStaticMarkup(h(MessagePanel, { messages: messages.p_jordan_maya, bName: "Jordan", dName: "Maya", style: "mine", ranking: false,
       onStyle: noop, onRegenerate: noop, onEdit: noop }));
-    const order = ["Things to talk about", "Ask Jordan", "Forward to Maya", "Opener for Maya"].map(t => html.indexOf(t));
+    const order = ["Things to talk about", "Ask Jordan", "Jordan forwards", "Your note on the card"].map(t => html.indexOf(t));
     expect(order.every(i => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(html).toContain("With Jordan");

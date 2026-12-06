@@ -10,8 +10,9 @@ const absolute = (url: string) => {
   try { return new URL(url, window.location.origin).toString(); } catch { return url; }
 };
 
-export function CardPanel({ card, sendTo, statusError, onCreate }: {
+export function CardPanel({ card, sendTo, target, statusError, onCreate }: {
   card?: CardRef; sendTo: string; statusError?: string; onCreate: () => Promise<void>;
+  target?: string;            // D, on an intro: B forwards the card to them, you never do
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -59,8 +60,12 @@ export function CardPanel({ card, sendTo, statusError, onCreate }: {
         <button type="button" onClick={share} className="btn btn-primary btn-sm">Send to {sendTo}</button>
       </div>
       <p className="text-[14px] text-muted">
-        {sendTo} vouches here, then forwards{" "}
-        <a href={absolute(card.targetUrl)} target="_blank" rel="noopener noreferrer" className="font-medium text-ink underline underline-offset-4">the target&apos;s view</a>.
+        {target
+          ? <>You only send this to {sendTo}. They vouch on it, then forward it to {target}.{" "}</>
+          : <>{sendTo} opens it to see your note.{" "}</>}
+        <a href={absolute(card.targetUrl)} target="_blank" rel="noopener noreferrer" className="font-medium text-ink underline underline-offset-4">
+          Preview what {target ?? sendTo} sees
+        </a>
       </p>
     </section>
   );

@@ -91,12 +91,13 @@ export function TalkingPoints({ points, bName, dName }: { points: TP; bName?: st
   );
 }
 
-export function MessagePanel({ messages, bName, dName, style, regen, ranking, onStyle, onRegenerate, onEdit }: {
+export function MessagePanel({ messages, bName, dName, style, regen, ranking, mock, onStyle, onRegenerate, onEdit }: {
   messages?: Messages & { flagged?: string[] };
   bName?: string; dName: string;
   style: "mine" | "generic";
   regen?: RegenStatus;
   ranking: boolean;
+  mock?: boolean;            // mock data: rewrites need the model, so they are live-only
   onStyle: (s: "mine" | "generic") => void;
   onRegenerate: (tone: "casual" | "formal") => void;
   onEdit: (field: MessageField, value: string) => void;
@@ -104,9 +105,11 @@ export function MessagePanel({ messages, bName, dName, style, regen, ranking, on
   const [tab, setTab] = useState<MessageTab>("talk");
   const tabs: { id: MessageTab; label: string }[] = [
     { id: "talk", label: "Things to talk about" },
+    // Labels say who sends each one. On an intro you only ever message B: B forwards their note,
+    // and D reads yours on the card B sends. Only a direct path is an opener you send D yourself.
     ...(messages?.toB !== undefined || bName ? [{ id: "toB" as const, label: `Ask ${bName ?? "them"}` }] : []),
-    ...(messages?.forwardable !== undefined || bName ? [{ id: "forwardable" as const, label: `Forward to ${dName}` }] : []),
-    { id: "toD", label: `Opener for ${dName}` },
+    ...(messages?.forwardable !== undefined || bName ? [{ id: "forwardable" as const, label: `${bName ?? "They"} forwards` }] : []),
+    { id: "toD", label: bName ? "Your note on the card" : `Opener for ${dName}` },
   ];
   const active = tabs.some(t => t.id === tab) ? tab : "talk";
   const flagged = messages?.flagged ?? [];
@@ -140,13 +143,16 @@ export function MessagePanel({ messages, bName, dName, style, regen, ranking, on
 
       <FadeIn key={`${active}-${style}-${!!messages}`} className="flex flex-col gap-4 p-6">
         {!messages ? (
-          <div className="flex min-h-[220px] flex-col gap-3 text-muted">
+          <div className={`flex flex-col items-start gap-3 text-muted ${regen === "loading" || (ranking && style === "mine") ? "min-h-[220px]" : ""}`}>
             {regen === "loading" || (ranking && style === "mine")
-              ? <div role="status" className="flex flex-col gap-3">
+              ? <div role="status" className="flex w-full flex-col gap-3">
                   <span className="sr-only">{style === "generic" ? "Rewriting in a generic style…" : "Writing your messages…"}</span>
                   <p aria-hidden className="text-[15px]">{style === "generic" ? "Rewriting in a generic style…" : "Writing your messages…"}</p>
                   {[90, 75, 82, 50].map((w, i) => <span key={i} aria-hidden className="skeleton h-4" style={{ width: `${w}%` }} />)}
                 </div>
+              : mock && style === "generic"
+                ? <><p className="text-[16px]">The generic version is written on a live run. Mock data only has your voice.</p>
+                    <button type="button" onClick={() => onStyle("mine")} className="btn btn-outline btn-sm">Back to your voice</button></>
               : regen === "error"
                 ? <><p className="text-[16px]">Couldn&apos;t write {style === "generic" ? "the generic version" : "these messages"}.</p>
                     {style === "generic" && <button type="button" onClick={() => onStyle("mine")} className="btn btn-outline btn-sm">Back to your voice</button>}</>
@@ -171,9 +177,10 @@ export function MessagePanel({ messages, bName, dName, style, regen, ranking, on
               <span className="flex items-center gap-2 text-[14px] font-medium text-muted">
                 Rewrite
                 {(["casual", "formal"] as const).map(t => (
-                  <button key={t} type="button" onClick={() => onRegenerate(t)} disabled={regen === "loading"}
-                    className="btn btn-outline btn-sm capitalize">{t}</button>
+                  <button key={t} type="button" onClick={() => onRegenerate(t)} disabled={regen === "loading" || mock}
+                    title={mock ? "Rewrites run live, not on mock data" : undefined} className="btn btn-outline btn-sm capitalize">{t}</button>
                 ))}
+                {mock && <span className="text-[13px] font-normal">Live runs only</span>}
                 {regen === "loading" && <span className="shimmer">Rewriting…</span>}
               </span>
               <CopyButton text={value ?? ""} />
