@@ -456,3 +456,15 @@ button.reply:hover { transform: none; box-shadow: none; background: #C6F51F; }
 .mini-steps button { flex: 1; width: auto; height: 3px; }
 .mini-steps button.on { width: auto; }
 .mini-q { margin-bottom: 32px; }
+/* The links you've added: a clean list under the field, one row each, host first. */
+.mini-links { list-style: none; margin: 10px 0 0; padding: 0; text-align: left; border-radius: 12px; overflow: hidden;
+  border: 1px solid rgb(242 244 248 / .1); background: rgb(255 255 255 / .03); }
+.mini-links li { display: flex; align-items: center; gap: 0; min-height: 44px; padding: 0 6px 0 16px; font-size: 15px;
+  animation: mini-in .3s cubic-bezier(.22,1,.36,1) both; }
+.mini-links li + li { border-top: 1px solid rgb(242 244 248 / .07); }
+.mini-links .host { color: var(--g-ink); font-weight: 500; }
+.mini-links .path { min-width: 0; flex: 1; color: var(--g-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-links button { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: var(--g-dim); }
+.mini-links button:hover { color: var(--g-ink); background: rgb(242 244 248 / .08); }
+.mini-go.add { background: var(--g-ink); padding: 0 14px; }
+.mini-go.add:hover { background: var(--g-mint); }
