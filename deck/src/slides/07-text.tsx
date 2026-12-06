@@ -1,173 +1,239 @@
 import { useEffect, useRef } from "react";
 import type { SlideDef, SlideProps } from "../deck/types";
-import { gsap, reducedMotion, SplitText, useGSAP, useStepTimeline } from "../deck/timeline";
+import { gsap, useStepTimeline } from "../deck/timeline";
+import { lineRise } from "../deck/motion";
 import { live } from "../content/numbers";
-import { thread, rows, type Msg } from "./text/thread";
+import { Bubble, LinkPreview, Messages, Phone, Receipt, Stamp } from "../ui/Phone";
+import { A, B, D, initials, receipts } from "./card/data";
+import { marks, thread } from "./text/thread";
 import "./text/text.css";
 
-const TYP_H = 66;            // open height of a typing-dots row
-const fmt = (v: number) => v.toFixed(1);
+const PW = 430;                 // phone width on the slide (the shared phone's reference size)
+const TW = 86, TH = 58;         // the typing bubble (matches .ph-dots)
+const ROW = 80;                 // timeline row pitch
+const SHEET_TOP = 64, BAND = 206;
 
-// s0: the thread plays (≈8 s of animation for the first 30 real seconds), the clock running.
-// s1: the result lands and the 43.3 s hero stat counts up (shown once, with its caveat under it).
+type El = HTMLElement;
+// Offset of `el` inside `anc`, summed up the offsetParent chain (layout px, transforms ignored).
+const off = (el: El, anc: El) => {
+  let x = 0, y = 0;
+  for (let e: El | null = el; e && e !== anc; e = e.offsetParent as El | null) { x += e.offsetLeft; y += e.offsetTop; }
+  return { x, y };
+};
+
+// s0: the thread plays like real iMessage; the timeline on the left lights each measured reply.
+// s1: the Path Card link lands at 43.3 s and opens into the card; the left resolves to the stat.
 function Slide({ step }: SlideProps) {
   const root = useRef<HTMLDivElement>(null);
-  const clock = useRef({ v: 0 }).current, num = useRef({ v: 0 }).current;
+  const sent = thread.filter(m => m.who === "me");
+  const typed = useRef(sent.map(() => ({ v: 0 }))).current;   // 0–1 typing in the field, 2 = sent
 
-  // The clock and the counter are drawn from their proxies every frame, not from onUpdate:
-  // a reduced-motion jump (tl.pause(label)) suppresses callbacks but still sets the values.
+  // The compose field is drawn from its proxies every frame (a reduced-motion jump skips callbacks).
   useEffect(() => {
-    let a = "", b = "";
+    let last = "";
     const draw = () => {
-      const el = root.current;
-      if (!el) return;
-      const x = fmt(clock.v), y = fmt(num.v);
-      if (x !== a) { a = x; el.querySelector(".tx-clock .v")!.textContent = x; }
-      if (y !== b) { b = y; el.querySelector(".tx-num .n")!.textContent = y; }
+      const f = root.current?.querySelector(".ph-field-t");
+      if (!f) return;
+      let s = "";
+      typed.forEach((p, i) => { if (p.v > 0 && p.v <= 1) s = sent[i].text.slice(0, Math.round(p.v * sent[i].text.length)); });
+      if (s === last) return;
+      last = s;
+      // Like a real field, the start scrolls away once the text is wider than the field.
+      f.textContent = s;
+      for (let t = s; f.scrollWidth > f.clientWidth && t.length > 1; ) { t = t.slice(1); f.textContent = "…" + t; }
     };
     gsap.ticker.add(draw);
     return () => gsap.ticker.remove(draw);
-  }, [clock, num]);
-
-  // Idle float, in its own context so step changes never touch it.
-  useGSAP(() => {
-    if (!reducedMotion()) gsap.to(".tx-float", { y: -14, duration: 3.2, ease: "sine.inOut", yoyo: true, repeat: -1 });
-  }, { scope: root });
+  }, [typed, sent]);
 
   useStepTimeline(root, step, tl => {
     const q = gsap.utils.selector(root);
-    const el = <T extends Element = HTMLElement>(s: string) => q(s)[0] as unknown as T;
-    const inner = el(".tx-inner"), view = el(".tx-view"), field = el(".tx-field");
-    const bubbles = q(".tx-b") as HTMLElement[];
-    const typs = q(".tx-typ") as HTMLElement[];
-    const stamps = q(".tx-t") as HTMLElement[];
-    const rowEls = q(".tx-rowin") as HTMLElement[];
+    const one = (s: string) => q(s)[0] as El;
+    const screen = one(".ph-screen"), view = one(".ph-msgs-view"), inner = one(".ph-msgs-inner");
+    const items = q(".tx-item") as El[];
+    const preview = one(".tx-link"), left = one(".tx-left");
+    const dots = q(".tx-dot") as El[], times = q(".tx-time") as El[], labels = q(".tx-lab") as El[];
 
-    // Entrance.
-    const split = SplitText.create(q(".tx-h"), { type: "lines,words", mask: "lines" });
-    tl.from(q(".tx-k"), { y: 20, autoAlpha: 0, duration: 0.5 }, 0)
-      .from(split.words, { yPercent: 115, duration: 0.8, stagger: 0.06, ease: "power4.out" }, 0.05)
-      .from(q(".tx-rows-k, .tx-row"), { y: 26, autoAlpha: 0, stagger: 0.06, duration: 0.6 }, 0.35)
-      .from(q(".tx-tilt"), { y: 120, rotateY: -38, rotateX: 14, autoAlpha: 0, duration: 1.1, ease: "power4.out" }, 0.1)
-      .from(q(".tx-glow"), { autoAlpha: 0, scale: 0.6, duration: 1.2 }, 0.1)
-      .from(q(".tx-clock"), { autoAlpha: 0, duration: 0.5 }, 0.8);
-
-    // Hidden until they land.
-    tl.set(stamps, { autoAlpha: 0 }, 0);
-
-    // Scroll so `bottom` (px in the thread, dots rows closed) sits above the compose bar. Anything
-    // that would be cut off at the top fades out instead, so no line is ever half-clipped.
+    // ---- measure the final layout before anything is hidden or shrunk ----
     const viewH = view.clientHeight;
-    const stampOf = new Map<HTMLElement, HTMLElement>();
-    const shown = new Map<HTMLElement, number>([[el(".tx-day"), 0]]);   // element → when its pop-in ends
-    const scroll = (bottom: number, at: number) => {
-      const y = Math.min(0, viewH - bottom - 12);
-      tl.to(inner, { y, duration: 0.45, ease: "power3.out" }, at);
-      for (const [e, ready] of [...shown]) if (e.offsetTop + y < -1) {
-        const st = stampOf.get(e);                                     // a time label goes with its bubble
-        const both = st && shown.has(st) ? [e, st] : [e];
-        tl.to(both, { autoAlpha: 0, duration: 0.25, ease: "power1.out" }, Math.max(at, ready));
-        both.forEach(x => shown.delete(x));
+    const geo = items.map(e => ({ top: e.offsetTop, h: e.offsetHeight, w: e.offsetWidth }));
+    const pv = { top: preview.offsetTop, h: preview.offsetHeight };
+    const receipt = one(".tx-receipt");
+    const rc = { top: receipt.offsetTop, h: receipt.offsetHeight };
+    const small = one(".tx-row:last-child .tx-tv"), hero = one(".tx-hero");
+    const sOff = off(small, left), hOff = off(hero, left);
+    const k = parseFloat(getComputedStyle(small).fontSize) / parseFloat(getComputedStyle(hero.querySelector(".n")!).fontSize);
+    const scrW = screen.clientWidth, scrH = screen.clientHeight;
+
+    // ---- initial states ----
+    items.forEach((e, i) => {
+      if (thread[i].who === "lead") {
+        gsap.set(e.querySelector(".ph-b-txt"), { width: geo[i].w, opacity: 0 });
+        gsap.set(e, { width: TW, height: TH });
       }
+    });
+    gsap.set([...items, preview, receipt, ".tx-sheet", ".tx-hero", ".tx-hero-l"], { autoAlpha: 0 });
+
+    // ---- scrolling: keep `bottom` (px in the thread) just above the compose bar ----
+    let y = 0;
+    const shown: { e: El; top: number }[] = [{ e: one(".ph-stamp"), top: 0 }];
+    const scroll = (bottom: number, at: number, dur: number, ease: string) => {
+      const to = Math.min(0, viewH - bottom - 14);
+      if (to !== y) tl.to(inner, { y: to, duration: dur, ease }, at);
+      // Anything whose top would be cut off fades out, so no line rests half-clipped.
+      for (let i = shown.length - 1; i >= 0; i--) if (shown[i].top + to < 0) {
+        tl.to(shown[i].e, { autoAlpha: 0, duration: 0.3, ease: "power1.out" }, at);
+        shown.splice(i, 1);
+      }
+      const from = y; y = to;
+      return from;
     };
 
-    clock.v = 0; num.v = 0;
-    let lastAnim = 0, lastReal = 0;
-    const clockTo = (real: number, at: number) => {
-      if (real > lastReal) tl.to(clock, { v: real, duration: Math.max(0.05, at - lastAnim), ease: "none" }, lastAnim);
-      lastAnim = at; lastReal = real;
+    // ---- the timeline on the left ----
+    let filled = 0;
+    const fillTo = (mark: number, at: number, dur: number) => {
+      if (mark * ROW === filled) return;
+      tl.to(".tx-fill", { height: mark * ROW, duration: dur, ease: "inout" }, at);
+      filled = mark * ROW;
+    };
+    const light = (mark: number, at: number) => {
+      tl.to(dots[mark], { backgroundColor: "#6355FF", borderColor: "#6355FF", duration: 0.45, ease: "out" }, at)
+        .to([times[mark], labels[mark]], { color: "#131F60", duration: 0.45, ease: "out" }, at);
     };
 
-    let at = 0.9, ti = 0, si = 0;
-    const play = (m: Msg, i: number, s1: boolean) => {
-      const b = bubbles[i];
-      if (m.who === "me") {
-        const p = { n: 0 }, dur = Math.min(0.36, 0.1 + m.text.length * 0.006);
-        const draw = () => { field.textContent = m.text.slice(0, Math.round(p.n)); };
-        tl.to(p, { n: m.text.length, duration: dur, ease: "none", onUpdate: draw }, at);
-        at += dur + 0.08;
-        tl.to(p, { n: 0, duration: 0.01, onUpdate: draw }, at);
-        if (lastAnim === 0) lastAnim = at;                                  // the clock starts on the first send
-        if (m.row !== undefined) {
-          const r = rowEls[m.row];
-          tl.to(r, { opacity: 1, duration: 0.4 }, at)
-            .to(r.querySelector(".tx-chip"), { backgroundColor: "#30FFB4", borderColor: "#30FFB4", color: "#10092F", duration: 0.3 }, at)
-            .from(r.querySelector(".tx-chip"), { scale: 0.6, duration: 0.6, ease: "elastic.out(1, .5)", immediateRender: false }, at);
-        }
-      } else if (m.typing) {
-        const t = typs[ti++];
-        tl.to(t, { height: TYP_H, duration: 0.22, ease: "power2.out" }, at);
-        scroll(t.offsetTop + TYP_H, at);
-        const gap = m.at !== undefined ? m.at - lastReal : 0;
-        const wait = s1 ? 0.75 : Math.min(1.3, 0.32 + gap * 0.05);
-        if (m.at !== undefined) clockTo(m.at, at + wait);
-        at += wait;
-        tl.to(t, { height: 0, duration: 0.15, ease: "power2.in" }, at);
-      } else if (m.at !== undefined) {
-        clockTo(m.at, at);
+    // ---- entrance ----
+    lineRise(tl, q(".tx-h")[0], 0);
+    tl.fromTo(".tx-phonewrap", { y: 44, opacity: 0 }, { y: 0, opacity: 1, duration: 1.2, ease: "expo.out" }, 0)
+      .fromTo(".tx-axis", { scaleY: 0 }, { scaleY: 1, duration: 1.0, ease: "inout" }, 0.3)
+      .fromTo(".tx-row", { y: 16, opacity: 0, filter: "blur(8px)" },
+        { y: 0, opacity: 1, filter: "blur(0px)", duration: 0.8, stagger: 0.06, ease: "out" }, 0.3)
+      .fromTo(".tx-cav", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.8, ease: "out" }, 0.3);
+
+    // ---- the thread ----
+    let at = 1.0, si = 0;
+    const WAIT = [0.45, 0.45, 0.8, 0.4, 0.5];       // typing time per mark: longer where real time was longer
+
+    const sendMe = (i: number) => {
+      const g = geo[i], e = items[i], p = typed[si++];
+      const dur = Math.min(0.42, 0.2 + sent[si - 1].text.length * 0.005);
+      tl.to(p, { v: 1, duration: dur, ease: "none" }, at);
+      at += dur + 0.1;
+      tl.set(p, { v: 2 }, at);
+      // iOS send: the bubble rises out of the compose bar and settles as the thread scrolls.
+      const bottom = i === 5 ? rc.top + rc.h : g.top + g.h;
+      const from = scroll(bottom, at, 0.6, "out");
+      tl.set(e, { autoAlpha: 1 }, at)
+        .fromTo(e, { y: viewH + 6 - (g.top + from) }, { y: 0, duration: 0.6, ease: "out", immediateRender: false }, at);
+      shown.push({ e, top: g.top });
+      if (i === 5) {
+        tl.to(receipt, { autoAlpha: 1, duration: 0.4 }, at + 0.4);
+        shown.push({ e: receipt, top: rc.top });
       }
-      tl.from(b, { scale: 0.55, autoAlpha: 0, y: 18, duration: 0.55, ease: "back.out(1.9)" }, at);
-      shown.set(b, at + 0.56);
-      const stamped = m.at !== undefined && !m.noStamp;
-      let bottom = b.offsetTop + b.offsetHeight;
-      if (stamped) {
-        const st = stamps[si++];
-        tl.to(st, { autoAlpha: 1, duration: 0.3 }, at + 0.2);
-        shown.set(st, at + 0.5);
-        stampOf.set(b, st);
-        bottom = st.offsetTop + st.offsetHeight;
-      }
-      scroll(bottom, at);
-      at += m.who === "me" ? 0.26 : s1 ? 0.2 : 0.3;
+      at += 0.5;
     };
 
-    thread.forEach((m, i) => { if (m.step === 0) play(m, i, false); });
-    tl.addLabel("s0", Math.max(at + 0.25, tl.duration()));
+    const reply = (i: number) => {
+      const g = geo[i], e = items[i], m = thread[i].mark!;
+      // The typing bubble slides in at the bottom.
+      tl.fromTo(e, { autoAlpha: 0, y: 10 }, { autoAlpha: 1, y: 0, duration: 0.4, immediateRender: false }, at);
+      scroll(g.top + TH, at, 0.4, "out");
+      if (m > 0) fillTo(m, at, WAIT[m] + 0.1);
+      at += WAIT[m];
+      // …and grows into the message, the thread scrolling with it so its bottom stays put.
+      const G = g.h > 120 ? 0.65 : 0.55;
+      tl.to(e, { width: g.w, height: g.h, duration: G, ease: "inout" }, at)
+        .to(e.querySelector(".ph-dots"), { opacity: 0, duration: 0.18, ease: "power1.out" }, at)
+        .fromTo(e.querySelector(".ph-b-txt"), { opacity: 0, filter: "blur(6px)" },
+          { opacity: 1, filter: "blur(0px)", duration: 0.45, ease: "out", immediateRender: false }, at + 0.18);
+      scroll(g.top + g.h, at, G, "inout");
+      shown.push({ e, top: g.top });
+      light(m, at + 0.15);
+      at += G + 0.3;
+    };
 
-    // s1: the result lands; the left side swaps to the 43.3 s stat.
-    at = tl.labels.s0 + 0.05;
-    const s1Start = at;
-    lastAnim = s1Start;
-    thread.forEach((m, i) => { if (m.step === 1) play(m, i, true); });
-    tl.to(q(".tx-rows"), { autoAlpha: 0, y: -30, duration: 0.4, ease: "power2.in" }, s1Start)
-      .from(q(".tx-stat"), { autoAlpha: 0, duration: 0.01 }, s1Start + 0.35)
-      .from(q(".tx-num"), { y: 50, scale: 0.9, autoAlpha: 0, duration: 0.7, ease: "power4.out" }, s1Start + 0.35)
-      .to(num, { v: live.textBridgeSecs, duration: lastAnim - s1Start - 0.35, ease: "power2.out" }, s1Start + 0.35)
-      .from(q(".tx-statl, .tx-statf"), { y: 20, autoAlpha: 0, stagger: 0.08, duration: 0.5 }, s1Start + 0.6);
-    tl.addLabel("s1", Math.max(at, lastAnim + 0.4, tl.duration()));
+    thread.forEach((m, i) => { if (m.step === 0) (m.who === "me" ? sendMe : reply)(i); });
+    tl.addLabel("s0", at);
+
+    // ---- s1: the Path Card link lands at 43.3 s and opens ----
+    const S = at;
+    thread.forEach((m, i) => { if (m.step === 1) reply(i); });
+    const pAt = S + 0.85;
+    scroll(pv.top + pv.h, pAt, 0.6, "out");
+    tl.fromTo(preview, { autoAlpha: 0, y: 22, filter: "blur(6px)" },
+      { autoAlpha: 1, y: 0, filter: "blur(0px)", duration: 0.6, ease: "out", immediateRender: false }, pAt);
+
+    // The link preview opens into the card: one surface, its frame tweened from the preview's
+    // rect to a sheet; the band grows, the preview's caption fades, the card's body arrives.
+    const O = S + 1.4, OD = 0.9;
+    const vOff = off(view, screen);
+    const start = { top: vOff.y + pv.top + y, left: vOff.x + preview.offsetLeft, width: preview.offsetWidth, height: pv.h };
+    tl.set(".tx-sheet", { autoAlpha: 1, ...start, borderRadius: 20 }, O)
+      .set(preview, { autoAlpha: 0 }, O)
+      .to(".tx-sheet", { top: SHEET_TOP, left: 0, width: scrW, height: scrH - SHEET_TOP + 40, borderRadius: 30,
+        backgroundColor: "#FFFFFF", duration: OD, ease: "drawer" }, O)
+      .to(".tx-sheet-band", { height: BAND, duration: OD, ease: "drawer" }, O)
+      .to(".tx-sheet .tx-art", { scale: 1.22, duration: OD, ease: "drawer" }, O)
+      .to(".tx-sheet-meta", { opacity: 0, duration: 0.25, ease: "power1.out" }, O)
+      .to(".tx-under", { scale: 0.92, borderRadius: 34, opacity: 0.3, duration: OD, ease: "drawer" }, O)
+      .to(".tx .ph-status", { color: "#FFFFFF", duration: 0.4, ease: "inout" }, O + 0.25)
+      .fromTo(".tx-grab", { opacity: 0 }, { opacity: 1, duration: 0.4, immediateRender: false }, O + 0.5)
+      .fromTo(".tx-sheet-body > *", { y: 18, opacity: 0, filter: "blur(6px)" },
+        { y: 0, opacity: 1, filter: "blur(0px)", duration: 0.7, stagger: 0.06, ease: "out", immediateRender: false }, O + 0.5);
+
+    // The left side resolves: the timeline clears and its 43.3 s grows into the stat.
+    const L = S + 1.2;
+    tl.to([".tx-axis", ".tx-dot", ".tx-lab", ...times.slice(0, -1)], { autoAlpha: 0, y: -8, filter: "blur(6px)", duration: 0.45, stagger: 0.02, ease: "out" }, L)
+      .to(small, { opacity: 0, duration: 0.2, ease: "power1.out" }, L + 0.1)
+      .set(hero, { autoAlpha: 1 }, L + 0.1)
+      .fromTo(hero, { x: sOff.x - hOff.x, y: sOff.y - hOff.y, scale: k, opacity: 0 },
+        { x: 0, y: 0, scale: 1, opacity: 1, duration: 1.0, ease: "inout", immediateRender: false }, L + 0.1)
+      .to(".tx-cav", { y: -92, duration: 1.0, ease: "inout" }, L + 0.1)
+      .fromTo(".tx-hero-l", { autoAlpha: 0, y: 16, filter: "blur(6px)" },
+        { autoAlpha: 1, y: 0, filter: "blur(0px)", duration: 0.7, immediateRender: false }, L + 0.75);
+    tl.addLabel("s1", Math.max(tl.duration(), O + OD + 0.4));
   });
 
   return (
-    <div ref={root} className="slide dark">
+    <div ref={root} className="slide tx">
       <div className="tx-left">
-        <div className="kicker tx-k">Text StanLead</div>
-        <h2 className="tx-h">No app. <span className="hl">Text it a goal, get a path back.</span></h2>
+        <h2 className="tx-h">No app. Text it a goal,<br /><span className="hl">get a path back.</span></h2>
 
-        <div className="tx-rows">
-          <div className="tx-rows-k">You text StanLead</div>
-          {rows.map((r, i) => (
-            <div key={r} className="tx-row">
-              <div className="tx-rowin"><div className="tx-chip">{i + 1}</div><div className="tx-rowt">{r}</div></div>
+        <div className="tx-tl">
+          <div className="tx-axis"><i className="tx-fill" /></div>
+          {marks.map((m, i) => (
+            <div key={i} className="tx-row" style={{ top: i * ROW }}>
+              <span className="tx-time"><span className="tx-tv">{m.time}</span></span>
+              <i className="tx-dot" />
+              <span className="tx-lab">{m.label}</span>
             </div>
           ))}
         </div>
 
-        <div className="tx-stat">
-          <div>
-            <div className="tx-num"><span className="n">0.0</span><span className="u">s</span></div>
-            <div className="tx-statl">first text <span className="arr">→</span> Path Card link</div>
-            <div className="tx-statf">simulated phone · cached run</div>
-          </div>
-        </div>
+        <div className="tx-hero"><span className="n">{live.textBridgeSecs}</span><span className="u">s</span></div>
+        <div className="tx-hero-l">first text <span>→</span> Path Card link</div>
+        <div className="tx-cav">simulated phone · cached run</div>
       </div>
 
-      <div className="tx-stage">
-        <div className="tx-glow" />
-        <div className="tx-float" style={{ position: "absolute", inset: 0 }}>
-          <div className="tx-tilt">
-            <Phone />
+      <div className="tx-phonewrap">
+        <Phone width={PW}>
+          <div className="tx-under">
+            <Messages name="StanLead" initials="SL">
+              <Stamp />
+              {thread.map((m, i) => (
+                <Item key={i} i={i} />
+              ))}
+              <LinkPreview className="tx-link" image={<Art />} title={<>Path Card · You → {B.first} → {D.first}</>} site="StanLead" />
+            </Messages>
           </div>
-        </div>
+          <div className="tx-sheet">
+            <div className="tx-sheet-band"><i className="tx-grab" /><Art /></div>
+            <div className="tx-sheet-meta">
+              <div className="ph-link-title">Path Card · You → {B.first} → {D.first}</div>
+              <div className="ph-link-site">StanLead</div>
+            </div>
+            <CardBody />
+          </div>
+        </Phone>
       </div>
 
       <div className="example-tag">Example · names are illustrative</div>
@@ -175,56 +241,54 @@ function Slide({ step }: SlideProps) {
   );
 }
 
-function Phone() {
+function Item({ i }: { i: number }) {
+  const m = thread[i];
   return (
-    <div className="tx-phone">
-      <div className="tx-screen">
-        <div className="tx-island" />
-        <div className="tx-status">
-          <span>9:41</span>
-          <span className="tx-bars">{[8, 11, 14, 17].map(h => <i key={h} style={{ height: h }} />)}
-            <i style={{ width: 28, height: 13, borderRadius: 4, marginLeft: 8, background: "transparent", border: "2px solid #fff" }} /></span>
+    <>
+      <Bubble from={m.who === "me" ? "me" : "them"} typing={m.who === "lead"} className="tx-item">
+        {m.text}
+      </Bubble>
+      {i === 5 && <Receipt className="tx-receipt" />}
+    </>
+  );
+}
+
+// The preview image: You → Jordan → Maya on the Stan gradient.
+function Art() {
+  return (
+    <div className="tx-art">
+      <i className="k">{initials(A.name)}</i><b /><i>{initials(B.name)}</i><b /><i className="d">{initials(D.name)}</i>
+    </div>
+  );
+}
+
+// The opened card, echoing slide 8's Path Card: who's asking, and how you're connected.
+function CardBody() {
+  return (
+    <div className="tx-sheet-body">
+      <div className="tx-c-title">{`${A.first} is asking for an intro to ${D.name} `}<span>({D.org})</span></div>
+      <div className="tx-c-sec">How you're connected</div>
+      <div className="tx-c-chain">
+        <div className="tx-c-node">
+          <div className="tx-c-rail"><i className="tx-c-av k">{initials(A.name)}</i><b /></div>
+          <div><div className="tx-c-nm">{A.name}</div><div className="tx-c-chip mine">She knows {B.first}</div></div>
         </div>
-        <div className="tx-head"><div className="tx-ava">S</div><div className="tx-name">StanLead ›</div>
-          <div className="tx-clock"><span className="v">0.0</span> s elapsed</div></div>
-        <div className="tx-view">
-          <div className="tx-inner">
-            <div className="tx-day">iMessage · Today</div>
-            {thread.map((m, i) => (
-              <Bubble key={i} m={m} />
-            ))}
-          </div>
+        <div className="tx-c-node">
+          <div className="tx-c-rail"><i className="tx-c-av">{initials(B.name)}</i><b /></div>
+          <div><div className="tx-c-nm">{B.name}</div>
+            {receipts.map(r => <div key={r} className="tx-c-chip ok"><em>✓</em>{r}</div>)}</div>
         </div>
-        <div className="tx-compose"><div className="tx-plus">+</div><div className="tx-field" /></div>
+        <div className="tx-c-node">
+          <div className="tx-c-rail"><i className="tx-c-av d">{initials(D.name)}</i></div>
+          <div><div className="tx-c-nm">{D.name}</div><div className="tx-c-sub">{D.org}</div></div>
+        </div>
       </div>
     </div>
   );
 }
 
-function Bubble({ m }: { m: Msg }) {
-  return (
-    <>
-      {m.typing && <div className="tx-typ"><div className="tx-dots"><i /><i /><i /></div></div>}
-      <div className={`tx-b ${m.who}`}>
-        {m.text.startsWith("Prefer tapping?")
-          ? <>Prefer tapping? <span className="tx-link">…/?run=r_…</span></>
-          : m.text}
-        {m.card && <>
-          <div><span className="tx-link">…/card/…</span></div>
-          {/* StanLead's reply also says the card shows what she sells; the card view doesn't render offers yet, so the deck leaves that line out. */}
-          <div className="tx-card">
-            <div className="tx-card-top"><b>Path Card</b><span>You → Jordan → Maya</span><em>vouch by voice</em></div>
-            <div className="tx-card-bot">Kay Brooks · Beauty creator</div>
-          </div>
-        </>}
-      </div>
-      {m.at !== undefined && !m.noStamp && <div className="tx-t">{m.approx ? `~${Math.round(m.at)}` : fmt(m.at)} s</div>}
-    </>
-  );
-}
-
 const def: SlideDef = {
-  id: "text", title: "Text StanLead", steps: 2, dark: true, Slide,
-  notes: "No app, no login. Hand a judge the phone: they text StanLead a goal, their link or name, who they know or 'skip', then reply with the numbers of people they know. Watch the clock: the people list comes back at 23.5 seconds.\n\n(click) The path, things to talk about, the forward-ready ask and the Path Card link land at 43.3 seconds from the first text, measured on our test phone with a cached run. Hand over the phone with the StanLead number and say: text it your own goal.",
+  id: "text", title: "Text StanLead", section: "Text StanLead", steps: 2, Slide,
+  notes: "No app, no login: you text StanLead a goal and who you are, and it texts back. The timeline on the left is our measured run: the people around the brand contact come back at 23.5 seconds, and she replies with the number of the one she knows.\n\n(click) At 43.3 seconds from her first text, the path, things to talk about, the ask and the Path Card link have all landed; she taps the link and the card opens, ready to send to Jordan. That time is from our simulated phone on a cached run. Hand over the phone with the StanLead number and say: text it your own goal.",
 };
 export default def;
