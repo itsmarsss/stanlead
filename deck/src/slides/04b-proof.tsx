@@ -12,9 +12,9 @@ import { live } from "../content/numbers";
 
 const N = live.rejected + live.verified;
 const SQ = 34, STEP = 43;                                    // 38 squares across 144..1769
-const BAR = { left: 144, top: 344 };
+const BAR = { left: 144, top: 320 };
 const BIG = 72, BIG_STEP = 88;                               // s1 row
-const ROW_TOP = 432;
+const ROW_TOP = 408;
 
 function Slide({ step }: SlideProps) {
   const root = useRef<HTMLDivElement>(null);
@@ -24,7 +24,6 @@ function Slide({ step }: SlideProps) {
 
     // s0: headline, row and counts together.
     lineRise(tl, ".p-h", 0);
-    rise(tl, ".p-cap", 0, { duration: 0.9 });
     tl.from(sqs, { opacity: 0, y: 12, duration: 0.5, ease: "power3.out", stagger: 0.012 }, 0.1);
     rise(tl, ".p-count", 0.3, { duration: 0.8 });
     ticker(tl, ".p-n-rej", live.rejected, 0.3, { duration: 1.2 });
@@ -42,7 +41,6 @@ function Slide({ step }: SlideProps) {
     tl.addLabel("s1");
   });
 
-  const cap: CSSProperties = { fontSize: 24, fontWeight: 500, lineHeight: 1.35, color: "rgb(255 255 255 / .55)" };
   const num: CSSProperties = { fontSize: 120, fontWeight: 700, letterSpacing: "-.04em", lineHeight: 1, color: "#fff", fontVariantNumeric: "tabular-nums" };
   const lab: CSSProperties = { fontSize: 32, fontWeight: 500, color: "rgb(255 255 255 / .55)", marginLeft: 16 };
   return (
@@ -52,9 +50,6 @@ function Slide({ step }: SlideProps) {
         Only <span style={{ color: "var(--purple-soft)" }}>verified</span> links are drawn.
       </h2>
 
-      <div className="p-cap" style={{ ...cap, position: "absolute", left: 144, top: 284 }}>
-        Four live runs, Dec 6 · {live.pagesRead} pages read
-      </div>
 
       <div style={{ position: "absolute", left: BAR.left, top: BAR.top }}>
         {Array.from({ length: N }, (_, i) => (
@@ -63,10 +58,10 @@ function Slide({ step }: SlideProps) {
         ))}
       </div>
 
-      <div className="p-count" style={{ position: "absolute", left: BAR.left, top: 420, display: "flex", alignItems: "baseline" }}>
+      <div className="p-count" style={{ position: "absolute", left: BAR.left, top: 396, display: "flex", alignItems: "baseline" }}>
         <span className="p-n-rej" style={num}>{live.rejected}</span><span style={lab}>rejected</span>
       </div>
-      <div className="p-count" style={{ position: "absolute", left: BAR.left + live.rejected * STEP, top: 420, display: "flex", alignItems: "baseline" }}>
+      <div className="p-count" style={{ position: "absolute", left: BAR.left + live.rejected * STEP, top: 396, display: "flex", alignItems: "baseline" }}>
         <span className="p-n-ver" style={num}>{live.verified}</span><span style={lab}>verified</span>
       </div>
 
@@ -88,7 +83,7 @@ const def: SlideDef = {
   steps: 2,
   dark: true,
   notes: [
-    `[s0] Across four live runs on real pages on Dec 6, one per goal, the AI read ${live.pagesRead} pages and proposed ${live.rejected + live.verified} links. Each square is one of them. The gate rejected ${live.rejected}. ${live.verified} were verified.`,
+    `[s0] Across four real runs, one per goal, the AI read ${live.pagesRead} real pages and proposed ${live.rejected + live.verified} links. Each square is one of them. The gate rejected ${live.rejected}. ${live.verified} were verified.`,
     `[s1] Only those ${live.verified} verified links get drawn. A rejected link is never drawn as a connection: she sees the count and the list with reasons, so she can trust every line that is drawn. And names we saw on a page but couldn't check are listed last as unverified, never drawn or counted; tapping one runs the check first.`,
     "[→ next] Enough slides. A real run.",
   ].join("\n\n"),

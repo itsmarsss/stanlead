@@ -10,7 +10,7 @@ import "./architecture/architecture.css";
 // Slide 10, how it's built. A block diagram, built one idea per click:
 // s0 inputs → pipeline: link + goal in, eight steps in two phases, the cache under them.
 // s1 the AI's job appears in each block, left to right, phase by phase.
-// s2 the code checks appear under the jobs, the gate (verify.ts · messages.lint.ts) rises in mint
+// s2 the code checks appear under the jobs, the gate rises in mint
 //    (the slide's one mint), the camera eases in and the rest dims.
 // s3 results go out to three surfaces, and the user's taps loop from the web app back into phase 2.
 // Facts: README "Architecture", lib/steps, lib/verify.ts, lib/messages.lint.ts, lib/llm.ts, lib/sse.ts.
@@ -116,7 +116,7 @@ function Slide({ step }: SlideProps) {
           <div className="a-sub">search · pages · text-model calls</div>
         </div>
 
-        <div className="a-gate-lab" style={{ left: GATE.x - 10, top: GATE.bot + 16 }}>verify.ts<br />messages.lint.ts</div>
+        <div className="a-gate-lab" style={{ left: GATE.x - 10, top: GATE.bot + 16 }}>The gate</div>
 
         {OUTPUTS.map((o, i) => (
           <div key={o.t} className={`a-blk white a-out a-out-${i}`} style={{ left: OUT.x, top: OUT.ys[i], width: OUT.w, height: OUT.h }}>
@@ -138,7 +138,7 @@ const def: SlideDef = {
   notes:
     "[s0] Here's what's under the hood: one Next.js server. Her Stan link and a goal come in from the web, by iMessage or from the Chrome extension, and a run is eight steps in two phases. Underneath, every search, page read and text-model call is cached, so a run replays exactly.\n\n" +
     "[s1] The model does the real work in every step. It reads her page, finds the targets, proposes the links between people, explains each ranking and writes the ask in her voice.\n\n" +
-    "[s2] And code is the referee. Targets and paths are scored in code, and nothing reaches her without passing the gate: verify.ts checks that every public link's quote is really on its page, and messages.lint.ts checks every message for invented claims about her. If she opts in, her own LinkedIn can add mutuals from her own browser, read-only, but that's labelled as her data and never counted as proof.\n\n" +
+    "[s2] And code is the referee. Targets and paths are scored in code, and nothing reaches her without passing the gate: every public link's quote has to really be on its page, and every message is checked for invented claims about her. (If asked: the gate is two files, verify.ts for links and messages.lint.ts for messages.) If she opts in, her own LinkedIn can add mutuals from her own browser, read-only, but that's labelled as her data and never counted as proof.\n\n" +
     "[s3] Results stream out as it works: to the web app, to the chat in the extension's side panel and at slash chat, to Text StanLead, to a Path Card, and into People, her own CRM of goals, leads and network. The chat is an agent too. It picks tools like start a run, tap, find paths or find leads, and every card it shows comes from a tool result, never from the model's own words. Her taps come straight back into phase two, and it ranks again.\n\n" +
     "[→ next] An architecture's only worth something if it holds up on stage, so here's what we did to make it work live.",
 };
