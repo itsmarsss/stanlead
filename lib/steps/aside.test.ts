@@ -9,7 +9,7 @@ import { profile } from "./1-profile";
 import { spec } from "./2-spec";
 import { targets } from "./3-targets";
 import { orbit } from "./4-orbit";
-import { asideAnchor, asideQueries } from "./aside";
+import { asideAnchor, asideQueries, pageAboutA } from "./aside";
 
 beforeEach(() => stubKeys());
 afterEach(() => resetNet());
@@ -105,5 +105,65 @@ describe("A-side suggestions", () => {
     expect(asideQueries(bare)).toEqual([]);
     const vague = emptySnapshot({ name: "Priya Raman", about: "I'm Priya, I love my work", links: [] }, GOAL);
     expect(asideQueries(vague)).toEqual([]);
+  });
+
+  it("rejects a link from an A-side page that names A in full but not A's handle, org or anchor words", async () => {
+    const namesake = htmlPage("Night routine collab", ["Dr. Kay Brooks and Jordan Park filmed a nighttime skincare routine together for both channels."], [], "2025-08-15");
+    const { ctx, events } = await research({ ...world, pages: { ...PAGES, [URL.collab]: namesake } });
+    const jordan = Object.values(ctx.snap.people).find(p => p.name === "Jordan Park")!.id;
+    expect(ctx.snap.rejected).toContainEqual({
+      url: URL.collab, from: "a", to: "Jordan Park", reason: "not_about_a",
+      quote: "Kay Brooks and Jordan Park filmed a nighttime skincare routine together for both channels.",
+    });
+    expect(ctx.snap.aLinked[jordan]).toBeUndefined();
+    expect(ctx.snap.edges.some(e => e.from === "a" && e.to === jordan)).toBe(false);
+    expect(of(events, "person.suggested").some(e => e.personId === jordan)).toBe(false);
+  });
+});
+
+describe("pageAboutA (D35 follow-up: D30 for A's pages)", () => {
+  const CARDIO = "https://heart.example/grand-rounds";
+  const cardio = (extra = "") => ({
+    url: CARDIO, title: "Grand rounds: heart failure",
+    text: `Dr. Marcus Chen and Dr. Alan Wu presented new findings on heart failure at Toronto General. ${extra}`,
+  });
+  const marcus = (orgs: string[], about = "SaaS founder, Toronto") => {
+    const snap = emptySnapshot({ name: "Marcus Chen", about, links: ["https://ledgerly.io"] }, GOAL);
+    snap.normalized = { aboutA: "", goal: { intent: GOAL, domain: "", constraints: [] }, aliases: [], handles: [], orgs, isCreator: false, styleSamples: [] };
+    return snap;
+  };
+
+  it("refuses a page that names A in full but not A's org (the cardiologist)", () => {
+    expect(pageAboutA(marcus(["Ledgerly"]), cardio(), CARDIO, new Set())).toBe(false);
+  });
+
+  it("accepts the same page when it names A's org, from the profile or A's headline", () => {
+    expect(pageAboutA(marcus(["Ledgerly"]), cardio("Ledgerly sponsored the session."), CARDIO, new Set())).toBe(true);
+    const snap = marcus([]);
+    snap.people.a.headline = "Founder of Ledgerly";
+    expect(pageAboutA(snap, cardio(), CARDIO, new Set())).toBe(false);
+    expect(pageAboutA(snap, cardio("Ledgerly sponsored the session."), CARDIO, new Set())).toBe(true);
+  });
+
+  it("accepts A's own links (and links on A's link-in-bio page) without the org", () => {
+    const own = { url: "https://ledgerly.io/about", title: "About", text: "Marcus Chen and Jordan Park started this in 2022." };
+    expect(pageAboutA(marcus(["Acme Analytics"]), own, own.url, new Set([own.url]))).toBe(true);
+    expect(pageAboutA(marcus(["Acme Analytics"]), own, own.url, new Set())).toBe(false);
+  });
+
+  it("accepts a page naming one of A's handles", () => {
+    const snap = marcus(["Ledgerly"]);
+    snap.people.a.handles = ["@marcusbuilds"];
+    expect(pageAboutA(snap, cardio("Follow @marcusbuilds for more."), CARDIO, new Set())).toBe(true);
+  });
+
+  it("with no org and no handle, needs every anchor word the search used, never a bare name", () => {
+    const snap = marcus([]);
+    expect(snap.people.a.org).toBeUndefined();
+    // "Toronto" alone (one of the two anchor words) would still admit the cardiologist.
+    expect(pageAboutA(snap, cardio(), CARDIO, new Set())).toBe(false);
+    expect(pageAboutA(snap, cardio("He later became a SaaS founder."), CARDIO, new Set())).toBe(true);
+    const bare = marcus([], "");
+    expect(pageAboutA(bare, cardio("SaaS founder"), CARDIO, new Set())).toBe(false);
   });
 });
