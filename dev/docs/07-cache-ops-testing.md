@@ -188,6 +188,18 @@ Text StanLead texts go out as blue bubbles from a BlueBubbles server on the team
 
 `MESSAGING=sim` switches back to the `/dev/phone` fake phone with no code change. Keep volume demo-sized: Apple may flag a new Apple ID that sends a lot quickly.
 
+### Real SMS (Pingram, D64)
+
+Text StanLead over plain SMS from any phone, no Mac needed. The sender's number is their identity: no login, and a number linked to a web identity (D57 alias) sees the same network.
+
+1. In app.pingram.io → Environments, copy the API key. The account here is in the Canada region.
+2. Webhooks → **Add endpoint** → URL `https://<app>.up.railway.app/api/sms/pingram` (the deployed `PUBLIC_BASE_URL` + `/api/sms/pingram`; must be public HTTPS, so not localhost). Events: **SMS_INBOUND**, **SMS_UNSUBSCRIBE**, **SMS_SUBSCRIBE**. Save, then copy the endpoint's signing secret (`pingram_whsecret_…`).
+3. On Railway (or `.env.local`): `MESSAGING=pingram`, `PINGRAM_API_KEY`, `PINGRAM_BASE_URL=https://api.ca.pingram.io`, `PINGRAM_WEBHOOK_SECRET=<the signing secret>`, optionally `PINGRAM_SMS_TYPE` (default `stanlead_reply`); redeploy. `pnpm doctor` checks they are set.
+4. One real text: `corepack pnpm tsx scripts/pingram-smoke.ts --to <your number>`. Reply to it with a goal: StanLead answers.
+5. On Pingram's free shared number, inbound only works from a phone that has already received a text from it (step 4 does that). A dedicated number works for anyone.
+
+STOP / START / HELP are handled in `lib/messaging/pingram.ts` (opt-outs in `sms_optouts`); StanLead never texts an opted-out number. If the 10DLC campaign also has auto-replies set in Pingram, a STOP that Pingram reports first is not confirmed twice. Webhook security: signature + timestamp checked (401), 256 KB cap, deduped on `X-Pingram-Id`.
+
 ## Concurrency, timeouts and errors
 
 A slow page or a failed call never stops a run. Steps write as they go and stop at their timeout.

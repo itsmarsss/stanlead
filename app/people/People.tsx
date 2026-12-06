@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Mark, TopBar } from "@/components/Brand";
 import { Avatar } from "@/components/Avatar";
 import { MiniBackdrop } from "@/components/MiniBackdrop";
+import { fetchMe, signOut } from "@/lib/client/auth";
 import { cleanOwner, OWNER_KEY } from "@/lib/client/chat";
 import {
   ago, CLOSENESS_LABEL, extensionState, facets, filterNetwork, groupGoals, isLead, leadGoal, NO_FILTER, ownerLabel, parseTags,
@@ -58,6 +59,7 @@ export function People() {
   const router = useRouter();
   const [ready, setReady] = useState(false);
   const [owner, setOwner] = useState<string | null>(null);
+  const [signedIn, setSignedIn] = useState<string | null>(null);
   const [tab, setTabState] = useState<Tab>("leads");
   const [people, setPeople] = useState<CrmPerson[] | null>(null);
   const [runs, setRuns] = useState<GoalRun[] | null>(null);
@@ -69,12 +71,18 @@ export function People() {
   const [fresh, setFresh] = useState<Set<string>>(new Set());
   const seen = useRef<Set<string> | null>(null);
 
-  // Load: the owner /chat uses, and the tab from the URL.
+  // Load: her session's phone (D65), else the owner /chat uses; and the tab from the URL.
   useEffect(() => {
-    setOwner(store.get(OWNER_KEY));
     const t = new URLSearchParams(window.location.search).get("tab");
     if (TABS.some(x => x.id === t)) setTabState(t as Tab);
-    setReady(true);
+    let live = true;
+    void fetchMe().then(me => {
+      if (!live) return;
+      if (me.signedIn) setSignedIn(me.masked);
+      setOwner(me.signedIn ? me.phone : store.get(OWNER_KEY));
+      setReady(true);
+    });
+    return () => { live = false; };
   }, []);
   const setTab = (t: Tab) => {
     setTabState(t);
@@ -210,6 +218,12 @@ export function People() {
     setOwner(null);
   }
 
+  async function out() {
+    await signOut();
+    setSignedIn(null); setIds(null); setPeople(null); setRuns(null); setLi(null);
+    setOwner(store.get(OWNER_KEY));
+  }
+
   // ---- Screens ----
 
   const bar = (
@@ -240,7 +254,7 @@ export function People() {
             <h1 className="run-h1">Your people</h1>
             <p className="pp-sub">The people to meet, everyone you know, and every goal you&rsquo;ve started.</p>
           </div>
-          <Identity owner={owner} ids={ids} ext={ext} offer={offer} onLink={link} onChange={changeOwner} onExtension={() => setTab("extension")} />
+          <Identity owner={owner} signedIn={signedIn} ids={ids} ext={ext} offer={offer} onLink={link} onChange={signedIn ? () => void out() : changeOwner} onExtension={() => setTab("extension")} />
         </header>
 
         {error && <p className="pp-error" role="alert">{error}</p>}
@@ -274,7 +288,9 @@ export function People() {
             {offer && <LinkOffer link={offer} onLink={link} />}
             <Network people={people} li={li} fresh={fresh} onPatch={patch} onRemove={remove} onAdd={add} />
           </>}
-          {tab === "extension" && <Extension ext={ext} owner={owner} people={people ?? []} fresh={fresh} offer={offer} onLink={link} li={li} />}
+          {/* The extension has no session (D65): it keeps a link, which must be linked to her phone. */}
+          {tab === "extension" && <Extension ext={ext} owner={signedIn ? ids?.aliases.find(a => a.startsWith("web:")) ?? "a link to you, then link it here (Link your link too…)" : owner}
+            people={people ?? []} fresh={fresh} offer={offer} onLink={link} li={li} />}
         </section>
       </main>
       {toast && <p className="pp-toast" role="status">{toast}</p>}
@@ -304,6 +320,7 @@ function Setup({ onDone }: { onDone: (owner: string) => void }) {
         <button type="submit" className="btn btn-primary" disabled={!v.trim()}>Open</button>
       </div>
       {err && <p id="pp-owner-err" className="pp-error" role="alert">{err}</p>}
+      <p className="pp-sub">Or <Link className="pp-link" href="/login?next=/people">sign in with your phone</Link>: the number you text StanLead from is the same network.</p>
     </form>
   );
 }
@@ -311,8 +328,8 @@ function Setup({ onDone }: { onDone: (owner: string) => void }) {
 // Whose network this is, her other links and the extension's state: setup, so it folds into one
 // chip beside the title instead of sitting above the tabs. A dot on the chip asks for attention
 // when the extension saves under a link that isn't linked yet.
-function Identity({ owner, ids, ext, offer, onLink, onChange, onExtension }: {
-  owner: string; ids: Ids | null; ext: ExtensionState; offer?: string;
+function Identity({ owner, signedIn, ids, ext, offer, onLink, onChange, onExtension }: {
+  owner: string; signedIn: string | null; ids: Ids | null; ext: ExtensionState; offer?: string;
   onLink: (alias: string) => Promise<string | null>; onChange: () => void; onExtension: () => void;
 }) {
   const box = useRef<HTMLDetailsElement>(null);
@@ -328,14 +345,14 @@ function Identity({ owner, ids, ext, offer, onLink, onChange, onExtension }: {
   }, []);
   return (
     <details ref={box} className="pp-me">
-      <summary aria-label={`Your setup: ${ownerLabel(owner)}`}>
+      <summary aria-label={`Your setup: ${signedIn ?? ownerLabel(owner)}`}>
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><circle cx="12" cy="8.5" r="3.5" /><path d="M5 20c.8-3.6 3.6-5.6 7-5.6s6.2 2 7 5.6" /></svg>
-        <span className="pp-me-name">{ownerLabel(owner)}</span>
+        <span className="pp-me-name">{signedIn ?? ownerLabel(owner)}</span>
         {offer && <span aria-hidden className="pp-dot" />}
         <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden className="pp-me-caret" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m4 6 4 4 4-4" /></svg>
       </summary>
       <div className="card pp-me-pop">
-        <IdentityForm owner={owner} ids={ids} onLink={onLink} onChange={onChange} />
+        <IdentityForm owner={owner} signedIn={signedIn} ids={ids} onLink={onLink} onChange={onChange} />
         <p className="pp-ident-line">
           <span>Extension: <b>{ext.installed ? (ext.ownerSet ? "on" : "needs setup") : "not installed"}</b></span>
           <button type="button" className="pp-link" onClick={() => { if (box.current) box.current.open = false; onExtension(); }}>{ext.installed ? "Open" : "Get it"}</button>
@@ -346,7 +363,7 @@ function Identity({ owner, ids, ext, offer, onLink, onChange, onExtension }: {
   );
 }
 
-function IdentityForm({ owner, ids, onLink, onChange }: { owner: string; ids: Ids | null; onLink: (alias: string) => Promise<string | null>; onChange: () => void }) {
+function IdentityForm({ owner, signedIn, ids, onLink, onChange }: { owner: string; signedIn: string | null; ids: Ids | null; onLink: (alias: string) => Promise<string | null>; onChange: () => void }) {
   const [open, setOpen] = useState(false);
   const [v, setV] = useState("");
   const [err, setErr] = useState("");
@@ -360,14 +377,15 @@ function IdentityForm({ owner, ids, onLink, onChange }: { owner: string; ids: Id
     setBusy(false);
     if (r) setErr(r); else { setV(""); setOpen(false); }
   }
-  const others = ids ? [ids.canonical, ...ids.aliases].filter(k => ownerLabel(k) !== ownerLabel(owner)) : [];
+  const others = ids ? [ids.canonical, ...ids.aliases].filter(k => ownerLabel(k) !== ownerLabel(owner) && !(signedIn && k.startsWith("sms:"))) : [];
   return (
     <div className="pp-ident">
       <p className="pp-ident-line">
-        <span>Your link: <b title={owner}>{ownerLabel(owner)}</b></span>
+        {signedIn ? <span>Signed in as <b>{signedIn}</b></span> : <span>Your link: <b title={owner}>{ownerLabel(owner)}</b></span>}
         {others.length > 0 && <span className="pp-muted">Also you: {others.map(ownerLabel).join(", ")}</span>}
-        <button type="button" className="pp-link" onClick={() => setOpen(o => !o)} aria-expanded={open}>Also me…</button>
-        <button type="button" className="pp-link" onClick={onChange}>Change</button>
+        <button type="button" className="pp-link" onClick={() => setOpen(o => !o)} aria-expanded={open}>{signedIn ? "Link your link too…" : "Also me…"}</button>
+        <button type="button" className="pp-link" onClick={onChange}>{signedIn ? "Sign out" : "Change"}</button>
+        {!signedIn && <Link className="pp-link" href="/login?next=/people">Sign in</Link>}
       </p>
       {open && (
         <form className="pp-row pp-also" onSubmit={go}>

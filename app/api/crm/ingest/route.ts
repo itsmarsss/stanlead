@@ -6,7 +6,7 @@ import { CrmIngestBody, INGEST_BODY_BYTES } from "@/lib/crm";
 import { badOwner, preflight, withCors } from "@/lib/crm-http";
 import { ingestPage } from "@/lib/crm-scout";
 import { guard, publicUrlBlockReason } from "@/lib/http";
-import { ownerKeyForClaim } from "@/lib/memory";
+import { ownerFrom } from "@/lib/auth/session";
 
 // POST { owner, personKey, url, title, text, links?, photo? }: one public page that browser Scout read in
 // the user's own Chrome (D52) → { updated, changes, nudges }. The server never requests the url:
@@ -16,7 +16,7 @@ export async function POST(req: Request) {
   if (limited) return withCors(req, limited);
   const body = await parseBody(req, CrmIngestBody);
   if ("res" in body) return withCors(req, body.res);
-  const owner = ownerKeyForClaim(body.data.owner);
+  const owner = ownerFrom(req, body.data.owner);
   if (!owner) return withCors(req, badOwner());
   const blocked = await publicUrlBlockReason(body.data.url);
   if (blocked) return withCors(req, Response.json({ error: `Not a public page: ${blocked}` }, { status: 400 }));

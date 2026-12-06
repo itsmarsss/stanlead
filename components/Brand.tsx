@@ -31,11 +31,12 @@ export function Logo({ sub, onClick, compact }: { sub?: string; onClick?: () => 
 }
 
 const NAV = [
+  { href: "/", label: "Search", icon: <><circle cx="10.5" cy="10.5" r="6" /><path d="m19.5 19.5-4.5-4.5" /></> },
   { href: "/chat", label: "Chat", icon: <path d="M5 5.5h14A1.5 1.5 0 0 1 20.5 7v8.5A1.5 1.5 0 0 1 19 17h-8l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5Z" /> },
   { href: "/people", label: "People", icon: <><circle cx="9" cy="8.5" r="3.2" /><path d="M3 19.5c.6-3.2 3-5 6-5s5.4 1.8 6 5M15.5 5.6a3 3 0 0 1 0 5.8M17.6 14.8c1.8.6 3 2.2 3.4 4.7" /></> },
 ];
 
-// The app's two places besides a run: the chat and her people. The current one is marked with
+// The app's three modes: Search (find a path for a goal), the chat and her people. The current one is marked with
 // aria-current and a filled pill. labels: from which width the words show; below it the links
 // are icons, and the words stay as their accessible name.
 export function AppNav({ labels = "always", className = "" }: { labels?: "always" | "sm" | "lg"; className?: string }) {
@@ -44,7 +45,7 @@ export function AppNav({ labels = "always", className = "" }: { labels?: "always
   return (
     <nav aria-label="Main" className={`app-nav app-nav-${labels} ${className}`}>
       {NAV.map(n => {
-        const here = path === n.href || path.startsWith(`${n.href}/`);
+        const here = n.href === "/" ? path === "/" : path === n.href || path.startsWith(`${n.href}/`);
         return (
           <Link key={n.href} href={n.href} aria-current={here ? "page" : undefined} title={n.label}>
             <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">{n.icon}</svg>
@@ -64,8 +65,9 @@ function SearchIcon() {
   );
 }
 
-// The sticky top bar on every app screen: the logo and the main nav (Chat, People) on the left,
-// the goal as a compact search field in the middle, and the screen's actions on the right.
+// The sticky top bar on every app screen: the logo on the left, the goal as a compact search
+// field in the middle, and on the right the screen's actions, the main nav (Search, Chat,
+// People) and the theme toggle.
 // Touching the field never loses the run: you can read or edit the goal in place, Enter with a
 // changed goal searches for it (onGoal), and Esc or leaving it puts the current goal back. The
 // logo starts over.
@@ -75,10 +77,11 @@ export function TopBar({ goal, onHome, onGoal, children }: { goal?: string; onHo
       <div className="page flex flex-wrap items-center gap-x-3 gap-y-3 py-3 sm:gap-x-4 md:grid md:grid-cols-[1fr_minmax(0,560px)_1fr] md:flex-nowrap md:py-4">
         <div className="flex items-center gap-3 lg:gap-5">
           <Logo onClick={onHome} compact />
-          <AppNav labels={goal !== undefined ? "lg" : "always"} />
         </div>
         {goal !== undefined && <GoalPill goal={goal} onGoal={onGoal} />}
-        <div className="ml-auto flex shrink-0 items-center justify-end gap-2 md:col-start-3">{children}<ThemeToggle /></div>
+        <div className="ml-auto flex shrink-0 items-center justify-end gap-2 md:col-start-3">
+          {children}<AppNav labels={goal !== undefined ? "lg" : "always"} /><ThemeToggle />
+        </div>
       </div>
     </header>
   );
