@@ -43,7 +43,7 @@ Fallback order for the Text StanLead beat, best to worst: **real iMessage (BlueB
 ## Sun morning, after the 6 AM backend merges
 
 - [ ] **Re-pin after the 6 AM backend merges:** pull `main`, redeploy, `./scripts/demo.sh smoke https://[HOST]`, then `./scripts/demo.sh pin` on the hosted DB. Paths and scores can change.
-- [ ] Re-read the replay and fill pitch.md's **[PATH 1 TARGET]**, **[PATH 2 TARGET]** and **[PATH SCORES]**; re-check 58 / 7 / 1, the stale flag on Cole and the "Paul Nuhort" rejection. If any number moved, update pitch.md and deck slide 5 to match.
+- [ ] Re-read the replay and fill pitch.md's **Lorinda Chaney**, **Paul Neuhart** and **0.09 and 0.07**; re-check 58 / 7 / 1, the stale flag on Cole and the "Paul Nuhort" rejection. If any number moved, update pitch.md and deck slide 5 to match.
 - [ ] If the re-pinned Path 1 differs from the card's path, check the results still open the card with Nikolai's vouch; if not, Nikolai records the vouch again on the new card.
 
 ## 2 hours before (~2:30 PM)
