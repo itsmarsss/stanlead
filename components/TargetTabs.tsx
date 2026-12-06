@@ -5,18 +5,21 @@ import { useRef } from "react";
 import type { Target } from "@/lib/types";
 import { pct } from "@/lib/client/labels";
 import { Avatar } from "./Avatar";
+import { useStaggerIn } from "./motion";
 
 export function TargetTabs({ targets, focusD, knowsByD, onFocus }: {
   targets: Target[]; focusD?: string; knowsByD: Record<string, number>; onFocus: (dId: string) => void;
 }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const list = useRef<HTMLDivElement>(null);
+  useStaggerIn(list, "[role=tab]", [targets.length], { opacity: 0, y: 8 });
   const move = (i: number) => {
     const n = (i + targets.length) % targets.length;
     refs.current[n]?.focus();
     onFocus(targets[n].person.id);
   };
   return (
-    <div role="tablist" aria-label="People who can say yes" className="-mx-1 flex min-w-0 gap-4 overflow-x-auto px-1 pb-2 pt-1 lg:grid lg:auto-cols-fr lg:grid-flow-col lg:overflow-visible">
+    <div ref={list} role="tablist" aria-label="People who can say yes" className="-mx-1 flex min-w-0 gap-4 overflow-x-auto px-1 pb-2 pt-1 lg:grid lg:auto-cols-fr lg:grid-flow-col lg:overflow-visible">
       {targets.map((t, i) => {
         const id = t.person.id;
         const on = id === focusD;
@@ -29,7 +32,7 @@ export function TargetTabs({ targets, focusD, knowsByD, onFocus }: {
               if (e.key === "ArrowRight") { e.preventDefault(); move(i + 1); }
               if (e.key === "ArrowLeft") { e.preventDefault(); move(i - 1); }
             }}
-            className={`rise relative flex w-[260px] shrink-0 items-center lg:w-auto gap-3 rounded-card border bg-surface p-3 text-left transition duration-200 ${on
+            className={`relative flex w-[260px] shrink-0 items-center lg:w-auto gap-3 rounded-card border bg-surface p-3 text-left transition duration-200 ${on
               ? "border-ink shadow-[0_0_0_1px_var(--ink)]" : "border-line hover:shadow-lift"}`}>
             <Avatar name={t.person.name} photoUrl={t.person.photoUrl}
               className="h-11 w-11 rounded-full bg-soft text-[15px] font-semibold text-ink" />

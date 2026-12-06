@@ -1,0 +1,27 @@
+import { describe, expect, it } from "vitest";
+import { createElement as h } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { EXAMPLES, ExampleCards } from "./Examples";
+import { EXAMPLE_GOALS, GoalInput } from "./GoalInput";
+
+describe("Example goals (D33)", () => {
+  it("cover goals beyond creators, each with a category", () => {
+    for (const g of ["Find a small web design agency to rebuild our website", "Hire a contractor to renovate our office",
+      "Meet a seed investor who backs consumer apps", "Get a guest spot on a small-business podcast",
+      "Find a research mentor in computational biology", "Get my first paid brand deal with an indie skincare brand"]) expect(EXAMPLE_GOALS).toContain(g);
+    expect(new Set(EXAMPLES.map(e => e.cat)).size).toBe(EXAMPLES.length);
+  });
+
+  it("shows three cards with an icon and the goal", () => {
+    const html = renderToStaticMarkup(h(ExampleCards, { onPick: () => {} }));
+    expect(html.match(/data-example=/g)).toHaveLength(3);
+    expect(html.match(/<svg/g)).toHaveLength(3);
+    expect(html).toContain(EXAMPLES[0].goal);
+  });
+
+  it("keeps the goal field's placeholder for screen readers while the suggestion plays", () => {
+    const html = renderToStaticMarkup(h(GoalInput, { onSubmit: () => {} }));
+    expect(html).toContain('placeholder="What do you want this year?"');
+    expect(html).toContain("Try an example");
+  });
+});

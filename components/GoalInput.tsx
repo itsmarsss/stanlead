@@ -2,17 +2,15 @@
 // The input screen's form (dev/docs/06-frontend.md § Screens → Input, § Components → GoalInput).
 // The profile is remembered in localStorage; every access is wrapped, because it throws in
 // some private modes.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Profile } from "@/lib/types";
 import { VoiceButton } from "./VoiceButton";
+import { ExampleCards, TypingDots, useTypingSuggestion } from "./Examples";
+import { reducedMotion } from "./motion";
+
+export { EXAMPLE_GOALS } from "./Examples";
 
 const PROFILE_KEY = "bridge.profile";
-
-export const EXAMPLE_GOALS = [
-  "Get my first paid brand deal with an indie skincare brand",
-  "Be a guest on a top podcast about small business",
-  "Meet a seed investor who backs consumer apps",
-];
 
 export function loadProfile(): Profile | null {
   try {
@@ -41,6 +39,34 @@ export function GoalInput({ onSubmit, initial, busy }: {
   const [showLinks, setShowLinks] = useState(false);
   const [voice, setVoice] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [focused, setFocused] = useState(false);
+  const [listening, setListening] = useState(false);
+  const typer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+
+  // The suggestion runs only while the field is empty, unfocused and the mic is idle.
+  const sug = useTypingSuggestion(!goal && !focused && !listening);
+  const shown = sug.phase === "hold" ? sug.goal : sug.phase === "dots" ? "" : sug.text;
+  // Focused: freeze the example in full, so Tab accepts exactly what is shown.
+  const ghost = goal ? "" : focused ? (shown ? sug.goal : "") : shown;
+
+  const stopTyping = () => { if (typer.current) { clearInterval(typer.current); typer.current = null; } };
+  useEffect(() => stopTyping, []);
+
+  // Fills the goal as if typed (an example card was picked). Any keypress stops it.
+  const typeGoal = (g: string) => {
+    stopTyping();
+    setError(null);
+    if (reducedMotion()) { setGoal(g); field.current?.focus(); return; }
+    let n = 0;
+    setGoal("");
+    typer.current = setInterval(() => {
+      n = Math.min(g.length, n + 2);
+      setGoal(g.slice(0, n));
+      if (n >= g.length) { stopTyping(); field.current?.focus(); }
+    }, 16);
+  };
+  const accept = () => { if (!goal && sug.goal) { setGoal(sug.goal); return true; } return false; };
 
   // The remembered profile fills in once on mount; a ?demo= prefill (initial) wins over it.
   useEffect(() => {
@@ -79,21 +105,43 @@ export function GoalInput({ onSubmit, initial, busy }: {
             size="lg"
             label="Hold to say your goal"
             onAvailable={setVoice}
-            onInterim={setGoal}
-            onFinal={t => { if (t) setGoal(t); }}
+            onInterim={t => { stopTyping(); setListening(true); setGoal(t); }}
+            onFinal={t => { setListening(false); if (t) setGoal(t); }}
           />
           <label className="flex min-w-0 flex-1 flex-col gap-1">
             <span className="label">{voice ? "Hold the mic, or type your goal" : "Your goal"}</span>
-            <textarea
-              name="goal"
-              value={goal}
-              rows={2}
-              maxLength={500}
-              placeholder="What do you want this year?"
-              onChange={e => setGoal(e.target.value)}
-              onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } }}
-              className="w-full resize-none bg-transparent py-1 text-[18px] leading-snug outline-none placeholder:text-muted"
-            />
+            <span className="relative block">
+              <textarea
+                ref={field}
+                name="goal"
+                value={goal}
+                rows={2}
+                maxLength={500}
+                placeholder="What do you want this year?"
+                onChange={e => { stopTyping(); setGoal(e.target.value); }}
+                onFocus={() => setFocused(true)}
+                onBlur={() => setFocused(false)}
+                onPointerDown={() => {
+                  // A click on the suggestion takes it, selected, so typing replaces it.
+                  if (!focused && ghost && accept()) requestAnimationFrame(() => field.current?.select());
+                }}
+                onKeyDown={e => {
+                  if (e.key === "Tab" && !e.shiftKey && accept()) { e.preventDefault(); return; }
+                  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); }
+                }}
+                className={`w-full resize-none bg-transparent py-1 text-[18px] leading-snug outline-none placeholder:text-muted ${!goal && (ghost || sug.phase === "dots") ? "placeholder:text-transparent" : ""}`}
+              />
+              {!goal && (
+                <span aria-hidden className="pointer-events-none absolute inset-0 py-1 text-[18px] leading-snug text-muted">
+                  {!focused && sug.phase === "dots" && !ghost
+                    ? <TypingDots />
+                    : ghost
+                      ? <>{ghost}{!focused && sug.phase !== "hold" && <span className="caret" />}
+                          {focused && <span className="ml-2 inline-flex translate-y-[-1px] items-center rounded border border-line px-1.5 text-[12px] font-medium text-muted">Tab</span>}</>
+                      : null}
+                </span>
+              )}
+            </span>
           </label>
         </div>
 
@@ -130,19 +178,7 @@ export function GoalInput({ onSubmit, initial, busy }: {
 
       {error && <p role="alert" className="-mt-4 rounded-ctl bg-warn-soft px-4 py-3 text-[15px] font-medium text-warn">{error}</p>}
 
-      <section aria-label="Example goals">
-        <h2 className="text-[18px] font-semibold">Try an example</h2>
-        <ul className="mt-3 grid gap-3 sm:grid-cols-3">
-          {EXAMPLE_GOALS.map(g => (
-            <li key={g} className="flex">
-              <button type="button" onClick={() => setGoal(g)}
-                className="card hover-lift flex w-full items-start p-4 text-left text-[15px] leading-snug">
-                {g}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <ExampleCards onPick={typeGoal} />
     </form>
   );
 }

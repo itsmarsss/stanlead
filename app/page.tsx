@@ -1,6 +1,7 @@
 "use client";
 // The app: one page, three screens (input → orbit → results) plus Error, chosen by the reducer
 // in app/state.ts. Every side effect from dev/docs/06-frontend.md § Side effects lives here.
+import { ScreenFade } from "@/components/ScreenFade";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { cardToLookUp, initial, msgKey, reducer } from "./state";
 import type { MessageField } from "./state";
@@ -339,7 +340,7 @@ export default function Home() {
 
   return (
     <>
-      {screen}
+      <ScreenFade key={!opts || loading ? "loading" : s.screen}>{screen}</ScreenFade>
       <DebugOverlay state={s} />
       {toast && (
         <div role="status" className="rise fixed inset-x-4 bottom-24 z-50 mx-auto max-w-md rounded-ctl bg-ink px-5 py-3 text-center text-[15px] font-medium text-white shadow-lift lg:bottom-6">

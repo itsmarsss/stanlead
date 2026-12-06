@@ -1,0 +1,138 @@
+"use client";
+// Example goals for the input screen: a typing suggestion in the empty goal field (an
+// iMessage-style typing bubble, then the example typed out, held, deleted, next) and a row of
+// example cards that rotate through the same pool. Bridge finds people for any goal, so the
+// examples span work, money, media, research and creators.
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { gsap, reducedMotion, useTilt, EASE } from "./motion";
+
+type Cat = "web" | "build" | "invest" | "media" | "research" | "brand" | "hire" | "sales";
+export type Example = { goal: string; cat: Cat; label: string };
+
+export const EXAMPLES: Example[] = [
+  { goal: "Find a small web design agency to rebuild our website", cat: "web", label: "Agencies" },
+  { goal: "Hire a contractor to renovate our office", cat: "build", label: "Contractors" },
+  { goal: "Meet a seed investor who backs consumer apps", cat: "invest", label: "Investors" },
+  { goal: "Get a guest spot on a small-business podcast", cat: "media", label: "Podcasts" },
+  { goal: "Find a research mentor in computational biology", cat: "research", label: "Mentors" },
+  { goal: "Get my first paid brand deal with an indie skincare brand", cat: "brand", label: "Brand deals" },
+  { goal: "Hire a fractional CFO for our startup", cat: "hire", label: "Hiring" },
+  { goal: "Land a pilot customer at a regional hospital", cat: "sales", label: "Customers" },
+];
+
+// Kept for callers that only need the strings.
+export const EXAMPLE_GOALS = EXAMPLES.map(e => e.goal);
+
+const ICON: Record<Cat, ReactNode> = {
+  web: <><rect x="3" y="4.5" width="18" height="15" rx="2.5" /><path d="M3 9h18M6.5 6.8h.01M9 6.8h.01" /></>,
+  build: <><path d="M4 20h16M6 20V10l6-5 6 5v10" /><path d="M10 20v-5h4v5" /></>,
+  invest: <><path d="M4 18l5-5 4 3 7-8" /><path d="M15 8h5v5" /></>,
+  media: <><rect x="9" y="3.5" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></>,
+  research: <><path d="M9 3.5h6M10 3.5v6.2L5 18.5a1.5 1.5 0 0 0 1.3 2h11.4a1.5 1.5 0 0 0 1.3-2l-5-8.8V3.5" /><path d="M7.5 14h9" /></>,
+  brand: <><path d="M12 3.5l2.4 5 5.4.6-4 3.7 1.1 5.4L12 15.5l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z" /></>,
+  hire: <><circle cx="12" cy="8" r="3.5" /><path d="M5 20a7 7 0 0 1 14 0" /></>,
+  sales: <><path d="M4 12h4l2-6 4 12 2-6h4" /></>,
+};
+
+export function CatIcon({ cat, className = "h-5 w-5" }: { cat: Cat; className?: string }) {
+  return <svg viewBox="0 0 24 24" className={className} aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{ICON[cat]}</svg>;
+}
+
+// The three bouncing dots of a typing bubble.
+export function TypingDots() {
+  return (
+    <span className="typing-bubble inline-flex items-center gap-1 rounded-full bg-soft px-3 py-2.5" aria-hidden>
+      <span className="typing-dot" /><span className="typing-dot" /><span className="typing-dot" />
+    </span>
+  );
+}
+
+type Phase = "dots" | "typing" | "hold" | "deleting";
+
+// Cycles the examples in the empty goal field. `active` is false once the user focuses or
+// types; the last example stays as a ghost so Tab or a click can accept it.
+export function useTypingSuggestion(active: boolean) {
+  const [i, setI] = useState(0);
+  const [text, setText] = useState("");
+  const [phase, setPhase] = useState<Phase>("dots");
+  const goal = EXAMPLES[i % EXAMPLES.length].goal;
+
+  useEffect(() => {
+    if (!active) return;
+    if (reducedMotion()) { setPhase("hold"); setText(goal); return; }
+    let t: ReturnType<typeof setTimeout>;
+    if (phase === "dots") t = setTimeout(() => setPhase("typing"), 1100);
+    else if (phase === "typing") {
+      t = text.length < goal.length
+        ? setTimeout(() => setText(goal.slice(0, text.length + 1)), 28 + Math.random() * 40)
+        : setTimeout(() => setPhase("hold"), 0);
+    } else if (phase === "hold") t = setTimeout(() => setPhase("deleting"), 2200);
+    else {
+      t = text.length
+        ? setTimeout(() => setText(text.slice(0, -1)), 14)
+        : setTimeout(() => { setI(n => n + 1); setPhase("dots"); }, 250);
+    }
+    return () => clearTimeout(t);
+  }, [active, phase, text, goal]);
+
+  return { phase, text, goal };
+}
+
+// Example cards: three at a time, rotating through the pool every few seconds (paused while
+// the pointer or focus is on them). Each card lifts and tilts toward the pointer.
+export function ExampleCards({ onPick }: { onPick: (goal: string) => void }) {
+  const [start, setStart] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const list = useRef<HTMLUListElement>(null);
+  const shown = [0, 1, 2].map(k => EXAMPLES[(start + k) % EXAMPLES.length]);
+
+  // Stagger in on load.
+  useEffect(() => {
+    if (!list.current || reducedMotion()) return;
+    gsap.from(list.current.children, { opacity: 0, y: 16, duration: 0.45, ease: EASE, stagger: 0.08, delay: 0.15, clearProps: "opacity,transform" });
+  }, []);
+
+  useEffect(() => {
+    if (paused || reducedMotion()) return;
+    const id = setInterval(() => {
+      const cards = list.current ? [...list.current.querySelectorAll<HTMLElement>("[data-example-body]")] : [];
+      gsap.to(cards, {
+        opacity: 0, y: -8, duration: 0.2, stagger: 0.06, ease: "power2.in",
+        onComplete: () => {
+          setStart(s => (s + 3) % EXAMPLES.length);
+          requestAnimationFrame(() => gsap.fromTo(cards, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.3, stagger: 0.06, ease: EASE, clearProps: "opacity,transform" }));
+        },
+      });
+    }, 6000);
+    return () => clearInterval(id);
+  }, [paused]);
+
+  return (
+    <section aria-label="Example goals" onPointerEnter={() => setPaused(true)} onPointerLeave={() => setPaused(false)}
+      onFocusCapture={() => setPaused(true)} onBlurCapture={() => setPaused(false)}>
+      <h2 className="text-[18px] font-semibold">Try an example</h2>
+      <ul ref={list} className="mt-3 grid gap-3 sm:grid-cols-3">
+        {shown.map((ex, k) => <ExampleCard key={k} ex={ex} onPick={onPick} />)}
+      </ul>
+    </section>
+  );
+}
+
+function ExampleCard({ ex, onPick }: { ex: Example; onPick: (goal: string) => void }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  useTilt(ref);
+  return (
+    <li className="flex">
+      <button ref={ref} type="button" onClick={() => onPick(ex.goal)} data-example={ex.cat}
+        className="card flex w-full flex-col items-start gap-3 p-4 text-left transition-shadow duration-200 will-change-transform hover:shadow-lift">
+        <span data-example-body className="flex w-full flex-col gap-3">
+          <span className="flex items-center gap-2 text-[13px] font-medium text-muted">
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-soft text-ink"><CatIcon cat={ex.cat} className="h-4 w-4" /></span>
+            {ex.label}
+          </span>
+          <span className="min-h-[3.9em] text-[15px] leading-[1.3]">{ex.goal}</span>
+        </span>
+      </button>
+    </li>
+  );
+}
