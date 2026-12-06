@@ -20,7 +20,7 @@ const TUBE_R = 0.17, SEGS = 220, RADIAL = 28;
 // Mark placement per step: [x, y], scale. Tuned against the DOM lockup in 01-title.tsx.
 const POSE = [
   { pos: new THREE.Vector3(0, 0.95, 0), s: 1 },
-  { pos: new THREE.Vector3(-2.05, 1.0, 0), s: 0.56 },
+  { pos: new THREE.Vector3(-2.29, 1.0, 0), s: 0.5 },
 ];
 
 const C = { blue: "#3E68FF", purple: "#6355FF", violet: "#6D55FF", deep: "#4D3DF2", mint: "#30FFB4", navy: "#131F60" };
