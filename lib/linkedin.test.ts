@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseLinkedInTitle } from "./linkedin";
+import { knownOrgIn, parseLinkedInTitle, snippetHeadline } from "./linkedin";
 
 describe("parseLinkedInTitle", () => {
   it("parses name - headline - org", () => {
@@ -154,5 +154,41 @@ describe("parseLinkedInTitle rejects taglines as the org (live run, Dec 6)", () 
       .toEqual({ name: "Jane Doe", headline: "Lead @ Building relationships to grow with Vena." });
     const long = "The Very Long Name Of An Organisation That Goes On And On Forever";
     expect(parseLinkedInTitle(`Jane Doe - Director @ ${long} | LinkedIn`)?.org).toBeUndefined();
+  });
+  // Live round 4 (goal c): both at the spec's example orgs, both rejected as target_no_org.
+  it("reads 'Role, Org' and a known org leading the role", () => {
+    const known = ["Cocokind", "Naturium", "Province Apothecary"];
+    expect(parseLinkedInTitle("Maggie Rummel - Director of Brand Marketing, cocokind | LinkedIn"))
+      .toEqual({ name: "Maggie Rummel", headline: "Director of Brand Marketing", org: "cocokind" });
+    expect(parseLinkedInTitle("Karren Nguyen - Naturium Influencer Marketing Manager", "https://www.linkedin.com/in/karren-nguyen", known))
+      .toEqual({ name: "Karren Nguyen", headline: "Influencer Marketing Manager", org: "Naturium" });
+    expect(parseLinkedInTitle("Jane Doe - Province Apothecary Brand Manager | LinkedIn", undefined, known)?.org).toBe("Province Apothecary");
+    // Without the known org, a leading word is never guessed to be one.
+    expect(parseLinkedInTitle("Karren Nguyen - Naturium Influencer Marketing Manager")?.org).toBeUndefined();
+    expect(parseLinkedInTitle("Jane Doe - VP Marketing, Acme, Inc. | LinkedIn")?.org).toBe("Acme, Inc.");
+    expect(parseLinkedInTitle("Jane Doe - Founder, Acme | Building calm skincare | LinkedIn")?.org).toBe("Acme");
+  });
+  it("never reads a place, a credential or a job area after the comma as the org", () => {
+    expect(parseLinkedInTitle("Jane Doe - Marketing Manager, Toronto, ON | LinkedIn")?.org).toBeUndefined();
+    expect(parseLinkedInTitle("Jane Doe - Marketing Manager, Canada | LinkedIn")?.org).toBeUndefined();
+    expect(parseLinkedInTitle("Jane Doe - Brand Director, MBA | LinkedIn")?.org).toBeUndefined();
+    expect(parseLinkedInTitle("Jane Doe - VP, Product | LinkedIn")?.org).toBeUndefined();
+    expect(parseLinkedInTitle("Jane Doe - Senior Manager, Influencer Marketing | LinkedIn")?.org).toBeUndefined();
+    expect(parseLinkedInTitle("Jane Doe - Toronto, Ontario, Canada | LinkedIn")).toEqual({ name: "Jane Doe", location: "Toronto, Ontario, Canada" });
+  });
+  it("keeps a bare-title profile with no org, and finds a known org in its snippet headline", () => {
+    expect(parseLinkedInTitle("Benjamin Haibe‐Kains", "https://linkedin.com/in/benhaibekains")).toEqual({ name: "Benjamin Haibe‐Kains" });
+    const snippet = "# Benjamin Haibe‐Kains\n\nSenior Scientist at Princess Margaret Cancer Centre, University Health Network\n\nToronto, Ontario, Canada (CA)\n\n## About\n\nPreviously at the Broad Institute.";
+    const head = snippetHeadline(snippet);
+    expect(head).not.toMatch(/Broad|Haibe/);
+    expect(knownOrgIn(head, ["Broad Institute", "Princess Margaret Cancer Centre"])).toBe("Princess Margaret Cancer Centre");
+    expect(snippetHeadline("# Maggie Rummel\n\nDirector of Brand Marketing, cocokind | Creative Brand Marketing Expert, ex- E.L.F., CASH APP")).toBe("Director of Brand Marketing, cocokind\nCreative Brand Marketing Expert");
+  });
+  it("matches a known org as a whole phrase, earliest first, and a one-word org only when capitalised", () => {
+    expect(knownOrgIn("Marketing at Tower 28 Beauty and Versed", ["Versed", "Tower 28 Beauty"])).toBe("Tower 28 Beauty");
+    expect(knownOrgIn("well-versed in skincare", ["Versed"])).toBeUndefined();
+    expect(knownOrgIn("well versed in skincare", ["Versed"])).toBeUndefined();
+    expect(knownOrgIn("Partnerships at cocokind", ["cocokind"])).toBe("cocokind");
+    expect(knownOrgIn("Partnerships at Tower 28", ["Tower 28 Beauty"])).toBeUndefined();
   });
 });

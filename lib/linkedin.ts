@@ -18,9 +18,17 @@
 // (only "at" was read), and "Rochelle Jacobs - New York City Metropolitan Area" made a location
 // the org. "@" now reads like "at", " / " separates headline segments like "|", and a place
 // ("… Area", "Greater …", "…, ON", "Canada") is returned as `location` (additive), never as the org.
+//
+// Live round 4: "Maggie Rummel - Director of Brand Marketing, cocokind" and "Karren Nguyen -
+// Naturium Influencer Marketing Manager" lost their orgs (both spec example orgs) and were
+// rejected as target_no_org. "Role, Org" now reads the last comma segment as the org when the
+// part before it is a role and the segment isn't a credential, a place or a job area; "Org Role"
+// reads the first 1-3 words as the org only when they are one of `knownOrgs` (the spec's orgs).
+import { normOrg } from "./people";
+
 type Parsed = { name: string; headline?: string; org?: string; location?: string };
 
-export function parseLinkedInTitle(title: string, url?: string): Parsed | null {
+export function parseLinkedInTitle(title: string, url?: string, knownOrgs: string[] = []): Parsed | null {
   if (url !== undefined && !/linkedin\.com\/in\//i.test(url)) return null;
   const t = title.replace(/\s*[|·\-–—]\s*LinkedIn\b.*$/i, "").trim();
   const parts = t.split(/\s+[-–—]\s+/);
@@ -28,10 +36,10 @@ export function parseLinkedInTitle(title: string, url?: string): Parsed | null {
   if (!/^\S+\s+\S+/.test(name) || name.length > 60) return null;      // need at least first + last name
   if (parts.length === 1) return url !== undefined ? { name } : null;
   // A tagline after the real org ("Role at Acme - Building the future") is dropped.
-  if (parts.length > 2 && isTagline(parts.at(-1)!)) return parseLinkedInTitle(parts.slice(0, -1).join(" - "), url);
+  if (parts.length > 2 && isTagline(parts.at(-1)!)) return parseLinkedInTitle(parts.slice(0, -1).join(" - "), url, knownOrgs);
   // "Name - Role @ Acme - Greater Toronto Area": the place is kept aside and the rest parsed.
   if (parts.length > 2 && isLocation(parts.at(-1)!)) {
-    const rest = parseLinkedInTitle(parts.slice(0, -1).join(" - "), url);
+    const rest = parseLinkedInTitle(parts.slice(0, -1).join(" - "), url, knownOrgs);
     return rest && { ...rest, location: rest.location ?? parts.at(-1)!.trim() };
   }
   if (parts.length === 2) {
@@ -43,6 +51,8 @@ export function parseLinkedInTitle(title: string, url?: string): Parsed | null {
       return result(name, !org && notAnOrg(m[2]) ? parts[1] : m[1], org);   // a too-long or sentence org stays in the headline
     }
     const [first, ...rest] = parts[1].split(SEGMENT);
+    const lead = leadingOrg(first, knownOrgs) ?? commaOrg(first);
+    if (lead) return result(name, lead.role, lead.org);
     const place = locationOf(rest.length ? first : parts[1]);
     if (place && !looksLikeRole(first)) return { name, location: place };
     // "Acme | Building the future": the first segment is the org when the rest is a tagline.
@@ -113,6 +123,67 @@ function bareOrg(raw: string): string | undefined {
     .trim().replace(/[,;:]+$/, "").trim();
   if (!s || TRUNCATED.test(s) || /^linkedin$/i.test(s) || ROLE.test(s)) return undefined;
   return s;
+}
+
+// "Director of Brand Marketing, cocokind" -> cocokind. Not "Role, Toronto, ON", "Role, MBA" or
+// "VP, Product": a place, a credential or a job area after the comma is never the org.
+const CORP_SUFFIX = /^(?:inc|llc|ltd|corp|co|plc|gmbh)\.?$/i;
+const JOB_AREA = /^(?:(?:product|sales|operations|growth|brands?|strategy|finance|engineering|research|business|development|people|hr|design|digital|media|e-?commerce|retail|events|pr|public|relations|global|north|america|americas|emea|apac|us|na|international|data|technology|tech|it|legal|talent|culture|community|customer|success|experience|innovation|education|insights|commercial|beauty|skincare|wellness|and|&|of|the)\s*)+$/i;
+
+function commaOrg(s: string): { role: string; org: string } | undefined {
+  const segs = s.split(/\s*,\s*/).map(x => x.trim()).filter(Boolean);
+  if (segs.length < 2) return undefined;
+  const take = CORP_SUFFIX.test(segs.at(-1)!) && segs.length > 2 ? 2 : 1;
+  const last = segs.slice(-take).join(", "), role = segs.slice(0, -take).join(", ");
+  if (!looksLikeRole(role) || CREDENTIAL.test(last) || isLocation(s) || isLocation(last) || JOB_AREA.test(last)) return undefined;
+  const org = cleanOrg(last);
+  return org ? { role, org } : undefined;
+}
+
+// "Naturium Influencer Marketing Manager" -> Naturium, only when the leading words are a known org
+// and what follows is a role. An unknown leading word is never guessed to be an org.
+function leadingOrg(s: string, knownOrgs: string[]): { role: string; org: string } | undefined {
+  const known = new Set(knownOrgs.map(normOrg).filter(Boolean));
+  const words = s.trim().split(/\s+/);
+  for (let n = Math.min(3, words.length - 1); n >= 1; n--) {
+    const org = words.slice(0, n).join(" "), role = words.slice(n).join(" ");
+    if (known.has(normOrg(org)) && looksLikeRole(role)) return { role, org };
+  }
+  return undefined;
+}
+
+/**
+ * The first known org (spec example or named-target org) the text names as a whole phrase, in the
+ * spec's spelling. A one-word org must match a capitalised word or its exact spelling, so "well
+ * versed" never names "Versed". Earliest in the text wins.
+ */
+export function knownOrgIn(text: string, knownOrgs: string[]): string | undefined {
+  const hay = ` ${normOrg(text)} `;
+  let best: { org: string; at: number } | undefined;
+  for (const org of knownOrgs) {
+    const n = normOrg(org);
+    const at = n ? hay.indexOf(` ${n} `) : -1;
+    if (at < 0 || (best && best.at <= at)) continue;
+    if (!n.includes(" ") && !capitalisedWord(text, org)) continue;
+    best = { org, at };
+  }
+  return best?.org;
+}
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const capitalisedWord = (text: string, org: string) =>
+  [...text.matchAll(new RegExp(`(?<![\\w-])${escapeRe(org.trim())}(?![\\w-])`, "gi"))].some(m => m[0] === org.trim() || /^[A-Z0-9]/.test(m[0]));
+
+/**
+ * The headline part of a LinkedIn search snippet ("# Name\n\nRole at Org\n\nCity…\n\n## About…"):
+ * the text before the first "## " section, without "ex-" / "former" / "Prev." clauses, so a past
+ * employer in the About or Experience text is never read as the current org.
+ */
+export function snippetHeadline(snippet: string): string {
+  return snippet.split(/\n#{2,}\s/)[0].slice(0, 300)
+    .split(/\n+|\s*[|·•]\s*/)
+    .map(x => x.replace(/^#\s.*$/, "").replace(/(?:^|[\s,;(])(?:ex-|former(?:ly)?\b|prev(?:ious(?:ly)?)?\b\.?).*$/i, "").replace(/[,;:\s]+$/, "").trim())
+    .filter(Boolean).join("\n");
 }
 
 function result(name: string, headline: string, org: string | undefined): Parsed {

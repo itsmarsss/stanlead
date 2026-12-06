@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { cleanText, parseHtml } from "./fetchPage";
 import {
+  deriveAudience, isStoreOf, storeOwner,
   firstPersonPassages, handleFromUrl, handlesFromUrls, isFirstPerson, isLinkInBio, isStorefront, newsletterIndex, offerKind,
   offersOnPages, parseStorefront, pickBookingUrl, pickStyleSamples, postLinks, productUrlFor, storeSamples, storefrontUrl,
 } from "./handles";
@@ -214,5 +215,49 @@ describe("writing samples (D38 follow-up)", () => {
     ], index)).toEqual(["https://kaywrites.substack.com/p/my-first-post", "https://kaywrites.substack.com/p/second"]);
     expect(postLinks(["https://medium.com/@kay/my-routine-3f9a2b1c4d5e", "https://medium.com/@other/x-3f9a2b1c4d5e", "https://medium.com/@kay/followers"], "https://medium.com/@kay"))
       .toEqual(["https://medium.com/@kay/my-routine-3f9a2b1c4d5e"]);
+  });
+});
+
+describe("whose store it is (live round 4)", () => {
+  const store = "https://stan.store/expansivecoach";
+  const o = (name: string, storeName?: string, about = "", otherUrls: string[] = []) => storeOwner({ name, storeName, store, about, otherUrls });
+
+  it("the same name, or A's whole name inside the store's, is A's", () => {
+    expect(o("Erin Tremont", "Erin Tremont")).toEqual({ own: true, why: "name" });
+    expect(o("Dr. Erin J. Tremont", "Erin Tremont")).toEqual({ own: true, why: "name" });
+    expect(o("Erin", "Erin Tremont Coaching")).toEqual({ own: true, why: "name" });
+    expect(o("Kay Brooks", "Erin Tremont")).toEqual({ own: false, why: "mismatch" });
+    expect(o("Kay Brooks", "Kay")).toEqual({ own: false, why: "mismatch" });
+  });
+
+  it("A's about line or other links naming the handle, or the handle spelled from A's name, make it A's", () => {
+    expect(o("Kay Brooks", "Expansive", "coach, @expansivecoach on IG")).toEqual({ own: true, why: "handle" });
+    expect(o("Kay Brooks", "Expansive", "", ["https://www.instagram.com/expansivecoach/"])).toEqual({ own: true, why: "handle" });
+    expect(o("Kay Brooks", "Expansive", "", ["https://linktr.ee/expansivecoach"])).toEqual({ own: false, why: "mismatch" });   // a link-in-bio page proves nothing
+    expect(o("Kay Brooks", "Expansive", "my friend expansivecoachx")).toEqual({ own: false, why: "mismatch" });
+    expect(storeOwner({ name: "Erin Tremont", storeName: "Expansive", store: "https://stan.store/erin_tremont", otherUrls: [] })).toEqual({ own: true, why: "handle" });
+  });
+
+  it("with no name for A, or none on the store, there is nothing to contradict", () => {
+    expect(o("You", "Erin Tremont")).toEqual({ own: true, why: "unknown" });
+    expect(o("Kay Brooks", undefined)).toEqual({ own: true, why: "unknown" });
+  });
+
+  it("isStoreOf matches the store and its products only", () => {
+    expect(isStoreOf("https://stan.store/erintremont/p/x", "@erintremont")).toBe(true);
+    expect(isStoreOf("https://www.instagram.com/erintremont", "@erintremont")).toBe(false);
+  });
+});
+
+describe("deriveAudience (live round 4)", () => {
+  it("names the kinds A sells and the topic words in the titles", () => {
+    expect(deriveAudience([
+      { title: "1:1 Coaching Call (90 mins)", kind: "coaching", price: "$450" },
+      { title: "21-Day Nervous System Reset (Self-led)", kind: "digital product" },
+    ])).toBe("people who buy coaching and digital products on nervous system reset");
+    expect(deriveAudience([{ title: "Free Guide", kind: "freebie" }])).toBe("people who want free resources from them");
+    expect(deriveAudience([{ title: "Free Oily Skin Guide", kind: "freebie" }])).toBe("people who want free resources on oily skin");
+    expect(deriveAudience([{ title: "Free Oily Skin Guide", kind: "freebie" }, { title: "Book a Call", kind: "coaching" }])).toBe("people who buy coaching on oily skin");
+    expect(deriveAudience([])).toBe("");
   });
 });

@@ -7,11 +7,14 @@
 // audience, and every offer is checked against the page text before it is stored. Writing samples
 // for Your voice (D38) also come from code: the store's bio and product descriptions, first-person
 // passages on A's pages, and A's first two newsletter posts, all from A's own pages only.
+// Code decides first whether the store is A's at all (storeOwner): someone else's store gives
+// nothing, not its offers, samples, name, handle or socials.
 import { fetchPage } from "../fetchPage";
 import { anySignal, timeoutSignal } from "../http";
 import {
-  firstPersonPassages, handlesFromUrls, isLinkInBio, isStorefront, newsletterIndex, OFFER_KINDS, offerKind, offersOnPages,
-  parseStorefront, pickBookingUrl, pickStyleSamples, postLinks, productUrlFor, storeSamples, storefrontUrl, type SampleCandidate,
+  deriveAudience, firstPersonPassages, handleFromUrl, handlesFromUrls, isLinkInBio, isStoreOf, isStorefront, newsletterIndex, OFFER_KINDS,
+  offerKind, offersOnPages, parseStorefront, pickBookingUrl, pickStyleSamples, postLinks, productUrlFor, storeOwner, storeSamples,
+  storefrontUrl, type SampleCandidate,
 } from "../handles";
 import { llm } from "../llm";
 import { indexFor } from "../people";
@@ -39,9 +42,12 @@ async function run(ctx: StepCtx) {
   const pages = await readLinks(ctx, links);
   // Only A's own links and the links on A's link-in-bio pages count as A's.
   const ownOf = (ps: Read[]) => [...links, ...ps.filter(p => isLinkInBio(p.requested)).flatMap(p => p.page.links)];
-  const store = await readStore(ctx, pages, ownOf(pages));
+  const found = await readStore(ctx, pages, ownOf(pages));
+  const notA = found && !isAs(ctx, found, ownOf(pages.filter(p => p !== found))) ? handleFromUrl(found.requested) : null;
+  const store = notA === null ? found : null;
+  if (found && !store && pages.includes(found)) pages.splice(pages.indexOf(found), 1);
   if (store && !pages.includes(store)) pages.push(store);
-  const own = ownOf(pages);
+  const own = ownOf(pages).filter(u => !notA || !isStoreOf(u, notA));
   const platforms = platformsFromUrls(own);
   const fromStore = store ? parseStorefront(store.page, store.requested) : null;
   const pageTexts = () => pages.filter(p => p.page.text.trim()).map(p => p.page.text);
@@ -50,7 +56,7 @@ async function run(ctx: StepCtx) {
   const fromPages = codeSamples(pages, store);
   const base = {
     ...snap.normalized!, aliases: storeName, handles: handlesFromUrls(own), bookingUrl: pickBookingUrl(own),
-    ...(platforms.length ? { platforms } : {}), ...(offers.length ? { offers } : {}),
+    ...(platforms.length ? { platforms } : {}), ...(offers.length ? { offers, ...audienceOf("", offers) } : {}),
     ...samplesOf(fromPages),
   };
   writeNormalized(ctx, base);
@@ -159,15 +165,35 @@ async function readStore(ctx: StepCtx, pages: Read[], own: string[]): Promise<Re
   return { requested: url, page };
 }
 
+// Is the store A's? Code decides from the store's name and A's own words and links (storeOwner).
+// When it isn't, the debug overlay and the feed say so, and nothing on it is used.
+function isAs(ctx: StepCtx, store: Read, otherUrls: string[]): boolean {
+  const { name } = parseStorefront(store.page, store.requested);
+  const owner = storeOwner({ storeName: name, store: store.requested, name: ctx.snap.profile.name, about: ctx.snap.profile.about, otherUrls });
+  if (owner.own) return true;
+  const where = store.requested.replace(/^https?:\/\/(www\.)?/, "").replace(/\/+$/, "");
+  const note = `Link ${where} looks like someone else's page (name mismatch); ignored`;
+  ctx.run.emit({ type: "debug", kind: "page", detail: { tag: "profile:not-own", cache: false, url: store.requested, note } });
+  ctx.progress(`${where} looks like ${name ? `${name}'s` : "someone else's"} page, not yours; skipped`, store.requested);
+  return false;
+}
+
 // The store's offers (code's first, then the model's, each checked on the page) and the audience line.
-function storeFields(out: ProfileOut, fromCode: Offer[], store: Read, texts: () => string[]): { offers?: Offer[]; audience?: string } {
+function storeFields(out: ProfileOut, fromCode: Offer[], store: Read, texts: () => string[]): { offers?: Offer[]; audience?: string; audienceSource?: "model" | "derived" } {
   const fromModel: Offer[] = (out.offers ?? []).map(o => {
     const url = productUrlFor(o.title, store.page.links, store.requested);
     return { title: o.title, kind: kindOf(o.kind, o.title), ...(o.price ? { price: o.price } : {}), ...(url ? { url } : {}) };
   });
   const offers = offersOnPages([...fromCode, ...fromModel], texts());
-  const audience = (out.audience ?? "").split("\n")[0].trim().slice(0, 200);
-  return { ...(offers.length ? { offers } : {}), ...(audience ? { audience } : {}) };
+  return { ...(offers.length ? { offers } : {}), ...audienceOf(out.audience ?? "", offers) };
+}
+
+// The model's one line, else (with offers) one derived from the offer titles in code.
+function audienceOf(fromModel: string, offers: Offer[]): { audience?: string; audienceSource?: "model" | "derived" } {
+  const line = fromModel.split("\n")[0].trim().slice(0, 200);
+  if (line) return { audience: line, audienceSource: "model" };
+  const derived = deriveAudience(offers);
+  return derived ? { audience: derived, audienceSource: "derived" } : {};
 }
 
 const kindOf = (k: string | null | undefined, title: string): OfferKind => {
