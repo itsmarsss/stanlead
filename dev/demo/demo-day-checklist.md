@@ -7,7 +7,7 @@ Fallback order for the web demo, best to worst: **live hosted run → pinned dem
 Fallback order for the Text Bridge beat, best to worst: **real iMessage (BlueBubbles, `MESSAGING=bluebubbles`) → the fake phone at `/dev/phone` (`MESSAGING=sim`, `ALLOW_MOCK=1`) → `/?demo=demo` replay on the laptop (say "the same flow, on the web") → `/?mock=1` (say "mock data").** Setup for the first two: [imessage-setup.md](imessage-setup.md).
 
 **Non-negotiables for the hosted app:**
-- `PUBLIC_BASE_URL` is the **HTTPS deploy URL** (`https://[HOST]`), not `localhost`. Path Card links in texts and on phones are built from it; with it unset they point at `http://localhost:$PORT` (live smoke 2, defect 9). `npm run doctor` warns on localhost in production or on Railway.
+- `PUBLIC_BASE_URL` is the **HTTPS deploy URL** (`https://[HOST]`), not `localhost`. Path Card links in texts and on phones are built from it; with it unset they point at `http://localhost:$PORT` (live smoke 2, defect 9). `npm run doctor` warns on localhost in production or on Railway, and when `PORT` is set and a localhost `PUBLIC_BASE_URL` names another port (live round 4: links said :3000 while the server ran on :3161).
 - `MEMORY=1` (the default; `MEMORY=0` turns off "Bridge remembers", D40).
 - The demo run is **pinned** (`--pin demo`) **on the hosted database**, not only on a laptop. A replay can't be pinned; pin from a live run.
 
