@@ -5,6 +5,7 @@
 export type InputHistory = { goals: string[]; names: string[] };
 
 const KEY = "stanlead.history";
+export const PROFILE_KEY = "bridge.profile";        // the remembered profile (GoalInput)
 export const MAX_GOALS = 5;
 export const MAX_NAMES = 12;
 
@@ -38,4 +39,13 @@ export function loadHistory(): InputHistory {
 
 export function rememberInputs(goal: string, names: string[]) {
   try { window.localStorage.setItem(KEY, JSON.stringify(addToHistory(loadHistory(), goal, names))); } catch {}
+}
+
+// Start fresh: everything the input remembers about you on this device (your profile and recent
+// goals and names). The theme and the chat's owner id stay.
+export function hasSaved(): boolean {
+  try { return !!(window.localStorage.getItem(KEY) || window.localStorage.getItem(PROFILE_KEY)); } catch { return false; }
+}
+export function forgetInputs() {
+  try { window.localStorage.removeItem(KEY); window.localStorage.removeItem(PROFILE_KEY); } catch {}
 }
