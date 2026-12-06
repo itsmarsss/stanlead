@@ -1,7 +1,8 @@
 // What `npm run cli` and `npm run warm` share: argument parsing, the one-line event printer and
 // the run request. Both drive the normal runner (lib/runner.ts); nothing here runs steps.
 import type { RunEvent } from "../lib/events";
-import { DemoLabel, ProfileSchema, type RunRequest } from "../lib/schemas";
+import type { KnownName } from "../lib/types";
+import { DemoLabel, KnownNameSchema, ProfileSchema, type RunRequest } from "../lib/schemas";
 
 export type Args = { goal?: string; about?: string; name?: string; links: string[]; know: string[]; live: boolean; pin?: string; quiet: boolean };
 
@@ -36,7 +37,15 @@ export function runRequest(args: Args, mode: RunRequest["mode"]): RunRequest {
     profile: ProfileSchema.parse({ name: profileName(args), about: args.about, links: args.links }),
     goal: args.goal.trim(),
     mode,
+    ...(args.know.length ? { knows: args.know.map(knownName) } : {}),
   };
+}
+
+// --know "Name[:3|:2]" (D49): the run searches each name against every target and taps a match.
+// run-cli.ts still taps the same names if they turn up in the orbit by other means.
+export function knownName(flag: string): KnownName {
+  const m = flag.match(/^(.*?)(?::([23]))?$/)!;
+  return KnownNameSchema.parse({ name: m[1].trim(), closeness: m[2] === "3" ? 3 : 2 });
 }
 
 // With --link and no --name, step 1 reads the name from the page (D48). With neither, "You": one

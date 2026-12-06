@@ -4,6 +4,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import * as store from "./db";
 import { exactCounts } from "./graph";
+import { normName } from "./people";
 import { A_PLACEHOLDER, isPlaceholderName } from "./handles";
 import { isFatal } from "./llm";
 import { ownerKeyFor, rememberTap, watchMemory } from "./memory";
@@ -13,28 +14,31 @@ import { findSource, phase2Source, replayPhase1, replayPhase2 } from "./replay";
 import type { KnowBody, RunRequest } from "./schemas";
 import { canonicalUrl } from "./search";
 import { PHASE1, PHASE2 } from "./steps";
+import { givenFor, unmatchedKnows } from "./steps/4-orbit";
 import type { Step, StepCtx } from "./steps/types";
-import type { Profile, ProfileInput, RunSnapshot, RunStats, StepId } from "./types";
+import type { KnownName, Profile, ProfileInput, RunSnapshot, RunStats, StepId } from "./types";
 import { timeoutSignal, anySignal } from "./http";
 
 // ---- Keys and creation ----
 
 // sha256 of the lowercased name, the sorted canonical links and the normalised goal (07 § Keys).
-// The about line isn't part of the key; no name keys like the "You" placeholder (D48).
-export const runKey = (p: ProfileInput, goal: string) =>
+// The about line isn't part of the key; no name keys like the "You" placeholder (D48). Names the
+// user said they know (D49) add searches, so they join the key; none keeps the old key.
+export const runKey = (p: ProfileInput, goal: string, knows: KnownName[] = []) =>
   createHash("sha256").update(JSON.stringify([
     (p.name?.trim() || A_PLACEHOLDER).toLowerCase(),
     [...p.links].map(canonicalUrl).sort(),
     goal.trim().replace(/\s+/g, " ").toLowerCase(),
+    ...(knows.length ? [[...new Set(knows.map(k => normName(k.name)))].sort()] : []),
   ])).digest("hex");
 
 // No name (D48): A is "You" until step 1 reads the name from A's pages.
 const withName = (p: ProfileInput): Profile => ({ ...p, name: p.name?.trim() || A_PLACEHOLDER });
 
-export function newSnapshot(id: string, input: ProfileInput, goal: string): RunSnapshot {
+export function newSnapshot(id: string, input: ProfileInput, goal: string, knows: KnownName[] = []): RunSnapshot {
   const profile = withName(input);
   return {
-    id, runKey: runKey(profile, goal), status: "created", createdAt: Date.now(),
+    id, runKey: runKey(profile, goal, knows), status: "created", createdAt: Date.now(),
     profile, goal,
     targets: [],
     // A's person id is always "a" (05 § People index).
@@ -43,17 +47,19 @@ export function newSnapshot(id: string, input: ProfileInput, goal: string): RunS
     parsedNotes: {}, hooks: {}, messages: {},
     stats: { pagesRead: 0, edgesVerified: 0, edgesRejected: 0, people: 0, ms: 0 },
     stepTimings: {}, rejected: [],
+    ...(knows.length ? { knowsGiven: structuredClone(knows) } : {}),
   };
 }
 
 // Creates a run and starts phase 1 without awaiting it. Callers subscribe afterwards; the
 // handle's catch-up replays anything emitted before they did.
-export function createRun(profile: ProfileInput, goal: string, steps: Step[] = PHASE1, ownerKey?: string): RunHandle {
+export function createRun(profile: ProfileInput, goal: string, steps: Step[] = PHASE1, ownerKey?: string, knows: KnownName[] = []): RunHandle {
   sweepRegistry();
-  const h = new RunHandle(newSnapshot(`r_${randomBytes(6).toString("hex")}`, profile, goal));
+  const h = new RunHandle(newSnapshot(`r_${randomBytes(6).toString("hex")}`, profile, goal, knows));
   h.startedAt = h.snap.createdAt;
   registry.set(h.snap.id, h);
   withMemory(h, ownerKey);
+  watchGivenKnows(h);
   store.saveSnapshot(h.snap);
   h.phase1Done = phase1(h, steps);
   return h;
@@ -61,15 +67,19 @@ export function createRun(profile: ProfileInput, goal: string, steps: Step[] = P
 
 // A replay of a completed run with the same key (07 § Replay): a new run id whose phase 1
 // re-emits the source's events. The source is never changed.
-export function createReplay(profile: ProfileInput, goal: string, sourceId: string, ownerKey?: string): RunHandle {
+export function createReplay(profile: ProfileInput, goal: string, sourceId: string, ownerKey?: string, knows: KnownName[] = []): RunHandle {
   sweepRegistry();
-  const snap: RunSnapshot = { ...newSnapshot(`r_${randomBytes(6).toString("hex")}`, profile, goal), sourceRunId: sourceId };
+  const snap: RunSnapshot = { ...newSnapshot(`r_${randomBytes(6).toString("hex")}`, profile, goal, knows), sourceRunId: sourceId };
   const h = new RunHandle(snap);
   h.startedAt = snap.createdAt;
   registry.set(snap.id, h);
   withMemory(h, ownerKey);
+  watchGivenKnows(h);
   store.saveSnapshot(snap);
-  h.phase1Done = replayPhase1(h, sourceId).then(() => adoptReplayedName(snap));
+  h.phase1Done = replayPhase1(h, sourceId).then(() => {
+    adoptReplayedName(snap);
+    if (snap.knowsGiven?.length) snap.knowsUnmatched = unmatchedKnows(snap);
+  });
   return h;
 }
 
@@ -79,11 +89,11 @@ export function createReplay(profile: ProfileInput, goal: string, sourceId: stri
 // by default it comes from the profile (D40).
 export async function startOrReplay(body: RunRequest, ownerKey?: string): Promise<RunHandle | null> {
   if (body.mode !== "live") {
-    const source = findSource(runKey(body.profile, body.goal));
-    if (source) return createReplay(body.profile, body.goal, source, ownerKey);
+    const source = findSource(runKey(body.profile, body.goal, body.knows));
+    if (source) return createReplay(body.profile, body.goal, source, ownerKey, body.knows);
   }
   if (body.mode === "replay") return null;
-  return createRun(body.profile, body.goal, PHASE1, ownerKey);
+  return createRun(body.profile, body.goal, PHASE1, ownerKey, body.knows);
 }
 
 // A replay copies A's person from the source, with the name step 1 read there (D48).
@@ -99,6 +109,28 @@ function withMemory(h: RunHandle, ownerKey?: string) {
   const key = ownerKey ?? ownerKeyFor(h.snap.profile);
   if (key) h.snap.ownerKey = key;
   watchMemory(h);
+}
+
+// ---- Names the user said they know (D49) ----
+
+// Someone the user named with the goal is tapped the moment a target or orbit event names them,
+// whichever search found them: the user declared they know them (rule 2), and the link to the
+// target passed acceptEdge (or the org check) like any other. On a microtask, like memory, so
+// the tap follows the person.near on every subscriber.
+function watchGivenKnows(h: RunHandle) {
+  const given = h.snap.knowsGiven;
+  if (!given?.length) return;
+  const un = h.subscribe(h.lastSeq, e => {
+    if (e.type === "research.done" || (e.type === "error" && !e.recoverable)) { un(); return; }
+    const p = e.type === "person.near" ? e.person : e.type === "target.found" ? e.target.person : undefined;
+    const k = p && p.id !== "a" ? givenFor(given, p) : undefined;
+    if (!p || !k) return;
+    queueMicrotask(() => {
+      if (h.snap.knows[p.id] || !h.snap.people[p.id]) return;
+      const r = applyKnow(h, { personId: p.id, closeness: k.closeness ?? 2, ...(k.note ? { voiceNote: k.note } : {}) });
+      if (r.ok) h.emit({ type: "step.progress", step: "orbit", message: `Tapped ${p.name}: you said you know them` });
+    });
+  });
 }
 
 // ---- Phases ----
