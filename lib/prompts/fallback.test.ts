@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fallbackPrompt } from "./fallback";
+import { fallbackPrompt, planIssues } from "./fallback";
 import { hooksPrompt } from "./hooks";
 
 const hooks = [{ hook: "Hosted a launch lunch at Bubble", quote: "We hosted an intimate lunch.", url: "https://example.com/post", date: "2026-11-01" }];
@@ -231,5 +231,43 @@ describe("hooks prompt prefers the person's own posts", () => {
     expect(p).toContain("A comment Celine Gouvin left on someone else's post (\"comment\") only if nothing else is found");
     expect(p).toContain("YYYY-MM or YYYY");
     expect(hooksPrompt.schema.parse({ hooks: [{ hook: "h", quote: "q", url: "u", kind: "comment" }] }).hooks[0].kind).toBe("comment");
+  });
+});
+
+describe("round five: steps reach the target, dated hooks carry the year", () => {
+  const maggie = { name: "Maggie Rummel", headline: "Director of Brand Marketing", org: "cocokind" };
+  const mh = [
+    { hook: "Hiring a Senior Graphic Designer and a Graphic Designer at cocokind", url: "https://www.linkedin.com/posts/maggierummel_jobs", date: "2026-05-07" },
+    { hook: "At cocokind, launched the latest community brand trip", url: "https://www.linkedin.com/posts/maggierummel_trip", date: "2025-12-19" },
+    { hook: "Tagged in Connie Yuan's post analysing the cocokind x OLIPOP campaign", url: "https://www.linkedin.com/posts/connieyuann_olipop", date: "2026-02-25" },
+  ];
+
+  it("labels a source over 6 months old with its year and a job ad as such; asks every step to reach the target", () => {
+    const p = fallbackPrompt.build({ aName: "Kay", d: maggie, intent: "a paid brand deal", hooks: mh, today: "2026-12-06" });
+    expect(p).toContain(`[over 6 months ago: write "December 19, 2025", never "recently"]`);
+    expect(p).toContain("[JOB AD]");
+    expect(p).toContain("[TAGGED: someone else's post]");
+    expect(p).toContain("Never write to, ask or message anyone else");
+    expect(p).toContain("At least one step reaches Maggie Rummel directly");
+    // The trip leads, not the newer job ad or the tag.
+    expect(p).toMatch(/community brand trip \(.*\) .*\[NEWEST\]/);
+    expect(p).not.toMatch(/Graphic Designer at cocokind \(.*\[NEWEST\]/);
+  });
+
+  it("planIssues: a third party, no step that reaches the target, a date with no year, 'recently' on an old post", () => {
+    const steps = [
+      { action: "Reply to Maggie's December 19 post on the community brand trip with one creator angle", where: "her LinkedIn post", url: mh[1].url, why: "shows you know the trip" },
+      { action: "Write a short note to Connie Yuan asking which creator angle the team prioritised", where: "Connie's post", url: mh[2].url, why: "inside view" },
+      { action: "Read the OLIPOP analysis recently posted and jot down three lines", where: "LinkedIn", url: mh[2].url, why: "context" },
+    ];
+    const out = planIssues(steps, maggie, mh, "2026-12-06");
+    expect(out.some(x => x.includes("without its year"))).toBe(true);
+    expect(out.some(x => x.includes("writes to Connie Yuan"))).toBe(true);
+    expect(out.some(x => x.includes("names neither Maggie Rummel"))).toBe(true);
+    expect(out.some(x => x.includes("calls a source from 2026-02-25 recent"))).toBe(true);
+    const fine = [{ action: "Reply to Maggie's December 19, 2025 post on the community brand trip with one creator angle", where: "her post", url: mh[1].url, why: "a peer's note" }];
+    expect(planIssues(fine, maggie, mh, "2026-12-06")).toEqual([]);
+    const readOnly = [{ action: "Read Maggie Rummel's trip post and jot down three lines", where: "LinkedIn", url: mh[1].url, why: "prep" }];
+    expect(planIssues(readOnly, maggie, mh, "2026-12-06")).toEqual(["no step reaches Maggie Rummel: one step should reply, comment or write to them"]);
   });
 });

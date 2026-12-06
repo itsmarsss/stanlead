@@ -2,7 +2,7 @@
 // recorded demo messages passing the rules that need no inputs.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { askIsQuestion, BLOCKING, citedUrls, fixPronouns, greetsByName, hookWhen, inventedAudience, inventedClaims, jargonIn, lintMessages, offersIn, offerTitlesIn, repairMessages, sourcedPoints, unclaim, unknownOffers, whyPronoun, type LintRule } from "./messages.lint";
+import { askIsQuestion, balanceParens, bFirstPerson, bThirdPerson, doubleAsk, oneAsk, overstatedLinks, staleRecent, BLOCKING, citedUrls, fixPronouns, greetsByName, hookWhen, inventedAudience, inventedClaims, jargonIn, lintMessages, offersIn, offerTitlesIn, repairMessages, sourcedPoints, unclaim, unknownOffers, whyPronoun, type LintRule } from "./messages.lint";
 import type { MessagesInput } from "./prompts/messages";
 import type { Messages } from "./types";
 
@@ -393,6 +393,111 @@ describe("round four: no invented claims, courtesy, real asks", () => {
     expect(whyPronoun("You know Jennifer, and both she and Aleksandrina Goeva work at the Donnelly Centre.", p)).toContain('"she"');
     expect(whyPronoun("You know Jennifer, and both Jennifer and Aleksandrina Goeva work at the Donnelly Centre.", p)).toBeNull();
     expect(whyPronoun("Maya hosted her on the show.", { ...p, edges: [{ quote: "Maya welcomed her to the show" }] })).toBeNull();
+  });
+});
+
+describe("round five: one ask, no upgraded links, dated recency, real openers", () => {
+  // Live round five, c2 (Kathy → Maggie, Kathy → Sherlyn) and d2 (Alec → Jüri), roughly.
+  const maggie = (over: Partial<MessagesInput> = {}) => input({
+    kind: "company", b: { name: "Kathy Yang", headline: "Senior Manager, content + social at Cocokind" },
+    d: { name: "Maggie Rummel", headline: "Director of Brand Marketing", org: "cocokind" }, sharedContext: null, closeness: 2, edges: [],
+    org: { name: "Cocokind", quote: "Kathy Yang, Senior Manager of content + social at Cocokind", url: "https://theorg.example/cocokind" },
+    hooks: [
+      { hook: "Hiring two in-house designers at cocokind in the Bay Area: a Senior Graphic Designer and a Graphic Designer.", url: "https://li.example/maggie-hiring", date: "2026-05-07" },
+      { hook: "At cocokind, launched the latest community brand trip and beat the last FREE PR drop by nearly 300%.", url: "https://li.example/maggie-trip", date: "2025-12-19" },
+    ],
+    today: "2026-12-06", ...over,
+  });
+  const olipop = { hook: "Tagged in Connie Yuan's LinkedIn post analyzing the cocokind x OLIPOP collaboration campaign", url: "https://li.example/olipop", date: "2026-02-25" };
+
+  it("double_ask: a second request after the ask fails, and the repair keeps the first", () => {
+    const c2 = "Hi Maggie, your community brand trip beat the last PR drop by nearly 300%. I'm Kay, a Toronto beauty creator. Could I send you a short two-line pitch for a Cocokind video, and would you share your creator brief in return?";
+    const d2 = "Hi Jüri, you co-led the prostate genome study. I'm a third-year student. May I send you a half-page note on the thesis questions I'm considering, and would you suggest one paper to read first?";
+    expect(doubleAsk(c2)).toMatch(/and would you share/);
+    expect(doubleAsk(d2)).toMatch(/and would you suggest/);
+    expect(oneAsk(c2)).toBe("Hi Maggie, your community brand trip beat the last PR drop by nearly 300%. I'm Kay, a Toronto beauty creator. Could I send you a short two-line pitch for a Cocokind video?");
+    expect(oneAsk(d2)).toMatch(/May I send you a half-page note on the thesis questions I'm considering\?$/);
+    expect(oneAsk("Hi Maggie, your trip beat the PR drop. May I send you a two-line pitch for a paid video with Cocokind, and would that be useful to look at?"))
+      .toBe("Hi Maggie, your trip beat the PR drop. May I send you a two-line pitch for a paid video with Cocokind?");
+    expect(oneAsk("Hi Maya, your fund launched. Could I send a sample review in return?")).toBe("Hi Maya, your fund launched. Could I send a sample review?");
+    expect(oneAsk("Hi Maya, your fund launched.\nDo you work with small creators? Could I send a sample review?\n\nThanks,\nKay"))
+      .toBe("Hi Maya, your fund launched.\nCould I send a sample review?\n\nThanks,\nKay");
+    for (const ok of [good().toD, "Hi Maya, your fund launched. Would you be open to a paid collaboration with a creator like me?", "Hi Maya, your fund launched. Could I send you what I'm working on?"]) {
+      expect(doubleAsk(ok), ok).toBeNull();
+    }
+    expect(has({ ...good(), toD: c2 }, "double_ask", maggie())).toBe(true);
+    expect(repairMessages({ ...good(), toD: c2 }, maggie()).toD).not.toMatch(/creator brief/);
+  });
+
+  it("overstated_link: a tag is not a collaboration, a tap is not a working relationship", () => {
+    const i = maggie({ d: { name: "Sherlyn Gregory", headline: "Influencer Marketing Director", org: "Cocokind" }, hooks: [olipop] });
+    const fw = "Kay Brooks is a beauty creator in Toronto. Since you lead influencer marketing at Cocokind, including the OLIPOP collaboration, I thought Kay's work might be relevant. Shall I pass along Kay's details?";
+    expect(overstatedLinks(fw, "forwardable", i)).toHaveLength(1);
+    expect(repairMessages({ ...good(), forwardable: fw }, i).forwardable)
+      .toBe("Kay Brooks is a beauty creator in Toronto. Since you lead influencer marketing at Cocokind, I thought Kay's work might be relevant. Shall I pass along Kay's details?");
+    // A–B from a tap with no note (d2); a point that makes the claim is dropped.
+    const d2 = input({ aName: "Sam Lee", b: { name: "Alec Bahcheli", headline: "PhD student" }, d: { name: "Jüri Reimand", org: "OICR" }, sharedContext: null, closeness: 3, edges: [], kind: "company", org: { name: "OICR", quote: "Alec Bahcheli, OICR", url: "https://oicr.example" } });
+    expect(overstatedLinks("Alec and Sam's existing working relationship", "withB", d2)).toHaveLength(1);
+    expect(repairMessages({ ...good(), talkingPoints: { withB: ["Alec and Sam's existing working relationship", "The intro to Jüri"], withD: [] } }, d2).talkingPoints.withB).toEqual(["The intro to Jüri"]);
+    // B–D: hosted is hosted, not a collaboration; a collaborated edge may say so.
+    const hosted = input({ edges: [{ relation: "hosted", quote: "Jordan Park hosted Maya Lee on the show", url: "https://show.example/maya", says: "Jordan Park hosted Maya Lee" }] });
+    expect(overstatedLinks("Hi Jordan, your collaboration with Maya is why I'm asking.", "toB", hosted)).toHaveLength(1);
+    expect(overstatedLinks("Hi Jordan, your collaboration with Maya is why I'm asking.", "toB", input())).toEqual([]);
+    // The ask is not a claim; A's note can state the A–B work.
+    expect(overstatedLinks("Would you be open to a paid collaboration?", "toD", i)).toEqual([]);
+    expect(overstatedLinks("Since we worked together on the night routine collab, could you intro me?", "toB", input())).toEqual([]);
+    expect(overstatedLinks("Since we worked together at the studio, I thought of you.", "toB", input({ sharedContext: null }))).toHaveLength(1);
+    expect(has({ ...good(), forwardable: fw }, "overstated_link", i)).toBe(true);
+  });
+
+  it("stale_recent: 'recently' only for a hook within 90 days; the repair drops the word", () => {
+    const i = maggie({ d: { name: "Sherlyn Gregory", org: "Cocokind" }, hooks: [olipop] });
+    const toD = "Hi Sherlyn, your cocokind x OLIPOP campaign was recently analysed in a LinkedIn post that tagged you. Could I send a sample?";
+    expect(staleRecent(toD, i, "2026-12-06")).toHaveLength(1);
+    expect(repairMessages({ ...good(), toD }, i).toD).toContain("your cocokind x OLIPOP campaign was analysed in a LinkedIn post");
+    expect(staleRecent(toD, maggie({ hooks: [{ ...olipop, date: "2026-11-20" }] }), "2026-12-06")).toEqual([]);
+  });
+
+  it("hook_year from 6 months: a Dec 2025 post is 'December 19, 2025'", () => {
+    const toD = "Hi Maggie, your December 19 post on the community brand trip beat the last PR drop. Could I send a two-line pitch?";
+    expect(has({ ...good(), toD }, "hook_year", maggie())).toBe(true);
+    expect(repairMessages({ ...good(), toD }, maggie()).toD).toContain("your December 19, 2025 post");
+  });
+
+  it("hook_kind: a job ad is not the opener, unless the goal is a job", () => {
+    const toD = "Hi Maggie, you posted that Cocokind is hiring a Senior Graphic Designer in the Bay Area. I'm Kay, a beauty creator. Could I send a two-line pitch?";
+    expect(has({ ...good(), toD }, "hook_kind", maggie())).toBe(true);
+    expect(has({ ...good(), toD }, "hook_kind", maggie({ intent: "Get a design job at an indie skincare brand" }))).toBe(false);
+    // The trip, not the job ad, is the recent thing hook_first wants.
+    expect(has({ ...good(), toD: "Hi Maggie, your community brand trip beat the last PR drop by nearly 300%. Could I send a pitch?" }, "hook_first", maggie())).toBe(false);
+  });
+
+  it("sign_off: a bare 'Thanks,' gets A's first name, inline or on its own line", () => {
+    const toB = "Hi Jordan, your brand-creator trust panel with Maya is why I'm asking. Could you intro me to Maya? If now's a bad time, no worries. Thanks,";
+    expect(has({ ...good(), toB }, "sign_off")).toBe(true);
+    expect(repairMessages({ ...good(), toB }, input()).toB).toBe(`${toB.replace(/ Thanks,$/, "")}\n\nThanks,\nKay`);
+    const signed = "Hi Maya, your creator fund is why I'm writing. Could I send a sample?\n\nThanks,\nKay";
+    expect(has({ ...good(), toD: signed }, "sign_off")).toBe(false);
+    expect(repairMessages({ ...good(), toD: "Hi Maya, your creator fund is why I'm writing. Could I send a sample?\n\nBest,\nP.S. I review oily skin." }, input()).toD)
+      .toBe("Hi Maya, your creator fund is why I'm writing. Could I send a sample?\n\nBest,\nKay\nP.S. I review oily skin.");
+    expect(has(good(), "sign_off")).toBe(false);
+  });
+
+  it("b_third_person: B's own forward says 'me', not B's name", () => {
+    const i = input({ b: { name: "Glen Schofield", headline: "creator of Dead Space" }, d: { name: "Ale Penno", headline: "podcast host" } });
+    const fw = "Kay Brooks reviews skincare on YouTube. Since your podcast has featured creators like Glen, Kay could bring a reviewer's view. Happy to connect you two by email.";
+    expect(bThirdPerson(fw, i)).toHaveLength(1);
+    expect(bFirstPerson(fw, i)).toBe("Kay Brooks reviews skincare on YouTube. Since your podcast has featured creators like me, Kay could bring a reviewer's view. Happy to connect you two by email.");
+    expect(bFirstPerson("Glen's studio knows Kay. Kay reviews skincare.", i)).toBe("my studio knows Kay. Kay reviews skincare.");
+    expect(bThirdPerson("Kay Brooks reviews skincare. Want an intro?\n— Glen", i)).toEqual([]);
+    expect(rules({ ...good(), forwardable: fw }, i)).toContain("forwardable:b_third_person");
+  });
+
+  it("parens: an unclosed bracket fails and the repair drops the fragment", () => {
+    expect(has({ ...good(), toD: "Hi Maya, your creator fund (launched in January is why I'm writing. Could I send a sample?" }, "parens")).toBe(true);
+    expect(balanceParens("Your creator fund (launched in January is why I'm writing. Could I send a sample?")).toBe("Your creator fund. Could I send a sample?");
+    expect(balanceParens("Your fund (in January) is why) I'm writing.")).toBe("Your fund (in January) is why I'm writing.");
+    expect(balanceParens("Farid Yaghini: was hosted by Michelle (themindspapodcast.buzzs…, near Michelle")).toBe("Farid Yaghini: was hosted by Michelle");
   });
 });
 
