@@ -3,8 +3,8 @@
 // rules. The model is faked.
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { messagesInput, styleCardFor, toStyleCard, unknownProperNouns, writeMessages } from "./messages";
-import { messagesPrompt } from "./prompts/messages";
+import { fitWords, messagesInput, styleCardFor, toStyleCard, unknownProperNouns, writeMessages } from "./messages";
+import { FORWARD_PATTERNS, messagesPrompt, patternsFor, TOB_PATTERNS, TOD_PATTERNS, type MessagesInput } from "./prompts/messages";
 import { fakeNet, resetNet, stubKeys } from "./testing/fakeNet";
 import { RunHandle } from "./registry";
 import { makeTestCtx } from "./testing/ctx";
@@ -32,7 +32,7 @@ const JM = ["a", "jordan-park@x", "maya-lee@glow-recipe"];
 
 // Passes the rubric for the Jordan → Maya path unless a test breaks it on purpose.
 const msgs = (toD: string, toB = "Jordan, saw your brand-creator trust panel with Maya. Could you intro me? If it's not a fit, no worries. Blurb below."): object => ({
-  toB, forwardable: "Wanted to introduce Kay, who reviews oily skin care; Maya's creator fund fits. Can I send her email?", toD, subjectLine: "Review series",
+  toB, forwardable: "Wanted to introduce Kay, who reviews oily skin care; Maya's creator fund fits. Want an intro by email?", toD, subjectLine: "Review series",
   talkingPoints: { withB: ["The brand-creator trust panel", "The intro to Maya", "A shout-out for oily skin viewers"], withD: [{ point: "The creator fund", url: "https://glowrecipe.example/blog/creator-fund" }, { point: "A skincare series", url: "https://elsewhere.example" }] },
 });
 const CARD = { sentenceLength: "short", formality: "casual", greeting: "Hey", signOff: null, emoji: "none", punctuation: "plain", phrases: ["test one new serum", "made up phrase"] };
@@ -193,7 +193,7 @@ describe("prompt variants", () => {
     expect(known).not.toContain("toB (<= 90 words)");
     const direct = messagesPrompt.build(messagesInput(snap, path("direct", JM, snap), "mine", undefined, "2026-12-05"));
     expect(direct).toContain('collaborated: "Panel: Building brand-creator trust, with Maya Lee (Glow Recipe) and Jordan Park"');
-    expect(direct).toContain("HOOKS ABOUT D: Launched a creator fund (https://glowrecipe.example/blog/creator-fund, 2026-01-20, already happened: past tense)");
+    expect(direct).toContain("HOOKS ABOUT D: Launched a creator fund (https://glowrecipe.example/blog/creator-fund, 2026-01-20, already happened: past tense, NEWEST: lead with this one)");
     expect(direct).toContain("TODAY: 2026-12-05");
     expect(direct).toContain("creator brand deals");
     expect(direct).not.toContain("card link below");
@@ -266,5 +266,101 @@ describe("A's offers in the outreach (D44 follow-up)", () => {
     expect(writes(net)[1].prompt).toContain(`toD: offer_unknown ("Glass Skin Masterclass" isn't one of A's offers)`);
     expect(out?.messages.toD).toContain("routine course");
     expect(out?.lint).toBeUndefined();
+  });
+});
+
+describe("message truth (round three)", () => {
+  const ids = ["p_glen-schofield@x_ale-gengis-penno@the-party-is-full", "p_ivy-lao@university-of-toronto_hannes-rost@university-of-toronto",
+    "p_marinella-gebbia@university-of-toronto_john-a-morris@university-of-toronto", "p_frank-spadafora@x_celine-gouvin@tula-skincare",
+    "p_bill-weiss@x_shauna-rudd@ivys-poison", "p_jordan-park@x_maya-lee@glow-recipe", "p_sam-okafor@x_dev-rao@topicals"];
+
+  it("different path ids get different structure patterns, and the same id always the same", () => {
+    const got = ids.map(patternsFor);
+    expect(new Set(got.map(g => g.toB)).size).toBeGreaterThanOrEqual(3);
+    expect(new Set(got.map(g => g.forwardable)).size).toBeGreaterThanOrEqual(3);
+    expect(new Set(got.map(g => g.toD)).size).toBeGreaterThanOrEqual(3);
+    expect(new Set(got.map(g => JSON.stringify(g))).size).toBe(ids.length);
+    expect(patternsFor(ids[0])).toEqual(patternsFor(ids[0]));
+    expect(TOB_PATTERNS.length).toBeGreaterThanOrEqual(4);
+    expect(FORWARD_PATTERNS.length).toBeGreaterThanOrEqual(4);
+    expect(TOD_PATTERNS.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("the prompt names the path's own pattern for each message and bans the round-three template", () => {
+    const snap = snapshot();
+    const p1 = path("direct", JM, snap), p2 = { ...p1, id: ids[4] };
+    const a = messagesPrompt.build(messagesInput(snap, p1, "mine")), b = messagesPrompt.build(messagesInput(snap, p2, "mine"));
+    const pa = patternsFor(p1.id);
+    expect(a).toContain(`Structure for this message: ${TOB_PATTERNS[pa.toB]}`);
+    expect(a).toContain(`Structure for this message: ${FORWARD_PATTERNS[pa.forwardable]}`);
+    expect(a).toContain(`The ask's shape for this message: ${TOD_PATTERNS[pa.toD]}`);
+    expect(a).not.toBe(b);
+    expect(a).toContain(`never\n"X, or Y?"`);
+    expect(a).toContain(`"I've written a short blurb you can forward"`);
+    expect(a).not.toContain("End with one tiny next step (\"Can I send you her email?\")");
+  });
+
+  it("old hooks are labelled history only; the newest recent hook is marked to lead", () => {
+    const snap = snapshot();
+    snap.hooks["maya-lee@glow-recipe"] = [
+      { hook: "Posted #OpenForBusiness in March 2020", url: "https://glowrecipe.example/2020", date: "2020-03-24" },
+      { hook: "Launched a creator fund", url: "https://glowrecipe.example/blog/creator-fund", date: "2026-01-20" },
+      { hook: "Spoke on a podcast about creator pay", url: "https://glowrecipe.example/pod", date: "2026-10-02" },
+    ];
+    const p = messagesPrompt.build(messagesInput(snap, path("direct", JM, snap), "mine", undefined, "2026-12-05"));
+    expect(p).toContain("(https://glowrecipe.example/2020, 2020, OLD (over 18 months ago): history only, never the lead or the thing to act on)");
+    expect(p).toContain("(https://glowrecipe.example/pod, 2026-10-02, already happened: past tense, NEWEST: lead with this one)");
+    expect(p).toContain("(https://glowrecipe.example/blog/creator-fund, 2026-01-20, already happened: past tense)");
+    // An upcoming event beats a past one.
+    snap.hooks["maya-lee@glow-recipe"].push({ hook: "Speaks at Indie Beauty Expo on January 20, 2027", url: "https://glowrecipe.example/expo", date: "2026-11-30" });
+    const q = messagesPrompt.build(messagesInput(snap, path("direct", JM, snap), "mine", undefined, "2026-12-05"));
+    expect(q).toContain("2027-01-20, upcoming, NEWEST: lead with this one)");
+  });
+
+  it("a company path at a university doesn't open on the shared employer", () => {
+    const i: MessagesInput = {
+      pathId: ids[1], aName: "Sam Idowu", aboutA: "Third-year biochemistry student at UofT, did one summer in a wet lab",
+      intent: "Find a research mentor in computational biology for a master's thesis", kind: "company",
+      b: { name: "Ivy Lao", headline: "Undergraduate Student" }, d: { name: "Hannes Röst", headline: "Principal Investigator", org: "University of Toronto" },
+      sharedContext: null, closeness: 2, edges: [], org: { name: "University of Toronto", quote: "Ivy Lao, Undergraduate Student", url: "https://morris-lab.org/team" },
+      hooks: [], styleSamples: [], style: "generic",
+    };
+    const p = messagesPrompt.build(i);
+    expect(p).toContain("Do NOT open on University of Toronto: it is a large institution");
+    expect(p).not.toContain("name the shared thing: that Ivy Lao is at University of Toronto");
+    const small = messagesPrompt.build({ ...i, org: { ...i.org!, name: "Glow Recipe" }, d: { ...i.d, org: "Glow Recipe" } });
+    expect(small).toContain("name the shared thing: that Ivy Lao is at Glow Recipe with Hannes Röst");
+  });
+
+  it("the prompt forbids invented audience details and unsupported pronouns", () => {
+    const snap = snapshot();
+    const p = messagesPrompt.build(messagesInput(snap, path("direct", JM, snap), "mine"));
+    expect(p).toContain(`never "8k followers, mostly indie developers"`);
+    expect(p).toContain("Never he/she/his/her/him for A, B or D");
+  });
+
+  it("fitWords cuts whole sentences, keeping the greeting, the hook, the ask and the sign-off", () => {
+    const toD = "Hi Hannes, you joined the US HUPO webinar on computational proteomics on Nov. 17. I'm a third-year biochemistry student at UofT with one summer of wet lab experience. I'm looking for a computational biology mentor for my master's thesis, starting next fall. I can send a one-page summary of my background and interests. Would you be open to a short meeting?\n\nThanks,\nSam";
+    const out = fitWords(toD, 60);
+    expect(out.split(/\s+/).length).toBeLessThanOrEqual(60);
+    expect(out.startsWith("Hi Hannes, you joined the US HUPO webinar on computational proteomics on Nov. 17.")).toBe(true);
+    expect(out).toContain("Would you be open to a short meeting?\n\nThanks,\nSam");
+    expect(out).not.toContain("one-page summary");
+    expect(fitWords("Short and fine.", 60)).toBe("Short and fine.");
+    // The first and last sentences alone are over: keep whole sentences from the start.
+    const long = `${"one ".repeat(30)}end. ${"two ".repeat(20)}end. ${"three ".repeat(30)}end?`;
+    expect(fitWords(long, 60)).toBe(`${"one ".repeat(30)}end. ${"two ".repeat(20)}end.`);
+  });
+
+  it("a draft still over the limit after the regeneration is cut, not kept over length", async () => {
+    const long = "Maya, your creator fund is why I'm writing. " + "I make long reviews of oily skin products every week on my channel. ".repeat(6) + "Could I send a sample review?";
+    const net = fakeNet({ llm: replies(() => msgs(long)) });
+    const snap = snapshot();
+    const out = await writeMessages(undefined, snap, path("direct", JM, snap), { style: "mine" });
+    expect(writes(net)).toHaveLength(2);
+    expect(writes(net)[1].prompt).toMatch(/toD: length \(\d+ words, limit 60: cut at least \d+ words\)/);
+    expect(out!.messages.toD.split(/\s+/).length).toBeLessThanOrEqual(60);
+    expect(out!.messages.toD).toMatch(/^Maya, your creator fund is why I'm writing\..*Could I send a sample review\?$/s);
+    expect(out?.lint?.issues.some(i => i.rule === "length")).toBeFalsy();
   });
 });

@@ -9,7 +9,7 @@ import { fakeNet, resetNet, stubKeys } from "../lib/testing/fakeNet";
 import type { RunSnapshot } from "../lib/types";
 import { OFFER_FAKE, URL as U } from "./fixtures/research/world";
 import {
-  blockingFailures, checkCards, checkEdges, checkFallback, checkOfferMentions, checkTalkingPoints, checkTargetView, outputChecks,
+  blockingFailures, checkCards, checkEdges, checkFallback, checkFallbackFresh, checkMessageFacts, checkOfferMentions, checkWhyDirection, checkTalkingPoints, checkTargetView, outputChecks,
 } from "./checks";
 import { format, liveGoals, parseArgs, Refused } from "./cli";
 import { cachedPageText, evalOffline, OFFLINE_GOALS, recordingWorld, runGoal } from "./harness";
@@ -133,6 +133,27 @@ describe("output checks catch what got through", () => {
     snap.messages[p.id].toD = snap.messages[p.id].toD.replace(` And the ${OFFER_FAKE}.`, "");
     snap.fallback = { dId: p.nodes.at(-1)!, steps: [{ action: "Send her the outline of your Acne Reset Bootcamp", where: "x", url: U.team, why: "y" }] };
     expect(checkOfferMentions(snap).failures).toEqual([expect.stringContaining("Acne Reset Bootcamp")]);
+  });
+
+  it("a why that turns a link around, a pronoun or audience detail not in the inputs, a step acting on an old hook (round three)", async () => {
+    const snap = await finished();
+    expect(checkWhyDirection(snap).failures).toEqual([]);
+    expect(checkMessageFacts(snap).failures).toEqual([]);
+    const p = snap.paths!.find(x => x.kind === "direct")!;
+    const e = p.edges.find(x => x.from === p.nodes[1] || x.to === p.nodes[1])!;
+    const [from, to] = [snap.people[e.from].name, snap.people[e.to].name];
+    snap.people[e.from] = { ...snap.people[e.from], headline: "Brand lead" };
+    snap.people[e.to] = { ...snap.people[e.to], headline: "Brand lead" };
+    p.edges = p.edges.map(x => (x === e ? { ...x, relation: "hosted" } : x));
+    p.why = `You know them, and ${to} hosted ${from} on a show.`;
+    expect(checkWhyDirection(snap).failures).toHaveLength(1);
+    snap.messages[p.id].forwardable += " She has 90k followers, mostly founders.";
+    expect(checkMessageFacts(snap).failures).toEqual([expect.stringMatching(/pronoun.*invented_fact/)]);
+    const dId = p.nodes.at(-1)!;
+    snap.hooks[dId] = [{ hook: "Posted #OpenForBusiness in March 2020", url: U.team, date: "2020-03-24" }];
+    snap.fallback = { dId, steps: [{ action: "Comment on the March 2020 #OpenForBusiness post", where: "x", url: U.team, why: "y" }] };
+    expect(checkFallbackFresh(snap).failures).toHaveLength(1);
+    expect(blockingFailures([checkWhyDirection(snap), checkMessageFacts(snap), checkFallbackFresh(snap)])).toBe(0);
   });
 
   it("a card receipt that isn't a verified edge, and a target view carrying the token or toB", async () => {

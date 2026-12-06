@@ -161,3 +161,41 @@ export function placeHooks(snap: Pick<RunSnapshot, "places" | "people">, pid: st
 export function hooksWithPlaces(snap: Pick<RunSnapshot, "hooks" | "places" | "people">, dId: string): Hook[] {
   return [...(snap.hooks[dId] ?? []), ...placeHooks(snap, dId)];
 }
+
+// ---- Hook age (round-three live run: "Comment on his March 2020 #OpenForBusiness post" and a
+// 2021 "joined TULA" post were planned as this week's actions). Pure.
+
+export type HookAge = "past" | "upcoming" | "undated" | "old";
+export const OLD_MONTHS = 18;
+
+/** The day OLD_MONTHS before `today` (YYYY-MM-DD): a hook dated before it is old. */
+export function oldCutoff(today: string): string {
+  const t = new Date(`${today.slice(0, 10)}T00:00:00Z`);
+  t.setUTCMonth(t.getUTCMonth() - OLD_MONTHS);
+  return t.toISOString().slice(0, 10);
+}
+
+/**
+ * past / upcoming / undated as dateLabel, plus old: dated more than 18 months before today. An
+ * explicit date in the text wins; else a year written in the text ("his March 2020 post") that is
+ * two or more years back makes it old; else the hook's own date (YYYY-MM-DD) when it has one.
+ * Old hooks may be told as history, never as the thing to act on this week.
+ */
+export function hookAge(text: string, date: string | undefined, today: string): { label: HookAge; date?: string } {
+  const day = today.slice(0, 10);
+  const cut = oldCutoff(day);
+  const own = dateLabel(text, day);
+  if (own.label === "upcoming") return own;
+  if (own.label === "past") return own.date! < cut ? { label: "old", date: own.date } : own;
+  const years = [...text.matchAll(/\b(19\d\d|20\d\d)\b/g)].map(m => Number(m[1]));
+  if (years.length && Math.max(...years) <= Number(day.slice(0, 4)) - 2) return { label: "old", date: String(Math.max(...years)) };
+  const iso = date && /^\d{4}-\d\d-\d\d/.test(date) ? date.slice(0, 10) : undefined;
+  if (!iso) {
+    // "2021" or "2021-09": old only if the whole period is before the cutoff.
+    const m = date?.match(/^(\d{4})(?:-(\d\d))?$/);
+    const end = m ? `${m[1]}-${m[2] ?? "12"}-28` : undefined;
+    return end && end < cut ? { label: "old", date: date! } : { label: "undated" };
+  }
+  if (iso >= day) return { label: "upcoming", date: iso };
+  return iso < cut ? { label: "old", date: iso } : { label: "past", date: iso };
+}
