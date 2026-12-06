@@ -34,6 +34,18 @@ export function orgRingRule(focal: Focal, allowOrgRing: boolean): string {
     : `Do not return any "org" entries.`;
 }
 
+// Team, people and lab-member lists (live, Dec 6: Tiller's /company gave 9 "linked" roster
+// lines, a lab page gave the quote "Dr."). A roster line proves a colleague, not a link.
+export function teamRule(focal: Focal, allowOrgRing: boolean): string {
+  const list = `- On a team, people, staff or lab-members list, a name with a role is not a relationship with
+  ${focal.name}: never return it as "linked" unless a sentence says they worked with ${focal.name}.`;
+  return allowOrgRing
+    ? `${list}
+  Return each listed person as "org", with the quote copied as the page writes their line: the
+  full name and role ("Jane Roe, Head of Design"), never the name or a title alone.`
+    : list;
+}
+
 export function build(i: OrbitInput): string {
   const f = i.focal;
   const also = [...f.aliases, ...f.handles].filter(Boolean);
@@ -67,9 +79,15 @@ Return JSON:
   ${f.name} on it count as "linked" (relation worked_with / collaborated).
 - On a podcast, interview or event page, the host, interviewer, co-guests and co-panelists
   of ${f.name} count as "linked" (relation hosted / guest_of / collaborated).
-- The quote must name the other person, and should be the sentence closest to where
-  ${f.name} is named (a code check requires both names within a few sentences of it).
-  Never use a sentence that only says "my guest" or "our team" without the name.
+- A "linked" quote is a whole sentence of at least 8 words, copied verbatim, that contains the
+  other person's full name. Never a fragment, a job title or an honorific alone ("Dr.").
+  It should be the sentence closest to where ${f.name} is named (a code check requires both
+  names within a few sentences of it). Never use a sentence that only says "my guest" or
+  "our team" without the name.
+- If the page is ${f.name}'s own post, profile or article, a sentence where ${f.name} speaks in
+  the first person ("I", "my", "we") and names the other person in full counts: "Thank you to
+  Jane Roe for having me on the show". A first-person sentence by anyone else never counts.
+${teamRule(f, i.allowOrgRing)}
 - Full names only. A first name plus a handle is fine for creators.
 - Never infer a relationship from two names appearing on the same page.
 - "places": named events (with the year when the page gives one), organisations, schools,
