@@ -12,8 +12,11 @@ export type MessagesInput = {
   domain?: string;                                     // goal.domain: picks the kind of ask
   goalTerms?: string[];                                // what the goal is about (goalTerms): ranks the hooks to lead with (round seven)
   today?: string;                                      // YYYY-MM-DD: hooks before it are past tense
-  kind: "known" | "direct" | "company";
+  kind: "known" | "direct" | "company" | "chain";
   b?: { name: string; headline?: string; org?: string };   // org: where B works, the only one the messages may name (round six)
+  c?: { name: string; headline?: string; org?: string };   // chain only (D50): the person B introduces A to, who is linked to D
+  cEdges?: { relation: string; quote: string; url: string; says?: string }[];   // chain: C–D evidence (edges is B–C there)
+  cOrg?: { name: string; quote: string; url: string }; // chain: C works at D's org (the C–D hop is a shared org)
   d: { name: string; headline?: string; org?: string; stale?: { kind: string; reason: string } };   // stale: Target.stale (D47)
   sharedContext: string | null;                        // how A knows B (or D, on a known path), from A
   closeness?: 1 | 2 | 3;                               // from A's tap (and voice note): 3 = know well
@@ -33,6 +36,7 @@ export type MessagesInput = {
 export const schema = z.object({
   toB: z.string().nullish(),
   forwardable: z.string().nullish(),
+  forwardableToD: z.string().nullish(),
   toD: z.string().min(1),
   subjectLine: z.string().nullish(),
   talkingPoints: z.object({
@@ -388,6 +392,8 @@ export function build(i: MessagesInput): string {
     ].join("\n");
   }
 
+  if (i.kind === "chain") return buildChain(i, { head, hooks, leadLine, askShape, shared, evidence, pat });
+
   const b = i.b!;
   const company = i.kind === "company" && i.org;
   const past = company && stalePast(i);
@@ -449,6 +455,68 @@ export function build(i: MessagesInput): string {
     ...(i.kind === "company"
       ? ["- toB asks B for an introduction to a colleague. It must NOT claim or imply that B knows D personally."]
       : []),
+    ...offerRules(i),
+    ...RULES,
+    ...tail(i),
+  ].join("\n");
+}
+
+type Parts = { head: string[]; hooks: string; leadLine: string[]; askShape: string; shared: string; evidence: string; pat: Patterns };
+
+/**
+ * A chain A → B → C → D (D50): A asks B for an intro to C, who is linked to D; B forwards a note
+ * to C; C passes a shorter one to D; then A's opener to D. B has no public link to D, so nothing
+ * may say or imply B knows D. Same rubric otherwise (one ask, sourced facts, pronouns, greetings).
+ */
+function buildChain(i: MessagesInput, x: Parts): string {
+  const b = i.b!, c = i.c!, cf = firstOf(c.name), bf = firstOf(b.name), df = firstOf(i.d.name);
+  const bc = i.org && !i.edges.length
+    ? `${b.name} and ${c.name} both work at ${i.org.name}: "${i.org.quote}" (${i.org.url}). This is NOT a personal relationship.`
+    : x.evidence;
+  const cdEdges = i.cEdges ?? [];
+  const cd = i.cOrg && !cdEdges.length
+    ? `${c.name} and ${i.d.name} both work at ${i.cOrg.name}: "${i.cOrg.quote}" (${i.cOrg.url}). This is NOT a personal relationship.`
+    : cdEdges.length ? cdEdges.map(e => `${e.says ?? e.relation}: "${e.quote}" (${e.url})`).join("; ") : "none";
+  const allLinks = [...i.edges, ...cdEdges].map(e => e.says ?? e.relation);
+  const where = b.org || b.headline
+    ? `WHERE B WORKS (the only employer the messages may give ${bf}): ${[b.org, b.headline].filter(Boolean).join("; ")}`
+    : `WHERE B WORKS: not given; never say where ${bf} works.`;
+  return [
+    ...x.head,
+    `PATH: ${i.aName} -> ${hl(b)} -> ${hl(c)} -> ${hl(i.d)}`,
+    `HOW A KNOWS B (from A, verbatim): ${x.shared}`,
+    `HOW B KNOWS C (evidence): ${bc}`,
+    `HOW C KNOWS D (evidence): ${cd}`,
+    `B AND D: no public link. ${bf} does not know ${df} as far as anyone can show: never say or imply that ${bf} knows,`,
+    `  met or worked with ${df}, and never ask ${bf} for an intro to ${df}. ${cf} is the one linked to ${df}.`,
+    where,
+    ...staleLines(i),
+    ...(allLinks.length ? [`LINKS (the only way to describe how these people are connected; use these verbs, never stronger ones): ${[...new Set(allLinks)].join("; ")}`] : []),
+    `HOOKS ABOUT D: ${x.hooks}`,
+    ...x.leadLine,
+    ...voice(i),
+    "",
+    `Write JSON {"toB","forwardable","forwardableToD","toD","subjectLine","talkingPoints"}:`,
+    "- toB (<= 90 words): the ask, to B from A, who already knows B: never a stranger or a fan.",
+    `  Within the first two sentences, name what HOW B KNOWS C is about, with ${cf}'s name.`,
+    `  ONE concrete ask: would ${bf} introduce A to ${cf} (by name), who ${cdEdges.length ? `is linked to ${df} (say how, with the LINKS verb)` : `works at ${i.cOrg?.name ?? "the same org"} with ${df}`},`,
+    `  so ${cf} might pass A on to ${df}. Why ${df} in one clause. Exactly one easy out, never two; for this`,
+    `  message use: "${EASY_OUTS[x.pat.easyOut]}" (as written or the same idea in a few words).`,
+    `  Structure for this message (here the intro is to ${cf}, not ${df}): ${TOB_PATTERNS[x.pat.toB]}`,
+    `- forwardable (<= 70 words): the note B sends ${cf}, written as B would send it (B's plain voice, A in the`,
+    `  third person, by name): who A is, that A hopes to reach ${i.d.name} about the goal, and why ${cf} (${cf}'s link to ${df}).`,
+    `  End with one tiny next step for ${cf}, e.g. "Would you be open to passing ${firstOf(i.aName)}'s note to ${df}?".`,
+    `- forwardableToD (<= 50 words): the short note ${cf} sends ${df}, in ${cf}'s plain voice, A in the third person, by name:`,
+    `  who A is and why A fits ${df}'s actual work (a hook or the evidence), specifically. ${cf} does not know A personally:`,
+    `  "${bf} asked me to pass this along" is fine; never "I know ${firstOf(i.aName)}" or any history with A. One tiny next step.`,
+    ...OPENER.map(l => l.replace("the opener, from A to D.", "the opener A sends D after the intro.")),
+    x.askShape,
+    ...ASK,
+    SUBJECT,
+    "- talkingPoints.withB: 3 topics to talk about with B, noun phrases (<= 12 words), not instructions:",
+    `  from HOW A KNOWS B or the B–C link, then the exact ask (the intro to ${cf}), then what's in it for B.`,
+    "  Never invent shared history or conversations.",
+    ...POINTS_D,
     ...offerRules(i),
     ...RULES,
     ...tail(i),

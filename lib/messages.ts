@@ -19,7 +19,7 @@ import { messagesPrompt, VOICE_SAMPLES, type MessagesInput, type MessagesOut } f
 import { orientLinks } from "./prompts/why";
 import { styleCardPrompt, type StyleCardOut } from "./prompts/styleCard";
 import type { RunHandle } from "./registry";
-import { finalCloseness } from "./score";
+import { finalCloseness, hopEdges } from "./score";
 import { canonicalUrl } from "./search";
 import type { Hook, Messages, Offer, Path, RunSnapshot, StyleCard } from "./types";
 import { norm, tok } from "./verify";
@@ -38,7 +38,7 @@ const COMMON_CAPS = new Set(["I", "I'm", "I'd", "I've", "I'll", "Hi", "Hey", "He
 export function unknownProperNouns(m: Messages, inputs: string): string[] {
   const allowed = new Set(tok(norm(inputs)));
   const tp = [...m.talkingPoints.withB, ...m.talkingPoints.withD.map(p => p.point)];
-  const text = [m.toB, m.forwardable, m.toD, m.subjectLine, ...tp].filter(Boolean).join("\n");
+  const text = [m.toB, m.forwardable, m.forwardableToD, m.toD, m.subjectLine, ...tp].filter(Boolean).join("\n");
   const out = new Set<string>();
   for (const sentence of text.split(/(?<=[.!?])\s+|\n/)) {
     sentence.split(/\s+/).forEach((w, i) => {
@@ -68,12 +68,17 @@ export function messagesInput(
   const stale = snap.targets.find(t => t.person.id === dId)?.stale;
   const samples = n?.styleSamples ?? [];
   const mine = style === "mine" && samples.length > 0;
-  const linkEdges = path.edges.filter(e => path.kind === "known"
+  const chain = path.kind === "chain";
+  // A chain's (D50) B-side evidence is B–C; C–D goes in cEdges.
+  const linkEdges = chain ? hopEdges(path, 1) : path.edges.filter(e => path.kind === "known"
     ? [e.from, e.to].includes("a") && [e.from, e.to].includes(dId)
     : [e.from, e.to].includes(second) && [e.from, e.to].includes(dId));
-  const org = path.kind === "company" && path.orgEvidence
-    ? { name: b?.org ?? d?.org ?? "", quote: path.orgEvidence.quote, url: path.orgEvidence.url }
+  const c = chain ? snap.people[path.nodes[2]] : undefined;
+  const ev = path.orgEvidence;
+  const org = path.kind === "company" && ev ? { name: b?.org ?? d?.org ?? "", quote: ev.quote, url: ev.url }
+    : chain && path.orgLink === 1 && ev ? { name: b?.org ?? c?.org ?? "", quote: ev.quote, url: ev.url }
     : undefined;
+  const says = (e: Path["edges"][number]) => ({ relation: e.relation, quote: e.evidenceQuote, url: e.evidenceUrl, says: linkSays(snap, path, e) });
   return {
     pathId: path.id,
     // No name was given or read (D48): "" rather than "You" in a message someone else reads.
@@ -91,11 +96,15 @@ export function messagesInput(
     today,
     kind: path.kind,
     b: b ? { name: b.name, headline: b.headline, ...(b.org ? { org: b.org } : {}) } : undefined,
+    ...(c ? {
+      c: { name: c.name, headline: c.headline, ...(c.org ? { org: c.org } : {}) },
+      cEdges: [...hopEdges(path, 2)].sort((x, y) => y.confidence - x.confidence).map(says),
+      ...(path.orgLink === 2 && ev ? { cOrg: { name: c.org ?? d?.org ?? "", quote: ev.quote, url: ev.url } } : {}),
+    } : {}),
     d: { name: d?.name ?? dId, headline: d?.headline, org: d?.org, ...(stale ? { stale: { kind: stale.kind, reason: stale.reason } } : {}) },
     sharedContext: snap.parsedNotes[second]?.sharedContext ?? null,
     closeness: snap.knows[second] ? finalCloseness(snap.knows[second], snap.parsedNotes[second]) : undefined,
-    edges: [...linkEdges].sort((x, y) => y.confidence - x.confidence)
-      .map(e => ({ relation: e.relation, quote: e.evidenceQuote, url: e.evidenceUrl, says: linkSays(snap, path, e) })),
+    edges: [...linkEdges].sort((x, y) => y.confidence - x.confidence).map(says),
     org,
     hooks: hooksWithPlaces(snap, dId),     // shared places too (D39), so talking points can cite them
     // With no samples, "Your voice" has nothing to copy: it is the generic prompt (and so the
@@ -196,9 +205,10 @@ export function toMessages(out: MessagesOut, kind: Path["kind"], style: Messages
   const subject = str(out.subjectLine);
   if (subject) m.subjectLine = subject;
   if (!known) {
-    const toB = str(out.toB), fw = str(out.forwardable);
+    const toB = str(out.toB), fw = str(out.forwardable), fwD = str(out.forwardableToD);
     if (toB) m.toB = toB;
     if (fw) m.forwardable = fw;
+    if (fwD && kind === "chain") m.forwardableToD = fwD;     // C's note to D (D50)
   }
   return m;
 }
