@@ -257,9 +257,11 @@ Restyled in D32: calm, modern and grid-based, like a good consumer product. A wh
 - **Phones:** Find my path sits in a bar pinned to the bottom; the KnowPopover is a bottom sheet; the orbit is a grouped list below 900 px.
 - **Motion (D33, GSAP via `components/motion.ts`):** screens fade in; people stagger in (fade, scale) as they arrive and again on a target switch; path cards rise in; the progress bar eases to each step; counters count up; buttons squeeze on press; message tabs cross-fade; example cards tilt toward the pointer. Opacity and transform only, 150–400 ms. Under `prefers-reduced-motion` nothing moves and the final state shows.
 - **Goal suggestion:** while the goal field is empty and unfocused, an iMessage-style typing bubble, then an example goal typed out, held, deleted, next. Focus or typing stops it; Tab or a click takes the example shown. Examples cover any goal (`components/Examples.tsx`); three example cards rotate through them and type the goal in when picked.
+- **Goal autocomplete:** while the user writes, grey ghost text after the caret suggests how the goal could go on (`lib/client/suggest.ts`, curated, no network). Tab or → at the end takes it, Esc dismisses it, typing narrows it. Screen readers hear "Press Tab to accept the suggestion" and the ghost text itself is hidden from them.
+- **Character limits** (`components/CharLimit.tsx`, matching `lib/schemas.ts`): goal 500, name 100, about 200, know-a-name 80. A counter shows from 80% ("430 / 500"). Extra characters are blocked and a paste keeps what fits. A rejected insert shakes the counter, turns it red for a moment and announces "Limit reached: N characters" politely. Under reduced motion it turns red without shaking.
 - **Skeletons** stand in for anything still loading, sized like the content: target tabs, orbit chips, path cards while ranking, messages, the Path Card ladder, the rejected list.
 - **Projector sizes:** body text at least 16 px, chip names at least 15 px, path names at least 20 px. At 1440 × 900 (and 110% zoom) the tabs, the orbit and the action panel fit without scrolling; the boosters and sources checked sit below.
-- **Contrast:** every text colour pair meets WCAG AA (accent on white 4.9:1, muted on white 5.4:1). One focus ring everywhere (`:focus-visible`, ink).
+- **Contrast:** every text colour pair meets WCAG AA (accent on white 4.9:1, muted on white 5.4:1). One focus ring everywhere (`:focus-visible`, ink), except text fields, which show focus with a soft background and the caret.
 
 ```css
 :root {
