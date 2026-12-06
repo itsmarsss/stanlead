@@ -246,17 +246,16 @@ textarea:focus-visible, input:not([type=checkbox], [type=radio], [type=file]):fo
   mask-image: radial-gradient(ellipse 55% 55% at 0% 100%, #000 5%, transparent 70%), radial-gradient(ellipse 45% 45% at 100% 0%, #000 0%, transparent 70%); }
 .talk-top { position: relative; z-index: 2; display: flex; width: 100%; max-width: var(--page); margin-inline: auto; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 16px 0; }
 @media (min-width: 640px) { .talk-top { padding: 20px 40px 0; } }
-.talk-stage { position: relative; z-index: 1; display: grid; flex: 1; width: 100%; max-width: var(--page); margin-inline: auto; align-items: center;
-  grid-template-columns: minmax(200px, 34%) minmax(0, 1fr); gap: 16px; padding: 16px 40px 32px; }
-.talk-guide { display: flex; align-self: end; justify-content: center; }
-.talk-npc { width: min(100%, 360px); height: auto; overflow: visible; }
-.talk-main { display: flex; min-width: 0; max-width: 680px; flex-direction: column; gap: 18px; padding-left: 44px; }
+/* One centred column; with no avatar, the space around it is the layout. */
+.talk-stage { position: relative; z-index: 1; display: flex; flex: 1; width: 100%; margin-inline: auto; align-items: center; justify-content: center; padding: 24px 40px 18vh; }
+.talk-main { display: flex; width: 100%; min-width: 0; max-width: 640px; flex-direction: column; gap: 22px; }
 @media (max-width: 767px) {
-  .talk-stage { grid-template-columns: minmax(0, 1fr); align-items: start; gap: 0; padding: 8px 16px 28px; }
-  .talk-guide { align-self: start; justify-content: flex-start; margin-bottom: 6px; }
-  .talk-npc { width: 96px; }
-  .talk-main { padding-left: 0; gap: 16px; }
+  .talk-stage { align-items: start; padding: 20px 16px 28px; }
+  .talk-main { gap: 18px; }
 }
+.talk-q { cursor: default; }
+.talk-q .talk-text { min-height: 0; font-size: 34px; line-height: 1.12; letter-spacing: -.01em; }
+@media (min-width: 1024px) { .talk-q .talk-text { font-size: 46px; } }
 .talk-bubble { position: relative; isolation: isolate; min-width: 0; flex: 1; margin-top: 14px; padding: 32px 32px 30px; cursor: default; }
 @media (max-width: 767px) { .talk-bubble { padding: 28px 22px 26px; } }
 .talk-bubble-svg { position: absolute; left: 0; top: 0; z-index: -1; overflow: visible; }

@@ -8,7 +8,7 @@
 import { useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import type { Profile } from "@/lib/types";
 import { VoiceButton } from "./VoiceButton";
-import { ExamplePills, TypingDots, useTypingSuggestion } from "./Examples";
+import { ExamplePills, useTypingSuggestion } from "./Examples";
 import { reducedMotion } from "./motion";
 import { useCharLimit } from "./CharLimit";
 import { suggestGoal } from "@/lib/client/suggest";
@@ -36,14 +36,15 @@ export function saveProfile(p: Profile) {
 
 const reduce = dialogueReducer(INPUT_STEPS);
 
-// What the guide says at each step, and the short label for the transcript and step dots.
-const COPY: Record<string, { line: string; short: string; hint: string; shout: string }> = {
-  goal: { line: "Hi, I'm Bridge. **Who do you want to reach,** and what for?", short: "Your goal",
-    hint: "A business, an organisation or a person. Say it or type it.", shout: "HELLO!" },
-  name: { line: "Love it. **What's your name?** I'll sign your messages with it.", short: "Your name", hint: "First and last name.", shout: "NICE!" },
-  about: { line: "Tell me **about you, in one line.**", short: "About you", hint: "Optional. It helps me write like you.", shout: "AND YOU?" },
-  links: { line: "Last one. **Any links** I should read?", short: "Your links",
-    hint: "Optional, one per line. So we can write in your voice and spot people you've worked with.", shout: "LINKS?" },
+// The question at each step, the short label for the transcript and step dots, and the word
+// that sits behind it in dots (`x` moves it sideways from step to step).
+const COPY: Record<string, { line: string; short: string; hint: string; shout: string; x: number }> = {
+  goal: { line: "**Who do you want to reach,** and what for?", short: "Your goal",
+    hint: "A business, an organisation or a person. Say it or type it.", shout: "WHO?", x: 0.3 },
+  name: { line: "**What's your name?**", short: "Your name", hint: "It signs your messages.", shout: "YOU", x: 0.7 },
+  about: { line: "**About you,** in one line.", short: "About you", hint: "Optional. It helps us write like you.", shout: "WHY", x: 0.32 },
+  links: { line: "**Any links** we should read?", short: "Your links",
+    hint: "Optional, one per line. So we can write in your voice and spot people you've worked with.", shout: "LINKS", x: 0.68 },
 };
 
 export function GoalInput({ onSubmit, initial, busy, top }: {
@@ -171,7 +172,7 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
 
   return (
     <form ref={stage} onSubmit={e => { e.preventDefault(); primary(); }} noValidate>
-      <TalkScene shout={COPY[step.id].shout} line={COPY[step.id].line} stepKey={stepKey} dir={s.dir} lineId={lineId} top={top}
+      <TalkScene shout={COPY[step.id].shout} shoutX={COPY[step.id].x} line={COPY[step.id].line} stepKey={stepKey} dir={s.dir} lineId={lineId} top={top}
         transcript={
           <div className="flex flex-col gap-3">
             <StepDots index={s.index} total={INPUT_STEPS.length} furthest={s.furthest} labels={INPUT_STEPS.map(st => COPY[st.id].short)}
@@ -183,12 +184,12 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
           <>
             {s.error && <p role="alert" className="talk-panel px-4 py-2.5 text-[15px] font-extrabold text-warn">{s.error}</p>}
             <DialogueNav canBack={s.index > 0} onBack={back} onPrimary={primary} busy={busy}
-              primary={canSubmit ? "Find who can say yes" : "Next"}
+              primary={canSubmit ? "Find who can say yes" : "Next"} hint={false}
               secondary={canSubmit && !last ? <button type="button" onClick={() => move({ type: "next" })} className="btn btn-ghost btn-sm">Next step</button> : undefined} />
             <Transcript items={ahead} label="Answers further on" />
           </>
         }>
-        <p className="-mb-2 px-1 text-[15px] font-bold">{COPY[step.id].hint}</p>
+        <p className="-mt-2 text-[16px] text-muted">{COPY[step.id].hint}</p>
         {step.id === "goal" && (
           <div className="composer flex items-start gap-3 p-3 sm:gap-4 sm:p-4">
             <VoiceButton
@@ -236,12 +237,7 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
                 />
                 {!goal && (
                   <span aria-hidden className="pointer-events-none absolute inset-0 py-1 text-[18px] font-semibold leading-snug text-muted">
-                    {!focused && sug.phase === "dots" && !ghost
-                      ? <TypingDots />
-                      : ghost
-                        ? <>{ghost}{!focused && sug.phase !== "hold" && <span className="caret" />}
-                            {focused && <kbd className="kbd ml-2 translate-y-[-1px]">Tab</kbd>}</>
-                        : null}
+                    {ghost ? <>{ghost}{!focused && sug.phase !== "hold" && <span className="caret" />}</> : null}
                   </span>
                 )}
               </span>
