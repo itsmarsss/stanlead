@@ -48,6 +48,8 @@ h1, h2, h3 { letter-spacing: -0.01em; }
 
 /* One visible focus style everywhere (keyboard only). */
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+/* Text fields show focus with their own border or background (and the caret), not a ring. */
+textarea:focus-visible, input:not([type=checkbox], [type=radio], [type=file]):focus-visible { outline: none; }
 ::selection { background: var(--accent-soft); }
 
 @layer components {
