@@ -1,6 +1,6 @@
 // StanLead's mark, the app's main nav and its top bar (D32). The mark is an open door: the way in
 // to the person who can say yes. Same glyph as app/icon.svg and the extension, drawn here in the
-// halftone style (accent tile, ink outline, white door) so it follows the theme tokens.
+// palette's flat style (an --accent tile, a white door, no outline) so it follows the theme.
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -10,7 +10,7 @@ import { ThemeToggle } from "./ThemeToggle";
 export function Mark({ className = "h-8 w-8" }: { className?: string }) {
   return (
     <svg viewBox="0 0 128 128" className={className} aria-hidden>
-      <rect x="4" y="4" width="120" height="120" rx="30" fill="var(--accent)" stroke="var(--ink)" strokeWidth="8" />
+      <rect width="128" height="128" rx="28" fill="var(--accent)" />
       <path d="M74 100.66A38 38 0 1 0 54 100.66V66a10 10 0 0 1 20 0Z" fill="#fff" />
     </svg>
   );

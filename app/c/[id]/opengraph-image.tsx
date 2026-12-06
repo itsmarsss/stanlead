@@ -12,7 +12,7 @@ export const alt = "A StanLead Lead";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-const C = { bg: "#FFFFFF", surface: "#FFFFFF", ink: "#222222", muted: "#6A6A6A", line: "#EBEBEB", accent: "#D61F69", soft: "#F7F7F7", ok: "#15803D" };
+const C = { bg: "#FFFFFF", surface: "#FFFFFF", ink: "#16142B", muted: "#5D5A73", line: "#E1E0EE", accent: "#594DE5", soft: "#EFEEF8", ok: "#13733A" };
 const RUNGS = Object.keys(RUNG_LABEL) as Rung[];
 
 export default async function Image({ params }: { params: Promise<{ id: string }> }) {
@@ -51,7 +51,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
           </div>
         ))}
       </div>
-      {s.vouchedBy && <div style={{ display: "flex", alignSelf: "flex-start", marginTop: 28, padding: "8px 22px", borderRadius: 999, background: "#EDF7F0", fontSize: 34, color: C.ok }}>{`Vouched by ${s.vouchedBy}`}</div>}
+      {s.vouchedBy && <div style={{ display: "flex", alignSelf: "flex-start", marginTop: 28, padding: "8px 22px", borderRadius: 999, background: "#E8F5EC", fontSize: 34, color: C.ok }}>{`Vouched by ${s.vouchedBy}`}</div>}
     </Frame>,
     size,
   );
