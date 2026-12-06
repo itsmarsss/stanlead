@@ -5,7 +5,7 @@
 // "Show more results" or "Next" button (D59: as real input over CDP, at the point this file found
 // and checked; li-drive.ts). It never types, never presses anything else (Connect,
 // Message, Follow, …) and never opens messaging, notifications, settings or jobs.
-import { clean, isMutualsList, parseMutuals, readMutualCards, visibleText, type MutualCard } from "./extract";
+import { clean, isMutualsList, ownPhoto, parseMutuals, readMutualCards, visibleText, type MutualCard } from "./extract";
 import { detectWall, type Wall } from "./scout-plan";
 import { TEST_MODE } from "./test-mode";
 
@@ -13,8 +13,8 @@ import { TEST_MODE } from "./test-mode";
 export const LI_ORIGIN = TEST_MODE?.liOrigin ?? "https://www.linkedin.com";
 export const CONNECTIONS_URL = `${LI_ORIGIN}/mynetwork/invite-connect/connections/`;
 
-/** One person LinkedIn showed: their name, headline, location and /in/ profile url. */
-export interface LiPerson { name: string; headline?: string; location?: string; url: string }
+/** One person LinkedIn showed: their name, headline, location, /in/ profile url and own photo (D62). */
+export interface LiPerson { name: string; headline?: string; location?: string; url: string; photo?: string }
 
 // ---- Where Scout may go ----
 
@@ -129,7 +129,8 @@ export function readConnectionCards(doc: Document, href: string): LiPerson[] {
     const headline = clean(sub?.textContent, MAX_HEADLINE)
       || lines.find(l => l !== name && !l.startsWith(name) && !NOT_A_HEADLINE.test(l)) || "";
     seen.add(url);
-    out.push({ name, url, ...(headline ? { headline: clean(headline, MAX_HEADLINE) } : {}) });
+    const photo = ownPhoto(card, name, url, href);
+    out.push({ name, url, ...(headline ? { headline: clean(headline, MAX_HEADLINE) } : {}), ...(photo ? { photo } : {}) });
   }
   return out;
 }
@@ -153,7 +154,7 @@ export function shownTotal(doc: Document, kind: "connections" | "search"): numbe
 export function readResultCards(doc: Document, href: string): LiPerson[] {
   return readMutualCards(doc, href).flatMap((c: MutualCard) => {
     const url = c.url && profileUrl(c.url, href);
-    return url ? [{ name: c.name, url, ...(c.headline ? { headline: c.headline } : {}), ...(c.location ? { location: c.location } : {}) }] : [];
+    return url ? [{ name: c.name, url, ...(c.headline ? { headline: c.headline } : {}), ...(c.location ? { location: c.location } : {}), ...(c.photo ? { photo: c.photo } : {}) }] : [];
   });
 }
 
@@ -167,6 +168,8 @@ export interface ProfileRead {
    * only, never the list. The list is the people search behind the link, read card by card.
    */
   mutualHint?: string[];
+  /** The profile's own photo (D62). */
+  photo?: string;
 }
 
 /** A profile's top card: the name, and the "N mutual connections" link when LinkedIn shows one. */
@@ -184,7 +187,8 @@ export function readProfile(doc: Document, href: string): ProfileRead {
     hint = r.names;
     break;
   }
-  return { name, ...(mutualCount !== undefined ? { mutualCount } : {}), ...(mutualsUrl ? { mutualsUrl } : {}), ...(hint.length ? { mutualHint: hint } : {}) };
+  const photo = main && name ? ownPhoto(main, name, href, href) : undefined;
+  return { name, ...(mutualCount !== undefined ? { mutualCount } : {}), ...(mutualsUrl ? { mutualsUrl } : {}), ...(hint.length ? { mutualHint: hint } : {}), ...(photo ? { photo } : {}) };
 }
 
 // ---- The only two controls Scout may press ----

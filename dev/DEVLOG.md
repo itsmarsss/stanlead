@@ -15,6 +15,10 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Claude: LinkedIn photos (D62) 📸
+**Did:** the extension now keeps each person's own LinkedIn photo (her connections, mutual cards, search results, profiles): only `media.licdn.com/dms/image` urls, never the ghost avatar, never an insight-line face. Stored as `photo_url` on her CRM and graph rows (newest wins), shown on People, chat cards (web and side panel) and run chips via Avatar. The server never fetches an image.
+**Next:** reload the extension and re-sync connections to backfill photos for people already imported.
+
 ## Sun Dec 6 — Tim + Claude: the Lead carries your edited messages
 **Did:** `POST /api/cards` takes optional `edits` ({ toB, forwardable, toD }, additive). A new card freezes the edited text; an existing card takes edits until it's vouched on or accepted. The opened path is now your message plus Create Lead, which opens a modal with each stage (you send B the link, B forwards, D opens the card).
 **Broke / learned:** before this, edits in the UI never reached the card: it froze the run's original messages.

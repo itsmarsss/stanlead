@@ -111,6 +111,7 @@ export function targetCards(snap: RunSnapshot, max = TARGET_CARDS): PersonCard[]
     why: t.stale ? `${t.fitReason} (may no longer fit: ${t.stale.reason})` : t.fitReason,
     quote: t.sourceQuote, sourceUrl: t.sourceUrl, sourceLabel: host(t.sourceUrl),
     runId: snap.id, personId: t.person.id, status: "target", actions: ["know_well", "know_bit", "save"],
+    ...(t.person.photoUrl ? { photoUrl: t.person.photoUrl } : {}),
   }));
 }
 
@@ -141,7 +142,7 @@ export function nearCards(snap: RunSnapshot, max = NEAR_CARDS): PersonCard[] {
         kind: "person", id: `${snap.id}:${p.id}`, name: p.name, ...(p.headline ? { role: p.headline } : {}), ...(p.org ? { org: p.org } : {}),
         why: suggested ? `In your network · ${why}` : why, quote: e?.evidenceQuote ?? p.orgEvidence?.quote,
         ...(src ? { sourceUrl: src, sourceLabel: host(src) } : {}), runId: snap.id, personId: p.id, status: suggested ? "known" : "near",
-        actions: ["know_well", "know_bit", "dismiss"],
+        actions: ["know_well", "know_bit", "dismiss"], ...(p.photoUrl ? { photoUrl: p.photoUrl } : {}),
       };
       if ((best.get(p.id)?.score ?? -1) < score) best.set(p.id, { score, c });
     }
@@ -234,6 +235,7 @@ export function mutualCards(snap: RunSnapshot, list: ReturnType<typeof storedMut
     why: `LinkedIn shows them as a mutual connection with ${t.target} (your LinkedIn)`,
     ...(m.linkedin ? { sourceUrl: m.linkedin, sourceLabel: "linkedin.com" } : {}),
     runId: snap.id, personId: m.personId, status: m.tapped ? "known" as const : "near" as const, actions: [] as PersonCard["actions"],
+    ...(snap.people[m.personId]?.photoUrl ? { photoUrl: snap.people[m.personId].photoUrl } : {}),
   })));
 }
 
@@ -533,7 +535,7 @@ export const TOOLS: ToolDef[] = [
         const src = p.evidence[0]?.url ?? p.urls[0];
         card(ctx, { kind: "person", id: `crm:${p.personKey}`, name: p.name, ...(p.headline ? { role: p.headline } : {}), ...(p.org ? { org: p.org } : {}),
           why: p.closeness ? `You know them ${p.closeness === 3 ? "well" : p.closeness === 2 ? "a bit" : "(connection)"}${p.note ? ` · ${p.note}` : ""}` : p.wantToMeet ? "Saved: you want to meet them" : p.note,
-          ...(src ? { sourceUrl: src, sourceLabel: host(src) } : {}), personKey: p.personKey, status: p.closeness ? "known" : "saved", actions: [] });
+          ...(src ? { sourceUrl: src, sourceLabel: host(src) } : {}), personKey: p.personKey, status: p.closeness ? "known" : "saved", actions: [], ...(p.photoUrl ? { photoUrl: p.photoUrl } : {}) });
       }
       return { total: all.length, matches: hits.length, people: hits.slice(0, 15).map(p => ({ name: p.name, org: p.org, role: p.headline, closeness: p.closeness ?? null, wantToMeet: p.wantToMeet, how: p.note, source: p.source })) };
     } }),

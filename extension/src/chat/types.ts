@@ -8,6 +8,8 @@ export interface PersonCard {
   kind: "person"; id: string; name: string; role?: string; org?: string; why?: string; quote?: string;
   sourceUrl?: string; sourceLabel?: string; runId?: string; personId?: string; personKey?: string;
   status?: "lead" | "target" | "near" | "known" | "saved"; actions: PersonAction[];
+  /** Their photo (D62): loaded here with no referrer, initials when it fails. */
+  photoUrl?: string;
 }
 export interface PathCard { kind: "path"; id: string; runId: string; pathId: string; nodes: string[]; receipt: string; receiptUrl?: string; why?: string; own?: boolean }
 export interface MessagesCard { kind: "messages"; id: string; runId: string; pathId: string; items: { label: string; text: string }[] }

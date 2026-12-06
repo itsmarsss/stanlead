@@ -143,6 +143,7 @@ D54 let StanLead read her own LinkedIn in her browser (opt-in, read-only, her ac
 | `want_to_meet` | new | a saved target |
 | `last_contact` | new | set when she sends a StanLead message or marks "talked" |
 | `evidence[]` | new table | `{person_key, url, quote, via: save/scout/run, at}`: every public fact keeps its receipt |
+| `photo_url` | new (D62) | their LinkedIn photo url, read off a LinkedIn page in her browser (also on `li_people`). The newest non-empty one wins. Her browser loads it (no referrer); the server never fetches it. LinkedIn's urls expire: a failed photo shows initials until her next sync |
 
 Matching a CRM person to an orbit person: same profile URL or handle first, then the D43 name and org rules. Never surname-only (D35).
 

@@ -9,6 +9,7 @@ import {
   addEvidence, deleteCrmExtras, deleteKnown, listCrmRows, listEvidence, listNudges, putCrmRows, trimLinkedIn,
   type CrmRow, type EvidenceRow, type EvidenceVia, type NudgeKind,
 } from "./db";
+import { liPhotoField } from "./li-photo";
 import { forgetGraph, graphFromConnections } from "./li-store";
 import { MAX_KNOWN, memoryOn, personKeyFor, rowFor, sameIdentity } from "./memory";
 import { normName } from "./people";
@@ -29,7 +30,9 @@ export const CrmSaveBody = z.object({
     url: httpUrl,
     handles: z.array(short(100)).max(10).optional(),
     // A name from a profile's mutuals line, or a card from LinkedIn's mutual-connections list (D52).
-    mutuals: z.array(z.union([short(100), z.object({ name: short(100), headline: z.string().trim().max(300).optional(), url: httpUrl.optional() })])).max(50).optional(),
+    mutuals: z.array(z.union([short(100), z.object({ name: short(100), headline: z.string().trim().max(300).optional(), url: httpUrl.optional(), photo: liPhotoField })])).max(50).optional(),
+    // D62: the person's own LinkedIn photo, as her browser read it (a media.licdn.com url).
+    photo: liPhotoField,
   }),
   closeness: z.union([z.literal(1), z.literal(2), z.literal(3)]).nullable().optional(),
   wantToMeet: z.boolean().optional(),
@@ -48,6 +51,7 @@ export const CrmIngestBody = z.object({
   title: z.string().trim().max(500).default(""),
   text: z.string().trim().min(1).max(INGEST_TEXT_MAX),
   links: z.array(z.string().trim().max(2000)).max(200).optional(),
+  photo: liPhotoField,
 });
 
 // D54: her own LinkedIn connections, read in her own browser (Sync my connections), ≤ 200 a call.
@@ -59,6 +63,7 @@ export const CrmImportBody = z.object({
     name: z.string().trim().min(2).max(100),
     headline: z.string().trim().max(300).optional(),
     url: linkedInProfile,
+    photo: liPhotoField,
   }).strict()).min(1).max(IMPORT_BATCH_MAX),
   source: z.literal("linkedin"),
 }).strict();
@@ -88,6 +93,8 @@ export type CrmPerson = {
   suggested?: boolean;
   /** When she last marked them met or contacted (People page, D57). */
   lastContact?: number;
+  /** Their LinkedIn photo url (D62): loaded by her browser only, initials when it fails. */
+  photoUrl?: string;
 };
 
 // ---- Merge (pure) ----
@@ -133,6 +140,7 @@ export function mergeSave(ownerKey: string, rows: CrmRow[], s: CrmSave, now: num
   const prev = findRow(rows, { name: p.name, org: p.org || undefined, urls: [p.url], handles: p.handles ?? [] });
   const closeness = s.closeness === undefined ? prev?.closeness : s.closeness ?? undefined;
   const org = p.org || prev?.org, headline = p.headline || prev?.headline, note = s.note || prev?.note;
+  const photoUrl = p.photo || prev?.photoUrl;
   const wantToMeet = s.wantToMeet ?? prev?.wantToMeet;
   const urls = union(prev?.urls, [p.url], canonicalUrl);
   const handles = union(prev?.handles, p.handles);
@@ -143,6 +151,7 @@ export function mergeSave(ownerKey: string, rows: CrmRow[], s: CrmSave, now: num
     ...(closeness ? { closeness } : {}), ...(org ? { org } : {}), ...(headline ? { headline } : {}), ...(note ? { note } : {}),
     ...(urls.length ? { urls } : {}), ...(handles.length ? { handles } : {}), ...(tags.length ? { tags } : {}),
     ...(wantToMeet ? { wantToMeet } : {}), ...(prev?.lastContact ? { lastContact: prev.lastContact } : {}),
+    ...(photoUrl ? { photoUrl } : {}),
   };
   const out: CrmRow[] = [row];
   let all = prev ? rows.map(r => (r === prev ? row : r)) : [...rows, row];
@@ -156,10 +165,11 @@ export function mergeSave(ownerKey: string, rows: CrmRow[], s: CrmSave, now: num
     if (had?.closeness) continue;   // already known: nothing new to say
     const mUrls = union(had?.urls, m.url ? [m.url] : [], canonicalUrl);
     const mHeadline = had?.headline ?? m.headline;
+    const mPhoto = ("photo" in m ? m.photo : undefined) || had?.photoUrl;
     const mutual: CrmRow = had
-      ? { ...had, suggested: undefined, closeness: 1, note: had.note ?? mutualNote(p.name), lastSeen: now, ...(mUrls.length ? { urls: mUrls } : {}), ...(mHeadline ? { headline: mHeadline } : {}) }
+      ? { ...had, suggested: undefined, closeness: 1, note: had.note ?? mutualNote(p.name), lastSeen: now, ...(mUrls.length ? { urls: mUrls } : {}), ...(mHeadline ? { headline: mHeadline } : {}), ...(mPhoto ? { photoUrl: mPhoto } : {}) }
       : { ownerKey, personKey: freshKey(all, m.name, undefined, m.url ?? p.url), name: m.name.trim(), closeness: 1, note: mutualNote(p.name), source: "save", firstSeen: now, lastSeen: now,
-          ...(mUrls.length ? { urls: mUrls } : {}), ...(m.headline ? { headline: m.headline } : {}) };
+          ...(mUrls.length ? { urls: mUrls } : {}), ...(m.headline ? { headline: m.headline } : {}), ...(mPhoto ? { photoUrl: mPhoto } : {}) };
     out.push(mutual);
     all = had ? all.map(r => (r === had ? mutual : r)) : [...all, mutual];
   }
@@ -180,7 +190,7 @@ export const MAX_LINKEDIN = 5_000;
  * labelled "your LinkedIn connection". A row Smart Scout only suggested becomes hers. New rows
  * are source "linkedin". Pure.
  */
-export function mergeImport(ownerKey: string, rows: CrmRow[], people: { name: string; headline?: string; url: string }[], now: number):
+export function mergeImport(ownerKey: string, rows: CrmRow[], people: { name: string; headline?: string; url: string; photo?: string }[], now: number):
   { rows: CrmRow[]; added: number; merged: number } {
   let all = [...rows];
   const out = new Map<string, CrmRow>();
@@ -190,10 +200,11 @@ export function mergeImport(ownerKey: string, rows: CrmRow[], people: { name: st
     const prev = findRow(all, { name, urls: [p.url], handles: [] });
     const urls = union(prev?.urls, [p.url], canonicalUrl);
     const headline = prev?.headline ?? p.headline;
+    const photoUrl = p.photo || prev?.photoUrl;   // D62: the newest photo LinkedIn showed wins
     const row: CrmRow = prev
-      ? { ...prev, suggested: undefined, closeness: prev.closeness ?? 1, note: prev.note ?? LINKEDIN_NOTE, lastSeen: now, urls, ...(headline ? { headline } : {}) }
+      ? { ...prev, suggested: undefined, closeness: prev.closeness ?? 1, note: prev.note ?? LINKEDIN_NOTE, lastSeen: now, urls, ...(headline ? { headline } : {}), ...(photoUrl ? { photoUrl } : {}) }
       : { ownerKey, personKey: freshKey(all, name, undefined, p.url), name, closeness: 1, note: LINKEDIN_NOTE, source: "linkedin",
-          firstSeen: now, lastSeen: now, urls, ...(p.headline ? { headline: p.headline } : {}) };
+          firstSeen: now, lastSeen: now, urls, ...(p.headline ? { headline: p.headline } : {}), ...(photoUrl ? { photoUrl } : {}) };
     if (prev) { if (!out.has(prev.personKey)) merged++; all = all.map(r => (r === prev ? row : r)); }
     else { added++; all.push(row); }
     out.set(row.personKey, row);
@@ -258,7 +269,7 @@ export function listPeople(ownerKey: string): CrmPerson[] {
     urls: r.urls ?? [], handles: r.handles ?? [], firstSeen: r.firstSeen, lastSeen: r.lastSeen,
     ...(r.org ? { org: r.org } : {}), ...(r.headline ? { headline: r.headline } : {}),
     ...(r.closeness ? { closeness: r.closeness } : {}), ...(r.note ? { note: r.note } : {}), ...(r.suggested ? { suggested: true } : {}),
-    ...(r.lastContact ? { lastContact: r.lastContact } : {}),
+    ...(r.lastContact ? { lastContact: r.lastContact } : {}), ...(r.photoUrl ? { photoUrl: r.photoUrl } : {}),
     evidence: (ev.get(r.personKey) ?? []).map(e => ({ url: e.url, quote: e.quote, at: e.at, via: e.via })),
     nudges: (nu.get(r.personKey) ?? []).map(n => ({ kind: n.kind, text: n.text, url: n.url, at: n.at })),
   }));
