@@ -77,7 +77,7 @@ describe("waveQueries", () => {
     expect(waveQueries({ name: "Ali Abdaal" })).toEqual([
       '"Ali Abdaal"', '"Ali Abdaal" interview OR podcast OR panel OR talk', '"Ali Abdaal" "worked with" OR partnered OR client OR collaborated', '"Ali Abdaal" team OR company OR agency',
     ]);
-    // The goal's own ties (spec.ties, D33) replace the default: here, an agency search.
+    // The goal's own ties (spec.ties, D34) replace the default: here, an agency search.
     expect(waveQueries({ name: "Sam Lee", org: "Northwind Studio" }, ['"case study" OR client', 'portfolio OR project'])).toEqual([
       '"Sam Lee" "Northwind Studio"', 'site:linkedin.com/in "Northwind Studio"', '"Sam Lee" "Northwind Studio" "case study" OR client',
       '"Sam Lee" "Northwind Studio" portfolio OR project', '"Northwind Studio" team OR about',

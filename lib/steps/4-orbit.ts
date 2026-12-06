@@ -12,7 +12,7 @@ import { search } from "../search";
 import type { Person } from "../types";
 import { norm, pageNamesOrg, tok } from "../verify";
 import { normOrg } from "../people";
-import { DEFAULT_TIES } from "./ties";
+import { DEFAULT_TIES, MAX_TIES } from "./ties";
 import { focalOf, headlineOrgs, processResult, startOrbitState, type OrbitState } from "./extract";
 import { soft } from "./shared";
 import type { Step, StepCtx } from "./types";
@@ -51,11 +51,11 @@ export function waveQueries(d: Pick<Person, "name" | "org"> & { headline?: strin
     // The second finds colleagues from LinkedIn result titles ("Name - Role at Org"), read as
     // snippets only, never fetched (D17). It runs early: a company site often lists nobody below
     // the founders, and namesake pages from the name queries can use up the page cap first.
-    // The middle queries are the goal's own kinds of tie (spec.ties, D33): case studies and
+    // The middle queries are the goal's own kinds of tie (spec.ties, D34): case studies and
     // clients for an agency, panels and podcasts for a creator. Never hard-coded to one field.
-    return [`${n} ${o}`, ...own, `site:linkedin.com/in ${o}`, ...ties.slice(0, 2).map(t => `${n} ${o} ${t}`), `${o} team OR about`];
+    return [`${n} ${o}`, ...own, `site:linkedin.com/in ${o}`, ...ties.slice(0, MAX_TIES).map(t => `${n} ${o} ${t}`), `${o} team OR about`];
   }
-  return [n, ...ties.slice(0, 2).map(t => `${n} ${t}`), `${n} team OR company OR agency`];
+  return [n, ...ties.slice(0, MAX_TIES).map(t => `${n} ${t}`), `${n} team OR company OR agency`];
 }
 
 async function run(ctx: StepCtx) {

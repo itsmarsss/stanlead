@@ -4,7 +4,7 @@
 import { llm } from "../llm";
 import { specPrompt, type SpecOut } from "../prompts/spec";
 import type { Goal, RunSnapshot, TargetSpec } from "../types";
-import { DEFAULT_TIES } from "./ties";
+import { DEFAULT_TIES, MAX_TIES } from "./ties";
 import type { Step, StepCtx } from "./types";
 
 const MAX_QUERIES = 10;
@@ -45,7 +45,7 @@ const isLinkedIn = (q: string) => /site:(https?:\/\/)?(www\.)?linkedin\.com/i.te
  * and at most 10 queries, dropping queries that name no org first.
  */
 export function cleanSpec(s: SpecOut): TargetSpec {
-  const exampleOrgs = uniq(s.exampleOrgs);
+  const exampleOrgs = uniq(s.exampleOrgs.flatMap(o => { const c = cleanOrg(o); return c ? [c] : []; }));
   const roles = uniq(s.roles);
   const namesOrg = (q: string) => exampleOrgs.some(o => q.toLowerCase().includes(o.toLowerCase()));
 
@@ -53,7 +53,7 @@ export function cleanSpec(s: SpecOut): TargetSpec {
   let linkedin = 0;
   const queries: string[] = [];
   for (const raw of s.queries) {
-    const q = raw.trim().replace(/\s+/g, " ");
+    const q = cleanQuoted(raw.trim().replace(/\s+/g, " "));
     if (!q || seen.has(qkey(q))) continue;
     if (isLinkedIn(q) && ++linkedin > MAX_LINKEDIN) continue;
     seen.add(qkey(q));
@@ -76,10 +76,31 @@ export function cleanSpec(s: SpecOut): TargetSpec {
   return {
     namedTargets: s.namedTargets
       .filter(t => t.name.trim())
-      .map(t => ({ name: t.name.trim(), ...(t.org?.trim() ? { org: t.org.trim() } : {}), why: t.why })),
+      .map(t => { const org = t.org ? cleanOrg(t.org) : null; return { name: t.name.trim(), ...(org ? { org } : {}), why: t.why }; }),
     roles, orgTypes: uniq(s.orgTypes), exampleOrgs, queries,
     mustHave: uniq(s.mustHave), why: s.why, ties: cleanTies(s.ties),
   };
+}
+
+/**
+ * An org name as the model wrote it, made fit for a quoted search query. Live, the model wrote
+ * "Cleveroad (not Canadian, skip)", "Fuze (Toronto)" and "Rangle.io (Toronto)", and they went
+ * verbatim into queries. A trailing note in brackets is removed; an org the note rules out
+ * ("skip", "not ...") is dropped (null).
+ */
+export function cleanOrg(raw: string): string | null {
+  let org = raw.replace(/\s+/g, " ").trim();
+  for (let m; (m = /\s*[([]([^()[\]]*)[)\]]\s*$/.exec(org)); org = org.slice(0, m.index).trim()) {
+    if (/\b(skip|not)\b/i.test(m[1])) return null;
+  }
+  return org || null;
+}
+
+// The same notes inside a query's quoted phrases: '"Fuze (Toronto)" team' → '"Fuze" team'; a query for a skipped org is dropped ("").
+function cleanQuoted(q: string): string {
+  let skip = false;
+  const out = q.replace(/"([^"]+)"/g, (_, x: string) => { const c = cleanOrg(x); if (!c) skip = true; return `"${c ?? ""}"`; });
+  return skip ? "" : out;
 }
 
 /** The last resort when both model calls fail (05 § Step 2). */
@@ -99,8 +120,12 @@ function uniq(xs: string[]): string[] {
   return xs.map(x => x.trim()).filter(x => x && !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase()));
 }
 
-/** The spec's tie phrases: trimmed, de-duplicated, at most 3 of at most 80 characters; the generic default when none are usable. */
+/**
+ * The spec's tie phrases: trimmed, de-duplicated, at most 2 (the wave has two tie queries; a
+ * third query would only split the same 7 wave pages) of at most 80 characters; the generic
+ * default when none are usable.
+ */
 export function cleanTies(ties: string[] | null | undefined): string[] {
-  const out = [...new Set((ties ?? []).map(t => t.replace(/\s+/g, " ").trim()).filter(t => t && t.length <= 80))].slice(0, 3);
+  const out = [...new Set((ties ?? []).map(t => t.replace(/\s+/g, " ").trim()).filter(t => t && t.length <= 80))].slice(0, MAX_TIES);
   return out.length ? out : [...DEFAULT_TIES];
 }
