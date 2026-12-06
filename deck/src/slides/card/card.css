@@ -13,10 +13,9 @@
 .pc-cur { position: absolute; left: -17px; top: -9px; width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--purple); }
 .pc-rlab { position: absolute; top: 38px; left: 0; transform: translateX(-50%); white-space: nowrap; font-size: 24px; font-weight: 500; color: var(--muted); }
 
-.pc-caps { position: absolute; left: 144px; top: 640px; width: 760px; height: 320px; }
+.pc-caps { position: absolute; left: 144px; top: 650px; width: 1060px; height: 280px; }
 .pc-cap { position: absolute; left: 0; top: 0; width: 100%; }
-.pc-cap-l { font-size: 24px; font-weight: 500; color: var(--muted); }
-.pc-cap-t { margin-top: 14px; font-size: 36px; line-height: 1.32; font-weight: 500; color: var(--navy); letter-spacing: -.01em; }
+.pc-cap-t { font-size: 52px; line-height: 1.14; font-weight: 600; color: var(--navy); letter-spacing: -.01em; }
 
 /* ---- phone ---- */
 

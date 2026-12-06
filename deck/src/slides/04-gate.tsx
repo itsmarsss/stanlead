@@ -22,7 +22,6 @@ function Slide({ step }: SlideProps) {
 
     // s0: the claim, and one link the AI proposed.
     lineRise(tl, ".g-h", 0);
-    rise(tl, ".g-sub", 0, { duration: 0.9 });
     clipWipe(tl, ".g-card", ".g-card1", 0, { from: "left", duration: 1.1 });
     tl.set(".g-card", { clipPath: "none" }, 1.1);
     tl.addLabel("s0");
@@ -70,10 +69,6 @@ function Slide({ step }: SlideProps) {
         lineHeight: 0.98, color: "var(--navy)" }}>
         The model proposes.<br /><span className="hl">Code decides.</span>
       </h2>
-      <p className="g-sub" style={{ ...body, position: "absolute", left: 144, top: 396, width: 700, color: "var(--muted)" }}>
-        AI reads the pages, finds the people and proposes every link. <span style={{ color: "var(--navy)" }}>Code checks each one before she sees it.</span>
-      </p>
-
       <Checks cls="g-k1" fail={false} />
       <Checks cls="g-k2" fail />
 
@@ -98,10 +93,10 @@ function Slide({ step }: SlideProps) {
       </div>
 
       {/* s3: what she sees. */}
-      <p className="g-out" style={{ position: "absolute", left: 144, top: 590, width: 700, fontSize: 36, fontWeight: 500, lineHeight: 1.35, color: "var(--navy)" }}>
-        Rejects are listed with the reason. Never drawn as a connection.
+      <p className="g-out" style={{ position: "absolute", left: 144, top: 440, width: 720, fontSize: 56, fontWeight: 700, letterSpacing: "-.025em", lineHeight: 1.1, color: "var(--navy)" }}>
+        Rejects are listed,<br />never drawn.
       </p>
-      <p className="g-priv" style={{ ...caption, position: "absolute", left: 144, top: 744, width: 700 }}>
+      <p className="g-priv" style={{ ...caption, position: "absolute", left: 144, top: 600, width: 700 }}>
         We never look up or show anyone's email or phone number.
       </p>
       <div className="g-sum" style={{ ...surface, visibility: "hidden", left: 1000, top: 400, width: 776, height: 360 }}>
@@ -144,7 +139,7 @@ function Checks({ cls, fail }: { cls: string; fail: boolean }) {
   const pc = PAGE_CHECK(TARGET.name, TARGET.org);
   const row: CSSProperties = { display: "grid", gridTemplateColumns: "40px 1fr", gap: 20, alignItems: "start" };
   return (
-    <div className={cls} style={{ position: "absolute", left: 144, top: 576, width: LEFT_W, display: "grid", gap: 18 }}>
+    <div className={cls} style={{ position: "absolute", left: 144, top: 440, width: LEFT_W, display: "grid", gap: 18 }}>
       <div className="g-row" style={row}>
         <Mark cls="g-okg" />
         <div style={{ ...body, color: "var(--navy)" }}>{pc.q}<div style={{ ...caption }}>{pc.a}, her company</div></div>
@@ -157,7 +152,7 @@ function Checks({ cls, fail }: { cls: string; fail: boolean }) {
             <Mark cls={bad ? "g-no2" : `g-ok${i + 1}`} bad={bad} />
             <div style={{ ...body, color: "var(--navy)" }}>
               {c}
-              {bad && <div className="g-why" style={{ ...caption, color: "var(--no)" }}>Only “Chen”. A surname alone never counts.</div>}
+              {bad && <div className="g-why" style={{ ...caption, color: "var(--no)" }}>Only “Chen”. A surname never counts.</div>}
             </div>
           </div>
         );
@@ -218,10 +213,11 @@ const def: SlideDef = {
   section: "The honesty gate",
   steps: 4,
   notes: [
-    "The AI does the research: it reads public pages, finds the people and proposes every link between two people. Code is the referee. Here's one link the AI proposed (illustrative names): Jordan Park collaborated with Maya Lee.",
-    "Code opens the page it cites. First: is this page even about our Maya Lee? It names Glow Recipe, her company, so yes. Then the link: is the quote really on the page? Yes. Are both full names within 600 characters of it? Yes. Verified.",
-    "A second proposal: Alex Chen and Maya Lee. The page check passes and the quote is on the page, but the page only says 'Chen'. A surname alone never counts. Rejected: full name not near the quote.",
-    "So she sees the verified link drawn, and the reject listed with its reason, never drawn as a connection. This isn't hypothetical: in a live run, our AI tied a Marcus Chen to a public figure through a quote that never named him; only a stray 'Chen' sat nearby. The gate now rejects exactly that. And we never look up or show anyone's email or phone number.",
+    "[s0] The AI does the research: it reads public pages, finds the people, and proposes every link between two people. Here's one it proposed, with illustrative names: Jordan Park collaborated with Maya Lee. Before she ever sees that, code checks it.",
+    "[s1] Code opens the page it cites. First, is this page about our Maya Lee? It names Glow Recipe, her company, so yes. Then the link: the quote is really on the page, and both full names sit within 600 characters of it. Verified.",
+    "[s2] Now a second proposal: Alex Chen and Maya Lee. The page passes, the quote's there, but the page only ever says 'Chen'. A surname alone never counts. Rejected: full name not near the quote.",
+    "[s3] So she sees the verified link drawn, and the reject listed with its reason, never drawn as a connection. That's not hypothetical: in a live run, our AI once tied a Marcus Chen to a public figure through a quote that never named him. The gate now rejects exactly that. And we never look up or show anyone's email or phone number.",
+    "[→ next] That's one link. Here's what the gate did across four real runs.",
   ].join("\n\n"),
   Slide,
 };

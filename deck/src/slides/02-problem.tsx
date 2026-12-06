@@ -53,8 +53,8 @@ function Slide({ step }: SlideProps) {
         She can’t reach the person<br /><span className="hl">who can say yes.</span>
       </h2>
 
-      <p className="p2-close" style={abs({ right: 144, top: 884, width: 760, margin: 0, textAlign: "right", fontSize: 40, fontWeight: 500, lineHeight: 1.3 })}>
-        She knows someone who knows them.<br />She just can’t remember who.
+      <p className="p2-close" style={abs({ right: 144, top: 900, width: 760, margin: 0, textAlign: "right", fontSize: 48, fontWeight: 600, letterSpacing: "-0.02em", lineHeight: 1.2 })}>
+        She can’t remember who.
       </p>
 
       <div className="p2-cam" style={abs({ inset: 0 })}>
@@ -66,11 +66,11 @@ function Slide({ step }: SlideProps) {
         <Disc className="p2-maya" x={MAYA.x} y={MAYA.y} size={150} initials="ML" />
         <Disc className="p2-jordan" x={JORDAN.x} y={JORDAN.y} size={184} initials="JP" tone="accent" />
 
-        <Caption className="p2-cap-kay" style={{ left: KAY.x - 75, top: KAY.y + 97 }} title="Kay Brooks" line="Creator, 40k followers" />
+        <Caption className="p2-cap-kay" style={{ left: KAY.x - 75, top: KAY.y + 97 }} title="Kay Brooks" line="Creator" />
         <Caption className="p2-cap-maya" style={{ right: 1920 - (MAYA.x + 75), top: MAYA.y + 97, textAlign: "right" }}
-          title="Maya Lee" line="Creator partnerships, Glow Recipe" />
+          title="Maya Lee" line="Glow Recipe" />
         <Caption className="p2-cap-jordan" style={{ left: JORDAN.x - 300, width: 600, top: JORDAN.y + 106, textAlign: "center" }}
-          title="Jordan Park" line="Someone she already knows" />
+          title="Jordan Park" line="Her friend" />
 
         {/* the cold DM, sent and read */}
         <div className="p2-msg" style={abs({ right: 1920 - 1480, top: 424, display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 10 })}>
@@ -91,8 +91,12 @@ function Slide({ step }: SlideProps) {
 
 const def: SlideDef = {
   id: "problem", title: "The problem", section: "The problem", steps: 3, Slide,
-  notes: `[s0] Meet Kay, a creator with 40k followers. She wants her first brand deal, and the person who can say yes is Maya, who runs creator partnerships at the brand.
-[s1] So Kay sends a cold DM. Read at 9:41. No reply. That's how cold outreach to a brand usually ends.
-[s2] But Kay already knows Jordan, and Jordan knows Maya. A warm intro gets answered. She just can't remember who that person is. That's what StanLead finds.`,
+  notes: `[s0] Meet Kay, our example creator. She has 40k followers and she wants her first brand deal. The person who can say yes is Maya, who runs creator partnerships at Glow Recipe.
+
+[s1] So Kay does what everyone does: she sends a cold DM. Read at 9:41. No reply. That's how most cold pitches to a brand end.
+
+[s2] Here's the thing. Kay already knows Jordan, and Jordan knows Maya. A friend's intro gets read in a way a cold DM doesn't. She just can't remember who that friend is.
+
+[→ next] Ask her to list everyone she knows who knows someone at that brand, and she'll draw a blank. Show her the faces, though, and she'll spot Jordan in a second.`,
 };
 export default def;

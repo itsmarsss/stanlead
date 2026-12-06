@@ -53,7 +53,7 @@ function Slide({ step }: SlideProps) {
     const screen = one(".ph-screen"), view = one(".ph-msgs-view"), inner = one(".ph-msgs-inner");
     const items = q(".tx-item") as El[];
     const preview = one(".tx-link"), left = one(".tx-left");
-    const dots = q(".tx-dot") as El[], times = q(".tx-time") as El[], labels = q(".tx-lab") as El[];
+    const dots = q(".tx-dot") as El[], times = q(".tx-time") as El[];
 
     // ---- measure the final layout before anything is hidden or shrunk ----
     const viewH = view.clientHeight;
@@ -99,7 +99,7 @@ function Slide({ step }: SlideProps) {
     };
     const light = (mark: number, at: number) => {
       tl.to(dots[mark], { backgroundColor: "#6355FF", borderColor: "#6355FF", duration: 0.45, ease: "out" }, at)
-        .to([times[mark], labels[mark]], { color: "#131F60", duration: 0.45, ease: "out" }, at);
+        .to(times[mark], { color: "#131F60", duration: 0.45, ease: "out" }, at);
     };
 
     // ---- entrance ----
@@ -186,7 +186,7 @@ function Slide({ step }: SlideProps) {
 
     // The left side resolves: the timeline clears and its 43.3 s grows into the stat.
     const L = S + 1.2;
-    tl.to([".tx-axis", ".tx-dot", ".tx-lab", ...times.slice(0, -1)], { autoAlpha: 0, y: -8, filter: "blur(6px)", duration: 0.45, stagger: 0.02, ease: "out" }, L)
+    tl.to([".tx-axis", ".tx-dot", ...times.slice(0, -1)], { autoAlpha: 0, y: -8, filter: "blur(6px)", duration: 0.45, stagger: 0.02, ease: "out" }, L)
       .to(small, { opacity: 0, duration: 0.2, ease: "power1.out" }, L + 0.1)
       .set(hero, { autoAlpha: 1 }, L + 0.1)
       .fromTo(hero, { x: sOff.x - hOff.x, y: sOff.y - hOff.y, scale: k, opacity: 0 },
@@ -208,7 +208,6 @@ function Slide({ step }: SlideProps) {
             <div key={i} className="tx-row" style={{ top: i * ROW }}>
               <span className="tx-time"><span className="tx-tv">{m.time}</span></span>
               <i className="tx-dot" />
-              <span className="tx-lab">{m.label}</span>
             </div>
           ))}
         </div>
@@ -294,6 +293,6 @@ function CardBody() {
 
 const def: SlideDef = {
   id: "text", title: "Text StanLead", section: "Text StanLead", steps: 2, Slide,
-  notes: "No app, no login: you text StanLead a goal and who you are, it asks who you already know, and it texts back. The times on the left were measured on one test run (simulated phone, cached; the names are our example): the people around the brand contact came back at 23.5 seconds, and she replies with the number of the one she knows.\n\n(click) At 43.3 seconds from her first text, the path, things to talk about, the ask and the Path Card link have all landed; she taps the link and the card opens, ready to send to Jordan. That time is from our simulated phone on a cached run; a judge's own cold run takes about a minute, so set that expectation before handing it over. Hand over the phone with the StanLead number and say: text it your own goal.",
+  notes: "[s0] No app, no login. She texts StanLead a goal and who she is, it asks who she already knows, and it texts back. Those times on the left are from one test run: three seconds in it's looking for who can say yes, about twenty-three seconds in it sends the people around the brand contact, and she just replies with a number.\n\n[s1] Forty-three point three seconds after her first text, the path, things to talk about, the ask and the Path Card link have all landed. That's a simulated phone on a cached run; your own cold run takes about a minute. She taps the link, and the card's ready to send to Jordan. (Hand a judge the phone.) Here's the StanLead number: text it your own goal.\n\n[→ next] So what's actually doing the work behind that thread? AI does the work. Code referees.",
 };
 export default def;

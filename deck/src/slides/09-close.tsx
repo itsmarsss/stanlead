@@ -40,9 +40,11 @@ function Slide({ step }: SlideProps) {
 
       <div className="close-next" style={{ position: "absolute", left: 144, top: 432, width: 780 }}>
         <div style={{ fontSize: 24, fontWeight: 500, color: "rgb(255 255 255 / .55)" }}>Next</div>
-        <p style={{ fontSize: 34, lineHeight: 1.35, fontWeight: 500, color: "#fff", marginTop: 16 }}>
-          Use the voice Stanley already learned, put a Studio clip beside the voice note on the Path Card, and read her
-          collaborations through the platforms' creator APIs, <span style={{ color: "var(--purple-soft)" }}>with her permission.</span>
+        {["Stanley's voice", "Studio clips"].map(t => (
+          <p key={t} style={{ fontSize: 44, lineHeight: 1.25, fontWeight: 500, color: "#fff", marginTop: 14 }}>{t}</p>
+        ))}
+        <p style={{ fontSize: 44, lineHeight: 1.25, fontWeight: 500, color: "#fff", marginTop: 14 }}>
+          Creator APIs, <span style={{ color: "var(--purple-soft)" }}>with permission</span>
         </p>
       </div>
 
@@ -66,11 +68,12 @@ function Slide({ step }: SlideProps) {
 }
 
 const def: SlideDef = {
-  id: "close", title: "Close", section: "StanLead", steps: 3, dark: true, Slide, Scene: Galaxy,
+  id: "close", title: "Close", section: "Close", steps: 3, dark: true, Slide, Scene: Galaxy,
   notes: [
-    "Step 1: Pull back and it's not one orbit. The same engine works for any ask: a brand deal, a podcast slot, a collab, a sponsor, a speaking gig, even a coffee chat. Every link has a source, and the person vouching actually knows her.",
-    "Step 2: Next: use the voice Stanley already learned, put a Studio clip beside the voice note on the Path Card, and, with her permission, read her collaborations through the platforms' creator APIs.",
-    "Step 3: That's StanLead. A source for every link, a friend who vouches, and her Stan page one tap away. Thank you.",
+    "[s0] Pull back, and it's not one orbit. It's the same engine for any ask: a brand deal, a podcast slot, a collab, a sponsor, a speaking gig, even a coffee chat. Every link has a source, and the person vouching actually knows her.",
+    "[s1] What's next. We'll use the voice Stanley's already learned, put a Studio clip beside the voice note on the Path Card, and, only with her permission, read her collaborations through the platforms' own creator APIs.",
+    "[s2] That's StanLead. A source for every link, a friend who vouches, and her Stan page one tap away.",
+    "[→ next] Thank you. Text StanLead and try it yourself, or ask us anything.",
   ].join("\n\n"),
 };
 export default def;
