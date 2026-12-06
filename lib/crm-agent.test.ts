@@ -118,6 +118,55 @@ describe("POST /api/crm/agent-step", () => {
     expect(listKnown(OWNER).map(k => k.name)).toEqual(["Paul Neuhart"]);
   });
 
+  it("a search step runs StanLead's own search and shows the model a results page; links are the result urls", async () => {
+    const net = fakeNet({
+      search: () => [
+        { url: "https://www.linkedin.com/in/rachel-mills", title: "Rachel Mills - MrBeast | LinkedIn", text: "Rachel Mills. Head of Casting at MrBeast. Greenville, North Carolina." },
+        { url: "https://example.com/mrbeast-casting", title: "Inside MrBeast's casting team", text: "Tyler Conklin is a casting producer at MrBeast who finds contestants for the channel." },
+        { url: "https://rocketreach.co/rachel-mills", title: "Rachel Mills email", text: "Rachel Mills email and phone" },
+      ],
+      llm: () => ({ action: "open_link", index: 1, say: "Opening the casting article" }),
+    });
+    const { POST } = await import("../app/api/crm/agent-step/route");
+    const res = await POST(call(step({ observation: undefined, search: "casting producers at MrBeast", step: 0 })));
+    expect(res.status).toBe(200);
+    const out = await res.json();
+    expect(net.queries).toHaveLength(1);
+    expect(net.pages).toEqual([]);                                     // nothing fetched, nothing opened
+    expect(out.action).toMatchObject({ action: "open_link", index: 1 });
+    expect(out.page).toMatchObject({ title: "Search: casting producers at MrBeast", links: [
+      { i: 0, text: "Rachel Mills - MrBeast | LinkedIn", href: "https://www.linkedin.com/in/rachel-mills" },
+      { i: 1, text: "Inside MrBeast's casting team", href: "https://example.com/mrbeast-casting" },
+    ] });                                                              // the data broker is blocked as in a run
+    expect(out.page.text).toContain("[1] Inside MrBeast's casting team\nhttps://example.com/mrbeast-casting\nTyler Conklin is a casting producer at MrBeast");
+    expect(out.page.text).toContain("(snippet only: this site isn't opened)");
+    expect(net.llm[0].prompt).toContain("TITLE: Search: casting producers at MrBeast");
+    expect(net.llm[0].prompt).toContain("[1] Inside MrBeast's casting team → https://example.com/mrbeast-casting");
+    // The same search again (back to the results) is a cache hit: no second provider call.
+    await POST(call(step({ observation: undefined, search: "casting producers at MrBeast" })));
+    expect(net.queries).toHaveLength(1);
+  });
+
+  it("a finding on a results page is verified against the snippets; its evidence is the result's url, via smart-search", async () => {
+    fakeNet({
+      search: () => [
+        { url: "https://www.linkedin.com/in/rachel-mills", title: "Rachel Mills - MrBeast | LinkedIn", text: "Rachel Mills is the Head of Casting at MrBeast. Greenville, North Carolina." },
+        { url: "https://example.com/mrbeast-casting", title: "Inside MrBeast's casting team", text: "Tyler Conklin is a casting producer at MrBeast who finds contestants." },
+      ],
+      llm: () => ({ action: "record", findings: [
+        { kind: "lead", name: "Rachel Mills", org: "MrBeast", title: "Head of Casting", quote: "Rachel Mills is the Head of Casting at MrBeast." },
+        { kind: "lead", name: "Tyler Conklin", org: "MrBeast", quote: "Tyler Conklin runs every MrBeast casting call." },
+      ] }),
+    });
+    const { POST } = await import("../app/api/crm/agent-step/route");
+    const out = await (await POST(call(step({ observation: undefined, search: "casting producers at MrBeast" })))).json();
+    expect(out.kept).toEqual([expect.objectContaining({ kind: "lead", name: "Rachel Mills", url: "https://www.linkedin.com/in/rachel-mills", status: "saved" })]);
+    expect(out.dropped).toEqual([{ kind: "lead", name: "Tyler Conklin", why: "quote not on the page" }]);
+    const [rachel] = listPeople(OWNER);
+    expect(rachel).toMatchObject({ name: "Rachel Mills", wantToMeet: true, suggested: true, source: "smart", urls: ["https://www.linkedin.com/in/rachel-mills"] });
+    expect(rachel.evidence).toEqual([expect.objectContaining({ via: "smart-search", url: "https://www.linkedin.com/in/rachel-mills", quote: "Rachel Mills is the Head of Casting at MrBeast." })]);
+  });
+
   it("rejects bad bodies, private urls, unknown people and other owners", async () => {
     fakeNet({ llm: () => ({ action: "done", reason: "x" }) });
     const { POST, OPTIONS } = await import("../app/api/crm/agent-step/route");
@@ -127,6 +176,8 @@ describe("POST /api/crm/agent-step", () => {
     expect((await POST(call(step({ mission: "connections", task: { personKey: "nobody" } })))).status).toBe(404);
     expect((await POST(call(step({ owner: "nobody" })))).status).toBe(400);
     expect((await POST(call(step({ mission: "buy" })))).status).toBe(400);
+    expect((await POST(call(step({ search: "both at once" })))).status).toBe(400);              // observation or search, not both
+    expect((await POST(call(step({ observation: undefined })))).status).toBe(400);
     const big = new Request("http://localhost:3000/api/crm/agent-step", { method: "POST", body: "{}", headers: { "content-type": "application/json", "content-length": String(100 * 1024) } });
     expect((await POST(big)).status).toBe(413);
     expect(OPTIONS(new Request("http://localhost:3000/api/crm/agent-step", { method: "OPTIONS", headers: { origin: "chrome-extension://abc" } })).status).toBe(204);

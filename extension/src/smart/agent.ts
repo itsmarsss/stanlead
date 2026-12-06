@@ -1,17 +1,24 @@
 // Smart Scout's loop (D53), with Chrome and the network injected so it's tested in Node. Per task:
-// open the task's first page (chosen by rule) in the visible "StanLead Scout" tab group, then
-// repeat: observe the page, ask StanLead for one action, carry it out if the rules allow, wait
-// 3–6 s. At most MAX_STEPS decisions per task, MAX_TASKS tasks, MAX_ACTIONS page actions a session.
-// Stops on a login wall, captcha or rate limit, on a 429 from StanLead, and on Stop.
-import { isSearchPage } from "../../../lib/agent-guard";
+// start where the rule says (a search StanLead runs, or a page opened in the visible "StanLead
+// Scout" tab group), then repeat: observe the page (or send the search), ask StanLead for one
+// action, carry it out if the rules allow, wait 3–6 s before a page action. A search never opens a
+// search engine in a tab: StanLead runs it with its own search provider and sends back a results
+// page, whose links the loop opens like any other. At most MAX_STEPS decisions per task, MAX_TASKS
+// tasks, MAX_ACTIONS page actions a session. Stops on a login wall, captcha or rate limit, on a 429
+// from StanLead, and on Stop.
 import type { SiteAllow } from "../scout-plan";
 import {
   keptLine, MAX_ACTIONS, MAX_STEPS, MAX_TASKS, nextGap, parseAction, SCROLL_CHARS, siteBlock, wallOf,
   type Dropped, type Kept, type Observation, type ServerAction, type Task,
 } from "./plan";
 
-export interface StepRequest { mission: Task["mission"]; task: { goal?: string; personKey?: string }; observation: Observation; history: string[]; step: number }
-export interface StepReply { action: ServerAction; kept: Kept[]; dropped: Dropped[] }
+/** One step: the page the tab shows (observation), or a search for StanLead to run (search). */
+export interface StepRequest { mission: Task["mission"]; task: { goal?: string; personKey?: string }; observation?: Observation; search?: string; history: string[]; step: number }
+/** `page`: the results page StanLead built for a search step. */
+export interface StepReply { action: ServerAction; kept: Kept[]; dropped: Dropped[]; page?: Observation }
+
+/** What the model is looking at: the Scout tab, or a results page StanLead sent. */
+type View = { kind: "tab" } | { kind: "search"; query: string; fresh: boolean };
 
 export interface AgentDeps {
   /** Opens a tab in the Scout group at this url (or navigates the task's tab there) and waits for it to load. */
@@ -110,41 +117,52 @@ export class SmartAgent {
       if (toSession) session.push(h);
     };
     let offset = 0;
-    let first = true;
+    let view: View | null = task.firstSearch ? { kind: "search", query: task.firstSearch, fresh: true } : null;
+    const trail: View[] = [];
     for (let step = 0; step < MAX_STEPS; step++) {
       await this.gate();
       if (this.stopped) return null;
-      if (first) {
-        // The first page is chosen by rule: a search, or the person's own saved page.
-        first = false;
+      if (!view) {
+        // The first page is chosen by rule: the person's own saved page.
+        if (!task.firstUrl) return null;
         if (!(await this.readable(task.firstUrl))) { this.line(`Skipped this task: ${hostOf(task.firstUrl)} isn't allowed`, "error"); return null; }
-        if (!(await this.act(firstStep(task.firstUrl)))) return this.capped();
+        if (!(await this.act({ kind: "navigate", url: task.firstUrl, line: `Opening ${hostOf(task.firstUrl)}` }))) return this.capped();
         note(`Opened ${task.firstUrl}`);
+        view = { kind: "tab" };
         this.counts.steps++;
         continue;
       }
-      let obs: Observation;
-      try {
-        obs = await this.deps.observe(offset);
-      } catch (err) {
-        this.line(`Couldn't read this page: ${(err as Error).message}`, "error");
-        note("The last page couldn't be read; try another.");
-        if (!(await this.act({ kind: "back", line: "Going back" }))) return this.capped();
-        continue;
-      }
-      const wall = wallOf(obs);
-      if (wall) { this.wall = wall.why; this.line(`${hostOf(obs.url)} showed ${wall.why}. Smart Scout stopped and sent nothing from it.`, "error", obs.url); return null; }
-      const blocked = siteBlock(obs.url, this.allow);
-      if (blocked) {
-        // A redirect can land somewhere the policy blocks: nothing from it is sent.
-        this.line(`Landed on ${hostOf(obs.url)}: ${blocked}. Going back without reading it.`, "error");
-        note(`Landed on ${hostOf(obs.url)}, which is blocked; went back.`);
-        if (!(await this.act({ kind: "back", line: "Going back" }))) return this.capped();
-        continue;
+      const base = { mission: task.mission, task: { goal: task.goal, personKey: task.personKey }, step };
+      let req: StepRequest;
+      if (view.kind === "search") {
+        req = { ...base, search: view.query, history: [...history] };
+      } else {
+        let obs: Observation;
+        try {
+          obs = await this.deps.observe(offset);
+        } catch (err) {
+          this.line(`Couldn't read this page: ${(err as Error).message}`, "error");
+          note("The last page couldn't be read; try another.");
+          if (!(await this.goBack(view, trail))) return this.capped();
+          view = trail.pop() ?? view;
+          continue;
+        }
+        const wall = wallOf(obs);
+        if (wall) { this.wall = wall.why; this.line(`${hostOf(obs.url)} showed ${wall.why}. Smart Scout stopped and sent nothing from it.`, "error", obs.url); return null; }
+        const blocked = siteBlock(obs.url, this.allow);
+        if (blocked) {
+          // A redirect can land somewhere the policy blocks: nothing from it is sent.
+          this.line(`Landed on ${hostOf(obs.url)}: ${blocked}. Going back without reading it.`, "error");
+          note(`Landed on ${hostOf(obs.url)}, which is blocked; went back.`);
+          if (!(await this.goBack(view, trail))) return this.capped();
+          view = trail.pop() ?? view;
+          continue;
+        }
+        req = { ...base, observation: obs, history: [...history] };
       }
       let reply: StepReply;
       try {
-        reply = await this.deps.step({ mission: task.mission, task: { goal: task.goal, personKey: task.personKey }, observation: obs, history: [...history], step });
+        reply = await this.deps.step(req);
       } catch (err) {
         const status = (err as { status?: number }).status;
         if (this.ctl.signal.aborted) return null;
@@ -153,6 +171,13 @@ export class SmartAgent {
         return null;
       }
       this.counts.steps++;
+      const obs: Observation = req.observation ?? reply.page ?? { url: "", title: "", text: "", links: [] };
+      if (view.kind === "search" && view.fresh) {
+        view.fresh = false;
+        const n = reply.page?.links.length ?? 0;
+        if (reply.page) this.line(`Searched '${view.query}': ${n} result${n === 1 ? "" : "s"}`, "page");
+        note(`Searched '${view.query}'`, true);
+      }
       for (const k of reply.kept) {
         this.counts.verified++;
         this.line(keptLine(k), "update", k.url);
@@ -169,16 +194,45 @@ export class SmartAgent {
       if (s.kind === "record") { if (!reply.kept.length && !reply.dropped.length) note("Recorded nothing."); continue; }
       if (s.kind === "done") { this.line(s.line, ""); return null; }
       if (s.kind === "refused") { this.line(s.line, "error"); note(s.line); continue; }
+      if (s.kind === "search") {
+        // No tab moves: StanLead runs the search on the next step and sends back its results page.
+        this.line(s.line, "page");
+        trail.push(view);
+        view = { kind: "search", query: s.query, fresh: true };
+        offset = 0;
+        continue;
+      }
+      if (s.kind === "scroll" && view.kind === "search") { const why = "Refused: a results page has nothing further down"; this.line(why, "error"); note(why); continue; }
+      if (s.kind === "back") {
+        if (!trail.length) { const why = "Refused: there is nothing to go back to"; this.line(why, "error"); note(why); continue; }
+        if (!(await this.goBack(view, trail))) return this.capped();
+        view = trail.pop()!;
+        note("Went back");
+        offset = 0;
+        continue;
+      }
       if (s.kind === "navigate" && !(await this.readable(s.url))) {
         note(`She didn't allow ${hostOf(s.url)}; pick another page.`);
         continue;
       }
       if (!(await this.act(s))) return this.capped();
-      note(s.kind === "navigate" && s.search ? `Searched '${s.search}'` : s.kind === "navigate" ? `Opened ${s.url}` : s.line, s.kind === "navigate" && !!s.search);
-      offset = s.kind === "scroll" ? offset + SCROLL_CHARS : 0;
+      if (s.kind === "navigate") { trail.push(view); view = { kind: "tab" }; note(`Opened ${s.url}`); offset = 0; }
+      else { note(s.line); offset += SCROLL_CHARS; }
     }
     if (!this.stopped) this.line(`Step limit reached (${MAX_STEPS}) for this task.`, "");
     return null;
+  }
+
+  /**
+   * Back to the previous view. Only tab to tab moves the tab (history back); to or from a results
+   * page nothing in the browser changes. False when the action cap is reached.
+   */
+  private async goBack(view: View, trail: View[]): Promise<boolean> {
+    const prev = trail.at(-1);
+    if (view.kind === "tab" && prev?.kind === "tab") return this.act({ kind: "back", line: "Going back" });
+    if (!prev) return this.act({ kind: "back", line: "Going back" });
+    this.line(prev.kind === "search" ? `Back to the results for '${prev.query}'` : "Going back", "page");
+    return true;
   }
 
   private capped(): string | null { return this.counts.actions >= MAX_ACTIONS ? `Reached the ${MAX_ACTIONS}-action limit for a session.` : null; }
@@ -210,11 +264,6 @@ export class SmartAgent {
     this.set(this.state, this.status);
     return true;
   }
-}
-
-function firstStep(url: string): { kind: "navigate"; url: string; line: string } {
-  const q = isSearchPage(url) ? new URL(url).searchParams.get("q") : null;
-  return { kind: "navigate", url, line: q ? `Searching '${q}'` : `Opening ${hostOf(url)}` };
 }
 
 const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } };

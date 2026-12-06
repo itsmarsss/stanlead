@@ -88,7 +88,7 @@ type Start = { type: "start"; tasks: Task[]; windowId?: number; dropAllSites?: b
 async function start(msg: Start) {
   if (agent && (agent.state === "running" || agent.state === "paused")) return;
   const [settings, helpers] = await Promise.all([loadSettings(), loadHelpers()]);
-  const tasks = (Array.isArray(msg.tasks) ? msg.tasks : []).filter(t => t && typeof t.firstUrl === "string" && !siteBlock(t.firstUrl, helpers.scoutAllow));
+  const tasks = (Array.isArray(msg.tasks) ? msg.tasks : []).filter(t => t && (typeof t.firstUrl === "string" ? !siteBlock(t.firstUrl, helpers.scoutAllow) : typeof t.firstSearch === "string"));
   backlog = [];
   const b = browser(msg.windowId);
   const ctl = new AbortController();

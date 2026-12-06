@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { buildTasks, keptLine, nextGap, parseAction, toObservation, wallOf, type Observation } from "./plan";
+import { buildTasks, keptLine, nextGap, parseAction, startOrigins, toObservation, wallOf, type Observation } from "./plan";
 
 const obs: Observation = {
-  url: "https://duckduckgo.com/html/?q=x", title: "x at DuckDuckGo", text: "results",
+  url: "https://stanlead.local/search?q=x", title: "Search: x", text: "results",
   links: [
     { i: 0, text: "Rachel Mills - Head of Casting", href: "https://rachelmills.com/" },
     { i: 1, text: "Follow", href: "https://example.com/rachel" },
@@ -21,9 +21,9 @@ describe("parseAction (D53)", () => {
     expect(parseAction({ action: "open_link", index: 9 }, obs, {})).toMatchObject({ kind: "refused", line: "Refused: link [9] isn't on this page" });
   });
 
-  it("searches only through the read-only search page; refuses anything that isn't one of its actions", () => {
+  it("a search never opens a search engine: StanLead runs it; refuses anything that isn't one of its actions", () => {
     expect(parseAction({ action: "search", query: ' "Rachel Mills"  MrBeast casting ' }, obs, {}))
-      .toEqual({ kind: "navigate", url: "https://duckduckgo.com/html/?q=%22Rachel%20Mills%22%20MrBeast%20casting", line: "Searching '\"Rachel Mills\" MrBeast casting'", search: '"Rachel Mills" MrBeast casting' });
+      .toEqual({ kind: "search", query: '"Rachel Mills" MrBeast casting', line: "Searching '\"Rachel Mills\" MrBeast casting'" });
     expect(parseAction({ action: "scroll" }, obs, {}).kind).toBe("scroll");
     expect(parseAction({ action: "back" }, obs, {}).kind).toBe("back");
     expect(parseAction({ action: "record", findings: [] }, obs, {}).kind).toBe("record");
@@ -34,13 +34,13 @@ describe("parseAction (D53)", () => {
 });
 
 describe("toObservation", () => {
-  it("unwraps search redirects, drops refused and duplicate links, numbers the rest, caps text and links", () => {
+  it("drops refused and duplicate links, numbers the rest, caps text and links", () => {
     const o = toObservation({
-      url: "https://duckduckgo.com/html/?q=x", title: "t", text: "y".repeat(9_000),
+      url: "https://example.com/team", title: "t", text: "y".repeat(9_000),
       links: [
-        { text: "Rachel Mills", href: "https://duckduckgo.com/l/?uddg=https%3A%2F%2Frachelmills.com%2F" },
+        { text: "Rachel Mills", href: "https://rachelmills.com/" },
         { text: "Rachel again", href: "https://rachelmills.com/" },
-        { text: "Sign in", href: "https://duckduckgo.com/login" },
+        { text: "Sign in", href: "https://example.com/login" },
         { text: "  ", href: "https://a.example/" },
         ...Array.from({ length: 80 }, (_, i) => ({ text: `Result ${i}`, href: `https://r${i}.example/` })),
       ],
@@ -61,25 +61,34 @@ describe("buildTasks", () => {
   it("works on her saved people, stalest first, never the agent's own suggestions; at most 3 tasks", () => {
     const t = buildTasks("enrich", people, { count: 5 });
     expect(t.map(x => x.personKey)).toEqual(["cole", "paul"]);
-    expect(t[0].firstUrl).toBe("https://duckduckgo.com/html/?q=%22Cole%20Ashworth%22%20%22Lightspeed%22");
+    expect(t[0]).toMatchObject({ firstSearch: '"Cole Ashworth" "Lightspeed"' });
+    expect(t[0].firstUrl).toBeUndefined();
   });
   it("connections start on the person's own public page (never a blocked site), or a search", () => {
     const [paul] = buildTasks("connections", people, { personKey: "paul" });
     expect(paul.firstUrl).toBe("https://getsubmarine.com/blog/hallway-chat");
-    expect(buildTasks("connections", people, { personKey: "cole" })[0].firstUrl).toMatch(/^https:\/\/duckduckgo\.com\/html\/\?q=%22Cole%20Ashworth%22/);
+    expect(buildTasks("connections", people, { personKey: "cole" })[0].firstSearch).toMatch(/^"Cole Ashworth" "Lightspeed" podcast/);
   });
   it("leads: one task per round on the goal; none without a goal", () => {
     expect(buildTasks("leads", people, { goal: "casting producers at MrBeast", count: 2 })).toEqual([
-      { mission: "leads", goal: "casting producers at MrBeast", firstUrl: "https://duckduckgo.com/html/?q=casting%20producers%20at%20MrBeast" },
-      { mission: "leads", goal: "casting producers at MrBeast", firstUrl: "https://duckduckgo.com/html/?q=casting%20producers%20at%20MrBeast" },
+      { mission: "leads", goal: "casting producers at MrBeast", firstSearch: "casting producers at MrBeast" },
+      { mission: "leads", goal: "casting producers at MrBeast", firstSearch: "casting producers at MrBeast" },
     ]);
     expect(buildTasks("leads", people, { goal: " " })).toEqual([]);
+  });
+  it("Start asks Chrome for the first pages and StanLead only: never a search engine", () => {
+    const leads = buildTasks("leads", people, { goal: "casting producers at MrBeast" });
+    expect(startOrigins(leads, "http://localhost:3000")).toEqual(["http://localhost:3000/*"]);
+    const conn = buildTasks("connections", people, { personKey: "paul" });
+    expect(startOrigins(conn, "http://localhost:3000")).toEqual(["https://*.getsubmarine.com/*", "http://*.getsubmarine.com/*", "http://localhost:3000/*"]);
+    expect(startOrigins(leads, "http://localhost:3000", true)).toEqual(["http://localhost:3000/*", "https://*/*", "http://*/*"]);
+    expect(JSON.stringify([...startOrigins(leads, "x"), ...startOrigins(conn, "x")])).not.toMatch(/duckduckgo|google|bing/);
   });
 });
 
 describe("walls and pace", () => {
-  it("stops on browser Scout's walls and on the search engine's bot check", () => {
-    expect(wallOf({ url: "https://duckduckgo.com/html/?q=x", title: "DuckDuckGo", text: "Unfortunately, bots use DuckDuckGo too. Please complete the following challenge" })?.kind).toBe("captcha");
+  it("stops on browser Scout's walls", () => {
+    expect(wallOf({ url: "https://example.com/x", title: "Just a moment...", text: "x".repeat(4000) })?.kind).toBe("captcha");
     expect(wallOf({ url: "https://example.com/login", title: "Example", text: "x".repeat(4000) })?.kind).toBe("login");
     expect(wallOf({ url: "https://rachelmills.com/", title: "Rachel Mills", text: "x".repeat(4000) })).toBeNull();
   });

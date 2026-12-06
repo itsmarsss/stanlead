@@ -1,14 +1,13 @@
 // smart.html (D53): pick a mission, press Start, watch the transcript, keep or dismiss what it
 // found. The agent runs in the service worker (smart/worker.ts) over a port; this page keeps the
 // port open (and pings it) for the whole session, and closing it stops Smart Scout.
-import { SEARCH_BASE } from "../../../lib/agent-guard";
 import { listPeople, savePerson, type Closeness, type CrmPerson } from "../api";
 import { $ } from "../dom";
 import { loadHelpers, loadSettings, type Settings } from "../settings";
 import { originsFor, type SiteAllow } from "../scout-plan";
 import type { AgentEvent, AgentState, Counts, Line } from "./agent";
 import { forgetPerson } from "./api";
-import { buildTasks, MAX_STEPS, type Kept, type Mission, type Task } from "./plan";
+import { buildTasks, MAX_STEPS, startOrigins, type Kept, type Mission, type Task } from "./plan";
 
 const start = $<HTMLButtonElement>("start"), pause = $<HTMLButtonElement>("pause"), resume = $<HTMLButtonElement>("resume"), stop = $<HTMLButtonElement>("stop");
 const log = $("log"), status = $("status"), empty = $("empty"), plan = $("plan"), counter = $("counter");
@@ -170,7 +169,8 @@ start.addEventListener("click", async () => {
   // Permissions first, before any other await, so the request still counts as this click.
   const wantAll = allSites.checked;
   // Explicit https:// and http:// patterns: Chrome grants only patterns inside the manifest's optional hosts.
-  const origins = [...new Set([...originsFor([{ url: SEARCH_BASE }, ...t.map(x => ({ url: x.firstUrl }))]), `${settings.base}/*`, ...(wantAll ? ALL_SITES : [])])];
+  // No search engine: StanLead runs searches itself, so only the tasks' own first pages are asked for.
+  const origins = startOrigins(t, settings.base, wantAll);
   const hadAll = wantAll ? chrome.permissions.contains({ origins: ALL_SITES }) : Promise.resolve(true);
   const granted = await chrome.permissions.request({ permissions: ["tabs", "tabGroups"], origins });
   if (!granted) { status.textContent = "Smart Scout needs those permissions to open pages. Nothing was opened."; return; }
