@@ -38,7 +38,7 @@ function Slide({ step }: SlideProps) {
 
       <div className="close-next" style={{ position: "absolute", left: 144, top: 432, width: 780 }}>
         <div style={{ fontSize: 24, fontWeight: 500, color: "rgb(255 255 255 / .55)" }}>Next</div>
-        {["Stanley's voice", "Studio clips"].map(t => (
+        {["Stanley's voice", "Studio clips", "Her LinkedIn, opt-in"].map(t => (
           <p key={t} style={{ fontSize: 44, lineHeight: 1.25, fontWeight: 500, color: "#fff", marginTop: 14 }}>{t}</p>
         ))}
         <p style={{ fontSize: 44, lineHeight: 1.25, fontWeight: 500, color: "#fff", marginTop: 14 }}>
@@ -54,7 +54,7 @@ function Slide({ step }: SlideProps) {
           ...wordmarkStyle(L.word.fontSize), color: "#fff" }}>StanLead</div>
         <p className="close-promise" style={{ position: "absolute", left: 0, right: 0, top: 600, textAlign: "center",
           fontSize: 40, fontWeight: 500, letterSpacing: "-.01em", color: "#fff" }}>
-          A source for every link. A friend who vouches. <span style={{ color: "var(--purple-soft)" }}>Her Stan page, one tap away.</span>
+          A source for every public link. A friend who vouches. <span style={{ color: "var(--purple-soft)" }}>Her Stan page, one tap away.</span>
         </p>
         <p className="close-thanks" style={{ position: "absolute", left: 0, right: 0, top: 696, textAlign: "center",
           fontSize: 32, fontWeight: 500, color: "rgb(255 255 255 / .55)" }}>Thank you</p>
@@ -68,9 +68,9 @@ function Slide({ step }: SlideProps) {
 const def: SlideDef = {
   id: "close", title: "Close", section: "Close", steps: 3, dark: true, Slide, Scene: Galaxy,
   notes: [
-    "[s0] Pull back, and it's not one orbit. It's the same engine for any ask: a brand deal, a podcast slot, a collab, a sponsor, a speaking gig, even a coffee chat. Every link has a source, and the person vouching actually knows her.",
-    "[s1] What's next. We'll use the voice Stanley's already learned, put a Studio clip beside the voice note on the Path Card, and, only with her permission, read her collaborations through the platforms' own creator APIs.",
-    "[s2] That's StanLead. A source for every link, a friend who vouches, and her Stan page one tap away.",
+    "[s0] Pull back, and it's not one orbit. It's the same engine for any ask: a brand deal, a podcast slot, a collab, a sponsor, a speaking gig, even a coffee chat. Every public link has a source, and the person vouching actually knows her.",
+    "[s1] What's next. We'll use the voice Stanley's already learned, put a Studio clip beside the voice note on the Path Card, and harden the opt-in LinkedIn sync: it reads her own connections, read-only, in her own browser, and it's experimental today. And only with her permission, we'll read her collaborations through the platforms' own creator APIs.",
+    "[s2] That's StanLead. A source for every public link, a friend who vouches, and her Stan page one tap away.",
     "[→ next] Thank you. Text StanLead and try it yourself, or ask us anything.",
   ].join("\n\n"),
 };

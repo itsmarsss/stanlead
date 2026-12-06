@@ -59,7 +59,7 @@ function Slide({ step }: SlideProps) {
     tl.set(".g-sum", { visibility: "visible" }, "s2+=0.3");
     clipWipe(tl, ".g-sum", ".g-sum-in", "s2+=0.3", { from: "bottom", duration: 1.0 });
     tl.set(".g-sum", { clipPath: "none" }, "s2+=1.3");
-    rise(tl, ".g-out, .g-priv", "s2+=0.3", { duration: 0.9 });
+    rise(tl, ".g-out, .g-priv, .g-li", "s2+=0.3", { duration: 0.9 });
     tl.addLabel("s3");
   });
 
@@ -98,6 +98,9 @@ function Slide({ step }: SlideProps) {
       </p>
       <p className="g-priv" style={{ ...caption, position: "absolute", left: 144, top: 600, width: 700 }}>
         We never look up or show anyone's email or phone number.
+      </p>
+      <p className="g-li" style={{ ...caption, position: "absolute", left: 144, top: 644, width: 720 }}>
+        Her own LinkedIn is labelled as hers, never as proof.
       </p>
       <div className="g-sum" style={{ ...surface, visibility: "hidden", left: 1000, top: 400, width: 776, height: 360 }}>
         <div className="g-sum-in" style={{ padding: "40px 48px" }}>
@@ -213,10 +216,10 @@ const def: SlideDef = {
   section: "The honesty gate",
   steps: 4,
   notes: [
-    "[s0] The AI does the research: it reads public pages, finds the people, and proposes every link between two people. Here's one it proposed, with illustrative names: Jordan Park collaborated with Maya Lee. Before she ever sees that, code checks it.",
+    "[s0] The AI does the research: it reads public pages, finds the people, and proposes every link between two people. Here's one it proposed, with illustrative names: Jordan Park collaborated with Maya Lee. Before she ever sees it, code checks it against the page it cites.",
     "[s1] Code opens the page it cites. First, is this page about our Maya Lee? It names Glow Recipe, her company, so yes. Then the link: the quote is really on the page, and both full names sit within 600 characters of it. Verified.",
     "[s2] Now a second proposal: Alex Chen and Maya Lee. The page passes, the quote's there, but the page only ever says 'Chen'. A surname alone never counts. Rejected: full name not near the quote.",
-    "[s3] So she sees the verified link drawn, and the reject listed with its reason, never drawn as a connection. That's not hypothetical: in a live run, our AI once tied a Marcus Chen to a public figure through a quote that never named him. The gate now rejects exactly that. And we never look up or show anyone's email or phone number.",
+    "[s3] So she sees the verified link drawn, and the reject listed with its reason, never drawn as a connection. Every public link goes through this. If she opts in to her own LinkedIn, those links are labelled as hers, never counted as proof. That's not hypothetical: in a live run, our AI once tied a Marcus Chen to a public figure through a quote that never named him. The gate now rejects exactly that. And we never look up or show anyone's email or phone number.",
     "[→ next] That's one link. Here's what the gate did across four real runs.",
   ].join("\n\n"),
   Slide,
