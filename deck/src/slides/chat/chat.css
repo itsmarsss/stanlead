@@ -1,0 +1,85 @@
+/* Slide 10, Just ask (the StanLead chat, D55). Everything is prefixed ch- so it can't leak.
+   The panel follows the real side panel (extension/static/chat.css) and /chat (app/chat/chat.css),
+   scaled up for the room. */
+.slide.ch { color: var(--navy); font-family: var(--sans); }
+
+/* ---- left column ---- */
+.ch-h { position: absolute; left: 144px; top: 150px; margin: 0; font-weight: 700; font-size: 104px; line-height: .98;
+  letter-spacing: -.035em; white-space: nowrap; }
+.ch-keys { position: absolute; left: 144px; top: 330px; width: 660px; }
+.ch-key { position: absolute; left: 0; top: 0; width: 100%; margin: 0; font-size: 44px; line-height: 1.2; font-weight: 600;
+  letter-spacing: -.015em; }
+.ch-k0 { color: var(--muted); font-weight: 500; font-size: 36px; }
+
+/* ---- the chat panel ---- */
+.ch-panel { position: absolute; left: 936px; top: 124px; width: 840px; height: 888px; display: flex; flex-direction: column;
+  background: var(--paper); border-radius: 24px; box-shadow: var(--ui-shadow); overflow: hidden; }
+.ch-top { display: flex; align-items: center; gap: 14px; height: 76px; padding: 0 28px; flex: none; border-bottom: 1px solid #ECEEF4; }
+.ch-top span { font-size: 26px; font-weight: 700; letter-spacing: -.02em; }
+.ch-thread { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; padding: 22px 28px 0; }
+
+.ch-me { display: flex; justify-content: flex-end; }
+.ch-bubble { max-width: 640px; padding: 14px 22px; border-radius: 24px 24px 8px 24px; background: var(--navy); color: #fff;
+  font-size: 26px; line-height: 1.4; }
+
+/* The working row: one chip per tool call, folding into the real "Done · N steps" line. */
+.ch-work { position: relative; flex: none; overflow: visible; }
+.ch-sum { position: absolute; left: 0; top: 0; display: inline-flex; align-items: center; gap: 12px; padding: 10px 18px 10px 12px;
+  border: 1px solid #E4E7F0; border-radius: 999px; font-size: 24px; color: var(--muted); white-space: nowrap; }
+.ch-sum i { width: 26px; height: 26px; border-radius: 50%; background: var(--navy); display: grid; place-items: center; }
+.ch-sum svg { width: 16px; height: 16px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ch-chev { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.ch-steps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.ch-step { display: inline-flex; align-items: center; gap: 14px; padding: 10px 22px 10px 16px; border: 1px solid #E4E7F0;
+  border-radius: 999px; background: var(--paper); font-size: 24px; line-height: 1.3; white-space: nowrap; }
+.ch-step i { width: 12px; height: 12px; border-radius: 50%; background: var(--purple); flex: none; }
+.ch-step b { font-weight: 700; color: var(--navy); letter-spacing: -.005em; }
+.ch-step span { color: var(--muted); font-weight: 500; }
+
+/* Lead cards, as leadCard() builds them: one hairline level inside the panel, no shadow. */
+.ch-cards { display: flex; flex-direction: column; gap: 12px; }
+.ch-card { display: flex; flex-direction: column; gap: 12px; padding: 22px 24px; border: 1px solid #E4E7F0; border-radius: 20px; background: var(--paper); }
+.ch-ctop { display: flex; align-items: center; gap: 16px; }
+.ch-ctop > div { flex: 1; min-width: 0; }
+.ch-ctop h3 { margin: 0; font-size: 28px; font-weight: 700; line-height: 1.2; letter-spacing: -.01em; }
+.ch-ctop p { margin: 2px 0 0; font-size: 24px; color: var(--muted); line-height: 1.3; white-space: nowrap; }
+.ch-av { width: 56px; height: 56px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--lavender);
+  color: var(--purple-dark); font-size: 22px; font-weight: 700; }
+.ch-card blockquote { margin: 0; padding-left: 16px; border-left: 3px solid var(--purple); font-size: 24px; font-style: italic;
+  line-height: 1.4; color: #5A6690; }
+.ch-src { display: inline-flex; align-items: center; gap: 8px; font-size: 22px; color: var(--muted); font-weight: 500; }
+.ch-ico { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.ch-foot { position: relative; padding-top: 4px; }
+.ch-acts { display: flex; gap: 10px; }
+.ch-btn { display: inline-flex; align-items: center; height: 46px; padding: 0 20px; border-radius: 999px; border: 1px solid #D9DDEA;
+  font-size: 22px; font-weight: 600; color: var(--navy); }
+.ch-btn.pri { background: var(--purple); border-color: var(--purple); color: #fff; }
+.ch-btn.ghost { border-color: transparent; color: var(--muted); }
+/* The slide's one mint moment: saved. */
+.ch-done { position: absolute; left: 0; top: 4px; height: 46px; margin: 0; display: flex; align-items: center; gap: 12px;
+  font-size: 24px; font-weight: 600; color: var(--navy); white-space: nowrap; }
+.ch-done em { width: 32px; height: 32px; border-radius: 50%; background: var(--mint); display: grid; place-items: center; flex: none; }
+.ch-done svg { width: 20px; height: 20px; fill: none; stroke: var(--night); stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
+
+.ch-compose { flex: none; display: flex; align-items: center; gap: 12px; height: 72px; margin: 16px 24px 24px; padding: 0 12px 0 26px;
+  border: 1px solid #E4E4E8; border-radius: 28px; background: var(--paper); }
+.ch-field { flex: 1; min-width: 0; font-size: 24px; color: var(--navy); white-space: nowrap; overflow: hidden; }
+.ch-field.empty { color: #A9B1CC; }
+.ch-send { width: 50px; height: 50px; flex: none; border-radius: 50%; background: var(--navy); display: grid; place-items: center; }
+.ch-send svg { width: 24px; height: 24px; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---- her People page (app/people): the tabs, and the saved lead under Leads ---- */
+.ch-people { position: absolute; left: 144px; top: 330px; width: 712px; padding: 32px 32px 36px; background: var(--paper);
+  border-radius: 24px; box-shadow: var(--ui-shadow); z-index: 2; }
+.ch-ph { margin: 0; font-size: 34px; font-weight: 700; letter-spacing: -.02em; }
+.ch-tabs { display: flex; gap: 28px; margin-top: 20px; border-bottom: 1px solid #ECEEF4; }
+.ch-tab { position: relative; padding: 0 0 14px; font-size: 24px; font-weight: 500; color: var(--muted); white-space: nowrap; }
+.ch-tab.on { color: var(--navy); font-weight: 600; }
+.ch-tab.on i { position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; border-radius: 2px; background: var(--purple); transform-origin: 0 50%; }
+.ch-slot { margin-top: 24px; min-height: 196px; }
+.ch-prow { position: relative; z-index: 3; display: flex; flex-direction: column; gap: 14px; padding: 22px 24px; border: 1px solid #E4E7F0;
+  border-radius: 20px; background: var(--paper); transform-origin: 0 0; }
+.ch-pill { margin-left: 14px; vertical-align: 3px; padding: 6px 16px; border-radius: 999px; background: var(--lavender); color: var(--purple-dark); font-size: 22px; font-weight: 600; white-space: nowrap; }
+.ch-rcpt { margin: 0; display: flex; flex-direction: column; gap: 4px; font-size: 22px; line-height: 1.4; }
+.ch-rcpt q { font-style: italic; color: #5A6690; font-size: 24px; }
+.ch-rcpt span { color: var(--muted); font-weight: 500; }

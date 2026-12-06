@@ -1,0 +1,70 @@
+/* Slide 13, Built to work live (backup). DESIGN.md: editorial split, one accent, mono only inside
+   real terminal output. Everything is prefixed eng- so it can't leak into other slides. */
+.eng-h { position: absolute; left: 144px; top: 150px; width: 640px; font-size: 104px; font-weight: 700;
+  line-height: .98; letter-spacing: -.035em; color: var(--navy); }
+
+.eng-caps { position: absolute; left: 144px; top: 560px; width: 690px; }
+.eng-cap { position: absolute; left: 0; top: 0; width: 100%; visibility: hidden; }
+.eng-say { font-size: 44px; font-weight: 600; line-height: 1.15; letter-spacing: -.015em; color: var(--navy); }
+
+.eng-stage { position: absolute; left: 880px; top: 0; width: 896px; height: 1080px; }
+.eng-panel { position: absolute; left: 0; width: 896px; visibility: hidden; }
+.eng-cap-ui { font-size: 24px; line-height: 1.4; font-weight: 500; color: var(--muted); margin-top: 22px; padding-left: 4px; }
+
+/* Real terminal output (s0, s2, s3) */
+.eng-term { background: var(--night); border-radius: 24px; box-shadow: var(--ui-shadow); color: #fff;
+  font-family: var(--mono); padding: 32px 44px 36px; }
+.eng-prompt { font-size: 28px; height: 60px; display: flex; align-items: center; gap: 14px; }
+.eng-prompt .d { color: var(--purple-soft); }
+.eng-row { display: flex; align-items: center; gap: 20px; height: 48px; font-size: 28px; }
+.eng-row svg { flex: none; }
+.eng-row .n { flex: 1; }
+.eng-row .ms { color: var(--purple-soft); font-variant-numeric: tabular-nums; }
+.eng-foot { margin-top: 20px; padding-top: 22px; border-top: 1px solid rgb(181 188 255 / .2); display: flex; align-items: baseline; font-size: 28px; }
+.eng-foot .ok { color: var(--purple-soft); }
+.eng-foot .t { margin-left: auto; color: #fff; font-variant-numeric: tabular-nums; }
+.eng-line { font-size: 25px; line-height: 1.42; padding: 5px 0; overflow-wrap: anywhere; }
+.eng-line .url { display: inline-block; overflow-wrap: anywhere; }
+.eng-line.cm { color: rgb(181 188 255 / .6); }
+.eng-line.warn { color: var(--yellow); }
+.eng-line.bad, .eng-tbl .red { color: var(--no); }
+.eng-tbl { display: grid; grid-template-columns: 1fr 130px 110px; }
+.eng-tbl span:not(:first-child) { text-align: right; }
+.eng-tbl.hd { color: rgb(181 188 255 / .6); padding-top: 12px; }
+.eng-pass { margin-top: 14px; padding-top: 18px; border-top: 1px solid rgb(181 188 255 / .2); font-size: 25px; line-height: 1.42; color: var(--mint); }
+.eng-pass.bad { color: var(--no); }
+.eng-pass .ex { color: rgb(181 188 255 / .7); margin-top: 6px; }
+
+/* s1 tracks: one white surface */
+.eng-surface { background: var(--paper); border-radius: 24px; box-shadow: var(--ui-shadow); }
+.eng-tracks { display: block; }
+.eng-tracks text { font-family: var(--sans); }
+.eng-tracks .tl { font-size: 32px; font-weight: 600; fill: var(--navy); letter-spacing: -.01em; }
+.eng-tracks .tm, .eng-tracks .tb { font-size: 24px; font-weight: 500; fill: var(--muted); font-variant-numeric: tabular-nums; }
+.eng-tracks .xt { font-size: 24px; font-weight: 500; fill: var(--no); }
+.eng-tracks .et { font-size: 24px; font-weight: 600; fill: var(--navy); }
+
+/* Numbers: 120 px solid navy sans, tabular */
+.eng-num { font-family: var(--sans); font-size: 120px; font-weight: 700; line-height: 1; letter-spacing: -.04em;
+  color: var(--navy); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.eng-lab { font-size: 32px; font-weight: 600; color: var(--navy); letter-spacing: -.01em; }
+.eng-src { font-size: 24px; font-weight: 500; color: var(--muted); margin-top: 8px; line-height: 1.35; }
+.eng-tests { display: flex; align-items: center; gap: 40px; margin-top: 48px; padding-left: 4px; }
+
+/* s4: three rows on the canvas, hairlines between, no cards */
+.eng-row4 { display: grid; grid-template-columns: 380px 1fr; align-items: center; height: 220px; border-top: 1px solid rgb(19 31 96 / .12); }
+.eng-row4:last-child { border-bottom: 1px solid rgb(19 31 96 / .12); }
+
+/* s2 eval diagram */
+.eng-flow { display: block; }
+.eng-flow text { font-family: var(--sans); }
+.eng-flow rect.eng-node { fill: var(--paper); stroke: #DADDF3; stroke-width: 2; }
+.eng-flow rect.ok { stroke: var(--ok); }
+.eng-flow rect.no { stroke: var(--no); }
+.eng-flow .fl { font-size: 32px; font-weight: 600; fill: var(--navy); }
+.eng-flow .fn { font-size: 64px; font-weight: 700; fill: var(--navy); font-variant-numeric: tabular-nums; }
+.eng-flow .fm { font-size: 24px; font-weight: 500; fill: var(--muted); }
+.eng-flow .okt { fill: var(--ok); }
+.eng-flow .not { fill: var(--no); }
+.eng-wire { stroke: #B5BCFF; stroke-width: 3; }
+.eng-wire.bad { stroke: rgb(255 80 80 / .7); }
