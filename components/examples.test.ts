@@ -26,8 +26,7 @@ describe("Example goals (D33)", () => {
 
   it("keeps the goal field's placeholder for screen readers while the suggestion plays", () => {
     const html = renderToStaticMarkup(h(GoalInput, { onSubmit: () => {} }));
-    expect(html).toContain('placeholder="What do you want this year?"');
-    expect(html).toContain("Try an example");
+    expect(html).toContain('placeholder="A person, a company, and what for"');
   });
 });
 
