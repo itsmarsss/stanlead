@@ -15,6 +15,11 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: targets spread across orgs; Exa's LinkedIn results read (D61)
+**Did:** validated Tim's target-diversity proposal on our setup (Exa). Built: org decoration stripped ("Datadog 🐶" → Datadog, "- We're Hiring" never an org), bare-name LinkedIn results read with the snippet's headline (`linkedInTitle`), a per-org penalty in the pick that never applies to named people or the goal's own org, and a smaller, org-interleaved fit pool in 5 chunks. Not built: all-LinkedIn queries (fix 1) and the backstop round (fix 4).
+**Numbers:** 233 of 270 cached LinkedIn profile results (86%) had bare-name titles under the 20-character quote minimum and never became candidates. Targets step alone, cold, same spec: technology internship 7.9 → 8.2 / 7.8 s, 8 → 40 candidates, 3 orgs either way; Job referrals 5.7 → 5.7 s, 2 → 3 orgs; Shopify PM 10.8 → 12.5 / 13.4 s, still 3 at Shopify (page-hang variance; fit phase 2.6 → 2.0-3.0 s).
+**Broke / learned:** Exa's objective already makes content queries return LinkedIn profiles (120 of 136 results on the broad goals), so Tim's Tavily diagnosis doesn't carry over. The orbit's LinkedIn colleague check has the same bare-title blind spot (follow-up).
+
 ## Sun Dec 6 — Mars + Claude: proper browser use for the LinkedIn tab (D59)
 **Did:** the extension drives its one LinkedIn tab over `chrome.debugger` (CDP): frames forced with screenshots so a background tab renders, real mouse-wheel scrolling in the list's own scroll container until it stops growing, real clicks on Show more / Next (D54's rules unchanged), fallback to page scripts with a log line if Chrome refuses. The sync stops at LinkedIn's own count ("Read N of ~M connections") and, if the list stops short, pages her 1st-degree people search for the rest. A local LinkedIn fixture and a real-Chrome harness (`extension/test/li-fixture.mjs`, `e2e-li-sync.mjs`) prove it.
 **Numbers:** real Chrome, scout tab in the background, 237 fixture connections: main read **30**, this build **237 in 25 s** (3 real Show-more clicks); list stuck at 60 → 237 via 24 search pages; debugger refused → 114. Indexer over a 5-page search: main 4 people / 1 page, this build 50 / 5 pages (4 real Next clicks). 0 forbidden presses.
