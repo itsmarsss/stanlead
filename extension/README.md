@@ -47,6 +47,15 @@ Every tool checks Chrome's permissions first and fails in words; closing the pan
 2. The popup shows name, role, org and handle, read from this page only. Pick **Know well / Know a bit / Want to meet**, add a note; **What will be sent** shows the one record.
 3. **Save** → "Saved · 12 in your network". **Chat** in the popup opens the side panel.
 
+## Your LinkedIn network (D56, with "Use my LinkedIn too" on)
+
+StanLead keeps your LinkedIn as a graph and checks it before anything else: 1st degree (your connections), 2nd degree around what matters (who your connections know at your company, your school and each run's targets, from LinkedIn's "X, Y & N other mutual connections" line), 3rd degree only when asked. No clicks after setup:
+
+- **When:** the first time StanLead is open here with LinkedIn on, it syncs your connections, then reads your own profile's top card and indexes your current company and school. After each run, it indexes the targets' orgs, and by name any target you aren't connected to yet. In the chat: "index my network around Waterloo". The web app's "Build my network from LinkedIn" asks for the same scan (docs/06).
+- **How:** the service worker claims StanLead's jobs (`GET /api/li/jobs?claim=`) while the side panel or a StanLead app tab is open, and runs them one at a time in ONE LinkedIn tab in the StanLead group: LinkedIn's people search with the 2nd- (or 3rd+-) degree filter (`src/li-net.ts` `networkSearchUrl`), each result card read with the same one-person-per-card rule as mutuals, the insight line's names kept only as "your connection knows them" links, the page's own **Next** up to 5 pages, each page posted to `POST /api/li/ingest`. One page action every 4 s; ≤ 8 jobs a session; ≤ 60 pages a day. It stops at any sign-in or security page and sends nothing from it. The chat shows one line while it works ("Indexing your network around Shopify: 3 of 5 pages") and pauses indexing while its own LinkedIn tools run. Close StanLead and it stops.
+- **The StanLead app knows it's installed:** a content script registered only on your StanLead server's address (`src/app-mark.ts`) sets `data-stanlead-extension` (version), `data-stanlead-linkedin` (on/off) and `data-stanlead-owner` (set/missing) on the app's `<html>`, and keeps a port open so jobs run while the app is open. It reads nothing on the page.
+- Code: `src/li-net.ts` (urls and the card reader, tested on constructed fixtures `test/fixtures/linkedin-search-2nd.html`, `linkedin-search-3rd.html`), `src/li-index.ts` (the job runner, tested with fakes), `src/li-index-worker.ts` (the worker side).
+
 ## Older flows
 
 Browser Scout (D52) and Smart Scout (D53) no longer have their own screens: the chat's `scout_refresh` and `web_leads` tools run them (Smart Scout's search and verification now run on the server). Their code stays (`src/scout-runner.ts`, `src/smart/`), and `smart.html` still opens if you go to it directly. Options keeps the base URL, your link, **Forget everything**, and the per-site helpers below.
@@ -71,4 +80,5 @@ Turning any of these on shows this once:
 - On LinkedIn's mutual-connections list, Save reads each visible result card's name, headline and profile URL, and the "Connections of: …" filter.
 - Browser Scout reads, per page it opens: url, title, og tags, the main text (≤ 12,000 chars) and up to 100 links, and sends exactly that in one `POST /api/crm/ingest`. Nothing else: no cookies, history or other tabs.
 - The chat sends, per message, one `POST /api/chat`: your link, your name (if set), the message, whether LinkedIn is on, and the last 20 turns of this conversation as text (each card as one line, e.g. "[person] Rachel Mills, Head of Casting at MrBeast"). Card buttons send one `POST /api/chat/act`; opening the panel sends one `GET /api/chat/hello`.
+- Your LinkedIn network (D56) sends, per search page read: each result's name, headline, org, location, degree and profile url, and the names (and urls, when linked) on each card's mutual-connections line, in one `POST /api/li/ingest`; job progress in `POST /api/li/jobs`. Nothing else from LinkedIn.
 - No required `<all_urls>`. The extension never requests a page with `fetch`; the chat and Scout open pages as tabs you can see.
