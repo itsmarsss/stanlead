@@ -15,6 +15,13 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: the creator's audience is a preference; late hooks get a refit (D44 follow-up 2, D47 follow-up)
+**Did:** fixed live round 5 defects 2 and 4. The spec puts A's audience in a new `spec.prefer` (soft signals the fit prompt reads as +0.1 to +0.2, never a cap) and never in `mustHave`; `cleanSpec` moves any must-have sharing a word with A's audience or offer titles (minus goal and location words) into `prefer`. Step 8 re-checks its earn-a-link pick with step 6's refit when the pick's hooks arrive only in step 8, and moves to a target that still fits on a "no".
+**Numbers:** 1 live strong call on Erin's stored c' inputs: before `mustHave: ["customers include women founders and entrepreneurs", "indie skincare brand"]`, after `mustHave: []`, `prefer` holds the audience line. 861 → 874 tests; offline eval PASS.
+**Broke / learned:** the fit bonus needs one line in `3-targets.ts` (`prefer: spec.prefer` in `fitPrompt.build`), outside this change. Step 6's refit memo is private, so step 8 may ask once more for a target step 6 already cleared.
+
+---
+
 ## Sun Dec 6 — Mars + Claude: messages invent nothing A did (D38 third follow-up)
 **Did:** fixed live round four's message findings. A hook is what D did, never what A consumed: "I watched / read / keep thinking about / have been following…", "Kay also read…", "…stuck with me" and A–B history ("recent conversations", "existing connection") are `invented_fact` unless A's own words say so. `pronoun` and `invented_fact` now block: one regeneration, then `repairMessages` rewrites in code (keeps "You were named…" from "I saw that you were named…", else drops the sentence; "since he leads" → "since David leads"). Easy outs, forward endings and the note offer come from pools by hash(pathId + field); every opener ask is a question and "if it fits" is banned; toB and toD always greet by name with at most one "!"; old hooks carry their year; unsourced withD points are dropped, never padded. Why prompt gets the pronoun rule and `whyPronoun` is exported (step 6 needs a one-line call).
 **Numbers:** 7 live strong calls on the b2 and c2 inputs (from the stored snapshots). Before: 3 of 4 sets broke a now-blocking or courtesy rule (I watched, I keep thinking + Kay also read, I saw your post + no greeting). After: 4 of 4 lint clean. The deterministic pass alone on the stored a2/b2/c2/d2 sets fixes every pronoun, invented claim, missing greeting and "in August" (→ "in August 2025"). 792 → 807 tests; offline eval PASS.

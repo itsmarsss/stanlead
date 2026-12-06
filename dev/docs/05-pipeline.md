@@ -456,7 +456,10 @@ Return JSON:
               site:linkedin.com/in "<role>" "<org>"],
   "mustHave": [0-3 short hard constraints the goal or the user states or clearly
                implies: location, field, kind of person or org. e.g. "based in
-               Canada", "works on indie games", "hosts a podcast". [] if none],
+               Canada", "works on indie games", "hosts a podcast". Never the user's
+               own audience, customers or clients. [] if none],
+  "prefer": [0-3 short soft signals that make a person a better fit without being
+             required, e.g. "customers include women over 40". [] if none],   (only with a store, D44)
   "ties": [2 short search phrases, words joined with OR, for the public pages in
            this field that show who worked with whom. e.g. for hiring an agency:
            "case study" OR client; for research: coauthor OR lab; for creators:
@@ -473,7 +476,8 @@ Rules:
   locations or comments in brackets. Leave out an org rather than annotate it.
 ```
 
-- **What A sells (D44):** when `normalized.offers` or `normalized.audience` exist, two lines follow the Goal line: `What they sell (their Stan Store): {title (kind, price); …}` and `Who it is for: {audience}`, and one rule is added: "Use what they sell and who it is for to shape the plan: for a brand deal, brands whose customers match that audience and price point; for a podcast, shows whose listeners match; for a collab, creators with the same audience. Add at most one mustHave naming that audience, e.g. "customers include women over 40"." Without them the prompt is unchanged. Live (Philip Blackett's store, a wellness-podcast sponsor goal): orgTypes became "midlife and healthy aging supplement brands", "sleep and recovery wellness product companies"; mustHave included "Brand's customers include adults over 40".
+- **What A sells (D44):** when `normalized.offers` or `normalized.audience` exist, two lines follow the Goal line: `What they sell (their Stan Store): {title (kind, price); …}` and `Who it is for: {audience}`, and one rule is added: "Use what they sell and who it is for to shape the plan: for a brand deal, brands whose customers match that audience and price point; for a podcast, shows whose listeners match; for a collab, creators with the same audience. That audience match goes in "prefer" (e.g. "customers include women over 40"), NEVER in mustHave: a good target whose customers differ is still a good target." and the `prefer` field is asked for. Without them the prompt is unchanged (the mustHave line's "never the user's own audience" is always there). Live (Philip Blackett's store, a wellness-podcast sponsor goal): orgTypes became "midlife and healthy aging supplement brands", "sleep and recovery wellness product companies"; mustHave included "Brand's customers include adults over 40".
+- **A's audience is a preference, never a must-have (D44 follow-up 2).** Must-haves gate fit at 0.3 (D41), so an audience must-have starved runs: live, a coach's own clients became `mustHave: "customers include women founders and entrepreneurs"` and capped nearly every skincare candidate at 0.3 (1 of 3 targets). `spec.prefer?: string[]` (additive, at most 3) carries soft signals to the fit prompt instead (§ Step 3 item 9). As a safety net, `cleanSpec` moves any must-have that shares a word with A's audience terms into `prefer` (moved ones first): `audienceTerms` takes the words (4+ letters, plural `s` dropped, filler like "ready", "people", "seeking" left out) of `normalized.audience` and the offer titles, minus every word of the goal (intent, domain, constraints) and of `normalized.locations`, so "indie skincare brand" or "based in Toronto" stays a must-have even when the audience mentions skincare or Toronto. "agency experienced with B2B SaaS websites" is never touched. Live on Erin's store (1 call): `mustHave: []`, `prefer: ["customers include women founders and entrepreneurs", …]`.
 - **Clean-up in code:** remove duplicate queries, keep at most 10, keep at most 2 `site:linkedin.com` queries, and make sure at least 3 queries name a specific org from `exampleOrgs`. Org names (`exampleOrgs`, `namedTargets[].org`) lose a trailing bracketed note ("Fuze (Toronto)" → "Fuze"); an org whose note says "skip" or "not" ("Cleveroad (not Canadian, skip)") is dropped. Ties are cut to 2, one wave query each.
 - Emit `spec.ready`. The UI shows roles and orgs as read-only chips (editing them is cut, D21).
 - **If the call fails:** retry once with the fast model. If that also fails, build a template spec from the goal (`roles = ["partnerships manager", "head of " + domain]`, `queries = [goal.intent + " partnerships manager", goal.intent + " team"]`).
@@ -518,6 +522,9 @@ A person who violates a must-have (by their role, org, quote or what is widely k
 about their org) scores at most 0.3, and "violates" is that must-have, word for word,
 named in the reason too. Otherwise "violates" is null. If you can't tell whether
 they meet one, score at most 0.6.
+PREFERENCES (soft signals, not requirements): {spec.prefer}.   (only when there are some)
+A person who clearly matches one scores 0.1 to 0.2 higher. Not matching one, or
+not being able to tell, never lowers the score, never caps it and is never a "violates".
 "date" is when the source was published, when known; it is {year} now. Prefer
 people whose role is current. When the source is dated more than 3 years ago, or it says
 the person left the org (a former role, "previously at", "before moving on"), "outdated"
@@ -529,7 +536,7 @@ Return JSON {"scores":[{"id","fit","reason","violates","outdated"}]}; reason <= 
 PEOPLE: {id, name, role, org, quote, named, date?}[]
 ```
 
-The model only scores. Code enforces the gate: a non-null `violates` caps that person's fit at 0.3 (below the 0.5 pick line) and appends "(fails: …)" to the reason if it doesn't name the constraint. Likewise a non-null `outdated` caps fit at 0.5 (`OUTDATED_CAP`, applied in the fit schema in `lib/prompts/fit.ts`, D47) and appends "(outdated: …)" to the reason if it doesn't name it. Someone sent to a call that answered but left out of its reply scores 0; a chunk whose call failed falls back to role matching (`specFit`) for its people.
+`prefer` (D44 follow-up 2) is a bonus only: code applies no cap for it, and A's own audience lives there, never in the must-haves. `FitInput.prefer` reaches the prompt once step 3 passes `prefer: spec.prefer` to `fitPrompt.build` (one line in `3-targets.ts`, pending). The model only scores. Code enforces the gate: a non-null `violates` caps that person's fit at 0.3 (below the 0.5 pick line) and appends "(fails: …)" to the reason if it doesn't name the constraint. Likewise a non-null `outdated` caps fit at 0.5 (`OUTDATED_CAP`, applied in the fit schema in `lib/prompts/fit.ts`, D47) and appends "(outdated: …)" to the reason if it doesn't name it. Someone sent to a call that answered but left out of its reply scores 0; a chunk whose call failed falls back to role matching (`specFit`) for its people.
 
 10. **Pick 3** (`choose`, a pure function of candidates, scores and spec): named targets first (in the order the goal names them), then the highest fit ≥ 0.5, ties broken by search order then id. Emit `target.found` for each, and seed the people index with each D (name, aliases, handles, org).
 11. **If no target qualifies:** generate 4 queries from `exampleOrgs` (`"{org}" team OR about`, `site:linkedin.com/in "{role}" "{org}"`) and run steps 2–10 once more (`snap.retriedTargets = true`). The retry's extraction gets what's left of the 24 s step after a reserve for its fit call: round 1's measured fit time + 1.5 s (at least 4 s), or 8 s if round 1 had nobody to score; never less than 2 s. Round 1 often ends 18–22 s in (10 s extraction + an 8–12 s fit call), so stopping extraction early at 12 candidates is what leaves the retry room; when it doesn't, the retry gets the 2 s floor (LinkedIn titles, few pages) and its fit call may be cut off, in which case only the new people fall back to role matching. People the first fit call scored keep their scores and only new people are sent.
@@ -1113,7 +1120,7 @@ export function unknownProperNouns(m: Messages, inputs: string): string[] {
 **Timeout 20 s.** Runs only when step 6 found **no paths**. A judge's random goal always ends with something useful.
 
 1. Use `snap.focusD` (the target tab the user was on when they pressed Find my path), else D1 (`earnTarget`). A target marked stale by step 6's refit (D47) is passed over for the first target that still fits, focused or not; it is used only when no other target is left, and then its `why` in the prompt says its own latest post suggests it may no longer fit (do not plan as if it does) and `Fallback.note` is "{D.name} may no longer fit: {reason}."
-2. Get its hooks (prefetched or gathered now).
+2. Get its hooks (prefetched or gathered now). **Late refit (D47 follow-up):** hooks often first arrive here, after step 6's refit ran without them (live round 5, b1: rank done in 1 ms, hooks at 65.7 s, no refit). So when the pick has hooks and is not already stale, the same refit as step 6 runs for it alone (`lateRefit`: `refitInput` and `staleFrom` from step 6, `prompts/refit.ts`, fast model, temperature 0, a 3 s budget `LATE_REFIT_MS`, verdicts remembered per run by the target's inputs and hooks). A "no" sets `Target.stale` exactly as step 6 does, with `step.progress` "Checked {name} against their latest posts: may no longer fit ({reason})", and item 1 picks again (that target is checked too; at most 2 checks). A failed or timed-out call changes nothing. Step 6's own verdict memo is private to `6-rank.ts`, so a target step 6 already found still fitting is asked once more here (one fast call, no-path runs only).
 3. One strong-model call (`prompts/fallback.ts`). Today's date (`input.today`, default the current date) is in the prompt and every hook carries its date label (§ Hooks):
 
 ```
