@@ -5,8 +5,22 @@ import { z } from "zod";
 export type FitPerson = { id: string; name: string; role: string | null; org: string | null; quote: string; named: boolean; date?: string };
 export type FitInput = { aboutA: string; intent: string; people: FitPerson[]; mustHave?: string[]; year?: number };
 
+// A source over 3 years old, or one saying the person left the org, caps fit here (D47), in code
+// like a must-have: the model names it in `outdated`, the cap and the reason follow from that.
+export const OUTDATED_CAP = 0.5;
+
+/** Caps an outdated score and makes the reason name why. */
+export function applyOutdated<S extends { fit: number; reason: string; outdated?: string | null }>(s: S): S {
+  const o = s.outdated?.trim();
+  if (!o) return s;
+  const reason = s.reason.toLowerCase().includes(o.toLowerCase()) ? s.reason : `${s.reason} (outdated: ${o})`;
+  return { ...s, fit: Math.min(s.fit, OUTDATED_CAP), reason };
+}
+
 export const schema = z.object({
-  scores: z.array(z.object({ id: z.string(), fit: z.number().min(0).max(1), reason: z.string(), violates: z.string().nullish() })),
+  scores: z.array(z.object({
+    id: z.string(), fit: z.number().min(0).max(1), reason: z.string(), violates: z.string().nullish(), outdated: z.string().nullish(),
+  }).transform(applyOutdated)),
 });
 
 export type FitOut = z.infer<typeof schema>;
@@ -25,12 +39,14 @@ A person who violates a must-have (by their role, org, quote or what is widely k
 about their org) scores at most 0.3, and "violates" is that must-have, word for word,
 named in the reason too. Otherwise "violates" is null. If you can't tell whether
 they meet one, score at most 0.6.` : ""}
-"date" is when the source was published, when known${i.year ? `; it is ${i.year} now` : ""}. A source
-several years old may describe a past role: prefer people whose role is current, and
-someone known only from old news scores at most 0.5.
+"date" is when the source was published, when known${i.year ? `; it is ${i.year} now` : ""}. Prefer
+people whose role is current. When the source is dated more than 3 years ago, or it says
+the person left the org (a former role, "previously at", "before moving on"), "outdated"
+names it in a few words ("source from 2019", "left Acme in 2023") and the score is at most
+0.5. Otherwise "outdated" is null.
 If your reason names a mismatch (they serve much bigger clients, a different field
 or level), the score reflects it: at most 0.5.
-Return JSON {"scores":[{"id","fit","reason","violates"}]}; reason <= 15 words.
+Return JSON {"scores":[{"id","fit","reason","violates","outdated"}]}; reason <= 15 words.
 PEOPLE: ${JSON.stringify(i.people)}`;
 }
 

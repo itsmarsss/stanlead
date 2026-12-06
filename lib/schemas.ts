@@ -102,6 +102,7 @@ export const PersonSchema = z.object({
   headline: z.string().optional(), org: z.string().optional(), urls: z.array(z.string()),
   orgEvidence: evidence.optional(),
   photoUrl: z.string().optional(),
+  honorific: z.string().optional(),
 }).strict();
 
 export const EdgeSchema = z.object({
@@ -113,6 +114,8 @@ export const EdgeSchema = z.object({
   confidence: z.number().min(0).max(1),
   foundVia: z.array(z.string()),
   authorMatch: z.enum(["handle", "byline"]).optional(),
+  alsoAt: z.array(z.string()).optional(),
+  displayQuote: z.string().optional(),
 }).strict();
 
 export const TargetSpecSchema = z.object({
@@ -124,6 +127,7 @@ export const TargetSpecSchema = z.object({
 export const TargetSchema = z.object({
   person: PersonSchema, fit: z.number().min(0).max(1), fitReason: z.string(),
   sourceUrl: z.string(), sourceQuote: z.string(), named: z.boolean(), weak: z.literal(true).optional(),
+  stale: z.object({ reason: z.string(), kind: z.enum(["left_org", "stopped_segment", "role_changed", "other"]), hookUrl: z.string() }).strict().optional(),
 }).strict();
 
 export const PathSchema = z.object({

@@ -74,7 +74,10 @@ export function checkEdges(snap: RunSnapshot, pageText: PageText, pageTitle: Pag
       r.checked++; r.failures.push(`${from.name} – ${to.name}: page not in the cache (${e.evidenceUrl})`); continue;
     }
     r.checked++;
-    const ok = acceptEdge(e.evidenceQuote, refOf(from), refOf(to), text, authorOf(e, from, text, pageTitle));
+    // D42 author may be either end (direction follows the relation, so the host is `from` even
+    // when the guest wrote the page): try the stored direction, then the other way round.
+    let ok = acceptEdge(e.evidenceQuote, refOf(from), refOf(to), text, authorOf(e, from, text, pageTitle));
+    if (!ok.ok && e.authorMatch) ok = acceptEdge(e.evidenceQuote, refOf(to), refOf(from), text, authorOf(e, to, text, pageTitle));
     if (!ok.ok) r.failures.push(`${from.name} – ${to.name}: ${ok.reason} on ${e.evidenceUrl} ("${short(e.evidenceQuote)}")`);
   }
   return r;
@@ -418,6 +421,17 @@ export function checkFallbackFresh(snap: RunSnapshot): CheckResult {
   return r;
 }
 
+/** The earn-a-link target is never one marked "may no longer fit" (D47) while a target that still fits exists. Reported. */
+export function checkFallbackTarget(snap: RunSnapshot): CheckResult {
+  const r = result("Earn-a-link target still fits", false);
+  if (!snap.fallback?.dId) return r;
+  r.checked++;
+  const d = snap.targets.find(t => t.person.id === snap.fallback!.dId);
+  const other = snap.targets.find(t => !t.stale);
+  if (d?.stale && other) r.failures.push(`${d.person.name} may no longer fit (${short(d.stale.reason, 60)}), but ${other.person.name} still does`);
+  return r;
+}
+
 export function outputChecks(snap: RunSnapshot, pageText: PageText): CheckResult[] {
   return [
     checkEdges(snap, pageText),
@@ -438,6 +452,7 @@ export function outputChecks(snap: RunSnapshot, pageText: PageText): CheckResult
     checkFallbackFresh(snap),
     checkMessageCourtesy(snap),
     checkWhyPronouns(snap),
+    checkFallbackTarget(snap),
   ];
 }
 
@@ -521,7 +536,7 @@ export function promptKind(prompt: string): string {
     ["From these pages, list up to 3 recent", "hooks"], ["You write warm-introduction messages", "messages"],
     ["You summarise who the user is", "profile"], ["About the user:", "spec"],
     ["You are researching people connected to", "leads"], ["For each path, write one", "why"],
-    ["The user described their relationship", "notes"],
+    ["The user described their relationship", "notes"], ["Re-check targets against", "refit"],
   ];
   if (prompt.includes("There is no warm path yet.")) return "fallback";
   if (prompt.startsWith("User:") && prompt.includes("Score each person")) return "fit";

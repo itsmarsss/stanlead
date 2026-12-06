@@ -301,6 +301,11 @@ export function llmReply(prompt: string): unknown {
       return { id, fit: f, reason };
     }) };
   }
+  if (prompt.startsWith("Re-check targets against their own latest posts")) {
+    // D47: nothing in this world's hooks contradicts a target's fit.
+    const ids = JSON.parse(prompt.match(/TARGETS: (\[.*\])/)![1]) as { id: string }[];
+    return { checks: ids.map(({ id }) => ({ id, stillFits: true, reason: "nothing contradicts the fit", kind: null, hookUrl: null })) };
+  }
   if (prompt.startsWith("You find people connected to")) {
     const k = orbitKey(prompt);
     return (k && ORBIT[`${k.focal}|${k.url}`]) ?? people([]);

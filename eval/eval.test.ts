@@ -10,6 +10,7 @@ import type { RunSnapshot } from "../lib/types";
 import { OFFER_FAKE, URL as U } from "./fixtures/research/world";
 import {
   blockingFailures, checkCards, checkEdges, checkFallback, checkFallbackFresh, checkMessageCourtesy, checkMessageFacts, checkOfferMentions, checkWhyPronouns, checkWhyDirection, checkTalkingPoints, checkTargetView, outputChecks,
+  blockingFailures, checkCards, checkEdges, checkFallback, checkFallbackFresh, checkFallbackTarget, checkMessageFacts, checkOfferMentions, checkWhyDirection, checkTalkingPoints, checkTargetView, outputChecks,
 } from "./checks";
 import { format, liveGoals, parseArgs, Refused } from "./cli";
 import { cachedPageText, evalOffline, OFFLINE_GOALS, recordingWorld, runGoal } from "./harness";
@@ -154,6 +155,12 @@ describe("output checks catch what got through", () => {
     snap.fallback = { dId, steps: [{ action: "Comment on the March 2020 #OpenForBusiness post", where: "x", url: U.team, why: "y" }] };
     expect(checkFallbackFresh(snap).failures).toHaveLength(1);
     expect(blockingFailures([checkWhyDirection(snap), checkMessageFacts(snap), checkFallbackFresh(snap)])).toBe(0);
+    // D47: a stale earn-a-link target while another target still fits is reported, not blocking.
+    expect(checkFallbackTarget(snap).failures).toEqual([]);
+    const t = snap.targets.find(x => x.person.id === dId)!;
+    t.stale = { reason: "left the org", kind: "left_org", hookUrl: U.team };
+    expect(checkFallbackTarget(snap).failures).toHaveLength(1);
+    expect(checkFallbackTarget(snap).blocking).toBe(false);
   });
 
   it("round four: a message with no greeting or a statement ask, and a why with a pronoun nothing uses (reported)", async () => {
