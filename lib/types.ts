@@ -26,7 +26,13 @@ export type Edge = {
   pageDate: string | "unknown";
   confidence: number;                            // RELATION_WEIGHT × recency
   foundVia: string[];                            // query ids that surfaced the page (debug)
+  // D42: the quote is the "from" person speaking in the first person on their own page, shown
+  // as "from Mike's own post". "handle" = the url is one of their handles; "byline" = the title
+  // or byline names them in full. Absent on every other edge.
+  authorMatch?: AuthorMatch;
 };
+
+export type AuthorMatch = "handle" | "byline";
 
 export type TargetSpec = {
   namedTargets: { name: string; org?: string; why: string }[];

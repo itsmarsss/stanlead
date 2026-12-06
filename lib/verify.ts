@@ -2,8 +2,10 @@
 // promise: every edge and every org-ring entry passes these checks before it's stored,
 // emitted or shown. Pure: no network, database or Next imports. Behaviour is exactly as
 // specified; the eval (#25) re-runs these checks on every edge.
-import { normOrg } from "./people";
-import type { RejectedEdge } from "./types";
+import { handleFromUrl } from "./handles";
+import { parseLinkedInTitle } from "./linkedin";
+import { normHandle, normOrg } from "./people";
+import type { AuthorMatch, RejectedEdge } from "./types";
 
 export function norm(s: string): string {
   return s
@@ -74,17 +76,151 @@ export type NameRef = { name: string; aliases: string[] };
 
 const MAX_DISTANCE = 600;
 
-export function acceptEdge(quote: string, a: NameRef, b: NameRef, pageText: string):
-  { ok: true; at: number } | { ok: false; reason: RejectedEdge["reason"] } {
+/**
+ * The edge check. `author` is set only when `pageAuthorMatch` showed that `a` wrote the page
+ * (D42); without it the rule is exactly the 05 one. With it, a quote that fails only because
+ * `a`'s name is missing or far may still pass if it is `a` speaking in the first person ("I",
+ * "my", "me", "we") and names `b` inside the quote itself.
+ */
+export function acceptEdge(quote: string, a: NameRef, b: NameRef, pageText: string, author?: AuthorMatch | null):
+  { ok: true; at: number; authorMatch?: AuthorMatch } | { ok: false; reason: RejectedEdge["reason"] } {
   if (norm(a.name) === norm(b.name)) return { ok: false, reason: "self_edge" };
   if (norm(quote).length < 20) return { ok: false, reason: "quote_too_short" };
   const v = verifyQuote(quote, pageText);
   if (!v.ok) return { ok: false, reason: "quote_not_found" };
   const pa = findName(a.name, a.aliases, pageText, v.at);
   const pb = findName(b.name, b.aliases, pageText, v.at);
-  if (pa < 0 || pb < 0) return { ok: false, reason: "name_missing" };
-  if (Math.abs(pa - v.at!) > MAX_DISTANCE || Math.abs(pb - v.at!) > MAX_DISTANCE) return { ok: false, reason: "names_far_from_quote" };
-  return { ok: true, at: v.at! };
+  const far = (x: number) => Math.abs(x - v.at!) > MAX_DISTANCE;
+  const reason = pa < 0 || pb < 0 ? "name_missing" as const : far(pa) || far(pb) ? "names_far_from_quote" as const : null;
+  if (!reason) return { ok: true, at: v.at! };
+  // D42: only a's side may be stood in for by the pronoun; b must be named in the quote itself.
+  if (author && (pa < 0 || far(pa)) && firstPersonByAuthor(quote) && findName(b.name, b.aliases, quote) >= 0) {
+    return { ok: true, at: v.at!, authorMatch: author };
+  }
+  return { ok: false, reason };
+}
+
+// ---- D42: the author's own page ----
+
+const FIRST_PERSON = new Set(["i", "me", "my", "we", "i'm", "i've", "i'd", "i'll", "we're", "we've", "we'll"]);
+
+// The quote is the page's author speaking: a first-person word, and nobody else's voice in it.
+// A quoted speaker ('"I loved working with Ruwan," says Jane') is someone else's "I".
+function firstPersonByAuthor(quote: string): boolean {
+  const q = norm(quote);
+  if (q.includes('"') || /(^|[^a-z])(says|said)([^a-z]|$)/.test(q)) return false;
+  return tok(q).some(t => FIRST_PERSON.has(t));
+}
+
+export type AuthorRef = NameRef & { handles: string[]; urls?: string[] };
+
+// Team, people and about pages speak for an org, not a person; listing and search pages for nobody.
+const TEAM_PATH = /^(team|our-?team|the-?team|people|our-?people|staff|about|about-?us|company|leadership|who-?we-?are|members|lab-?members|directory|faculty|contributors|authors|speakers|hosts|guests)(\.html?|\.php)?$/;
+// A title part that is only one of these words ("Our team | Glow Recipe", "Company - Tiller"):
+// a post titled "Thank you to the team at …" is not a team page.
+const TEAM_TITLE = /^(?:meet )?(?:our |the )?(team|people|staff|leadership|lab members|members|about|about us|company|directory|faculty|who we are)$/;
+const LISTING_PATH = /^(search|tag|tags|topic|topics|category|categories|hashtag|explore|lists?)$/;
+
+/** A team, people, staff, about or directory page (by its path or title). */
+export function isTeamPage(page: { url: string; title?: string }): boolean {
+  const segs = pathSegments(page.url);
+  if (segs.some(s => TEAM_PATH.test(s))) return true;
+  return norm(page.title ?? "").split(/\s+[|:\-·•]\s+|\s*[|·•]\s*/).some(part => TEAM_TITLE.test(part.trim()));
+}
+
+function pathSegments(url: string): string[] {
+  try { return new URL(url).pathname.toLowerCase().split("/").filter(Boolean); } catch { return []; }
+}
+
+function hostOfUrl(url: string): string {
+  try { return new URL(url).hostname.toLowerCase().replace(/^(www|m|mobile)\./, ""); } catch { return ""; }
+}
+
+/** The handle a URL belongs to: a LinkedIn profile or post slug, a social profile, a blog subdomain. */
+export function urlHandle(url: string): string | null {
+  const host = hostOfUrl(url);
+  const segs = pathSegments(url);
+  if (host === "linkedin.com" || host.endsWith(".linkedin.com")) {
+    if (segs[0] === "in" && segs[1]) return segs[1];
+    if (segs[0] === "posts" && segs[1]?.includes("_")) return segs[1].split("_")[0];
+    return null;
+  }
+  const med = host.match(/^([a-z0-9-]+)\.medium\.com$/);
+  if (med) return med[1];
+  if (host === "medium.com" && segs[0]?.startsWith("@")) return segs[0].slice(1);
+  if (host === "bsky.app" && segs[0] === "profile" && segs[1]) return segs[1].replace(/\.bsky\.social$/, "");
+  const h = handleFromUrl(url);
+  return h ? normHandle(h) : null;
+}
+
+// A LinkedIn slug in the person's own urls counts as their handle only if it is spelled from
+// their name ("marnone", "mike-arnone-4b2a1"): a url where someone else's profile mentioned
+// them (Ruwan, found on linkedin.com/in/marnone) must not make "marnone" Ruwan's handle.
+function slugFitsName(slug: string, name: string): boolean {
+  const parts = norm(name).split(" ").map(w => w.replace(/[^a-z0-9]/g, "")).filter(Boolean);
+  if (parts.length < 2) return false;
+  const first = parts[0], last = parts.at(-1)!;
+  const s = slug.toLowerCase().replace(/-[0-9a-f]{4,}$/, "").replace(/[^a-z0-9]/g, "");
+  return [first + last, last + first, first[0] + last, first + last[0], parts.join("")].includes(s);
+}
+
+function knownHandles(who: AuthorRef): Set<string> {
+  const out = new Set(who.handles.map(normHandle).filter(h => h.length >= 3));
+  for (const u of who.urls ?? []) {
+    const segs = pathSegments(u);
+    if (!/(^|\.)linkedin\.com$/.test(hostOfUrl(u)) || segs[0] !== "in" || !segs[1]) continue;
+    if (slugFitsName(segs[1], who.name)) out.add(segs[1]);
+  }
+  return out;
+}
+
+// The forms of the full name a byline may use (D35: never a bare surname or first name).
+function fullNameForms(who: NameRef): string[] {
+  const forms = [who.name, ...who.aliases.filter(a => !a.startsWith("@") && a.trim().includes(" "))].map(norm);
+  return [...new Set([...forms, ...nameForms(norm(who.name))])].filter(f => f.includes(" "));
+}
+
+const BYLINE_END = String.raw`(?=\s*(?:$|[|·•,:;()\-]|on\s))`;
+
+function bylineMatches(who: NameRef, page: { url: string; title?: string; text: string }): boolean {
+  const forms = fullNameForms(who);
+  if (!forms.length) return false;
+  const title = norm(page.title ?? "");
+  const host = hostOfUrl(page.url);
+  const segs = pathSegments(page.url);
+  const any = (re: (f: string) => RegExp, s: string) => forms.some(f => re(escapeRe(f)).test(s));
+  // "… | by Anthony L. Wolf | Medium", "Interview by Jane Doe"
+  if (any(f => new RegExp(`(^|[^a-z0-9])by ${f}${BYLINE_END}`), title)) return true;
+  if (host === "linkedin.com") {
+    // A profile result's title names its owner ("Mike Arnone - Freaking Cool Indies | LinkedIn").
+    if (segs[0] === "in") {
+      const li = parseLinkedInTitle(page.title ?? "", page.url);
+      return !!li && forms.includes(norm(li.name));
+    }
+    // A post result: "Emma Wesel on LinkedIn: …", "Emma Wesel's Post", "… | Emma Wesel".
+    if (segs[0] === "posts" || segs[0] === "pulse") {
+      const t = title.replace(/\s*[|\-]\s*linkedin\s*$/, "");
+      return any(f => new RegExp(`^${f}(?: on linkedin|'s post)`), t) || any(f => new RegExp(`[|] ${f}$`), t);
+    }
+    return false;
+  }
+  // A "By Jane Doe" line among the first lines of the text.
+  const head = page.text.split(/\r?\n/).slice(0, 6).map(norm);
+  return head.some(l => any(f => new RegExp(`^by ${f}${BYLINE_END}`), l));
+}
+
+/**
+ * D42: is `who` the author of this page? "handle" when the URL belongs to one of their known
+ * handles (a LinkedIn profile or post slug, a social profile, a blog subdomain); "byline" when
+ * the title or an opening "By …" line names them in full. Never for team, people, about or
+ * directory pages (they speak for an org) or for listing and search pages. Pure and
+ * deterministic: the eval recomputes it from the cached page.
+ */
+export function pageAuthorMatch(page: { url: string; title?: string; text: string }, who: AuthorRef): AuthorMatch | null {
+  if (isTeamPage(page) || pathSegments(page.url).some(s => LISTING_PATH.test(s))) return null;
+  const h = urlHandle(page.url);
+  if (h && h.length >= 3 && knownHandles(who).has(h)) return "handle";
+  return bylineMatches(who, page) ? "byline" : null;
 }
 
 // The org-ring rule (05 § Step 4 → Per extracted person): the quote is on the page, the
