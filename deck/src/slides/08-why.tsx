@@ -190,7 +190,7 @@ const def: SlideDef = {
     "s0: Anyone can wire a model to a search box over a weekend. What's hard to copy is the part that makes it safe to use: hard to copy, easy to trust.",
     "s1: The trust layer. Every rule came from a live miss: a namesake's page that never named the company; a cardiologist, Dr. Marcus Chen, matched to a SaaS founder; a team page whose roster read as friendships. Each is now a check in code.",
     `s2: And we prove it. A separate checker re-derives every link we show from the saved page. We corrupt a page on purpose and the check has to fail. ${TESTS} tests, all passing.`,
-    "s3: Private by design. No logins, nothing to import to get started, and Bridge never sends anything for you. It never opens LinkedIn pages, people-data brokers are blocked in code, and who you know stays yours: untap someone and Bridge forgets them. (Memory is per person, never pooled across users.)",
+    "s3: Private by design. No logins, nothing to import to get started, and StanLead never sends anything for you. It never opens LinkedIn pages, people-data brokers are blocked in code, and who you know stays yours: untap someone and StanLead forgets them. (Memory is per person, never pooled across users.)",
     "s4: And it's built on Stan. It reads what she sells and who buys it from her Stan Store, writes in the voice of her Stan bio, and sends the brand to her Stan page to book.",
   ].join("\n"),
 };

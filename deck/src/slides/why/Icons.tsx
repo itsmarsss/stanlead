@@ -1,4 +1,4 @@
-// Five small animated icons for the "Why Bridge" cards. Each is a 120x120 SVG drawn in strokes.
+// Five small animated icons for the "Why StanLead" cards. Each is a 120x120 SVG drawn in strokes.
 // Classes: .d = path drawn with DrawSVG on entry, .pop = scaled in on entry, .idle-* = looped
 // idle motion (started outside the step timeline, so it never fights the build).
 const S = { fill: "none", stroke: "var(--purple)", strokeWidth: 6, strokeLinecap: "round", strokeLinejoin: "round" } as const;

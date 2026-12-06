@@ -1,8 +1,8 @@
-// The example Text Bridge thread. Bridge's lines use the real reply copy from lib/messaging
+// The example Text StanLead thread. StanLead's lines use the real reply copy from lib/messaging
 // (text.ts ASK_PROFILE / ASK_KNOWS / listText / resultTexts, conversation.ts LOOKING / "Got it:
 // … Finding your best path…" / "Prefer tapping?"). The example is the deck's one
 // fictional world (content/mock.ts,
-// eval/fixtures/demo-card.json: Kay → Jordan → Maya at Glow Recipe). `at` is the measured second (content/numbers.ts live.textTimeline) a Bridge reply
+// eval/fixtures/demo-card.json: Kay → Jordan → Maya at Glow Recipe). `at` is the measured second (content/numbers.ts live.textTimeline) a StanLead reply
 // landed in the sim run; the knows question came after that run, so it carries no time.
 import { live } from "../../content/numbers";
 
@@ -10,7 +10,7 @@ export type Msg = {
   who: "me" | "bridge";
   text: string;
   at?: number;          // real seconds after the first text (measured), shown under the bubble
-  typing?: boolean;     // Bridge shows the typing dots before this one
+  typing?: boolean;     // StanLead shows the typing dots before this one
   step: 0 | 1;          // build step it lands in
   noStamp?: boolean;    // drives the clock but shows no time under it (the hero stat says it)
   approx?: boolean;     // the measured time is approximate ("~30 s")

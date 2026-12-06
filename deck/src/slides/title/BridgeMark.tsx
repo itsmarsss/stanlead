@@ -6,7 +6,7 @@ import * as THREE from "three";
 import type { SlideProps } from "../../deck/types";
 import { reducedMotion } from "../../deck/timeline";
 
-// The Bridge mark (app/icon.svg) rebuilt in 3D: the arch `M14 42c4-13 10-19 18-19s14 6 18 19`
+// The StanLead mark (app/icon.svg) rebuilt in 3D: the arch `M14 42c4-13 10-19 18-19s14 6 18 19`
 // as a glossy gradient tube between three nodes: you (left), the friend (apex), the person who
 // can say yes (right). On arrival the arch draws itself left to right, the nodes spring in as
 // the tip passes them, then a mint pulse runs you → friend → target. Step 1 eases the mark into

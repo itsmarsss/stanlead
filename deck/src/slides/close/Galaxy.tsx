@@ -8,7 +8,7 @@ import { reducedMotion } from "../../deck/timeline";
 
 // Slide 9's scene. s0: the camera pulls back from one orbit to a constellation of five, one per
 // kind of ask, each with a lit path You → friend → target and mint pulses on it. s1: unchanged
-// (the DOM adds the "Next" line). s2: every person flies into the Bridge mark, an arch between two
+// (the DOM adds the "Next" line). s2: every person flies into the StanLead mark, an arch between two
 // dots (app/icon.svg). All state is damped toward targets derived from `step`, so back works.
 
 // Creator asks; order follows the layout (front, left, back-left, back-right, right).
@@ -52,7 +52,7 @@ const paths = clusterPos.map((c, k) => {
 });
 const pathCurves = paths.map(p => new THREE.CatmullRomCurve3(p));
 
-// The Bridge mark from app/icon.svg (viewBox 64): M14 42 c4-13 10-19 18-19 s14 6 18 19, dots at
+// The StanLead mark from app/icon.svg (viewBox 64): M14 42 c4-13 10-19 18-19 s14 6 18 19, dots at
 // (14,44) and (50,44) r 5.5. Mapped to world units, centred above the end-card text.
 const S = 0.07, YC = 1.37;
 const svg = (u: number, v: number) => new THREE.Vector3((u - 32) * S, (33 - v) * S + YC, 0);

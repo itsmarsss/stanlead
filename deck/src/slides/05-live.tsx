@@ -75,7 +75,7 @@ function Slide({ step }: SlideProps) {
         })}
       </div>
 
-      <div className="lv-kicker"><div className="kicker">Bridge, running live</div></div>
+      <div className="lv-kicker"><div className="kicker">StanLead on the real web</div></div>
 
       <div className="lv-hero">
         <div className="lv-mark">
@@ -107,7 +107,7 @@ function Slide({ step }: SlideProps) {
 
 const def: SlideDef = {
   id: "live", title: "Live demo", steps: 2, dark: true,
-  notes: "Step 0: \"This is Bridge, running live: real web, real pages, and every link has a source.\" Switch to the laptop now; this slide can sit. " +
+  notes: "Step 0: \"This is StanLead on the real web: real pages, and every link has a source.\" (If you fall back to the saved run, say: this is a saved real run.) Switch to the laptop now; this slide can sit. " +
     "Step 1 (optional, while it loads): \"One goal, three answers, the brief's three parts: who to reach, who can introduce you, and what to talk about.\" " +
     "If anything breaks: live, then the saved real run (?demo=demo), then the example replay (?mock=1, say the names are illustrative).",
   Slide,
