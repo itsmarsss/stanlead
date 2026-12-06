@@ -5,6 +5,7 @@
 - Build: `corepack pnpm ext:build` → `extension/dist/` and `extension/stanlead-extension.zip` (it type-checks the extension first).
 - Tests: `corepack pnpm exec vitest run extension` (also part of `pnpm test`). Pure parts run in Node on saved HTML in `test/fixtures/`; nothing ever loads linkedin.com.
 - Headless smoke: `extension/test/smoke-chat.mjs` (usage in its header comment): screenshots the setup and the chat at 400×800, light and dark, against a running StanLead or `--mock`.
+- Look: `static/tokens.css` holds the web app's colour tokens (same names and values as `app/globals.css`'s run screens; dark follows the browser's `prefers-color-scheme`). Every page loads it first; `styles.css` and `chat.css` use only those tokens, and `src/li-button.ts` repeats the values in its shadow root. Change a colour in the app, change it there too.
 
 ## Load it
 
