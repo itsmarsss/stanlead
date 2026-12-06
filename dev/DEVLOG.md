@@ -15,6 +15,13 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: "Run Scout in this browser" fixed; extension in Stan's look
+**Did:** fixed browser Scout never starting: the panel asked Chrome for `*://*.site/*` host patterns, which aren't inside the manifest's `optional_host_permissions` (`https://*/*`, `http://*/*`), so `chrome.permissions.request` threw "Only permissions specified in the manifest may be requested" as an uncaught error and the panel did nothing. `originsFor` now asks for `https://*.site/*` and `http://*.site/*`, with a test that every origin sits inside the manifest. Every failure now shows in the panel (refused permissions, the worker restarting mid-run, a run that can't start), and an empty plan says why ("Nothing to scout: your saved people only have LinkedIn links, which Scout skips…"). The panel pings the worker every 20 s while a run is live. Popup, side panel, Options and the LinkedIn button/panel redesigned in Stan's look: open-door mark + wordmark header, violet pill primary, tint backgrounds, white cards, segmented control, switches, a log of rows with site initial, host, result and status dot, a progress bar with icon Pause/Stop; light and dark.
+**Numbers:** reproduced in a fresh Chrome for Testing profile with nothing pre-granted (the D52 smoke pre-granted the permissions, so it never hit the request); after the fix the request opens Chrome's dialog, and with the permissions granted the loop read 2 saved pages and posted both to `/api/crm/ingest`.
+**Broke / learned:** a test build with permissions pre-granted skips the one call that matters; test the real prompt path.
+
+---
+
 ## Sun Dec 6 — Mars + Claude: browser Scout, LinkedIn helpers, all mutuals (D52)
 **Did:** Scout now runs in the user's Chrome: a service-worker loop started from the side panel opens each saved person's public pages in a visible "StanLead Scout" tab group, reads the visible text, closes the tab, and posts it to the new `POST /api/crm/ingest`, which runs server Scout's per-page step (`learnFromPages`) on that text and keeps only quotes found in it. Social sites are blocked unless allowed per site in Options (with the ToS warning). Opt-in "Save to StanLead" button on LinkedIn profiles; the popup saves a whole page of LinkedIn's mutual-connections list as mutuals of the person it belongs to (`mutuals` now also takes `{ name, headline, url }`).
 **Numbers:** live smoke, 1 model call: Paul Nuschke's Submarine post → 3 checked receipts. Real Chrome run (local pages): 3 pages in 20.6 s, stopped at a "Just a moment..." page without sending it. 1184 tests (86 files), eval PASS.
