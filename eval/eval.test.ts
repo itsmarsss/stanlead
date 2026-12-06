@@ -7,9 +7,9 @@ import { db } from "../lib/db";
 import { registry } from "../lib/registry";
 import { fakeNet, resetNet, stubKeys } from "../lib/testing/fakeNet";
 import type { RunSnapshot } from "../lib/types";
-import { URL as U } from "./fixtures/research/world";
+import { OFFER_FAKE, URL as U } from "./fixtures/research/world";
 import {
-  blockingFailures, checkCards, checkEdges, checkFallback, checkTalkingPoints, checkTargetView, outputChecks,
+  blockingFailures, checkCards, checkEdges, checkFallback, checkOfferMentions, checkTalkingPoints, checkTargetView, outputChecks,
 } from "./checks";
 import { format, liveGoals, parseArgs, Refused } from "./cli";
 import { cachedPageText, evalOffline, OFFLINE_GOALS, recordingWorld, runGoal } from "./harness";
@@ -120,6 +120,19 @@ describe("output checks catch what got through", () => {
     expect(checkFallback(snap).failures).toEqual([]);
     snap.fallback.steps.push({ action: "Email the team", where: "x", url: "https://made-up.example/team", why: "y" });
     expect(checkFallback(snap).failures).toEqual([expect.stringContaining("made-up.example")]);
+  });
+
+  it("a message or earn-a-link step naming an offer A doesn't sell (D44)", async () => {
+    const snap = await finished();
+    const p = snap.paths![0];
+    expect(snap.normalized?.offers?.map(o => o.title)).toContain("Oily Skin Routine Course");
+    snap.messages[p.id].toD += " I also run the Oily Skin Routine Course.";
+    expect(checkOfferMentions(snap).failures).toEqual([]);
+    snap.messages[p.id].toD += ` And the ${OFFER_FAKE}.`;
+    expect(checkOfferMentions(snap).failures).toEqual([expect.stringContaining("Glass Skin Masterclass")]);
+    snap.messages[p.id].toD = snap.messages[p.id].toD.replace(` And the ${OFFER_FAKE}.`, "");
+    snap.fallback = { dId: p.nodes.at(-1)!, steps: [{ action: "Send her the outline of your Acne Reset Bootcamp", where: "x", url: U.team, why: "y" }] };
+    expect(checkOfferMentions(snap).failures).toEqual([expect.stringContaining("Acne Reset Bootcamp")]);
   });
 
   it("a card receipt that isn't a verified edge, and a target view carrying the token or toB", async () => {
