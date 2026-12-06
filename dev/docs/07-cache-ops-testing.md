@@ -115,7 +115,7 @@ If Find my path is pressed mid-replay, stop re-emitting phase 1 and copy the sou
 
 ### Pinning demo runs
 
-- `POST /api/run/:id/pin { label }` on a completed run sets `pinned_label`.
+- `POST /api/run/:id/pin { label }` on a completed run sets `pinned_label`. In production it needs the team: header `x-bridge-team: $TEAM_SECRET` (or an IP in `RATE_LIMIT_ALLOW_IPS`), else 403, so nobody on the public URL can re-point a demo label. `npm run cli -- --pin` writes the database directly and needs neither.
 - `/?demo=<label>` loads the pinned run's profile and goal into the input screen, ready to speak or submit.
 - **Back up the database** after the final demo prep: `sqlite3 bridge.db ".backup bridge-backup.db"` (not `cp`, because of WAL mode). Keep a copy on the demo laptop (for the local fallback), a USB stick and a cloud drive. Back up `audio/` too.
 
@@ -137,6 +137,19 @@ If Find my path is pressed mid-replay, stop re-emitting phase 1 and copy the sou
 - `PUBLIC_BASE_URL` builds the bridge and target links in `POST /api/cards`. It must be the hosted URL, even when a card is created from a local run.
 - **Search breaker (#81):** after 2 consecutive failed primary searches (402/429/5xx or a timeout, each after its 2 retries) the breaker opens and searches go to `SEARCH_FALLBACK` for 60 s (`BREAKER_TRIP`, `BREAKER_COOLDOWN_MS` in `lib/search.ts`). Then it's half-open: the next search probes the primary once (no retries; other searches keep using the fallback meanwhile). A success closes it, a failure opens it for another 60 s. Each change is a `debug` search event (`breaker:open:exa->tavily`, `breaker:half-open:exa`, `breaker:closed:exa`) and a server log line; a call that fell back still logs `fallback:<primary>-><fallback>` (what `npm run doctor` looks for). A primary cache hit always answers first, so a warmed run stays warm while the breaker is open. Per process; a restart closes it.
 - **Local fallback:** the demo laptop runs `npm run build && npm start` with a fresh copy of the hosted `bridge.db`. It can replay pinned runs offline, but voice input, live runs and other people's phones need the internet.
+
+### Security on the public URL
+
+The hosted app is open to anyone with the link. What guards it (security review, Dec 6):
+
+- **SSRF:** every page Bridge reads (the user's links, search results, links found on pages) goes through `publicUrlBlockReason` in `lib/http.ts` before each request and again on every redirect hop (`lib/fetchPage.ts` follows redirects by hand). Refused: non-http(s) schemes, credentials in the URL, `localhost`, single-label hosts, `*.internal` / `.local` / `.localhost`, and any host that is or resolves to a loopback, private, link-local, CGNAT, multicast, reserved or metadata address (127/8, 10/8, 172.16/12, 192.168/16, 169.254/16, 100.64/10, 0/8, ::1, fc00::/7, fe80::/10, IPv4-mapped forms). A refused page is just "no page". Known gap: DNS rebinding between the check and the fetch (#120).
+- **Rate limits:** an in-memory token bucket per client IP (Railway's `X-Real-IP`, else the last `X-Forwarded-For` hop) and route group. `RATE_LIMIT_PER_MIN` (default 10) is the budget for `POST /api/run` and `/paths`; `/messages`, `/know-name`, `/mutuals` get 2×, card create / vouch / accept and `/api/sms/sim` 3×, taps and connections 12×. Over it: 429 "Too many requests from your network. Wait a minute and try again." with `Retry-After: 60`. `SSE_MAX_PER_IP` (default 20) caps open streams per IP. `0` turns either off. Bodies over a route's cap are a 413 (64 KB JSON, 2 MB + framing for a vouch, 6 MB mutuals, 8 MB connections, 256 KB webhook).
+- **The demo team:** a venue's Wi-Fi puts the whole room behind one IP. Put the team's IP in `RATE_LIMIT_ALLOW_IPS` (comma-separated) or, for scripts and curl, send `x-bridge-team: $TEAM_SECRET`; both skip the limits and the stream cap. Allowlisting a shared venue IP lifts the limit for everyone on it: prefer a phone hotspot for the demo laptop and allowlist that.
+- **Cards:** the bridge token `k` is 128 random bits, compared in constant time; card ids are 60 random bits. Vouch audio is checked against the 4 MIME types and 2 MB, saved as `audio/<card id>.<ext>` (never a name from the request), and served with its stored type and `nosniff`. The card page sends no `Referer`, so `?k=` never leaks to the links on it.
+- **Headers** (`next.config.ts`): `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` (`no-referrer` on `/c/*`), `X-Frame-Options: SAMEORIGIN` + `frame-ancestors 'self'`, `Permissions-Policy: microphone=(self)`, no `X-Powered-By`.
+- **Webhook:** `/api/sms/inbound` is a 404 unless `MESSAGING=bluebubbles`, compares `?secret=` in constant time (403), caps the body at 256 KB (413), answers bad JSON with 400 and dedupes on the message guid. The secret sits in the URL, so rotate it after the event.
+- **`ALLOW_MOCK`:** neither `railway.json` nor the `Dockerfile` sets it; it comes from the Railway variables. With it unset (or 0) `/api/mock-*`, the `demo` card, `/dev/*` and `/api/sms/sim` are 404. Setting it to 1 for the `/?mock=1` fallback is a fair trade on demo day: the mock routes only stream the recorded fixtures (`speed` ≤ 10) and the demo card is read-only, but with `MESSAGING=sim` it also opens `/dev/phone` and `/api/sms/sim`, which start real (rate-limited) runs on our keys. Prefer `ALLOW_MOCK=0` and replaying a pinned run; turn it on only if live search is down.
+- **Still open:** the run id is the only owner credential, and it is in the page URL (`?run=`): don't show the address bar on the projector (#118). Web memory is keyed by a claimed link or name, so set `MEMORY=0` on the public host unless the demo needs a remembered glow (#119).
 
 ### Real iMessage (BlueBubbles, #59)
 
@@ -231,7 +244,11 @@ MAX_PAGES_ASIDE=8
 BLOCK_DOMAINS=pinterest.com,quora.com
 SNIPPET_ONLY_DOMAINS=linkedin.com
 JINA_DOMAINS=x.com,twitter.com,instagram.com,tiktok.com,youtube.com
-ALLOW_MOCK=1                    # serves /api/mock-run and the "demo" card; set 0 in production if you like
+ALLOW_MOCK=1                    # serves /api/mock-run and the "demo" card; 0 in production (§ Security on the public URL)
+RATE_LIMIT_PER_MIN=10           # runs per minute per IP; other routes scale from it; 0 = off
+SSE_MAX_PER_IP=20               # open SSE streams per IP; 0 = off
+RATE_LIMIT_ALLOW_IPS=           # the demo team's IPs, comma-separated: no limits
+TEAM_SECRET=                    # x-bridge-team header: no limits, and pinning in production
 MEMORY=1                        # D40: remember who each user taps (per owner, max 500); 0 = off (reads and writes)
 LOG_LEVEL=info
 ```
