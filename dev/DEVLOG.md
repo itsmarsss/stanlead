@@ -15,6 +15,14 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: Bridge remembers who you know (D40)
+**Did:** taps now outlive the run. New `known_people` table and `lib/memory.ts`: `applyKnow` remembers each tap (closeness, voice note) for the run's owner (the Text Bridge phone handle, else the first link, else the full name), and the next run, on any goal, glows a remembered person the moment they appear in an orbit, labelled "You told Bridge you know Jordan Park (Sun Dec 6), know well". The suggestion edge is `evidenceVia: "memory"` and never enters `snap.edges`, so it can't make a path without a fresh tap. Text Bridge's last text adds "I'll remember you know Jordan next time." `MEMORY=0` switches it off; `forget(ownerKey)` deletes; 500 people per owner.
+**Numbers:** 535 → 550 tests; offline eval PASS (the eval runs with `MEMORY=0`, its taps are scripted).
+**Broke / learned:** a replay re-emits the source run's events, which would have shown one Text Bridge sender's memory to another with the same profile line, so replays drop memory suggestions and recall their own owner's. The web owner key is a claim, not a login (noted in D40).
+📸 Text Bridge, second goal from the same phone: Jordan is number 1 before you reply.
+
+---
+
 ## Sun Dec 6 — Mars + Claude: search breaker and phase 2 keeps its paths
 **Did:** #81: the search fallback was sticky for the whole process, so one 429 burst moved every later search (and the stage run) to the fallback, cold for everything `npm run warm` cached on the primary. Now a circuit breaker: 2 failed primary calls in a row open it for 60 s, then one no-retry probe closes or re-opens it; `debug` events `breaker:open|half-open|closed`. Search cache keys stay per provider (results differ), but `search()` checks the primary's entry first in every state, so warmed queries hit even while the breaker is open. #79: a fatal model error (401/402, no credits) in phase 2 after `path.ranked` no longer fails the run; it emits a recoverable `error` + `step.progress` ("Messages unavailable … Your paths are kept."), skips the rest of phase 2, sets `snap.partial`, and ends with `run.completed`, so the Results screen keeps the paths. Recoverable on purpose: `app/state.ts` sends any non-recoverable error to the error screen.
 **Numbers:** 553 tests (+9); offline eval PASS.

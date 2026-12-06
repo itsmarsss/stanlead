@@ -4,6 +4,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import * as store from "./db";
 import { isFatal } from "./llm";
+import { ownerKeyFor, rememberTap, watchMemory } from "./memory";
 import { onVoiceNote } from "./notes";
 import { RunHandle, registry, setRunLoader } from "./registry";
 import { findSource, phase2Source, replayPhase1, replayPhase2 } from "./replay";
@@ -41,11 +42,12 @@ export function newSnapshot(id: string, profile: Profile, goal: string): RunSnap
 
 // Creates a run and starts phase 1 without awaiting it. Callers subscribe afterwards; the
 // handle's catch-up replays anything emitted before they did.
-export function createRun(profile: Profile, goal: string, steps: Step[] = PHASE1): RunHandle {
+export function createRun(profile: Profile, goal: string, steps: Step[] = PHASE1, ownerKey?: string): RunHandle {
   sweepRegistry();
   const h = new RunHandle(newSnapshot(`r_${randomBytes(6).toString("hex")}`, profile, goal));
   h.startedAt = h.snap.createdAt;
   registry.set(h.snap.id, h);
+  withMemory(h, ownerKey);
   store.saveSnapshot(h.snap);
   h.phase1Done = phase1(h, steps);
   return h;
@@ -53,12 +55,13 @@ export function createRun(profile: Profile, goal: string, steps: Step[] = PHASE1
 
 // A replay of a completed run with the same key (07 § Replay): a new run id whose phase 1
 // re-emits the source's events. The source is never changed.
-export function createReplay(profile: Profile, goal: string, sourceId: string): RunHandle {
+export function createReplay(profile: Profile, goal: string, sourceId: string, ownerKey?: string): RunHandle {
   sweepRegistry();
   const snap: RunSnapshot = { ...newSnapshot(`r_${randomBytes(6).toString("hex")}`, profile, goal), sourceRunId: sourceId };
   const h = new RunHandle(snap);
   h.startedAt = snap.createdAt;
   registry.set(snap.id, h);
+  withMemory(h, ownerKey);
   store.saveSnapshot(snap);
   h.phase1Done = replayPhase1(h, sourceId);
   return h;
@@ -66,13 +69,24 @@ export function createReplay(profile: Profile, goal: string, sourceId: string): 
 
 // `auto` (the default) replays the newest completed run for this (profile, goal), a pinned one
 // first, else runs live. `live` always runs live. `replay` returns null (404) if nothing is cached.
-export async function startOrReplay(body: RunRequest): Promise<RunHandle | null> {
+// `ownerKey` names whose network memory the run uses (Text Bridge: the sender's handle);
+// by default it comes from the profile (D40).
+export async function startOrReplay(body: RunRequest, ownerKey?: string): Promise<RunHandle | null> {
   if (body.mode !== "live") {
     const source = findSource(runKey(body.profile, body.goal));
-    if (source) return createReplay(body.profile, body.goal, source);
+    if (source) return createReplay(body.profile, body.goal, source, ownerKey);
   }
   if (body.mode === "replay") return null;
-  return createRun(body.profile, body.goal);
+  return createRun(body.profile, body.goal, PHASE1, ownerKey);
+}
+
+// ---- Network memory hook (D40; lib/memory.ts) ----
+
+// Sets the run's owner and glows remembered people as they arrive. Before phase 1 starts.
+function withMemory(h: RunHandle, ownerKey?: string) {
+  const key = ownerKey ?? ownerKeyFor(h.snap.profile);
+  if (key) h.snap.ownerKey = key;
+  watchMemory(h);
 }
 
 // ---- Phases ----
@@ -304,6 +318,7 @@ export function applyKnow(h: RunHandle, body: KnowBody): KnowResult {
   else if ("dismiss" in body) { if (!h.snap.dismissed.includes(pid)) h.snap.dismissed.push(pid); }
   else h.snap.knows[pid] = { personId: pid, closeness: body.closeness, ...(body.voiceNote ? { voiceNote: body.voiceNote } : {}), at: Date.now() };
   store.saveSnapshot(h.snap);
+  rememberTap(h, pid, "closeness" in body);          // D40: memory hook
   if ("closeness" in body && body.voiceNote) onVoiceNote(h, pid);
   return { ok: true };
 }

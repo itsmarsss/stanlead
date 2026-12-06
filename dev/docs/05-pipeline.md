@@ -642,6 +642,16 @@ Low-cost research on A's own public footprint. **It only suggests.** A path exis
 - **Matching:** whenever a person is both in `aLinked` and in any `snap.near[dId]`, whichever came first, emit `person.suggested` once per (person, D).
 - A–B edges found this way are also shown as receipts on the A → B link of a path.
 
+### Network memory ("you told Bridge you know them", D40)
+
+Bridge remembers who each user taps, so a later run (any goal) starts from what they already told it. This is A's own data (D29): labelled as theirs, never public evidence, never a path by itself (rule 2), never invented (rule 3). `lib/memory.ts`; the hooks in `lib/runner.ts` are `withMemory` (in `createRun` / `createReplay`) and one `rememberTap` line in `applyKnow`.
+
+- **Owner:** `snap.ownerKey` (additive). Text Bridge: the sender handle, `sms:+15551234567` (or `sms:` + a lowercased iMessage email). Web: the first link as `web:` + lowercased host (no `www.`) + path (no query, no trailing slash), else `name:` + `normName` when it has 2+ tokens; otherwise no memory. The web key is a claim, not a login: anyone who enters the same first link or full name reads that owner's remembered names (never the notes).
+- **Write:** every tap through `applyKnow` (the web, the Text Bridge numbers, the know-name booster) upserts `known_people` with the name, org, closeness, the voice note and `source` (`tap`, or `text` for an `sms:` owner). An untap or "I don't know them" forgets that person. A replay run (`sourceRunId`) never refreshes a row already remembered; it can only add someone new. At most 500 people per owner, the least recently seen dropped first.
+- **Read:** `watchMemory` recalls the owner's people once and, for every `target.found` / `person.near` during phase 1, matches them (`matchKnown`: the exact `normName` of a name or alias, 2+ tokens, and the org must match when both sides have one, so a namesake at another org never matches). A match emits `person.suggested` (on a microtask, after the event that introduced the person) with an A–person edge `evidenceVia: "memory"`, `evidenceUrl: ""`, quote "You told Bridge you know Jordan Park (Sun Dec 6), know well". The edge id starts `mem_`; it is **not** added to `snap.edges`, so it can't become a path receipt, reach a Path Card or a prompt, and it never counts in `edgesVerified`. The chip glows; the user still taps (a fresh tap overrides the remembered closeness).
+- **Replays:** a replay drops the source run's memory suggestions (events and `snap.suggested`) and recalls its own owner's, so one sender's memory never shows in another's replay.
+- **Off and delete:** `MEMORY=0` turns reads and writes off (the eval sets it: its taps are scripted). `forget(ownerKey)` deletes an owner's rows (or one person's); it works with memory off.
+
 ### Stats and research.done
 
 - `ctx.bumpStats` keeps `{ pagesRead, edgesVerified, edgesRejected, people, ms }` and emits `stats` at most every 500 ms. These drive the honesty counter.
