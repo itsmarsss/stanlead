@@ -29,7 +29,7 @@ describe("PathItem", () => {
     const p = paths[0];
     const knows = { "jordan-park@x": { personId: "jordan-park@x", closeness: 3 as const, at: 1 } };
     const html = renderToStaticMarkup(h(PathItem, { path: p, people, knows, rank: 1, selected: true, onSelect: noop }));
-    for (const t of ["You", "Jordan Park", "Maya Lee", "94% match", "Weakest link", "you know them well", "creatorweek.example · collab", p.why]) expect(html).toContain(t);
+    for (const t of ["You", "Jordan Park", "Maya Lee", "94% match", "Weakest link", "you know them well", "creatorweek.example: collab", p.why]) expect(html).toContain(t);
     const hp = hops(p, people, knows);
     expect(hp).toHaveLength(2);
     expect(hp[1].edges.map(e => e.id).sort()).toEqual(["e1", "e2"]);
@@ -40,7 +40,7 @@ describe("PathItem", () => {
     const p: Path = { id: "p", kind: "company", nodes: ["a", "b", "d"], edges: [], orgEvidence: { url: "https://glow.example/about", quote: "Priya Shah, Brand" },
       fit: 0.9, linkStrengths: [1, 0.4], score: 0.3, weakest: { index: 1, label: "Priya → Maya: works at Glow Recipe" }, flags: ["unsure"], why: "" };
     const html = renderToStaticMarkup(h(PathItem, { path: p, people, knows: {}, rank: 3, selected: false, onSelect: noop }));
-    expect(html).toContain("glow.example · works at Glow Recipe");
+    expect(html).toContain("glow.example: works at Glow Recipe");
     expect(html).toContain("same company");
     expect(html).toContain("you sounded unsure");
   });

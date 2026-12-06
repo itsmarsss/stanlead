@@ -88,7 +88,7 @@ export function KnowPopover(p: KnowPopoverProps) {
 
   const suggested = p.suggestion && !p.suggestion.dismissed;
   const hasSources = p.evidence.length > 0 || !!p.orgEvidence;
-  const sub = [person.headline, person.org].filter(Boolean).join(" · ") || person.handles[0] || "";
+  const sub = [person.headline, person.org].filter(Boolean).join(", ") || person.handles[0] || "";
 
   return (
     <div className="modal-scrim" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}>
@@ -122,7 +122,7 @@ export function KnowPopover(p: KnowPopoverProps) {
           </div>
 
           <label htmlFor="voice-note" className="mt-1 flex items-center justify-between text-[14px] text-muted">
-            <span>Voice note <span className="opacity-70">(optional) · how you know {first}</span></span>
+            <span>Voice note <span className="opacity-70">optional, how you know {first}</span></span>
             {listening && <span className="shimmer text-[13px] text-accent-strong">Listening…</span>}
           </label>
           <div className="modal-field">
@@ -137,7 +137,7 @@ export function KnowPopover(p: KnowPopoverProps) {
 
           {hasSources && (
             <details className="modal-sources">
-              <summary>{p.isTarget ? "Why them" : "Sources"} <span className="text-muted">· {p.evidence.length + (p.orgEvidence ? 1 : 0)}</span></summary>
+              <summary>{p.isTarget ? "Why them" : "Sources"} <span className="text-muted">{p.evidence.length + (p.orgEvidence ? 1 : 0)}</span></summary>
               <ul className="mt-3 flex flex-wrap gap-1.5">
                 {p.evidence.map(e => <li key={e.id} className="max-w-full"><SourceChip edge={e} size="sm" /></li>)}
                 {p.orgEvidence && <li className="max-w-full"><SourceChip orgEvidence={p.orgEvidence} org={person.org} size="sm" /></li>}

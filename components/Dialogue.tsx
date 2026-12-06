@@ -200,7 +200,7 @@ export function DialogueNav({ canBack, onBack, primary, onPrimary, busy, seconda
       </div>
       {hint && (
         <p className="hidden text-right text-[12px] text-muted sm:block">
-          <kbd className="kbd">Enter</kbd> next · <kbd className="kbd">Shift</kbd>+<kbd className="kbd">Enter</kbd> new line · <kbd className="kbd">Alt</kbd>+<kbd className="kbd">←</kbd> <kbd className="kbd">→</kbd> back and forth
+          <kbd className="kbd">Enter</kbd> next, <kbd className="kbd">Shift</kbd>+<kbd className="kbd">Enter</kbd> new line, <kbd className="kbd">Alt</kbd>+<kbd className="kbd">←</kbd> <kbd className="kbd">→</kbd> back and forth
         </p>
       )}
     </div>
