@@ -1,183 +1,98 @@
 import { useRef, type CSSProperties, type ReactNode } from "react";
 import type { SlideDef, SlideProps } from "../deck/types";
-import { gsap, useGSAP, SplitText, useStepTimeline, reducedMotion } from "../deck/timeline";
-import { CreatorFace, LeadFace, FriendFace, Bubble } from "./problem/Avatars";
+import { useStepTimeline } from "../deck/timeline";
+import { lineRise, rise, focus, push } from "../deck/motion";
+import { Disc } from "./problem/Disc";
 
 // Slide 2: she can't reach the person who can say yes.
-// s0 the two people, s1 the cold DM bounces off, s2 the warm path through someone she knows.
+// s0 Kay and Maya, far apart. s1 a real-looking iMessage goes to Maya: "Read 9:41", no reply.
+// s2 the camera leans in, Jordan appears between them, one purple line runs Kay → Jordan → Maya.
 
-const C = { x: 380, y: 660 };    // creator
-const L = { x: 1540, y: 660 };   // partnerships lead
-const F = { x: 960, y: 452 };    // the friend she forgot
-const COLD = "M505 672 C760 628 1160 628 1415 672";
-const WARM = `M470 588 C590 440 790 ${F.y} ${F.x} ${F.y} C1130 ${F.y} 1330 440 1450 588`;
-const X = { x: 960, y: 639 };    // where the cold route breaks (t = .5 on COLD)
-const PILE = { x: 1170, y: 772 };
+const KAY = { x: 304, y: 760 };
+const MAYA = { x: 1600, y: 760 };
+const JORDAN = { x: 960, y: 515 };
+const ROUTE = `M${KAY.x} ${KAY.y} C520 520 760 ${JORDAN.y} ${JORDAN.x} ${JORDAN.y} C1160 ${JORDAN.y} 1400 520 ${MAYA.x} ${MAYA.y}`;
+const IMESSAGE = "#0A84FF";   // Apple's iMessage blue: the one place the slide steps outside the Stan palette
 
-function Label({ x, y, w = 720, children, className, style }:
-  { x: number; y: number; w?: number; children: ReactNode; className?: string; style?: CSSProperties }) {
-  return <div className={className} style={{ position: "absolute", left: x - w / 2, top: y, width: w, textAlign: "center", ...style }}>{children}</div>;
+const abs = (s: CSSProperties): CSSProperties => ({ position: "absolute", ...s });
+const name: CSSProperties = { fontSize: 30, fontWeight: 600, lineHeight: 1.25 };
+const sub: CSSProperties = { fontSize: 24, fontWeight: 500, color: "var(--muted)", lineHeight: 1.35 };
+
+function Caption({ style, title, line, className }: { style: CSSProperties; title: string; line: ReactNode; className: string }) {
+  return <div className={className} style={abs(style)}><div style={name}>{title}</div><div style={sub}>{line}</div></div>;
 }
 
 function Slide({ step }: SlideProps) {
   const root = useRef<HTMLDivElement>(null);
 
   useStepTimeline(root, step, tl => {
-    const words = SplitText.create(".p2-h", { type: "words", mask: "words" }).words;
-    const close = SplitText.create(".p2-close", { type: "words" }).words;
+    // s0: the claim, and the two people it's about
+    lineRise(tl, ".p2-h", 0);
+    rise(tl, [".p2-kay", ".p2-maya", ".p2-cap-kay", ".p2-cap-maya"], 0.15, { duration: 0.9, stagger: 0.06 });
+    tl.addLabel("s0");
 
-    gsap.set(".p2-dm", { x: 505, y: 672, scale: 0, opacity: 0, transformOrigin: "50% 50%" });
-    gsap.set([".p2-pop", ".p2-x"], { transformOrigin: "50% 50%" });
+    // s1: the cold DM slides across to Maya. Read. No reply.
+    tl.from(".p2-msg", { x: -520, opacity: 0, duration: 1.0, ease: "out" }, "s0")
+      .from(".p2-bubble", { scale: 0.96, transformOrigin: "100% 100%", duration: 1.0, ease: "out" }, "s0");
+    rise(tl, ".p2-read", "s0+=0.9", { duration: 0.6, y: 8 });
+    tl.addLabel("s1");
 
-    // s0: headline + the two people
-    tl.from(".p2-kicker", { y: 20, opacity: 0, duration: 0.5 })
-      .from(words, { yPercent: 110, duration: 0.8, stagger: 0.04, ease: "expo.out" }, "<0.05")
-      .from(".p2-creator .p2-pop", { scale: 0.5, opacity: 0, duration: 0.8, ease: "back.out(1.6)" }, "-=0.6")
-      .from(".p2-lead .p2-pop", { scale: 0.5, opacity: 0, duration: 0.8, ease: "back.out(1.6)" }, "<0.12")
-      .from(".p2-who", { y: 24, opacity: 0, duration: 0.6, stagger: 0.12 }, "<0.15")
-      .from(".p2-gap", { opacity: 0, duration: 0.6 }, "<0.2")
-      .addLabel("s0");
-
-    // s1: the cold DM flies, bounces off, lands on the ignored pile; the route gets an X
-    tl.fromTo(".p2-coldmask", { drawSVG: "0%" }, { drawSVG: "100%", duration: 0.55, ease: "power2.inOut" })
-      .to(".p2-dm", { scale: 1, opacity: 1, duration: 0.3, ease: "back.out(2)" }, "<")
-      .to(".p2-dm", { motionPath: { path: COLD, start: 0, end: 0.86 }, duration: 0.75, ease: "power1.in" }, ">-0.05")
-      .to(".p2-dm", { scaleX: 0.86, scaleY: 1.1, duration: 0.08, ease: "power1.out" })
-      .to(".p2-dm-live", { opacity: 0, duration: 0.3 }, "<")
-      .to(".p2-dm", { scaleX: 0.92, scaleY: 0.92, duration: 0.2 })
-      .to(".p2-dm", { x: PILE.x - 4, duration: 0.6, ease: "power1.out" }, "<")
-      .to(".p2-dm", { y: PILE.y - 2, rotation: -2, duration: 0.6, ease: "bounce.out" }, "<")
-      .from(".p2-ghost", { y: -40, opacity: 0, duration: 0.4, stagger: 0.08, ease: "back.out(2)" }, "<0.1")
-      .fromTo(".p2-x", { scale: 0, rotation: -35, opacity: 0 },
-        { scale: 1, rotation: 0, opacity: 1, duration: 0.8, ease: "elastic.out(1, 0.45)" }, "<0.1")
-      .to(".p2-coldpath", { opacity: 0.35, duration: 0.4 }, "<")
-      .from(".p2-seen", { y: 14, opacity: 0, duration: 0.4 }, "<0.15")
-      .from(".p2-coldlabel", { y: 14, opacity: 0, duration: 0.4 }, "<")
-      .addLabel("s1");
-
-    // s2: the warm path through someone she already knows
-    tl.to(".p2-cold", { opacity: 0.6, duration: 0.45 })
-      .to([".p2-seen", ".p2-coldlabel"], { opacity: 0.75, duration: 0.45 }, "<")
-      .from(".p2-friend .p2-pop", { scale: 0, opacity: 0, duration: 0.7, ease: "back.out(2)" }, "<")
-      .from(".p2-friendlabel", { y: 16, opacity: 0, duration: 0.5 }, "<0.15")
-      .fromTo([".p2-warm", ".p2-warmglow"], { drawSVG: "0%" }, { drawSVG: "100%", duration: 1.0, ease: "power2.inOut" }, "<-0.1")
-      .to(".p2-lead-dim", { opacity: 0, duration: 0.5 }, "-=0.35")
-      .fromTo(".p2-lead-ring", { scale: 0.85, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.6, ease: "back.out(2)" }, "<")
-      .to(".p2-lead .p2-pop", { scale: 1.06, duration: 0.18, yoyo: true, repeat: 1, ease: "power2.out" }, "<")
-      .from(close, { y: 22, opacity: 0, duration: 0.5, stagger: 0.025 }, "-=0.2")
-      .addLabel("s2");
+    // s2: the camera leans in; Jordan was there all along, and one line runs through them
+    push(tl, ".p2-cam", "s1", { scale: 1.04, origin: `${JORDAN.x}px ${JORDAN.y}px`, duration: 1.6 });
+    focus(tl, ".p2-msg", "s1", { opacity: 0.5, blur: 0 });
+    rise(tl, [".p2-jordan", ".p2-cap-jordan"], "s1", { duration: 0.9 });
+    tl.fromTo(".p2-route", { drawSVG: "0%" }, { drawSVG: "100%", duration: 1.3, ease: "inout" }, "s1");
+    rise(tl, ".p2-close", "s1+=0.2", { duration: 0.9 });
+    tl.addLabel("s2");
   });
-
-  // Idle life, independent of the build: gentle float, marching dashes, glow pulse.
-  useGSAP(() => {
-    if (reducedMotion()) return;
-    gsap.to(".p2-float", { y: -8, duration: 2.6, ease: "sine.inOut", yoyo: true, repeat: -1, stagger: { each: 0.9 } });
-    gsap.to(".p2-coldpath", { strokeDashoffset: -68, duration: 1.4, ease: "none", repeat: -1 });
-    gsap.to(".p2-warmglow-pulse", { opacity: 0.4, duration: 1.3, ease: "sine.inOut", yoyo: true, repeat: -1 });
-    gsap.to(".p2-friend-ring", { scale: 1.18, opacity: 0, duration: 2, ease: "power1.out", repeat: -1, transformOrigin: "50% 50%" });
-  }, { scope: root });
 
   return (
     <div ref={root} className="slide">
-      <div className="kicker p2-kicker">The problem</div>
-      <h2 className="h2 p2-h" style={{ fontSize: 96, marginTop: 22, lineHeight: 1.05 }}>
+      <h2 className="p2-h" style={abs({ left: 144, top: 150, margin: 0, fontSize: 104, fontWeight: 700,
+        letterSpacing: "-0.035em", lineHeight: 1.02 })}>
         She can’t reach the person<br /><span className="hl">who can say yes.</span>
       </h2>
 
-      <svg viewBox="0 0 1920 1080" width={1920} height={1080} aria-hidden="true"
-        style={{ position: "absolute", inset: 0, overflow: "visible", pointerEvents: "none" }}>
-        <defs>
-          <linearGradient id="p2-warm-grad" gradientUnits="userSpaceOnUse" x1="470" y1="0" x2="1450" y2="0">
-            <stop offset="0" stopColor="#6355FF" /><stop offset=".55" stopColor="#4D3DF2" /><stop offset="1" stopColor="#30FFB4" />
-          </linearGradient>
-          <filter id="p2-blur" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="10" /></filter>
-          <mask id="p2-coldreveal" maskUnits="userSpaceOnUse" x="0" y="0" width="1920" height="1080">
-            <path className="p2-coldmask" d={COLD} fill="none" stroke="#fff" strokeWidth="24" />
-          </mask>
-        </defs>
+      <p className="p2-close" style={abs({ left: 144, top: 432, width: 760, margin: 0, fontSize: 36, fontWeight: 500, lineHeight: 1.35 })}>
+        She knows someone who knows them.<br />She just can’t remember who.
+      </p>
 
-        {/* cold route */}
-        <g className="p2-cold">
-          <g mask="url(#p2-coldreveal)">
-            <path className="p2-coldpath" d={COLD} fill="none" stroke="var(--muted)" strokeWidth="7"
-              strokeDasharray="20 14" strokeLinecap="round" />
-          </g>
-          <g transform={`translate(${X.x} ${X.y})`}>
-            <g className="p2-x" style={{ opacity: 0 }}>
-              <circle r="40" fill="var(--paper)" stroke="var(--no)" strokeWidth="6" />
-              <path d="M-15 -15 L15 15 M15 -15 L-15 15" stroke="var(--no)" strokeWidth="8" strokeLinecap="round" />
-            </g>
-          </g>
-          <g transform={`translate(${PILE.x + 22} ${PILE.y - 30}) rotate(5)`}><Bubble cls="p2-ghost" tone="ghost" bare /></g>
-          <g transform={`translate(${PILE.x - 14} ${PILE.y - 15}) rotate(-4)`}><Bubble cls="p2-ghost" tone="ghost" bare /></g>
-          <g className="p2-dm">
-            <Bubble cls="p2-dm-ghost" tone="ghost" />
-            <g className="p2-dm-live"><Bubble cls="p2-dm-l" /></g>
-          </g>
-        </g>
+      <div className="p2-cam" style={abs({ inset: 0 })}>
+        <svg viewBox="0 0 1920 1080" width={1920} height={1080} aria-hidden="true" style={abs({ inset: 0, overflow: "visible" })}>
+          <path className="p2-route" d={ROUTE} fill="none" stroke="var(--purple)" strokeWidth="4" strokeLinecap="round" />
+        </svg>
 
-        {/* warm route */}
-        <path className="p2-warmglow" d={WARM} fill="none" stroke="url(#p2-warm-grad)" strokeWidth="30"
-          strokeLinecap="round" filter="url(#p2-blur)" opacity="0.35" />
-        <g className="p2-warmglow-pulse" opacity="0.15">
-          <path className="p2-warmglow" d={WARM} fill="none" stroke="url(#p2-warm-grad)" strokeWidth="30"
-            strokeLinecap="round" filter="url(#p2-blur)" />
-        </g>
-        <path className="p2-warm" d={WARM} fill="none" stroke="url(#p2-warm-grad)" strokeWidth="12" strokeLinecap="round" />
+        <Disc className="p2-kay" x={KAY.x} y={KAY.y} size={128} initials="KB" />
+        <Disc className="p2-maya" x={MAYA.x} y={MAYA.y} size={128} initials="ML" />
+        <Disc className="p2-jordan" x={JORDAN.x} y={JORDAN.y} size={112} initials="JP" tone="accent" />
 
-        {/* people */}
-        <g className="p2-friend" transform={`translate(${F.x} ${F.y})`}>
-          <g className="p2-float"><g className="p2-pop">
-            <circle className="p2-friend-ring" r="66" fill="none" stroke="var(--purple-soft)" strokeWidth="4" />
-            <circle r="72" fill="var(--paper)" />
-            <FriendFace id="p2-f" />
-          </g></g>
-        </g>
-        <g className="p2-creator" transform={`translate(${C.x} ${C.y})`}>
-          <g className="p2-float"><g className="p2-pop">
-            <circle r="132" fill="var(--lavender-2)" />
-            <CreatorFace id="p2-c" />
-          </g></g>
-        </g>
-        <g className="p2-lead" transform={`translate(${L.x} ${L.y})`}>
-          <g className="p2-float"><g className="p2-pop">
-            <circle className="p2-lead-ring" r="124" fill="none" stroke="var(--mint)" strokeWidth="8" style={{ opacity: 0 }} />
-            <circle r="132" fill="var(--lavender-2)" opacity=".6" />
-            <LeadFace id="p2-l" />
-            <circle className="p2-lead-dim" r="110" fill="var(--paper)" opacity=".5" />
-          </g></g>
-        </g>
-      </svg>
+        <Caption className="p2-cap-kay" style={{ left: KAY.x - 64, top: KAY.y + 88 }} title="Kay Brooks" line="Creator, 40k followers" />
+        <Caption className="p2-cap-maya" style={{ right: 1920 - (MAYA.x + 64), top: MAYA.y + 88, textAlign: "right" }}
+          title="Maya Lee" line="Creator partnerships, Glow Recipe" />
+        <Caption className="p2-cap-jordan" style={{ left: JORDAN.x - 300, width: 600, top: JORDAN.y + 76, textAlign: "center" }}
+          title="Jordan Park" line="Someone she already knows" />
 
-      {/* labels */}
-      <Label x={C.x} y={808} w={560} className="p2-who">
-        <div style={{ fontSize: 48, fontWeight: 800 }}>You</div>
-        <div style={{ fontSize: 32, fontWeight: 600, color: "var(--muted)" }}>creator · 40k followers</div>
-      </Label>
-      <Label x={L.x} y={808} w={560} className="p2-who">
-        <div style={{ fontSize: 48, fontWeight: 800 }}>Partnerships lead</div>
-        <div style={{ fontSize: 32, fontWeight: 600, color: "var(--muted)" }}>at the brand</div>
-      </Label>
-      <Label x={720} y={588} w={300} className="mono p2-coldlabel" style={{ fontSize: 32, fontWeight: 700, color: "var(--no)" }}>
-        cold DM
-      </Label>
-      <Label x={PILE.x} y={PILE.y + 70} w={460} className="mono p2-seen" style={{ fontSize: 32, fontWeight: 700, color: "var(--no)" }}>
-        Seen · no reply
-      </Label>
-      <Label x={F.x} y={F.y + 84} w={600} className="p2-friendlabel" style={{ fontSize: 32, fontWeight: 700, color: "var(--purple)" }}>
-        someone you already know
-      </Label>
-      <Label x={960} y={930} w={1700} className="p2-close" style={{ fontSize: 46, fontWeight: 700, lineHeight: 1.2 }}>
-        She knows someone who knows them. <span className="hl">She just can’t remember who.</span>
-      </Label>
+        {/* the cold DM, sent and read */}
+        <div className="p2-msg" style={abs({ right: 1920 - 1490, top: 700, display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 10 })}>
+          <div className="p2-bubble" style={{ maxWidth: 470, padding: "20px 28px", borderRadius: "34px 34px 10px 34px",
+            background: IMESSAGE, color: "var(--paper)", fontSize: 30, fontWeight: 500, lineHeight: 1.3 }}>
+            Hi Maya! Huge fan of Glow Recipe. Open to a collab?
+          </div>
+          <div className="p2-read" style={{ ...sub, fontSize: 22, paddingRight: 8 }}>
+            <span style={{ fontWeight: 600 }}>Read</span> 9:41
+          </div>
+        </div>
+      </div>
+
+      <div className="example-tag">Example · names are illustrative</div>
     </div>
   );
 }
 
 const def: SlideDef = {
-  id: "problem", title: "The problem", steps: 3, Slide,
-  notes: `[s0] Meet a creator with 40k followers. She wants her first brand deal, and the person who can say yes is the partnerships lead at the brand.
-[s1] So she sends a cold DM. Seen, no reply. Then another. Cold outreach to a brand mostly goes nowhere.
-[s2] But she almost certainly knows someone who knows that partnerships lead. A warm intro gets answered. She just can’t remember who it is. That's what StanLead finds.`,
+  id: "problem", title: "The problem", section: "The problem", steps: 3, Slide,
+  notes: `[s0] Meet Kay, a creator with 40k followers. She wants her first brand deal, and the person who can say yes is Maya, who runs creator partnerships at the brand.
+[s1] So Kay sends a cold DM. Read at 9:41. No reply. That's how cold outreach to a brand usually ends.
+[s2] But Kay already knows Jordan, and Jordan knows Maya. A warm intro gets answered. She just can't remember who that person is. That's what StanLead finds.`,
 };
 export default def;
