@@ -1,6 +1,7 @@
 // Pure helpers for Text Bridge (#58): reading the user's texts and writing Bridge's replies.
 // No I/O, so the parsing and formatting are unit-tested on their own.
 import { RELATION_LABEL, domainOf, firstName } from "../client/labels";
+import { RELATION_VERB } from "../prompts/why";
 import type { RunEvent } from "../events";
 import type { Edge, Person, Profile, Ring, RunSnapshot, Target } from "../types";
 
@@ -11,9 +12,20 @@ export const MAX_TEXT = 600;
 export const ASK_GOAL = "What do you want to land: a brand deal, a podcast slot, a collab? Tell me the goal in one line.";
 export const ASK_PROFILE = "On it. Send your Stan Store or link-in-bio, or tell me who you are in one line.";
 export const KIT_LINE = "Your Path Card shows what you sell and who it's for.";
+export const NEXT_GOAL = "Text me your next goal anytime.";
+export const ASK_PROFILE_AGAIN = "Send your Stan Store or link-in-bio, or tell me who you are in one line.";
 const RESET = new Set(["new", "reset", "start over"]);
+const PROFILE_WORDS = new Set(["profile", "change profile", "new profile", "update profile"]);
+// Thanks and okays after a result are not a new goal.
+const ACKS = new Set(["thanks", "thank you", "thx", "ty", "ok", "okay", "cool", "great", "nice", "got it", "awesome", "perfect", "sounds good", "amazing", "love it"]);
 
-export const isReset = (text: string) => RESET.has(text.trim().toLowerCase().replace(/[.!?]+$/, "").replace(/\s+/g, " "));
+const norm = (text: string) => text.trim().toLowerCase().replace(/[.!?]+$/, "").replace(/\s+/g, " ");
+export const isReset = (text: string) => RESET.has(norm(text));
+export const isProfileWord = (text: string) => PROFILE_WORDS.has(norm(text));
+export const isAck = (text: string) => ACKS.has(norm(text).replace(/[!.]+$/, "").replace(/\s*(so much|a lot|!)+$/, ""));
+
+// Live round 4: a goal texted after the card was dropped, and "new" asked for the profile again.
+export const newGoalLine = (goal: string) => `New goal: ${clip(goal, 120)}. Using your saved profile. Reply "profile" to change it.`;
 
 // ---- Splitting long replies ----
 
@@ -135,12 +147,29 @@ export function resolveId(events: RunEvent[], id: string): string {
   return cur;
 }
 
-const clip = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, n - 1).trimEnd()}…`);
+function clip(s: string, n: number) { return s.length <= n ? s : `${s.slice(0, n - 1).trimEnd()}…`; }
 
-function labelOf(x: NearInfo): string {
+// One-way relations read from the listed person's side of the stored edge: "hosted Oyéta" when
+// they are the edge's from, "was hosted by Oyéta" when they are its to. The active phrases are
+// the why prompt's (RELATION_VERB); "Rose Hamilton: hosted" read as if Rose hosted the target.
+const PASSIVE: Partial<Record<Edge["relation"], string>> = {
+  hosted: "was hosted by", guest_of: "hosted", sponsored: "was sponsored by", invested_in: "was backed by", mentored: "was mentored by",
+};
+
+/** The list label for a person's link to the target, from the stored edge's direction. */
+export function relationLabel(edge: { from: string; to: string; relation: Edge["relation"] }, personId: string, targetName?: string, res: (id: string) => string = id => id): string {
+  const passive = PASSIVE[edge.relation];
+  const other = firstName(targetName);
+  if (!passive || !targetName) return RELATION_LABEL[edge.relation];
+  if (res(edge.from) === personId) return `${RELATION_VERB[edge.relation]} ${other}`;
+  if (res(edge.to) === personId) return `${passive} ${other}`;
+  return RELATION_LABEL[edge.relation];
+}
+
+function labelOf(x: NearInfo, personId: string, targetName: string | undefined, res: (id: string) => string): string {
   if (x.edge) {
     const where = domainOf(x.edge.evidenceUrl);
-    return clip(`${RELATION_LABEL[x.edge.relation]}${where ? ` (${where})` : ""}`, 48);
+    return clip(`${relationLabel(x.edge, personId, targetName, res)}${where ? ` (${where})` : ""}`, 48);
   }
   return clip(x.person.headline ?? (x.person.org ? `at ${x.person.org}` : "same org"), 48);
 }
@@ -172,10 +201,10 @@ export function orbitList(events: RunEvent[], max = 8): OrbitList {
   const rank = (id: string, x: NearInfo) =>
     (res(x.dId) === top ? 0 : 10) + (suggested.has(id) ? 0 : x.ring === "linked" ? 1 : 2);
   const sorted = [...rows.entries()].sort((a, b) => rank(a[0], a[1]) - rank(b[0], b[1]));
-  const picks = sorted.slice(0, max).map(([id, x]) => ({
-    personId: id, name: x.person.name,
-    label: labelOf(x) + (res(x.dId) === top ? "" : `, near ${firstName(targets.find(t => res(t.person.id) === res(x.dId))?.person.name)}`),
-  }));
+  const picks = sorted.slice(0, max).map(([id, x]) => {
+    const d = targets.find(t => res(t.person.id) === res(x.dId))?.person.name;
+    return { personId: id, name: x.person.name, label: labelOf(x, id, d, res) + (res(x.dId) === top ? "" : `, near ${firstName(d)}`) };
+  });
   return { ...(target ? { target } : {}), picks, count: rows.size };
 }
 
@@ -219,14 +248,14 @@ export function resultTexts(snap: RunSnapshot, cardUrl?: string, remembered: str
     const kit = snap.normalized?.offers?.length ? `\n${KIT_LINE}` : "";
     out.push(`Path Card${b ? ` (send it to ${firstName(b)} to vouch for you)` : ""}: ${cardUrl}${kit}`);
   }
-  out.push(memo ? `${memo} Text "new" to start another goal.` : `Text "new" to start another goal.`);
+  out.push(memo ? `${memo} ${NEXT_GOAL}` : NEXT_GOAL);
   return out.flatMap(t => splitText(t));
 }
 
 function fallbackTexts(snap: RunSnapshot): string[] {
   const f = snap.fallback;
-  if (!f?.steps.length) return [`I couldn't find a path this time. Text "new" to try another goal.`];
+  if (!f?.steps.length) return [`I couldn't find a path this time. ${NEXT_GOAL}`];
   const d = nameIn(snap, f.dId);
   const steps = f.steps.map((s, i) => `${i + 1}. ${s.action}${s.where ? ` (${s.where})` : ""}${s.url ? ` ${s.url}` : ""}`).join("\n");
-  return splitText(`No warm path to ${d} yet. Ways to earn a link:\n${steps}\n\nText "new" to start another goal.`);
+  return splitText(`No warm path to ${d} yet. Ways to earn a link:\n${steps}\n\n${NEXT_GOAL}`);
 }
