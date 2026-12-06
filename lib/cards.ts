@@ -9,6 +9,7 @@ import { db, loadSnapshot } from "./db";
 import { getEnv } from "./env";
 import { storefrontUrl } from "./handles";
 import { topOffers } from "./messages";
+import { textVouch } from "./messaging/conversation";
 import { loadCard } from "./mock/fixtures";
 import { registry } from "./registry";
 import type { CardCreator, Path, Person, PlaceType, PublicCard, Rung, RunSnapshot, VouchLevel } from "./types";
@@ -215,7 +216,9 @@ export function vouch(id: string, k: string, level: VouchLevel, audio?: { bytes:
       .run(id, level, audioPath, audio?.mime ?? null, Date.now());
     conn.prepare("UPDATE cards SET rung = ? WHERE id = ?").run(rungAfterVouch(row.rung, level), id);
   })();
-  return toPublic(rowOf(id)!, true);
+  const card = toPublic(rowOf(id)!, true);
+  textVouch(card, row.run_id, level, old?.level);   // Text Bridge runs only; never throws
+  return card;
 }
 
 // D pressed Book a call. Accepting twice keeps the first time.
