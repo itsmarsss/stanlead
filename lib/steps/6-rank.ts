@@ -1,19 +1,28 @@
 // Step 6 · Rank (dev/docs/05-pipeline.md § Step 6, § Graph, § Scoring, D22, D26, #15).
-// Late merges, then paths through tapped people only, scored, the top 5 kept with variety, a
-// one-line reason each (template when the model fails), and path.ranked with only their people.
+// Late merges, then targets re-checked against their own latest posts (D47), then paths through
+// tapped people only, scored, the top 5 kept with variety, a one-line reason each (template when
+// the model fails), and path.ranked with only their people.
+import { createHash } from "node:crypto";
 import { buildGraph, findPaths } from "../graph";
+import { anySignal, timeoutSignal } from "../http";
 import { llm } from "../llm";
 import { applyMerge, indexFor } from "../people";
+import { refitPrompt, type RefitTarget } from "../prompts/refit";
+import type { RunHandle } from "../registry";
 import { orientLinks, RELATION_VERB, whyPrompt, type WhyOut, type WhyPath } from "../prompts/why";
 import { jargonIn, whyInverted } from "../messages.lint";
 import { linkEdges, pickTop, ratePath, RELATION_PHRASE, weakOrgPath } from "../score";
-import { domainOf } from "../search";
-import type { Path, Person, RunSnapshot } from "../types";
+import { canonicalUrl, domainOf } from "../search";
+import type { Path, Person, RunSnapshot, Target, TargetStale } from "../types";
 import { soft } from "./shared";
 import type { Step, StepCtx } from "./types";
 
 const TOP = 5;
 const WHY_WORDS = 40;
+// A target whose own post contradicts the fit ranks as if its fit were at most this (D47).
+export const STALE_FIT = 0.3;
+// The refit's share of the step's 12 s: on timeout nothing changes and the why still has time.
+const REFIT_MS = 4_000;
 
 export const rank: Step = {
   id: "rank",
@@ -29,6 +38,7 @@ async function run(ctx: StepCtx) {
     applyMerge(snap, m.into, m.from);
     ctx.run.emit({ type: "people.merged", into: m.into, from: m.from });
   }
+  await refit(ctx);
 
   const top = rankPaths(snap);
   if (!top.length) {
@@ -46,14 +56,77 @@ async function run(ctx: StepCtx) {
 /** buildGraph → findPaths → ratePath → pickTop (pure; the why is filled in afterwards). */
 export function rankPaths(snap: RunSnapshot): Path[] {
   const g = buildGraph(snap.people, snap.edges);
-  const fit = new Map(snap.targets.map(t => [t.person.id, t.fit]));
+  const fit = new Map(snap.targets.map(t => [t.person.id, t.stale ? Math.min(t.fit, STALE_FIT) : t.fit]));
   const source = new Map(snap.targets.map(t => [t.person.id, t.sourceUrl]));
+  const stale = new Set(snap.targets.filter(t => t.stale).map(t => t.person.id));
   const raw = findPaths(g, "a", snap.targets.map(t => t.person.id), snap.knows);
   const rated = raw.map(p => ratePath(p, {
     fit: fit.get(p.nodes.at(-1)!) ?? 0, people: snap.people, knows: snap.knows, notes: snap.parsedNotes,
     dSourceUrl: source.get(p.nodes.at(-1)!),
-  }));
-  return pickTop(rated.filter(p => p.score > 0), TOP);
+  })).filter(p => p.score > 0);
+  if (!stale.size) return pickTop(rated, TOP);
+  // Every path to a stale target ranks below every path to one that still fits, whatever its score.
+  const isStale = (p: Path) => stale.has(p.nodes.at(-1)!);
+  const ordered = [...pickTop(rated.filter(p => !isStale(p)), TOP), ...pickTop(rated.filter(isStale), TOP)];
+  const perB = new Map<string, number>();
+  return ordered.filter(p => {
+    const B = p.kind === "known" ? null : p.nodes[1];
+    if (!B) return true;
+    perB.set(B, (perB.get(B) ?? 0) + 1);
+    return perB.get(B)! <= 2;     // pickTop's variety rule, across both groups
+  }).slice(0, TOP);
+}
+
+// ---- Refit (D47): fit was scored in step 3, before hooks existed. A target whose own latest post
+// says they left the org, stopped serving the segment or changed role is marked stale (kept, never
+// deleted). One fast call for every target with hooks; a verdict is remembered per run by the
+// target's inputs and hooks, so a rerun with the same hooks sends nothing.
+
+const KINDS: TargetStale["kind"][] = ["left_org", "stopped_segment", "role_changed", "other"];
+const verdicts = new WeakMap<RunHandle, Map<string, TargetStale | null>>();
+
+const refitKey = (t: RefitTarget) => createHash("sha1").update(JSON.stringify(t)).digest("hex");
+
+export function refitInput(t: Target, snap: RunSnapshot): RefitTarget | null {
+  const hooks = snap.hooks[t.person.id];
+  if (!hooks?.length) return null;
+  const p = snap.people[t.person.id] ?? t.person;
+  return { id: p.id, name: p.name, org: p.org ?? null, headline: p.headline ?? null, fitReason: t.fitReason, hooks };
+}
+
+async function refit(ctx: StepCtx) {
+  const snap = ctx.snap;
+  let memo = verdicts.get(ctx.run);
+  if (!memo) { memo = new Map(); verdicts.set(ctx.run, memo); }
+  const inputs = snap.targets.map(t => ({ t, input: refitInput(t, snap) })).filter((x): x is { t: Target; input: RefitTarget } => !!x.input);
+  const keyed = inputs.map(x => ({ ...x, key: refitKey(x.input) }));
+  const ask = keyed.filter(x => !memo.has(x.key));
+  if (ask.length) {
+    const out = await soft(() => llm({
+      tier: "fast", tag: "refit", temperature: 0, signal: anySignal(ctx.signal, timeoutSignal(REFIT_MS)), schema: refitPrompt.schema,
+      prompt: refitPrompt.build({ intent: snap.normalized?.goal.intent ?? snap.goal, mustHave: snap.spec?.mustHave ?? [], targets: ask.map(x => x.input) }),
+    }, ctx.run), null);
+    if (!out) return;             // failed or out of time: nothing changes
+    for (const x of ask) {
+      const c = out.checks.find(c => c.id === x.input.id);
+      if (c) memo.set(x.key, staleFrom(c, x.input));
+    }
+  }
+  const flagged: string[] = [];
+  for (const { t, key } of keyed) {
+    if (!memo.has(key)) continue;
+    const s = memo.get(key)!;
+    if (s) { t.stale = s; flagged.push(`${t.person.name} (${s.reason})`); }
+    else delete t.stale;
+  }
+  if (flagged.length) ctx.progress(`Checked targets against their latest posts: ${flagged.join("; ")} may no longer fit`);
+}
+
+/** A verdict as code keeps it: stale only on an explicit "no", tied to one of the target's own hooks. */
+export function staleFrom(c: { stillFits: boolean; reason: string; kind?: string | null; hookUrl?: string | null }, t: RefitTarget): TargetStale | null {
+  if (c.stillFits) return null;
+  const hook = t.hooks.find(h => canonicalUrl(h.url) === canonicalUrl(c.hookUrl ?? "")) ?? t.hooks[0];
+  return { reason: c.reason.trim() || "their latest post contradicts the fit", kind: KINDS.find(k => k === c.kind) ?? "other", hookUrl: hook.url };
 }
 
 export function peopleOn(paths: Path[], people: Record<string, Person>): Record<string, Person> {
