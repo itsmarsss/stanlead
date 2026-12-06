@@ -5,6 +5,7 @@
 //  - model audit: the raw model replies, checked the same way, to count bad outputs the
 //    pipeline's guards caught (a made-up quote, a link the prompt never gave). Caught is fine;
 //    an output check failing means one got through.
+import { cacheKey, get } from "../lib/cache";
 import { freezePayload, isCardError } from "../lib/cards";
 import { hooksWithPlaces } from "../lib/hooks";
 import { placeIsTheirs, placeOnPage, samePlace } from "../lib/places";
@@ -16,10 +17,23 @@ import { targetSources } from "../lib/steps/8-fallback";
 import { dateLabel } from "../lib/hooks";
 import { ATTEND_RE, BANNED_PHRASES, MAX_STEP_WORDS } from "../lib/prompts/fallback";
 import { orbitKey, peopleUrl } from "../lib/testing/fakeFetch";
-import type { Person, Place, RunSnapshot } from "../lib/types";
-import { acceptEdge, orgEvidenceOk, verifyQuote, type NameRef } from "../lib/verify";
+import type { AuthorMatch, Edge, Page, Person, Place, RunSnapshot } from "../lib/types";
+import { acceptEdge, orgEvidenceOk, pageAuthorMatch, verifyQuote, type NameRef } from "../lib/verify";
 
 export type PageText = (url: string) => string | undefined;
+// The cached page's title, for the D42 byline check ("… | by Anthony L. Wolf | Medium").
+export type PageTitle = (url: string) => string | undefined;
+
+export const cachedPageTitle: PageTitle = url => {
+  const hit = get<Page | { failed: true }>(cacheKey("page", canonicalUrl(url)));
+  return hit && !("failed" in hit) ? hit.title : undefined;
+};
+
+// D42: who wrote the cited page, recomputed from the url, title and text exactly as the run did.
+function authorOf(e: Edge, from: Person, text: string, pageTitle: PageTitle): AuthorMatch | null {
+  if (!e.authorMatch) return null;
+  return pageAuthorMatch({ url: e.evidenceUrl, title: pageTitle(e.evidenceUrl) ?? "", text }, { ...refOf(from), handles: from.handles, urls: from.urls });
+}
 
 export type CheckResult = {
   name: string;
@@ -41,8 +55,8 @@ function result(name: string, blocking: boolean): CheckResult {
 
 // ---- Output checks ----
 
-/** Every stored edge passes acceptEdge again on the cached page it cites. */
-export function checkEdges(snap: RunSnapshot, pageText: PageText): CheckResult {
+/** Every stored edge passes acceptEdge again on the cached page it cites (with its D42 author match, recomputed). */
+export function checkEdges(snap: RunSnapshot, pageText: PageText, pageTitle: PageTitle = cachedPageTitle): CheckResult {
   const r = result("Edges re-verified (acceptEdge)", true);
   r.skipped = 0;
   for (const e of snap.edges) {
@@ -56,8 +70,30 @@ export function checkEdges(snap: RunSnapshot, pageText: PageText): CheckResult {
       r.checked++; r.failures.push(`${from.name} – ${to.name}: page not in the cache (${e.evidenceUrl})`); continue;
     }
     r.checked++;
-    const ok = acceptEdge(e.evidenceQuote, refOf(from), refOf(to), text);
+    const ok = acceptEdge(e.evidenceQuote, refOf(from), refOf(to), text, authorOf(e, from, text, pageTitle));
     if (!ok.ok) r.failures.push(`${from.name} – ${to.name}: ${ok.reason} on ${e.evidenceUrl} ("${short(e.evidenceQuote)}")`);
+  }
+  return r;
+}
+
+/**
+ * D42: every edge credited to its author's own page still has that author match when recomputed
+ * from the cached page (same kind: handle or byline), and the quote passes only through it.
+ * LinkedIn results are never cached, so those edges are skipped (they were checked on title + snippet).
+ */
+export function checkAuthorMatches(snap: RunSnapshot, pageText: PageText, pageTitle: PageTitle = cachedPageTitle): CheckResult {
+  const r = result("Author matches re-derived (D42)", true);
+  r.skipped = 0;
+  for (const e of snap.edges) {
+    if (!e.authorMatch) continue;
+    const from = snap.people[e.from], to = snap.people[e.to];
+    const text = pageText(e.evidenceUrl);
+    if (!from || !to || text === undefined) { r.skipped++; continue; }
+    r.checked++;
+    const got = authorOf(e, from, text, pageTitle);
+    if (got !== e.authorMatch) { r.failures.push(`${from.name} – ${to.name}: ${e.evidenceUrl} is not ${from.name}'s own page (${e.authorMatch} → ${got ?? "none"})`); continue; }
+    const ok = acceptEdge(e.evidenceQuote, refOf(from), refOf(to), text, got);
+    if (!ok.ok) r.failures.push(`${from.name} – ${to.name}: "${short(e.evidenceQuote)}" isn't a first-person quote naming ${to.name}`);
   }
   return r;
 }
@@ -255,6 +291,8 @@ export function checkPlaces(snap: RunSnapshot, pageText: PageText): CheckResult 
 export function outputChecks(snap: RunSnapshot, pageText: PageText): CheckResult[] {
   return [
     checkEdges(snap, pageText), checkOrgEvidence(snap, pageText), checkTargets(snap, pageText),
+    checkHooks(snap, pageText), checkTalkingPoints(snap), checkFallback(snap), checkCards(snap),
+    checkPlaces(snap, pageText), checkMessageNames(snap), checkAuthorMatches(snap, pageText),
     checkHooks(snap, pageText), checkTalkingPoints(snap), checkFallback(snap), checkFallbackQuality(snap), checkCards(snap),
     checkPlaces(snap, pageText), checkMessageNames(snap),
   ];

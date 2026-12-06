@@ -1,9 +1,11 @@
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { JSDOM } from "jsdom";
 import { clearCacheForTests } from "./cache";
 import { resetEnvForTests } from "./env";
 import { assertFetchable, cleanText, extractDate, extractLinks, fetchPage, parseHtml, parseJina, readCapped } from "./fetchPage";
 import { setFetchForTests } from "./http";
+import { findName } from "./verify";
 
 const para = (s: string) => `<p>${s}</p>`;
 const LONG = Array.from({ length: 8 }, (_, i) => `Paragraph ${i}: Maya Lee and Jordan Park spoke on a panel about building brand-creator trust at Creator Week.`).join(" ");
@@ -60,6 +62,21 @@ describe("parseHtml", () => {
     expect(p.text).not.toContain("not text");
     expect(p.links).toHaveLength(2);
     expect(p.date).toBe("2025-06-02");
+  });
+
+  // Live, Dec 6: Veza's /about-us read as "Jamal HaymourCROLeads revenue strategy…", so no name matched.
+  it("keeps block elements apart so team-card names and roles don't glue together", async () => {
+    const raw = readFileSync(new URL("../eval/fixtures/pages/team-glued.html", import.meta.url), "utf8");
+    const text = cleanText((await parseHtml(raw, "https://www.vezadigital.com/about-us")).text);
+    expect(text).not.toMatch(/HaymourCRO|KatanicCEO|WebflowRuns|PartnerClutch/);
+    expect(text).toContain("Jamal Haymour\nCRO\nLeads revenue strategy");
+    expect(findName("Jamal Haymour", [], text)).toBeGreaterThanOrEqual(0);
+    expect(findName("Luka Djolic", [], text)).toBeGreaterThanOrEqual(0);
+  });
+
+  it("doesn't split a sentence at inline elements", async () => {
+    const p = await parseHtml(`<html><body><article>${para(`${LONG} With <a href="/x">Maya Lee</a> and <strong>Jordan Park</strong> on stage.`)}</article></body></html>`, "https://x.example/a");
+    expect(p.text).toContain("With Maya Lee and Jordan Park on stage.");
   });
 });
 

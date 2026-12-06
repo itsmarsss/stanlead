@@ -230,12 +230,28 @@ export async function parseHtml(html: string, url: string): Promise<Parsed> {
     const images = extractImages(doc);
     const date = extractDate(doc);
     doc.querySelectorAll("script:not([type='application/ld+json']), style, noscript, template").forEach(el => el.remove());
+    separateBlocks(doc);
     const bodyText = doc.body?.textContent ?? "";
     const article = new Readability(doc).parse();
     const text = article?.textContent && article.textContent.trim().length >= MIN_TEXT ? article.textContent : bodyText;
     return { title: (article?.title || doc.title || "").trim(), text, links, date, images };
   } finally {
     dom.window.close();
+  }
+}
+
+// textContent joins sibling elements with nothing between them, so a team card
+// (<div>Jamal Haymour</div><div>CRO</div>) read as "Jamal HaymourCRO" and findName never matched
+// (live, Veza's /about-us). A line break around every block element keeps names, roles and
+// sentences apart; cleanText collapses the empty lines this leaves.
+const BLOCKS = "address, article, aside, blockquote, br, dd, div, dl, dt, figcaption, figure, footer, form, h1, h2, h3, h4, h5, h6, header, hr, li, main, nav, ol, p, pre, section, table, tbody, td, tfoot, th, thead, tr, ul";
+
+export function separateBlocks(doc: Document) {
+  // Inside the element, not beside it: Readability drops whitespace-only nodes between blocks.
+  for (const el of Array.from(doc.body?.querySelectorAll(BLOCKS) ?? [])) {
+    if (el.tagName === "BR" || el.tagName === "HR") { el.after(doc.createTextNode("\n")); continue; }
+    el.prepend(doc.createTextNode("\n"));
+    el.append(doc.createTextNode("\n"));
   }
 }
 

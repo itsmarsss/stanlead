@@ -264,7 +264,7 @@ export async function fetchPage(url: string, fallbackSnippet?: string, signal?: 
 3. **Blocked hosts** (`isBlocked`: `BLOCK_DOMAINS`, data brokers per D31, search-engine pages): never requested; return `null` (not cached, it's a rule, not a failure).
 4. If the domain is in `JINA_DOMAINS` (x.com, twitter.com, instagram.com, tiktok.com, youtube.com), skip the direct fetch: Jina starts at once.
 5. **Direct fetch:** browser-like `User-Agent`, `Accept: text/html`, follow redirects by hand, **5 s to the final headers, 8 s in all**. Read the body with a **2 MB cap**. Reject anything that isn't `text/html` or `text/plain`; PDFs are skipped.
-6. **Parse:** `jsdom` + `@mozilla/readability`. If Readability returns `null` or under 300 characters, use `document.body.textContent`. **Before Readability runs,** collect `links` (`a[href]`, made absolute) and the **date**, in this order: the search API's published date → `<meta property="article:published_time">` → JSON-LD `datePublished` → `<time datetime>` → `"unknown"`.
+6. **Parse:** `jsdom` + `@mozilla/readability`. First a line break goes inside every block element (`p`, `h1`–`h6`, `li`, `td`, `div`, …; `separateBlocks`), because `textContent` joins siblings with nothing between them and a team card read as "Jamal HaymourCRO" (D42). If Readability returns `null` or under 300 characters, use `document.body.textContent`. **Before Readability runs,** collect `links` (`a[href]`, made absolute) and the **date**, in this order: the search API's published date → `<meta property="article:published_time">` → JSON-LD `datePublished` → `<time datetime>` → `"unknown"`.
 7. **Jina, hedged (D37):** `GET https://r.jina.ai/{url}` returns markdown (links stay inline as `[text](url)`, which is enough for the pivot). It starts **3 s** after the direct fetch, or at once if the direct fetch fails or gives under 300 characters. The **first body of 300+ characters wins** (direct and Jina are equal; whichever lands first) and the other request is aborted.
 8. **Per-page deadline: 10 s.** If neither has a good body by then, both are aborted and the read goes to step 9. The read also resolves `null` at once when `signal` aborts, even if a request ignores its signal, so a slow host never holds a page slot or the step.
 9. **Last resort:** if `fallbackSnippet` has at least 200 characters, use it with `via: "snippet"`.
@@ -275,7 +275,7 @@ export async function fetchPage(url: string, fallbackSnippet?: string, signal?: 
 
 ## Quote verification (`lib/verify.ts`)
 
-The most important code in the project. Unchanged from v2. Unit tests in [07 § Unit tests](07-cache-ops-testing.md#unit-tests-vitest).
+The most important code in the project. Unchanged from v2 except D35 (no bare surnames) and D42 (the author's own page). Unit tests in [07 § Unit tests](07-cache-ops-testing.md#unit-tests-vitest).
 
 **Every edge passes this check in code before it's stored, emitted or shown:**
 
@@ -285,6 +285,17 @@ The most important code in the project. Unchanged from v2. Unit tests in [07 § 
 4. Otherwise accept if at least 90% of the quote's tokens appear, in order, within a single 400-character window.
 5. Otherwise drop the edge and record it as rejected.
 6. Both people must appear on the page by name (the full name, "first last" without a middle name, the initial form "F. Last", or a known alias or handle; a bare surname or first name does not count, D35), **within 600 characters of where the quote matched**.
+7. **The author's own page (D42).** Step 6 has one exception, for person `a` only, and only when code has shown that `a` wrote the page (`pageAuthorMatch`, below): if `a`'s name is missing or far, the quote still passes when it is `a` speaking in the first person ("I", "me", "my", "we" and contractions), carries no other voice (no double quotes, no "says"/"said") and names `b` inside the quote itself. The edge records `authorMatch`.
+
+**`pageAuthorMatch(page, person)`** returns `"handle"`, `"byline"` or `null`:
+
+| Match | When |
+|---|---|
+| `handle` | the URL's handle is one of the person's known handles. URL handles: LinkedIn `/in/<slug>` and `/posts/<slug>_…`, `handleFromUrl` profiles (x, Instagram, TikTok, YouTube, Threads, Substack, …), `<h>.medium.com`, `medium.com/@h`, `bsky.app/profile/<h>`. Known handles: `person.handles`, plus a LinkedIn `/in/` slug from `person.urls` only if it is spelled from their name (`firstlast`, `lastfirst`, `flast`, `firstl`, optional `-1a2b` suffix), so a profile where someone else mentioned them never counts |
+| `byline` | the full name (D35 forms, never a bare surname) as "by {name}" in the title, ending there or at a separator; a LinkedIn profile result's title names them (`parseLinkedInTitle`); a LinkedIn post result's title is "{name} on LinkedIn: …", "{name}'s Post" or "… \| {name}"; or one of the first six lines of the text is "By {name}" |
+| `null` | always on team, people, staff, about, company or directory pages (`isTeamPage`, by path segment or title) and listing pages (`/search`, `/tag/`, `/topics/`, `/category/`, `/hashtag/`, …), and whenever neither row matches |
+
+LinkedIn is still never fetched (rule 6): the handle comes from the result URL, the title from the result, the text from the snippet.
 
 ```ts
 export function norm(s: string): string {
@@ -335,8 +346,9 @@ export function findName(name: string, aliases: string[], pageText: string, near
 
 type NameRef = { name: string; aliases: string[] };
 
-export function acceptEdge(quote: string, a: NameRef, b: NameRef, pageText: string):
-  { ok: true; at: number } | { ok: false; reason: RejectedEdge["reason"] } {
+// `author` (D42) is set only from pageAuthorMatch(page, a); see step 7. Without it, exactly this:
+export function acceptEdge(quote: string, a: NameRef, b: NameRef, pageText: string, author?: AuthorMatch | null):
+  { ok: true; at: number; authorMatch?: AuthorMatch } | { ok: false; reason: RejectedEdge["reason"] } {
   if (norm(a.name) === norm(b.name)) return { ok: false, reason: "self_edge" };
   if (norm(quote).length < 20) return { ok: false, reason: "quote_too_short" };
   const v = verifyQuote(quote, pageText);
@@ -577,6 +589,14 @@ Return JSON:
   event, ran a project or campaign together.
 - "org": the page only shows this person works at {focal.org} (e.g. a team page).
   {orgRingRule}
+- A "linked" quote is a whole sentence of at least 8 words, copied verbatim, that contains the
+  other person's full name. Never a fragment, a job title or an honorific alone ("Dr.").
+- If the page is {focal.name}'s own post, profile or article, a sentence where {focal.name}
+  speaks in the first person ("I", "my", "we") and names the other person in full counts.
+  A first-person sentence by anyone else never counts.
+- On a team, people, staff or lab-members list, a name with a role is not a relationship with
+  {focal.name}: never return it as "linked" unless a sentence says they worked with {focal.name}.
+  {teamOrgRule}
 - Full names only. A first name plus a handle is fine for creators.
 - Never infer a relationship from two names appearing on the same page.
 - "places": named events (with the year when the page gives one), organisations, schools,
@@ -589,9 +609,12 @@ PAGE ({url}, published {date or "unknown"}):
 
 `{orgRingRule}` = "Use relation same_team only if the page says they work on the same team as {focal.name}; otherwise other." When `allowOrgRing` is false, it's "Do not return any \"org\" entries."
 
+`{teamOrgRule}` (D42) = "Return each listed person as \"org\", with the quote copied as the page writes their line: the full name and role (\"Jane Roe, Head of Design\"), never the name or a title alone." Empty when `allowOrgRing` is false. The prompt shown is abridged; `lib/prompts/orbit.ts` also has the case-study, podcast and nearest-sentence rules.
+
 ### Per extracted person
 
-- **`ring: "linked"`:** `acceptEdge(quote, {D.name, D.aliases}, {p.name, [p.handle]}, page.text)`.
+- **Roster lines are not links (D42):** a `"linked"` entry whose quote never names the focal person and is a roster line ("Name, Role": the name, a separator, at most 8 more words) or sits on a team page (`isTeamPage`) is handled as `ring: "org"` below (live: Tiller's `/company` gave 9 such "edges"). Without an org ring (the A side, a target with no org) it is rejected as `name_missing`. `rosterNotLink` in `lib/steps/extract.ts`.
+- **`ring: "linked"`:** `acceptEdge(quote, {D.name, D.aliases}, {p.name, [p.handle]}, page.text, pageAuthorMatch(page, D))`. The author match (D42) is computed once per page and focal person; an edge it admits stores `authorMatch`.
   - On success: `pid = index.add(mention)`. Build the `Edge { from: D.id, to: pid, relation, evidenceUrl, evidenceQuote, pageDate, confidence: edgeConfidence(relation, date), foundVia }`. Push it to `snap.edges`, add `{ personId: pid, ring: "linked" }` to `snap.near[D.id]`, and emit `person.near { dId, ring: "linked", person, edge }`.
   - If `pid` was already in D's org ring, upgrade it to linked and emit `person.near` again. The UI moves the chip inward.
   - **Once per (person, D) (D43):** `person.near` goes out once per (person, D), and once more when an org-ring person turns linked. A further verified edge for someone already shown goes out as the lighter `edge.added { dId, personId, edge }` (the reducer adds the edge, so the chip's label and receipts update); a repeat with nothing new is dropped. `RunHandle.emit` applies this gate for every emitter and follows `people.merged`.

@@ -13,8 +13,8 @@ import type { Queue } from "../queue";
 import type { RunHandle } from "../registry";
 import { edgeConfidence } from "../score";
 import { canonicalUrl } from "../search";
-import type { Edge, Page, Person, Place, Ring } from "../types";
-import { acceptEdge, findName, norm, orgEvidenceOk, pageNamesOrg, tok, verifyQuote, type NameRef } from "../verify";
+import type { AuthorMatch, Edge, Page, Person, Place, Ring } from "../types";
+import { acceptEdge, findName, isTeamPage, norm, orgEvidenceOk, pageAuthorMatch, pageNamesOrg, tok, verifyQuote, type NameRef } from "../verify";
 import { addMention, edgeId, hasFullName, isA, reject, soft } from "./shared";
 import type { StepCtx } from "./types";
 
@@ -24,7 +24,7 @@ const NEAR = 600;
 // People who can decide or deliver, whatever the goal; the spec's own roles rank first (D34).
 const DECIDER = /\b(founder|owner|ceo|chief|head|director|vp|president|partner|principal|lead|manager)\b/i;
 
-export type Focal = { id: string; name: string; headline?: string; org?: string; aliases: string[]; handles: string[] };
+export type Focal = { id: string; name: string; headline?: string; org?: string; aliases: string[]; handles: string[]; urls?: string[] };
 
 export type Result = { url: string; snippet?: string; title?: string; publishedDate?: string };
 
@@ -50,7 +50,7 @@ export function orbitState(ctx: StepCtx): OrbitState | undefined {
 }
 
 export function focalOf(p: Person): Focal {
-  return { id: p.id, name: p.name, headline: p.headline, org: p.org, aliases: [...p.aliases], handles: [...p.handles] };
+  return { id: p.id, name: p.name, headline: p.headline, org: p.org, aliases: [...p.aliases], handles: [...p.handles], urls: [...p.urls] };
 }
 
 const refOf = (f: { name: string; aliases: string[]; handles: string[] }): NameRef => ({ name: f.name, aliases: [...f.aliases, ...f.handles] });
@@ -177,9 +177,16 @@ export async function extractPage(ctx: StepCtx, focal: Focal, page: Page, o: Pag
   }, ctx.run);
   if (!out || ctx.signal.aborted) return;
   const people = out.people.filter(p => p.name.trim() && p.quote.trim());
-  const linked = people.filter(p => p.ring === "linked");
-  const org = o.allowOrgRing && focal.org ? capOrg(people.filter(p => p.ring === "org"), ctx.snap.spec?.roles) : [];
-  for (const p of linked) onLinked(ctx, focal, page, p, o.foundVia, about);
+  const orgRing = o.allowOrgRing && focal.id !== "a" && !!focal.org;
+  // A roster line ("Vishu Mahajan, Head of Design") that never names the focal person proves a
+  // colleague, not a link: it goes to the org-ring check, or is rejected where there's no org ring.
+  const linked: Extracted[] = [], listed: Extracted[] = [];
+  for (const p of people.filter(p => p.ring === "linked")) (rosterNotLink(p.quote, p.name, focal, page) ? listed : linked).push(p);
+  for (const p of orgRing ? [] : listed) reject(ctx, { url: page.url, from: focal.id, to: p.name.trim(), quote: p.quote, reason: "name_missing" });
+  const routed = listed.map(p => ({ ...p, ring: "org" as const, relation: "other" }));
+  const org = orgRing ? capOrg([...people.filter(p => p.ring === "org"), ...routed], ctx.snap.spec?.roles) : [];
+  const author = pageAuthorMatch(page, { ...refOf(focal), handles: focal.handles, urls: focal.urls ?? [] });
+  for (const p of linked) onLinked(ctx, focal, page, p, o.foundVia, about, author);
   for (const p of org) onOrg(ctx, focal, page, p);
   if (about) onPlaces(ctx, focal, page, out.places ?? []);
 }
@@ -237,6 +244,24 @@ function shareWith(ctx: StepCtx, pid: string) {
 
 type Extracted = OrbitOut["people"][number];
 
+const HONORIFIC = /^(?:(?:dr|prof|mr|mrs|ms|mx)\.?\s+)+/;
+
+/**
+ * A "linked" quote that is a team-page listing, not a stated relationship: it never names the
+ * focal person, and either the page is a team, people or about page, or the quote is just
+ * "Name, Role" ("Vishu Mahajan, Head of Design", "Dr. Jane Roe | Postdoc"). acceptEdge alone
+ * would pass it on a team page, because everyone there sits within 600 characters of the focal.
+ */
+export function rosterNotLink(quote: string, name: string, focal: Pick<Focal, "name" | "aliases" | "handles">, page: Pick<Page, "url" | "title">): boolean {
+  if (findName(focal.name, [...focal.aliases, ...focal.handles], quote) >= 0) return false;
+  if (isTeamPage(page)) return true;
+  const q = norm(quote).replace(HONORIFIC, "");
+  const n = norm(name.trim());
+  if (!q.startsWith(n)) return false;
+  const rest = q.slice(n.length);
+  return /^\s*[,|:(\-·•]/.test(rest) && tok(rest).length <= 8;
+}
+
 // Team pages can list 50+ people: keep 12, preferring the goal's roles (spec.roles), then deciders.
 export function capOrg(list: Extracted[], roles: string[] = []): Extracted[] {
   if (list.length <= MAX_ORG_PER_PAGE) return list;
@@ -247,7 +272,7 @@ export function capOrg(list: Extracted[], roles: string[] = []): Extracted[] {
 
 const isFocal = (f: Focal, name: string) => [f.name, ...f.aliases].some(n => normName(n) === normName(name));
 
-function onLinked(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, foundVia: string[], about = true) {
+function onLinked(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, foundVia: string[], about = true, author: AuthorMatch | null = null) {
   const name = p.name.trim();
   const handle = p.handle?.trim() || undefined;
   if (isFocal(focal, name) || (!hasFullName(name) && !handle)) return;
@@ -256,16 +281,16 @@ function onLinked(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, foundVia
   // A on a target's page: an A–D link, shown as "We think you know them" on D itself.
   if (focal.id !== "a" && isA(ctx, name, handle)) {
     const a = ctx.snap.people.a;
-    const ok = acceptEdge(p.quote, fRef, refOf(a), page.text);
+    const ok = acceptEdge(p.quote, fRef, refOf(a), page.text, author);
     if (!ok.ok) { reject(ctx, { url: page.url, from: focal.id, to: "a", quote: p.quote, reason: ok.reason }); return; }
-    const edge = storeEdge(ctx, focal.id, "a", p.relation, page, p.quote, foundVia);
+    const edge = storeEdge(ctx, focal.id, "a", p.relation, page, p.quote, foundVia, ok.authorMatch);
     if (edge) { ctx.snap.aLinked[focal.id] ??= edge.id; suggestFor(ctx, focal.id); }
     return;
   }
   if (focal.id === "a" && isA(ctx, name, handle)) return;
 
   const pRef: NameRef = { name, aliases: handle ? [handle] : [] };
-  const ok = acceptEdge(p.quote, fRef, pRef, page.text);
+  const ok = acceptEdge(p.quote, fRef, pRef, page.text, author);
   if (!ok.ok) { reject(ctx, { url: page.url, from: focal.id, to: name, quote: p.quote, reason: ok.reason }); return; }
   // The quote names A in full, but the page may be about a namesake (D35 follow-up).
   if (!about) { reject(ctx, { url: page.url, from: focal.id, to: name, quote: p.quote, reason: "not_about_a" }); return; }
@@ -274,8 +299,8 @@ function onLinked(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, foundVia
     url: page.url, quote: p.quote,
   });
   if (pid === focal.id) return;
-  if (pid === "a") { if (focal.id !== "a") onLinked(ctx, focal, page, { ...p, name: ctx.snap.people.a.name }, foundVia); return; }
-  const edge = storeEdge(ctx, focal.id, pid, p.relation, page, p.quote, foundVia);
+  if (pid === "a") { if (focal.id !== "a") onLinked(ctx, focal, page, { ...p, name: ctx.snap.people.a.name }, foundVia, about, author); return; }
+  const edge = storeEdge(ctx, focal.id, pid, p.relation, page, p.quote, foundVia, ok.authorMatch);
   if (!edge) return;
   // Before person.near goes out, so the chip arrives with its photo (#27).
   attachPhoto(ctx.snap.people[pid], page, name);
@@ -284,7 +309,7 @@ function onLinked(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, foundVia
     suggestFor(ctx, pid);
     return;
   }
-  addNear(ctx, focal.id, pid, "linked", { edge, check: () => acceptEdge(edge.evidenceQuote, refOf(focal), refOfPerson(ctx, pid, pRef), page.text).ok });
+  addNear(ctx, focal.id, pid, "linked", { edge, check: () => acceptEdge(edge.evidenceQuote, refOf(focal), refOfPerson(ctx, pid, pRef), page.text, edge.authorMatch).ok });
 }
 
 function onOrg(ctx: StepCtx, focal: Focal, page: Page, p: Extracted) {
@@ -321,7 +346,7 @@ function refOfPerson(ctx: StepCtx, pid: string, mention: NameRef): NameRef {
   return p ? { name: mention.name, aliases: [...mention.aliases, p.name, ...p.aliases, ...p.handles] } : mention;
 }
 
-function storeEdge(ctx: StepCtx, from: string, to: string, relation: string, page: Page, quote: string, foundVia: string[]): Edge | undefined {
+function storeEdge(ctx: StepCtx, from: string, to: string, relation: string, page: Page, quote: string, foundVia: string[], authorMatch?: AuthorMatch): Edge | undefined {
   const id = edgeId(from, to, page.url, quote);
   if (ctx.snap.edges.some(e => e.id === id)) return undefined;
   const rel = toRelation(relation);
@@ -332,6 +357,7 @@ function storeEdge(ctx: StepCtx, from: string, to: string, relation: string, pag
     pageDate: page.date,
     confidence: Math.round(edgeConfidence(rel, page.date) * 1000) / 1000,
     foundVia: [...foundVia],
+    ...(authorMatch ? { authorMatch } : {}),
   };
   ctx.snap.edges.push(edge);
   ctx.bumpStats({ edgesVerified: 1 });
