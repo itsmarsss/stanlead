@@ -16,7 +16,7 @@ export type Person = {
   id: string;              // stable id, e.g. "maya-lee@glow-recipe"
   name: string; aliases: string[]; handles: string[];   // handles like "@jordanpark"
   headline?: string; org?: string; urls: string[];
-  orgEvidence?: { url: string; quote: string; via?: "import" };   // proof they work at org (company paths, org ring); via "import" = A's LinkedIn export (D29)
+  orgEvidence?: { url: string; quote: string; via?: "import"; quoteWidened?: true };   // proof they work at org (company paths, org ring); via "import" = A's LinkedIn export (D29); quoteWidened as on Edge
   photoUrl?: string;                                      // P1
   // D43 follow-up 2: a leading honorific the page used ("Dr."), kept out of name and id so
   // "Dr. Michael Hoffman" and "Michael Hoffman" are one person, and kept here so a message can still say "Dr. Hoffman".
@@ -47,6 +47,9 @@ export type Edge = {
   // doesn't name the other person or was cut mid-word: the page's sentence(s) holding both
   // names (≤ 320 chars), or the quote trimmed to a word boundary. The UI shows displayQuote ?? evidenceQuote.
   displayQuote?: string;
+  // The model's quote was under 20 characters and evidenceQuote is the page's own sentence(s)
+  // holding it and both names (widenQuote); it passed the unchanged acceptEdge. For the eval's count.
+  quoteWidened?: true;
 };
 
 export type AuthorMatch = "handle" | "byline";
@@ -88,7 +91,7 @@ export type Path = {
   kind: "known" | "direct" | "company";
   nodes: string[];           // [A, D] | [A, B, D]
   edges: Edge[];             // B–D edges (direct) or A–D edges (known); public A–B edges as receipts
-  orgEvidence?: { url: string; quote: string; via?: "import" };   // company paths
+  orgEvidence?: { url: string; quote: string; via?: "import"; quoteWidened?: true };   // company paths
   fit: number; linkStrengths: number[]; score: number;
   weakest: { index: number; label: string };      // "Jordan → Maya: panel at Creator Week (creatorweek.com)"
   flags: ("unsure" | "dormant")[];

@@ -23,10 +23,13 @@ export const tok = (s: string) => s.split(/[^a-z0-9'@]+/).filter(Boolean);
 
 export const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+// The shortest quote verifyQuote and acceptEdge will check, in normalised characters.
+export const MIN_QUOTE = 20;
+
 export function verifyQuote(quote: string, pageText: string):
   { ok: boolean; how: "exact" | "fuzzy" | "none"; at?: number } {
   const q = norm(quote), p = norm(pageText);
-  if (q.length < 20) return { ok: false, how: "none" };
+  if (q.length < MIN_QUOTE) return { ok: false, how: "none" };
   const at = p.indexOf(q);
   if (at >= 0) return { ok: true, how: "exact", at };
   const qt = tok(q);
@@ -85,7 +88,7 @@ const MAX_DISTANCE = 600;
 export function acceptEdge(quote: string, a: NameRef, b: NameRef, pageText: string, author?: AuthorMatch | null):
   { ok: true; at: number; authorMatch?: AuthorMatch } | { ok: false; reason: RejectedEdge["reason"] } {
   if (norm(a.name) === norm(b.name)) return { ok: false, reason: "self_edge" };
-  if (norm(quote).length < 20) return { ok: false, reason: "quote_too_short" };
+  if (norm(quote).length < MIN_QUOTE) return { ok: false, reason: "quote_too_short" };
   const v = verifyQuote(quote, pageText);
   if (!v.ok) return { ok: false, reason: "quote_not_found" };
   const pa = findName(a.name, a.aliases, pageText, v.at);
@@ -98,6 +101,57 @@ export function acceptEdge(quote: string, a: NameRef, b: NameRef, pageText: stri
     return { ok: true, at: v.at!, authorMatch: author };
   }
   return { ok: false, reason };
+}
+
+// ---- Short quotes, widened to the page's own sentence (05 § Quote verification) ----
+
+export type Span = { at: number; end: number };
+
+export const WIDEN_MAX = 320;
+// "Dr." / "St." / an initial is not a sentence end.
+const ABBREV = /(?:^|[^a-z])(?:dr|mr|mrs|ms|mx|prof|st|jr|sr|vs|etc|inc|ltd|co|no|fig|e\.g|i\.e|[a-z])\.$/i;
+
+/** Sentence spans of the page text, original characters, split at . ! ? (plus closing quotes) or a newline. */
+export function sentenceSpans(text: string): Span[] {
+  const out: Span[] = [];
+  let start = 0;
+  const push = (end: number) => {
+    const raw = text.slice(start, end);
+    const lead = raw.length - raw.trimStart().length, trail = raw.length - raw.trimEnd().length;
+    if (raw.trim()) out.push({ at: start + lead, end: end - trail });
+    start = end;
+  };
+  for (const m of text.matchAll(/[.!?]+["'”’)\]]*(?=\s)|\n+/g)) {
+    if (m[0][0] !== "\n" && ABBREV.test(text.slice(Math.max(start, m.index! - 6), m.index! + 1))) continue;
+    push(m.index! + m[0].length);
+  }
+  push(text.length);
+  return out;
+}
+
+/**
+ * A model quote under MIN_QUOTE ("Sinan Deriş") widened to the page's own words: the shortest run
+ * of whole sentences that contains the fragment verbatim (after norm), names every one of `ends`
+ * in full (findName, D35: never a bare surname) and is at most WIDEN_MAX characters. Null when no
+ * such run exists, or the fragment is a single word. `acrossLines` lets the run span line breaks
+ * (a roster, one name per line); without it the run stays inside one line or paragraph. The
+ * caller still runs the unchanged acceptEdge / orgEvidenceOk on what this returns: it only picks
+ * which page text to check, never whether it passes.
+ */
+export function widenQuote(fragment: string, pageText: string, ends: NameRef[], o: { acrossLines?: boolean } = {}): string | null {
+  const f = norm(fragment);
+  if (tok(f).length < 2 || !norm(pageText).includes(f)) return null;
+  const spans = sentenceSpans(pageText);
+  let best: string | null = null;
+  for (let i = 0; i < spans.length; i++) {
+    for (let k = i; k < spans.length; k++) {
+      if (k > i && !o.acrossLines && pageText.slice(spans[k - 1].end, spans[k].at).includes("\n")) break;
+      const run = pageText.slice(spans[i].at, spans[k].end).replace(/\s+/g, " ").trim();
+      if (run.length > WIDEN_MAX || (best && run.length >= best.length)) break;
+      if (norm(run).includes(f) && ends.every(e => findName(e.name, e.aliases, run) >= 0)) { best = run; break; }
+    }
+  }
+  return best;
 }
 
 // ---- D42: the author's own page ----
