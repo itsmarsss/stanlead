@@ -42,6 +42,15 @@ describe("PathCardView", () => {
     expect(render(bare)).not.toContain("sells");
   });
 
+  it("booking: a stan.store link reads 'Book on Kay's Stan page'; accepted never claims a booking", async () => {
+    const card = await loadCard();
+    const stan = { ...card, a: { ...card.a, bookingUrl: "https://stan.store/kaybeauty" } };
+    expect(render(stan)).toContain("Book on Kay&#x27;s Stan page");
+    const html = render({ ...stan, rung: "accepted", acceptedAt: 1 });
+    expect(html).toContain("Opened ✓ · Open Kay&#x27;s page again");
+    expect(html).not.toContain("Booked");
+  });
+
   it("target view never shows toB, even if a card carried it without the bridge flag", async () => {
     const card = { ...(await loadCard()), toB: TO_B, bridge: false };
     const html = render(card, "secret-token");
