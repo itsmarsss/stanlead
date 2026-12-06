@@ -290,11 +290,17 @@ export function checkPlaces(snap: RunSnapshot, pageText: PageText): CheckResult 
 
 export function outputChecks(snap: RunSnapshot, pageText: PageText): CheckResult[] {
   return [
-    checkEdges(snap, pageText), checkOrgEvidence(snap, pageText), checkTargets(snap, pageText),
-    checkHooks(snap, pageText), checkTalkingPoints(snap), checkFallback(snap), checkCards(snap),
-    checkPlaces(snap, pageText), checkMessageNames(snap), checkAuthorMatches(snap, pageText),
-    checkHooks(snap, pageText), checkTalkingPoints(snap), checkFallback(snap), checkFallbackQuality(snap), checkCards(snap),
-    checkPlaces(snap, pageText), checkMessageNames(snap),
+    checkEdges(snap, pageText),
+    checkOrgEvidence(snap, pageText),
+    checkTargets(snap, pageText),
+    checkHooks(snap, pageText),
+    checkTalkingPoints(snap),
+    checkFallback(snap),
+    checkCards(snap),
+    checkPlaces(snap, pageText),
+    checkMessageNames(snap),
+    checkAuthorMatches(snap, pageText),
+    checkFallbackQuality(snap),
   ];
 }
 
