@@ -1,13 +1,20 @@
 @import "tailwindcss";
 
-/* Tokens from dev/docs/06-frontend.md § Visual design. One accent colour, used only for the
-   chosen path, known chips, the ladder's current rung and the primary button. */
+/* Tokens (06 § Visual design, D32). Bright and confident: warm white page, white cards with
+   soft shadows, pill buttons, one vivid accent. The accent is used only for the chosen path,
+   known chips, the ladder's current rung and the primary button. Every text colour pair here
+   meets WCAG AA (accent on white 4.9:1, muted on bg 5.3:1). */
 :root {
-  --bg: #FAFAF7;  --surface: #FFFFFF;  --ink: #16181D;  --muted: #6B7280;  --line: #E5E7EB;
-  --accent: #4F46E5;  --accent-soft: #EEF0FF;
-  --ok: #16A34A;  --warn: #D97706;
-  --radius: 12px;  --shadow: 0 1px 2px rgb(0 0 0 / .06);
-  --font: Inter, system-ui, sans-serif;  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --bg: #F8F7F4;  --surface: #FFFFFF;  --ink: #14141A;  --muted: #5F6672;  --line: #E8E6E1;
+  --soft: #F1F0EC;
+  --accent: #D61F69;  --accent-strong: #B5145A;  --accent-soft: #FDE8F0;
+  --ok: #15803D;  --ok-soft: #E8F6EC;  --warn: #B45309;  --warn-soft: #FEF3E2;
+  --radius: 20px;
+  --shadow: 0 1px 2px rgb(20 20 26 / .04), 0 6px 20px -8px rgb(20 20 26 / .12);
+  --shadow-lift: 0 2px 4px rgb(20 20 26 / .05), 0 16px 36px -12px rgb(20 20 26 / .22);
+  --font: var(--font-body), Inter, system-ui, sans-serif;
+  --display: var(--font-display), var(--font-body), system-ui, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 @theme inline {
@@ -16,38 +23,83 @@
   --color-ink: var(--ink);
   --color-muted: var(--muted);
   --color-line: var(--line);
+  --color-soft: var(--soft);
   --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
   --color-accent-soft: var(--accent-soft);
   --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
   --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
   --radius-card: var(--radius);
   --shadow-card: var(--shadow);
+  --shadow-lift: var(--shadow-lift);
   --font-sans: var(--font);
+  --font-display: var(--display);
   --font-mono: var(--mono);
 }
 
 html, body { background: var(--bg); color: var(--ink); font-family: var(--font); }
 /* Projector sizes: body text at least 16 px. */
-body { font-size: 16px; line-height: 1.5; }
+body { font-size: 16px; line-height: 1.5; -webkit-tap-highlight-color: transparent; }
+h1, h2, h3, .font-display { font-family: var(--display); letter-spacing: -0.02em; }
 
-/* Motion (06 § Orbit view): only where it carries meaning, and off under reduced motion. */
+/* One visible focus style everywhere (keyboard only). */
+:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+::selection { background: var(--accent-soft); }
+
+@layer components {
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+    min-height: 44px; padding: .55rem 1.15rem; border-radius: 999px;
+    font-weight: 700; font-size: 16px; line-height: 1.2; white-space: nowrap;
+    transition: transform .15s ease, background-color .15s ease, box-shadow .15s ease, border-color .15s ease, color .15s ease;
+  }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .btn:disabled { opacity: .55; cursor: not-allowed; }
+  .btn-primary { background: var(--accent); color: #fff; box-shadow: 0 6px 18px -6px rgb(214 31 105 / .55); }
+  .btn-primary:hover:not(:disabled) { background: var(--accent-strong); transform: translateY(-1px); }
+  .btn-ink { background: var(--ink); color: #fff; }
+  .btn-ink:hover:not(:disabled) { background: #2A2A33; }
+  .btn-outline { background: var(--surface); color: var(--ink); border: 1.5px solid var(--line); }
+  .btn-outline:hover:not(:disabled) { border-color: var(--ink); }
+  .btn-ghost { color: var(--muted); padding-inline: .75rem; }
+  .btn-ghost:hover:not(:disabled) { color: var(--ink); background: var(--soft); }
+  .btn-sm { min-height: 36px; padding: .35rem .9rem; font-size: 14px; }
+  .btn-lg { min-height: 54px; padding: .8rem 1.6rem; font-size: 18px; }
+  .field {
+    width: 100%; background: var(--surface); border: 1.5px solid var(--line); border-radius: 14px;
+    padding: .65rem .9rem; outline: none; transition: border-color .15s, box-shadow .15s;
+  }
+  .field:focus { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+  .field::placeholder { color: #8A909A; }
+  .eyebrow { font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+}
+
+/* Motion (06 § Orbit view): chips arriving, the path drawing, the ladder climbing, and small
+   feedback on press. All off under reduced motion. */
 @keyframes chip-in { from { opacity: 0; transform: scale(.8); } to { opacity: 1; transform: scale(1); } }
 @keyframes fade-out { to { opacity: 0; transform: scale(.85); } }
 @keyframes draw { from { stroke-dashoffset: var(--len); } to { stroke-dashoffset: 0; } }
-@keyframes soft-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgb(79 70 229 / .45); } 60% { box-shadow: 0 0 0 10px rgb(79 70 229 / 0); } }
-@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes soft-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgb(214 31 105 / .45); } 60% { box-shadow: 0 0 0 12px rgb(214 31 105 / 0); } }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes shimmer { 0% { opacity: .45; } 50% { opacity: 1; } 100% { opacity: .45; } }
+@keyframes spin-slow { to { transform: rotate(360deg); } }
+@keyframes sheet-up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 
 .chip-in { animation: chip-in 250ms cubic-bezier(.2,.8,.2,1) both; }
 .chip-out { animation: fade-out 300ms ease-in forwards; pointer-events: none; }
 .slot { transition: transform 600ms cubic-bezier(.2,.8,.2,1), opacity 300ms; }
 .draw { stroke-dasharray: var(--len); animation: draw 600ms ease-out both; }
 .pulse { animation: soft-pulse 1.6s ease-out infinite; }
-.rise { animation: rise 250ms ease-out both; }
+.rise { animation: rise 300ms cubic-bezier(.2,.8,.2,1) both; }
 .shimmer { animation: shimmer 1.6s ease-in-out infinite; }
+.spin-slow { animation: spin-slow 14s linear infinite; }
+.sheet-up { animation: sheet-up 260ms cubic-bezier(.2,.8,.2,1) both; }
 
 @media (prefers-reduced-motion: reduce) {
-  .chip-in, .chip-out, .draw, .pulse, .rise, .shimmer { animation: none !important; }
+  .chip-in, .chip-out, .draw, .pulse, .rise, .shimmer, .spin-slow, .sheet-up { animation: none !important; }
   .chip-out { opacity: 0; }
-  .slot { transition: none !important; }
+  .slot, .btn { transition: none !important; }
 }

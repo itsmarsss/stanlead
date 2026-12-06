@@ -12,7 +12,7 @@ export const alt = "A Bridge Path Card";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-const C = { bg: "#FAFAF7", surface: "#FFFFFF", ink: "#16181D", muted: "#6B7280", line: "#E5E7EB", accent: "#4F46E5", soft: "#EEF0FF", ok: "#16A34A" };
+const C = { bg: "#F8F7F4", surface: "#FFFFFF", ink: "#14141A", muted: "#5F6672", line: "#E8E6E1", accent: "#D61F69", soft: "#FDE8F0", ok: "#15803D" };
 const RUNGS = Object.keys(RUNG_LABEL) as Rung[];
 
 export default async function Image({ params }: { params: Promise<{ id: string }> }) {
@@ -28,10 +28,11 @@ export default async function Image({ params }: { params: Promise<{ id: string }
           <div key={i} style={{ display: "flex", alignItems: "center", gap: 16 }}>
             {i > 0 && <div style={{ display: "flex", fontSize: 44, color: C.muted }}>→</div>}
             <div style={{
-              display: "flex", padding: "10px 24px", borderRadius: 999, fontSize: 42,
-              background: i === s.chain.length - 1 ? C.accent : C.surface,
+              display: "flex", padding: "14px 30px", borderRadius: 999, fontSize: 44, fontWeight: 700,
+              background: i === s.chain.length - 1 ? C.ink : C.surface,
               color: i === s.chain.length - 1 ? "#FFFFFF" : C.ink,
-              border: `2px solid ${i === s.chain.length - 1 ? C.accent : C.line}`,
+              border: `2px solid ${i === s.chain.length - 1 ? C.ink : C.line}`,
+              boxShadow: "0 10px 30px -12px rgba(20,20,26,.25)",
             }}>{name}</div>
           </div>
         ))}
@@ -50,7 +51,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
           </div>
         ))}
       </div>
-      {s.vouchedBy && <div style={{ display: "flex", marginTop: 28, fontSize: 36, color: C.ok }}>{`Vouched by ${s.vouchedBy}`}</div>}
+      {s.vouchedBy && <div style={{ display: "flex", alignSelf: "flex-start", marginTop: 28, padding: "8px 22px", borderRadius: 999, background: "#E8F6EC", fontSize: 34, color: C.ok }}>{`Vouched by ${s.vouchedBy}`}</div>}
     </Frame>,
     size,
   );
@@ -66,16 +67,29 @@ function Check({ color }: { color: string }) {
   );
 }
 
-function Frame({ children }: { children: React.ReactNode }) {
+function Frame({ children, footer = "Every link backed by a public source." }: { children: React.ReactNode; footer?: string }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", background: C.bg, padding: 56, fontFamily: "Noto Sans" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 14, fontSize: 32, color: C.ink, flexShrink: 0 }}>
-        <div style={{ display: "flex", width: 34, height: 34, borderRadius: 10, background: C.accent }} />
-        <div style={{ display: "flex" }}>Bridge</div>
-        <div style={{ display: "flex", marginLeft: 6, fontSize: 26, color: C.muted }}>Path Card</div>
+      <div style={{ display: "flex", position: "absolute", top: -260, right: -200, width: 760, height: 760, borderRadius: 999, background: C.soft }} />
+      <div style={{ display: "flex", alignItems: "center", gap: 16, fontSize: 34, color: C.ink, flexShrink: 0 }}>
+        <BridgeMark />
+        <div style={{ display: "flex", fontWeight: 700 }}>Bridge</div>
+        <div style={{ display: "flex", marginLeft: 4, fontSize: 26, color: C.muted }}>Path Card</div>
       </div>
       <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", flexGrow: 1, overflow: "hidden" }}>{children}</div>
-      <div style={{ display: "flex", fontSize: 24, color: C.muted, flexShrink: 0 }}>Every link backed by a public source.</div>
+      <div style={{ display: "flex", fontSize: 24, color: C.muted, flexShrink: 0 }}>{footer}</div>
     </div>
+  );
+}
+
+// The app's mark (components/Brand.tsx), as an inline SVG next/og can draw.
+function BridgeMark({ size = 44 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 64 64">
+      <rect width="64" height="64" rx="18" fill={C.accent} />
+      <path d="M14 42c4-13 10-19 18-19s14 6 18 19" fill="none" stroke="#fff" strokeWidth="6" strokeLinecap="round" />
+      <circle cx="14" cy="44" r="5.5" fill="#fff" />
+      <circle cx="50" cy="44" r="5.5" fill="#fff" />
+    </svg>
   );
 }
