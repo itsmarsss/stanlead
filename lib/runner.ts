@@ -21,7 +21,7 @@ import { messages } from "./steps/7-messages";
 import { DEEPER_MS, deeperResearch, planDeeper } from "./steps/deeper";
 import type { Step, StepCtx } from "./steps/types";
 import type { KnownName, Profile, ProfileInput, RunSnapshot, RunStats, StepId } from "./types";
-import { timeoutSignal, anySignal } from "./http";
+import { anySignal, extendableTimeout, timeoutSignal } from "./http";
 
 // ---- Keys and creation ----
 
@@ -252,9 +252,10 @@ function overdue(signal: AbortSignal): Promise<"overdue"> {
 
 async function runStep(h: RunHandle, step: Step, phaseSignal: AbortSignal) {
   const t0 = Date.now();
-  const signal = anySignal(phaseSignal, timeoutSignal(step.timeoutMs));
+  const budget = extendableTimeout(step.timeoutMs);
+  const signal = anySignal(phaseSignal, budget.signal);
   h.emit({ type: "step.started", step: step.id, label: step.label });
-  const { ctx, flush } = makeCtx(h, step, signal);
+  const { ctx, flush } = makeCtx(h, step, signal, budget.extend);
   let partial = false;
   try {
     // A step that ignores its signal can't hold the run: past the grace it's left behind
@@ -313,7 +314,7 @@ const throttles = new WeakMap<RunHandle, Throttle>();
 
 // bumpStats adds to snap.stats at once but emits `stats` at most every 500 ms per run
 // (a trailing emit carries the latest numbers). flush() sends any pending update now.
-export function makeCtx(h: RunHandle, step: Step, signal: AbortSignal): { ctx: StepCtx; flush: () => void } {
+export function makeCtx(h: RunHandle, step: Step, signal: AbortSignal, extend?: (ms: number) => void): { ctx: StepCtx; flush: () => void } {
   let th = throttles.get(h);
   if (!th) { th = { last: 0 }; throttles.set(h, th); }
   const state = th;
@@ -327,6 +328,7 @@ export function makeCtx(h: RunHandle, step: Step, signal: AbortSignal): { ctx: S
     run: h,
     snap: h.snap,
     signal,
+    ...(extend ? { extend } : {}),
     progress: (message, url) => {
       h.emit(url ? { type: "step.progress", step: step.id, message, url } : { type: "step.progress", step: step.id, message });
     },
