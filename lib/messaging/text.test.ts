@@ -216,6 +216,17 @@ describe("resultTexts", () => {
     expect(resultTexts({ ...s, normalized: { ...s.normalized, offers: [] } }, "http://x/c/abc?k=t").join("\n")).not.toContain(KIT_LINE);
   });
 
+  it("adds one line about thrown-out links when there are rejections, with a detail", () => {
+    const s = base();
+    s.paths = [{ id: "p1", kind: "direct", nodes: ["a", "maya"], edges: [], fit: 1, linkStrengths: [], score: 1, weakest: { index: 0, label: "" }, flags: [], why: "w" }];
+    expect(resultTexts(s).join("\n")).not.toContain("I threw out");
+    const r = { url: "https://e.x/1", from: "maya", to: "Jo Lin", quote: "q", reason: "name_missing" as const };
+    s.rejected = [r, { ...r, detail: "the page spells the name 'Paul Nushka', not Nuschke; we don't guess" }];
+    expect(resultTexts(s)).toContain("I threw out 2 links I couldn't prove, e.g. the page spells the name 'Paul Nushka', not Nuschke; we don't guess.");
+    s.rejected = [{ ...r, detail: "that sentence isn't on the page" }];
+    expect(resultTexts(s)).toContain("I threw out 1 link I couldn't prove, e.g. that sentence isn't on the page.");
+  });
+
   it("sends the earn-a-link steps with no path", () => {
     const s = base();
     s.paths = [];
