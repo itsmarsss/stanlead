@@ -104,7 +104,6 @@ textarea:focus-visible, input:not([type=checkbox], [type=radio], [type=file]):fo
   @media (hover: none) { .reveal { opacity: 1; transform: none; } }
   .nudge { display: inline-block; transition: transform .3s var(--spring); }
   .group:hover .nudge, .group:focus-visible .nudge { transform: translateX(3px); }
-  /* A faint dot grid behind the hero, fading out toward the edges. Decoration only. */
   .sup-count { margin-left: .25em; font-size: .55em; font-weight: 500; vertical-align: super; color: var(--muted); font-variant-numeric: tabular-nums; }
 }
 
