@@ -38,3 +38,13 @@ body { background: var(--night); color: var(--navy); font-family: var(--sans); o
 .mono { font-family: var(--mono); }
 .foot { position: absolute; left: 144px; right: 144px; bottom: 44px; font-family: var(--mono);
   font-size: 18px; color: var(--muted); }
+
+/* SplitText masks (mask: "lines" | "words" | "chars") wrap each piece in an inline
+   overflow: clip box exactly one line-height tall; with the deck's tight leading that slices
+   off descenders (y, g, p) and accents. Let the mask paint a little past its box, without
+   changing layout, so letters keep their tails while the reveal still hides text below. */
+[data-layer] [style*="overflow: clip"] { overflow-clip-margin: 0.24em; }
+
+/* One label for fictional example data, same place and case on every slide that shows it. */
+.example-tag { position: absolute; right: 64px; top: 52px; z-index: 5; font-family: var(--mono); font-size: 18px;
+  letter-spacing: .06em; color: var(--muted); padding: 6px 16px; border-radius: 999px; background: rgb(128 142 182 / .12); }

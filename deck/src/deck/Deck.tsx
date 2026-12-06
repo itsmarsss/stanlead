@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { slides } from "../slides";
 import { SceneCanvas } from "../three/SceneCanvas";
@@ -14,14 +14,18 @@ export function Deck() {
   const { Slide } = def;
   const root = useRef<HTMLDivElement>(null);
   useTightPunctuation(root);
+  // Read-only hook for scripts/qa.mjs: the deck's shape and where it is.
+  useEffect(() => {
+    (window as any).__deck = { pos, slides: slides.map(s => ({ id: s.id, title: s.title, steps: s.steps, dark: !!s.dark })) };
+  }, [pos]);
   return (
     <Stage background={def.dark ? "var(--night)" : "var(--paper)"} under={<SceneCanvas slide={def} step={pos.step} />}>
       <div ref={root} onClick={next} style={{ position: "absolute", inset: 0, cursor: "none" }}>
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.div key={def.id} className={`slide${def.dark ? " dark" : ""}`} style={{ padding: 0 }}
-            initial={{ opacity: 0, filter: "blur(12px)", scale: 1.02 }}
+            initial={{ opacity: 0, filter: "blur(8px)", scale: 1.015 }}
             animate={{ opacity: 1, filter: "blur(0px)", scale: 1 }}
-            exit={{ opacity: 0, filter: "blur(12px)", scale: 0.98 }}
+            exit={{ opacity: 0, filter: "blur(8px)", scale: 0.985 }}
             transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}>
             <Slide step={pos.step} />
           </motion.div>
