@@ -10,11 +10,12 @@ const evidence = z.object({ url: z.string(), quote: z.string(), via: z.literal("
 
 // ---- Request bodies ----
 
+// A name or a link, at least one (D48): with only a link, step 1 reads the name from the page.
 export const ProfileSchema = z.object({
-  name: z.string().trim().min(1).max(100),
+  name: z.string().trim().min(1).max(100).optional(),
   about: z.string().trim().max(200).optional(),
   links: z.array(url).max(5).default([]),
-}).strict();
+}).strict().refine(p => !!p.name || p.links.length > 0, { message: "Give a name or a link", path: ["name"] });
 
 export const RunRequest = z.object({
   profile: ProfileSchema,
@@ -241,6 +242,6 @@ export type _ContractChecks = [
   Assert<Equals<z.infer<typeof CardCreatorSchema>, T.CardCreator>>,
   Assert<Equals<z.infer<typeof DebugInfoSchema>, DebugInfo>>,
   Assert<Mutual<z.infer<typeof RunEventSchema>, RunEvent>>,
-  Assert<Equals<z.infer<typeof ProfileSchema>, T.Profile>>,
+  Assert<Equals<z.infer<typeof ProfileSchema>, T.ProfileInput>>,
   Assert<Equals<z.infer<typeof ConnectionSchema>, T.Connection>>,
 ];
