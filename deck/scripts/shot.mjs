@@ -31,10 +31,12 @@ if (args[0] === "--walk") {
     const file = `${OUT}/${slide}-${step}.png`;
     await page.screenshot({ path: file });
     console.log(file);
+    const before = await page.evaluate(() => location.hash);
     await page.keyboard.press("ArrowRight");
     await page.waitForTimeout(50);
-    const [s] = (await page.evaluate(() => location.hash)).slice(2).split("/");
-    if (s !== slide || step > 20) break;
+    const after = await page.evaluate(() => location.hash);
+    // Stop when the slide changes, or when → did nothing (the last step of the last slide).
+    if (after === before || after.slice(2).split("/")[0] !== slide || step > 20) break;
   }
 } else {
   for (const arg of args) {
