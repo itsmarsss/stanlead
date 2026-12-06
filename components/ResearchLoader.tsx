@@ -47,6 +47,10 @@ function found(id: StepId, s: UIState): string | undefined {
 export function ResearchLoader({ s }: { s: UIState }) {
   const states = loaderSteps(s);
   const now = STEPS[Math.max(0, states.indexOf("running"))];
+  // D58: a thin target gets a top-up ("Looking harder around Maya: nobody so far"), which can
+  // stretch the orbit step by up to 20 s; say so, so the wait reads as work, not a stall.
+  const harder = now.id === "orbit" ? [...s.feed].reverse().find(l => /^Looking harder around /.test(l.message))?.message : undefined;
+  const doing = harder ? harder.replace(/:.*$/, "") : now.doing;
   return (
     <section aria-label="Research in progress" className="rl">
       <svg viewBox="0 0 240 110" className="rl-arch" aria-hidden>
@@ -59,7 +63,7 @@ export function ResearchLoader({ s }: { s: UIState }) {
 
       <div role="status" aria-live="polite" className="text-center">
         <p key={now.id} className="rise text-[20px] font-semibold">{now.label}…</p>
-        <p key={`${now.id}-d`} className="rise mt-1 text-[15px] text-muted">{now.doing}</p>
+        <p key={doing} className="rise mt-1 text-[15px] text-muted">{doing}</p>
       </div>
 
       <ol className="rl-steps">

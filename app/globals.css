@@ -1080,3 +1080,10 @@ button.reply:hover { transform: none; box-shadow: none; background: #C6F51F; }
 @media (hover: hover) { .run .fold > summary:hover { background: rgb(124 92 240 / .06); } }
 .run .fold[open] > summary { border-radius: 13px 13px 0 0; }
 .run .fold[open] .fold-body { padding-top: 12px; }
+
+/* D60 seen names: their own quiet group under the list, set apart by a hairline. Dashed face
+   and badge: unverified, never styled like a person or a link. */
+.run .pl-seen { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; padding-top: 14px; border-top: 1px solid var(--line); }
+.run .pl-seen-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 0 8px; font-size: 14px; color: var(--muted); }
+.run .pl-seen-face { border: 1.5px dashed var(--line); color: var(--muted); }
+.run .pl-row.seen:disabled { opacity: .7; cursor: progress; }
