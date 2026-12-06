@@ -92,7 +92,7 @@ describe("pace and walls", () => {
 });
 
 describe("plan message", () => {
-  const ctx = { owner: "https://github.com/me", base: "http://localhost:3000" };
+  const ctx = { base: "http://localhost:3000" };
   it("says what will be opened", () => {
     const people = [person("a", ["https://a.dev"]), person("b", ["https://b.dev", "https://github.com/b"])];
     expect(planMessage(people, buildQueue(people), ctx)).toBe("3 pages for 2 of your 2 saved people, on 3 sites.");
@@ -105,8 +105,8 @@ describe("plan message", () => {
     const people = [person("a", ["https://www.linkedin.com/in/a", "https://instagram.com/a"])];
     expect(planMessage(people, buildQueue(people), ctx)).toMatch(/only have LinkedIn and Instagram links.*allow those sites in Options/);
   });
-  it("says no one is saved under this link (an owner mismatch shows here)", () => {
-    expect(planMessage([], [], ctx)).toMatch(/no one is saved under https:\/\/github.com\/me on http:\/\/localhost:3000/);
+  it("says no one is saved in this account", () => {
+    expect(planMessage([], [], ctx)).toMatch(/no one is saved in your account on http:\/\/localhost:3000/);
   });
   it("says when no one has a public web page", () => {
     expect(planMessage([person("a", ["http://localhost:3000/x"])], [], ctx)).toMatch(/none of your saved people has a public web page/);
