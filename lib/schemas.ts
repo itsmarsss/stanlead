@@ -106,7 +106,7 @@ export const EdgeSchema = z.object({
   id: z.string().min(1), from: z.string().min(1), to: z.string().min(1),
   relation: RelationSchema,
   evidenceUrl: z.string(), evidenceQuote: z.string(),
-  evidenceVia: z.enum(["page", "snippet", "import", "screenshot"]),
+  evidenceVia: z.enum(["page", "snippet", "import", "screenshot", "memory"]),
   pageDate: z.string(),
   confidence: z.number().min(0).max(1),
   foundVia: z.array(z.string()),
