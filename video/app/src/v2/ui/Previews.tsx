@@ -26,8 +26,8 @@ const PREVIEWS: { id: string; C: React.FC; frames: number }[] = [
   { id: "PathLock", C: () => <PathLock />, frames: 190 },
   { id: "MessageType", C: () => <MessageType />, frames: 200 },
   { id: "StatCard", C: () => <StatCard />, frames: 150 },
-  { id: "PhonePathCard", C: () => <PhonePathCard />, frames: 450 },
-  { id: "TextThread", C: () => <TextThread />, frames: 210 },
+  { id: "PhonePathCard", C: () => <PhonePathCard />, frames: 500 },
+  { id: "TextThread", C: () => <TextThread />, frames: 230 },
 ];
 
 export const V2UIPreviews: React.FC = () => (

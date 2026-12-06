@@ -71,7 +71,7 @@ const HOP1_BEND: V3 = [0, -1100, 0];
 const HOP2_BEND: V3 = [0, -140, 0];
 export const Beat09 = makeBeat("b09", ({ t, gt, fallbackUI, type }) => {
   const endB8 = { ...POSE.orbit, pos: [1880, -1080, 4850] as V3, look: [1880, -400, 6050] as V3 };
-  const cam = withDrift(camAt([at(0, endB8), at(2.2, POSE.pathWide, E.cam), at(4.6, { ...POSE.pathWide, pos: [820, -720, -2350] }, E.soft), at(7.0, POSE.hop, E.cam), at(14, { ...POSE.hop, pos: [1540, -960, 4050] }, E.soft)], t), gt, 0.5);
+  const cam = withDrift(camAt([at(0, endB8), at(1.5, POSE.pathWide, E.inOut), at(4.6, { ...POSE.pathWide, pos: [380, -190, -1180] }, E.soft), at(7.0, POSE.hop, E.cam), at(14, { ...POSE.hop, pos: [1540, -960, 4050] }, E.soft)], t), gt, 0.5);
   const b = basis(cam);
   const jp = jordanPos(gt);
   const h1 = ramp(t, 1.9, 3.3, E.inOut);
@@ -85,7 +85,7 @@ export const Beat09 = makeBeat("b09", ({ t, gt, fallbackUI, type }) => {
   const space = (
     <Space basis={b}>
       <Dust t={gt} center={[900, -300, 2500]} spread={[7000, 4200, 11000]} count={260} />
-      <Cluster gt={gt} orbitLabels={0.5} threads={1} targetGlow={0.3} devSink={1} dim={0.45 * fade(t, 1, 3)} jordan={1} orbitBlur={3} skipJordan satLabels={0} labels={0} />
+      <Cluster gt={gt} orbitLabels={0.5} threads={1} targetGlow={0.3} devSink={1} dim={0.2 * fade(t, 1, 3)} jordan={1} orbitBlur={3} skipJordan satLabels={0} labels={0} />
       <Thread a={KAY} b={jp} bend={HOP1_BEND} to={h1} color={G.mint} width={3.2 + lock * 2} glow={1.2 + lock} />
       <Thread a={jp} b={MAYA} bend={HOP2_BEND} to={h2} color={G.mint} width={3.2 + lock * 2} glow={1.2 + lock} />
       <Node pos={KAY} r={15} color={G.mint} glow={1 + lock} label="Kay Brooks" sub="you" labelSide="right" labelScale={1.1} ring={lock} />

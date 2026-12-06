@@ -15,7 +15,7 @@ export const POSE = {
   gatePage: { pos: [2330, -985, 4380], look: [2330, -985, 5500], fov: 38, roll: 0, focus: 1150, aperture: 6 },
   gateBreak: { pos: [2130, -470, 4850], look: [2130, -360, 5870], fov: 40, roll: 0.01, focus: 1400, aperture: 5 },
   orbit: { pos: [1800, -1180, 4700], look: [1800, -400, 6050], fov: 40, roll: 0, focus: 2050, aperture: 5 },
-  pathWide: { pos: [760, -760, -2700], look: [960, -300, 3000], fov: 40, roll: 0, focus: 5600, aperture: 1.5 },
+  pathWide: { pos: [320, -200, -1350], look: [760, -300, 2700], fov: 40, roll: 0, focus: 4200, aperture: 1.5 },
   hop: { pos: [1640, -1000, 4300], look: [1720, -620, 5900], fov: 40, roll: 0, focus: 1700, aperture: 4 },
   far: { pos: [900, -300, -5200], look: [900, -250, 3000], fov: 40, roll: 0, focus: 19000, aperture: 0 },
 } satisfies Record<string, Pose>;

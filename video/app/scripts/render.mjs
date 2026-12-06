@@ -26,4 +26,11 @@ for (const id of ids.length ? ids : ["Hero"]) {
   console.log(`\n▶ ${id} → ${path.relative(process.cwd(), out)}`);
   const r = spawnSync(bin, cmd, { cwd: APP, stdio: "inherit" });
   if (r.status !== 0) process.exit(r.status ?? 1);
+  if (id.endsWith("V2")) {
+    const tmp = out.replace(/\.mp4$/, ".tmp.mp4");
+    const c = spawnSync("ffmpeg", ["-v", "error", "-y", "-i", out, "-c:v", "copy",
+      "-af", "acompressor=threshold=0.125:ratio=2.5:attack=12:release=220:makeup=1.6,alimiter=limit=0.95",
+      "-c:a", "aac", "-b:a", "320k", tmp], { stdio: "inherit" });
+    if (c.status === 0) fs.renameSync(tmp, out);
+  }
 }

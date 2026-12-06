@@ -40,19 +40,20 @@ function Cropped({ src, w, h, rect, from, rate, blur }: { src: Src; w: number; h
 
 function Window({ d, src, frames, v }: { d: InsertDef; src: Src; frames: number; v: boolean }) {
   const f = useCurrentFrame();
-  const inP = easeOut(interpolate(f, [0, 12], [0, 1], clamp));
-  const outP = interpolate(f, [frames - 9, frames], [0, 1], clamp);
+  // the live run never shares a frame with mock UI or graph labels: hard cuts, opaque backdrop
+  const inP = d.live ? 1 : easeOut(interpolate(f, [0, 12], [0, 1], clamp));
+  const outP = d.live ? 0 : interpolate(f, [frames - 9, frames], [0, 1], clamp);
   const aspect = (src.crop[2] * src.w) / (src.crop[3] * src.h);
   // ≥ 70 % of the frame width, capped so it never runs into the captions
-  let W = v ? 1000 : 1420, H = Math.round(W / aspect);
-  const maxH = v ? 860 : 800;
+  let W = v ? 1080 - 96 : 1420, H = Math.round(W / aspect); // 9:16: full width with a 48 px gutter
+  const maxH = v ? 760 : 800;
   if (H > maxH) { H = maxH; W = Math.round(H * aspect); }
   const chrome = 36;
-  const cx = v ? 540 : 960, cy = v ? 690 : 480;
+  const cx = v ? 540 : 960, cy = v ? 640 : 480;
   const rate = (d.to - d.from) / d.dur;
   const label = rate > 1.2 ? `${d.label} · ${Math.round(rate)}× speed` : d.label;
   return (
-    <AbsoluteFill style={{ background: `rgba(6,10,34,${0.55 * inP * (1 - outP)})` }}>
+    <AbsoluteFill style={{ background: d.live ? `radial-gradient(110% 80% at 50% 45%, #1B2A7A 0%, ${INK} 100%)` : `rgba(6,10,34,${0.55 * inP * (1 - outP)})` }}>
       <div style={{
         position: "absolute", left: cx - W / 2, top: cy - (H + chrome) / 2, width: W, height: H + chrome,
         opacity: inP * (1 - outP), transform: `perspective(1600px) translateY(${(1 - inP) * 40}px) scale(${0.94 + 0.06 * inP}) rotateX(${(1 - inP) * 8}deg)`,
@@ -72,7 +73,7 @@ function Window({ d, src, frames, v }: { d: InsertDef; src: Src; frames: number;
         </div>
       </div>
       <div style={{ position: "absolute", left: cx - W / 2, top: cy - (H + chrome) / 2 - 52, opacity: inP * (1 - outP), display: "flex", gap: 10 }}>
-        <div style={{ fontFamily: FONT, fontWeight: 600, fontSize: v ? 24 : 22, color: d.live ? INK : "#fff", background: d.live ? MINT : "rgba(255,255,255,.12)", border: "1px solid rgba(255,255,255,.2)", padding: "8px 16px", borderRadius: 999 }}>{label}</div>
+        <div style={{ fontFamily: FONT, fontWeight: 600, fontSize: v ? 26 : 24, color: d.live ? INK : "#fff", background: d.live ? MINT : "rgba(255,255,255,.12)", border: "1px solid rgba(255,255,255,.2)", padding: "8px 16px", borderRadius: 999 }}>{label}</div>
       </div>
     </AbsoluteFill>
   );

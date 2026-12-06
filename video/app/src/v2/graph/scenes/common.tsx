@@ -1,7 +1,7 @@
 // Shared scene plumbing: the beat wrapper (time-stretch + slots API), anchors, and the cluster.
 import React from "react";
 import { AbsoluteFill, useCurrentFrame, useVideoConfig } from "remotion";
-import { Basis, V3, project, clamp01, ramp, E, FRAME } from "../engine/math";
+import { Basis, V3, project, clamp01, ramp, E, FRAME, LABELS } from "../engine/math";
 import { Node, Thread, G } from "../engine/Space";
 import { BEATS, BeatKey, MAYA, DEV, LENA, KAY, ORBIT, orbitPos, DEV_NEAR, LENA_NEAR, satellite, JORDAN_I, TARGETS } from "../world";
 
@@ -18,6 +18,9 @@ export interface GraphBeatProps {
   type?: boolean;
   /** Override the beat's length in seconds (default BEATS[key].dur); the scene time-stretches. */
   dur?: number;
+  /** Hide all graph node labels between these beat-clock seconds (0.4 s fades), e.g. under a composited insert. */
+  quietFrom?: number;
+  quietTo?: number;
 }
 export interface SceneCtx {
   /** seconds on the scene's choreographed clock (0..base), already time-stretched */
@@ -37,9 +40,12 @@ export const anchor = (b: Basis, p: V3): Anchor => {
   return { x: pr.x, y: pr.y, s: pr.s, visible: pr.visible };
 };
 
+/** Default label-quiet windows (beat clock): B06 hides labels under the editor's live-run insert (9.4–11.6). */
+export const QUIET: Partial<Record<BeatKey, [number, number]>> = { b06: [9.2, 11.8] };
+
 /** Wraps a scene function as a beat composition component. */
 export function makeBeat(key: BeatKey, scene: SceneFn): React.FC<GraphBeatProps> {
-  const C: React.FC<GraphBeatProps> = ({ overlay, fallbackUI = true, type = true, dur }) => {
+  const C: React.FC<GraphBeatProps> = ({ overlay, fallbackUI = true, type = true, dur, quietFrom = QUIET[key]?.[0], quietTo = QUIET[key]?.[1] }) => {
     const frame = useCurrentFrame();
     const { fps, width, height } = useVideoConfig();
     FRAME.W = width;
@@ -49,6 +55,7 @@ export function makeBeat(key: BeatKey, scene: SceneFn): React.FC<GraphBeatProps>
     const d = dur ?? beat.dur;
     const t = real * (beat.base / d);
     const gt = beat.start + real;
+    LABELS.mul = quietFrom != null && quietTo != null ? 1 - ramp(t, quietFrom - 0.4, quietFrom, E.inOut) * (1 - ramp(t, quietTo, quietTo + 0.4, E.inOut)) : 1;
     const { space, anchors, front } = scene({ t, gt, base: beat.base, fallbackUI, type });
     return (
       <AbsoluteFill style={{ fontFamily: G.font }}>

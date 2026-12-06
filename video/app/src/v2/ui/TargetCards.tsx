@@ -19,7 +19,9 @@ const CARD_W = 420, CARD_H = 88, GAP = 14;
 
 export const TargetCards: React.FC<{
   staleAt?: number | null; riseAt?: number; scale?: number; targets?: TargetRow[]; staleIndex?: number;
-}> = ({ staleAt = 60, riseAt = 0, scale = 2.3, targets = TARGETS, staleIndex = STALE.index }) => {
+  /** cards already on screen with full bars (use when this beat follows an earlier rise); only the stale beat animates */
+  barsSettled?: boolean;
+}> = ({ staleAt = 60, riseAt = 0, scale = 2.3, targets = TARGETS, staleIndex = STALE.index, barsSettled = false }) => {
   const frame = useCurrentFrame();
   const sp = useSpring();
   const ev = targetCardsEvents(staleAt ?? 1e6);
@@ -55,11 +57,11 @@ export const TargetCards: React.FC<{
       <Float scale={scale} seed={1} style={{ position: "absolute", left: 600 - CARD_W / 2, top: 540 - stackH / 2, width: CARD_W, height: stackH }}>
         <div style={{ position: "relative", width: CARD_W, height: stackH }}>
           {targets.map((t, i) => {
-            const rise = sp(riseAt + i * 6, { damping: 16, stiffness: 110 });
+            const rise = barsSettled ? 1 : sp(riseAt + i * 6, { damping: 16, stiffness: 110 });
             const slot = interpolate(rr, [0, 1], [i, after(i)]);
             const stale = i === staleIndex;
             const arc = stale ? Math.sin(Math.min(1, Math.max(0, rr)) * Math.PI) * 26 : 0; // passes behind, offset right
-            const fill = sp(riseAt + i * 6 + 12, { damping: 22, stiffness: 70 });
+            const fill = barsSettled ? 1 : Math.min(1, sp(riseAt + i * 6 + 12, { damping: 22, stiffness: 70 }));
             const d = stale ? dim : 0;
             return (
               <div key={t.id} style={{
@@ -82,11 +84,11 @@ export const TargetCards: React.FC<{
                       <div style={{ width: `${t.fit * 100 * fill}%`, height: "100%", borderRadius: 6, background: d > 0.5 ? "#9A9A9A" : APP.accent }} />
                     </div>
                   </div>
-                  <Sweep at={riseAt + i * 6 + 14} dur={34} radius={APP.radius} />
+                  {!barsSettled && <Sweep at={riseAt + i * 6 + 14} dur={34} radius={APP.radius} />}
                 </Card>
                 {stale && frame >= ev.stampThunk - 1 && (
                   <div style={{
-                    position: "absolute", right: 112, top: 24, transform: `rotate(-9deg) scale(${interpolate(stamp, [0, 1], [2.6, 1])})`,
+                    position: "absolute", right: 6, top: 25, transform: `rotate(-8deg) scale(${interpolate(stamp, [0, 1], [2.6, 1])})`,
                     opacity: interpolate(stamp, [0, 0.2], [0, 1], clamp),
                     padding: "6px 12px", borderRadius: 8, border: `2.5px solid ${APP.warn}`, background: "rgba(253,244,231,.97)",
                     color: APP.warn, fontWeight: 700, fontSize: 15, letterSpacing: 0.4, whiteSpace: "nowrap", textTransform: "uppercase",

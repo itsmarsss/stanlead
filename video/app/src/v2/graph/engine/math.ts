@@ -64,6 +64,8 @@ export interface Cam {
 /** Current composition size; set by the beat wrapper from useVideoConfig() before each render. */
 export const FRAME = { W: 1920, H: 1080 };
 export const vertical = () => FRAME.W < FRAME.H;
+/** Multiplier on every graph node label for the current frame (quiet windows); set by the beat wrapper. */
+export const LABELS = { mul: 1 };
 
 export interface Basis { r: V3; u: V3; f: V3; F: number; cam: Cam; W: number; H: number }
 

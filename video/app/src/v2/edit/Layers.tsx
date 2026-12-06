@@ -6,7 +6,7 @@ import { AbsoluteFill, interpolate, Sequence, staticFile, useCurrentFrame } from
 import { TargetCards } from "../ui/TargetCards";
 import { MessageType } from "../ui/MessageType";
 import { PhonePathCard } from "../ui/PhonePathCard";
-import { TextThread } from "../ui/TextThread";
+import { TextThread, textThreadEvents } from "../ui/TextThread";
 import { StatCard } from "../ui/StatCard";
 import { V2, type BeatId, type Seg } from "./beats";
 
@@ -36,7 +36,7 @@ function Fit({ children }: { children: React.ReactNode }) {
 export interface BeatLayers { graphUI: boolean; graphType?: boolean; overlays: React.ReactNode; replace?: React.ReactNode }
 
 // B04: cards rise where the graph's own 3D cards would (its t = 9.7 s on a 15 s clock)
-const B04_RISE = 291;
+const B04_RISE = 330; // after the "1 · Who can say yes" title has moved to its corner (t 9.4 + 1.45)
 // B05: the stale beat, cards already up
 const B05_STALE = 18;
 // B09: the ask types in your voice after the path locks
@@ -52,12 +52,13 @@ export function layersFor(seg: Seg): BeatLayers {
       return { graphUI: false, overlays: <Window from={B04_RISE - 4} to={n} fadeOut={0}><Fit><TargetCards staleAt={null} riseAt={4} /></Fit></Window> };
     case "B05":
       // riseAt just before the cut keeps the component's camera where the B04 cards left it
-      return { graphUI: false, graphType: false, overlays: <Window from={0} to={n} fadeIn={0}><Fit><TargetCards staleAt={B05_STALE} riseAt={-24} /></Fit></Window> };
+      return { graphUI: false, graphType: false, overlays: <Window from={0} to={n} fadeIn={0}><Fit><TargetCards staleAt={B05_STALE} riseAt={-24} barsSettled /></Fit></Window> };
     case "B09":
       return { graphUI: false, overlays: <Window from={B09_MSG} to={Math.min(n - 52, B09_MSG + 96)}><MessageType at={0} sentencesShown={1} /></Window> };
     case "B11":
-      if (seg.range[0] > 0.3) return { graphUI: true, overlays: null }; // teaser: lockup only
-      return { graphUI: false, overlays: <Window from={0} to={B11_TEXT_END} fadeIn={0} fadeOut={14}><Sequence from={B11_TEXT_AT} layout="none"><TextThread at={0} /></Sequence></Window> };
+      if (!seg.graph) return { graphUI: true, overlays: null }; // vertical cuts: lockup only
+      // the thread plays whole ("No app? Text it." title included) and dissolves only after doneAt
+      return { graphUI: false, overlays: <Window from={0} to={textThreadEvents(0).doneAt + 14} fadeIn={0} fadeOut={14}><TextThread at={0} /></Window> };
     default:
       return { graphUI: true, overlays: null };
   }
@@ -83,8 +84,9 @@ export function uiSfx(seg: Seg): { f: number; sfx: string }[] {
     case "B04": return [{ f: B04_RISE + 4, sfx: "glass_whoosh" }];
     case "B05": return [{ f: B05_STALE, sfx: "glass_whoosh_short" }, { f: B05_STALE + 54, sfx: "stamp_thunk" }];
     case "B09": return [{ f: B09_MSG, sfx: "glass_whoosh_short" }];
-    case "B10": { const v = seg.vouch?.at ?? 168; return [{ f: 0, sfx: "phone_rotate" }, { f: 70, sfx: "node_ping" }, { f: v, sfx: "tap" }, { f: v + (seg.vouch?.frames ?? 284) + 18, sfx: "tap" }]; }
-    case "B11": return [{ f: B11_TEXT_AT + 38, sfx: "message_pop" }, { f: B11_TEXT_AT + 88, sfx: "message_pop" }];
+    case "B10": { const v = seg.vouch?.at ?? 168; return [{ f: 0, sfx: "phone_rotate" }, { f: 70, sfx: "node_ping" }, { f: v, sfx: "tap" }, { f: v + 302, sfx: "tap" }, { f: v + 310, sfx: "glass_whoosh_short" }]; }
+    case "B11": { if (!seg.graph) return []; const e = textThreadEvents(0); return [{ f: e.firstBubble, sfx: "message_pop" }, ...e.replies.map((r: number) => ({ f: r, sfx: "message_pop" }))]; }
+    case "B07": return [{ f: 8, sfx: "node_ping" }];
     default: return [];
   }
 }

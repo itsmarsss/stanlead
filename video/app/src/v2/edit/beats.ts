@@ -72,8 +72,7 @@ export const V2CUTS: Record<string, V2CutDef> = {
   Teaser15V2: {
     id: "Teaser15V2", width: 1080, height: 1920, vertical: true, max: 17,
     beats: [
-      { beat: "B01", scale: 0.26, vo: false },
-      { beat: "B06", range: [0.2, 0.62], scale: 1 }, // verdict → shatter → rule chips
+      { beat: "B06", range: [0.225, 0.62], scale: 1 }, // frame 0: the quote card + red ✕ (verdict), then shatter → rule chips
       { beat: "B07", scale: 1 },
       { beat: "B11", range: [0.42, 0.75], scale: 0.6, vo: false },
     ],
@@ -92,6 +91,10 @@ export interface Seg {
   words: Word[]; // seconds, relative to the segment
   vouchWords: Word[]; // the example vouch's words (captioned as "example voice")
   vouch: { at: number; frames: number } | null;
+  /** explicit graph placement: starts at frame `at` of the segment, from clock second `clock`, at rate 1 */
+  graph?: { at: number; clock: number };
+  /** a short dip/push into this beat (frames) */
+  pushIn?: number;
 }
 
 // ─── Proof inserts (footage/v2: the real app on the example fixtures) ──────────────────────
@@ -107,10 +110,9 @@ export interface InsertDef {
 }
 export const INSERTS: Record<string, InsertDef[]> = {
   HeroV2: [
-    { beat: "B04", at: 0.37, dur: 2.6, clip: "P1-orbit", from: 4.6, to: 7.2, label: "the real app · example data", crop: [0.12, 0.27, 0.78, 0.66], vcrop: [0.17, 0.3, 0.45, 0.66] },
+    { beat: "B04", at: 0.37, dur: 2.6, clip: "P1-orbit", from: 4.6, to: 7.2, label: "the real app · example data", crop: [0.1, 0.2, 0.8, 0.74], vcrop: [0.12, 0.2, 0.5, 0.74] }, // "Tap anyone you know" in frame
     { beat: "B06", at: 0.72, dur: 2.2, clip: "P6-live", fallback: "S16", from: 40, to: 57.6, label: "Live run · names blurred", live: true,
       crop: [0.1, 0.165, 0.82, 0.8], blur: [[0.3, 0.72, 0.18, 0.1], [0.655, 0.582, 0.235, 0.058]] },
-    { beat: "B09", at: 0.8, dur: 1.7, clip: "P3-results", from: 12.6, to: 14.3, label: "the real app · example data", crop: [0.08, 0.1, 0.84, 0.5], vcrop: [0.08, 0.1, 0.36, 0.5] },
   ],
   BIP60V2: [
     { beat: "B06", at: 0.55, dur: 2.0, clip: "P6-live", fallback: "S16", from: 44, to: 57.6, label: "Live run · names blurred", live: true,
@@ -178,15 +180,23 @@ export function buildV2(cutId: string): BuiltV2 {
   // lockup lands on the resolve, and the film ends with the edit.
   const cr = V2.cuesRaw;
   if (cutId === "HeroV2" && cr?.duration && segs.every((s) => !s.beat.vo || V2.vo[s.beat.id]?.scriptIn != null)) {
+    // B10 holds the whole PhonePathCard (vouch in the pull-back → Book tap → Stan page, 528 f);
+    // B11 follows: "No app? Text it." thread, then the graph lockup after the thread's doneAt.
+    // B03 loses its last 0.5 s (the lockup exit overlapping B04's paste card); B04 pushes in there.
+    const B10_LEN = 528;
     const startOf = (s: Seg): number => {
       if (s.beat.id === "B01") return 0;
-      if (s.beat.id === "B11" && cr.resolve) return cr.resolve;
+      if (s.beat.id === "B04") return V2.vo.B04!.scriptIn! - 0.5;
+      if (s.beat.id === "B11") return V2.vo.B10!.scriptIn! + B10_LEN / FPS;
       return V2.vo[s.beat.id]!.scriptIn!;
     };
     segs.forEach((s, k) => {
       const start = sec(startOf(s));
       const next = segs[k + 1];
-      const end = next ? sec(startOf(next)) : sec(cr.duration!);
+      // the close: lockup at ~3.4 s, then a 4 s hold (film ends ≈ 99.5 s; music fades under the last second)
+      if (s.beat.id === "B11") s.graph = { at: 130, clock: 3.0 }; // lockup (clock 5.4) lands at frame 202, after doneAt 190
+      if (s.beat.id === "B04") s.pushIn = 7;
+      const end = next ? sec(startOf(next)) : start + 345;
       const vo = V2.vo[s.beat.id];
       s.from = start; s.frames = end - start;
       if (!vo) return;
@@ -197,7 +207,7 @@ export function buildV2(cutId: string): BuiltV2 {
       void shiftF;
       if (s.beat.id === "B11") {
         // the line lands with the graph lockup (t = 5.4 on its 12 s clock), not at the script time
-        const lock = Math.round(((5.4 / s.beat.plan - s.range[0]) / (s.range[1] - s.range[0])) * s.frames) + 8;
+        const lock = s.graph ? s.graph.at + Math.round((5.4 - s.graph.clock) * FPS) + 8 : Math.round(((5.4 / s.beat.plan - s.range[0]) / (s.range[1] - s.range[0])) * s.frames) + 8;
         s.pieces[0].at = lock; s.vo.at = lock;
       }
       const at2 = s.pieces[0].at;
@@ -235,7 +245,6 @@ export const SFX_CUES: SfxCue[] = [
   { beat: "B06", t: 3.0, sfx: "impact_low", gainDb: -16 },
   { beat: "B06", t: 4.0, sfx: "shatter" }, // 44.0 s in the hero: the music's hit
   { beat: "B06", t: 5.4, sfx: "node_ping" }, { beat: "B06", t: 6.1, sfx: "node_ping_2" }, { beat: "B06", t: 6.8, sfx: "node_ping_3" },
-  { beat: "B07", t: 0.4, sfx: "number_roll" },
   { beat: "B08", t: 3.8, sfx: "node_ping_3" }, { beat: "B08", t: 4.6, sfx: "tap" },
   { beat: "B09", t: 2.6, sfx: "thread_zip" }, { beat: "B09", t: 4.15, sfx: "path_lock" }, { beat: "B09", t: 6.2, sfx: "glass_whoosh_short" },
   { beat: "B11", t: 5.4, sfx: "lockup_swell" },

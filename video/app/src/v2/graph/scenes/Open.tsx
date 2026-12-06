@@ -5,6 +5,7 @@ import { Space, Dust, Node, Thread, Plane, G, rgba } from "../engine/Space";
 import { Words, Lockup, archPoint, pop } from "../kit";
 import { KAY, CLUSTER, EXAMPLE_LABEL, CREDIT_LINES } from "../world";
 import { POSE, at } from "../cams";
+import { InputCard } from "./Middle";
 import { Cluster, makeBeat, anchor, fade } from "./common";
 
 const kayBreath = (gt: number) => 0.75 + 0.22 * Math.sin(gt * 2.1);
@@ -24,7 +25,7 @@ export const Beat01 = makeBeat("b01", ({ t, gt, type }) => {
   const front = type ? (
     <>
       <div style={{ position: "absolute", left: 0, right: 0, top: b.H / 2 - 40, zIndex: 300003 }}>
-        <Words text={EXAMPLE_LABEL} t={t} at={0.35} out={1.85} size={36} weight={600} color={G.purpleSoft} stagger={0.05} />
+        <Words text={EXAMPLE_LABEL} t={t} at={0.2} out={2.7} size={30} weight={600} color={G.purpleSoft} stagger={0.04} />
       </div>
       <div style={{ position: "absolute", left: 0, right: 0, top: b.H / 2 + 160, zIndex: 300003 }}>
         <Words text="You want a brand deal." t={t} at={3.3} out={6.35} size={92} highlight={["brand", "deal"]} />
@@ -134,6 +135,8 @@ export const Beat03 = makeBeat("b03", ({ t, gt }) => {
       </svg>
       <div style={{ position: "absolute", inset: 0, zIndex: 300002, background: `radial-gradient(60% 50% at 50% 45%, ${rgba(G.night, 0.35 * sink)}, transparent 80%)`, opacity: 1 - out }} />
       <Lockup t={t} at={lockAt} center={MARK_C} bigSize={MARK_SIZE} tagline={CREDIT_LINES.tagline} out={lockOut} markGlow={0} />
+      {/* overlap into B04: the paste card fades in under the lockup's exit */}
+      <InputCard t={t - 6} W={b.W} H={b.H} />
     </>
   );
   return { space, front, anchors: { kay: anchor(b, KAY), cluster: anchor(b, CLUSTER) } };
