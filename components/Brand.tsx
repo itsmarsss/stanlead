@@ -24,7 +24,7 @@ export function Logo({ sub, onClick }: { sub?: string; onClick?: () => void }) {
     </>
   );
   return onClick
-    ? <button type="button" onClick={onClick} aria-label="StanLead: new goal" className="flex shrink-0 items-center gap-2 rounded-ctl">{inner}</button>
+    ? <button type="button" onClick={onClick} aria-label="StanLead: new goal" className="brand-btn flex w-fit shrink-0 items-center gap-2 justify-self-start rounded-ctl">{inner}</button>
     : <span className="flex shrink-0 items-center gap-2">{inner}</span>;
 }
 
