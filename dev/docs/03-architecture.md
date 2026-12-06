@@ -119,7 +119,8 @@ type RunSnapshot = {
   createdAt: number;
   profile: Profile; goal: string;
   normalized?: { aboutA: string; goal: Goal; aliases: string[]; handles: string[]; orgs: string[];
-                 isCreator: boolean; styleSamples: string[]; bookingUrl?: string };
+                 isCreator: boolean; styleSamples: string[]; bookingUrl?: string;
+                 schools?: string[]; locations?: string[]; platforms?: string[]; topics?: string[] };   // world fields (D39)
   spec?: TargetSpec;
   targets: Target[];                                   // top 3
   people: Record<string, Person>;
@@ -140,6 +141,7 @@ type RunSnapshot = {
   rejected: RejectedEdge[];
   retriedTargets?: boolean;
   connections?: Connection[];   // A's LinkedIn connections (#31): name, company?, position?, connectedOn?, url?; never emails
+  places?: Places;              // shared places (D39): { found: personId -> Place[], shared: SharedPlace[] }
 };
 ```
 
