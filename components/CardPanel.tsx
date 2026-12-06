@@ -22,16 +22,16 @@ export function CardPanel({ card, sendTo, statusError, onCreate }: {
 
   if (!card) {
     return (
-      <section aria-label="Path Card" className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-surface p-4 shadow-card">
+      <section aria-label="Path Card" className="card flex flex-wrap items-center gap-4 p-6">
+        <CardIcon />
         <div className="min-w-0 flex-1">
-          <h3 className="text-[17px] font-semibold">Path Card</h3>
+          <h3 className="text-[18px] font-semibold">Path Card</h3>
           <p className="text-[15px] text-muted">
-            {error ? <span className="text-warn">Couldn&apos;t create the card: {error}</span>
-              : <>One link {sendTo} opens to vouch for you, by voice. It climbs Found → Vouched → Accepted.</>}
+            {error ? <span className="font-medium text-warn">Couldn&apos;t create it: {error}</span>
+              : <>A link {sendTo} opens to vouch for you by voice.</>}
           </p>
         </div>
-        <button type="button" onClick={create} disabled={busy}
-          className="rounded-card bg-accent px-4 py-2.5 text-[16px] font-semibold text-white shadow-card hover:brightness-110 disabled:opacity-70">
+        <button type="button" onClick={create} disabled={busy} className="btn btn-primary w-full sm:w-auto">
           {busy ? "Creating…" : error ? "Try again" : "Create Path Card"}
         </button>
       </section>
@@ -45,25 +45,31 @@ export function CardPanel({ card, sendTo, statusError, onCreate }: {
     window.open(bridge, "_blank", "noopener");
   };
   return (
-    <section aria-label="Path Card" className="rise flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4 shadow-card">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-[17px] font-semibold">Path Card</h3>
-        {card.card
-          ? <Ladder rung={card.card.rung} vouch={card.card.vouch} />
-          : <span className="text-sm text-muted">{statusError ? `Live status unavailable (${statusError})` : <span className="shimmer">Checking status…</span>}</span>}
-      </div>
+    <section aria-label="Path Card" className="card rise flex flex-col gap-5 p-6">
+      <h3 className="flex items-center gap-3 text-[18px] font-semibold"><CardIcon small />Path Card</h3>
+      {card.card
+        ? <Ladder rung={card.card.rung} vouch={card.card.vouch} />
+        : <p className="text-sm text-muted">{statusError ? `Live status unavailable (${statusError})` : <span className="shimmer">Checking status…</span>}</p>}
       <div className="flex flex-wrap items-center gap-2">
         <input readOnly value={bridge} aria-label={`Link for ${sendTo}`} onFocus={e => e.currentTarget.select()}
-          className="min-w-0 flex-1 rounded-card border border-line bg-[#F6F6F3] px-3 py-2 font-mono text-sm" />
+          className="field min-w-0 flex-1 basis-56 bg-soft py-2 font-mono text-[13px]" />
         <CopyButton text={bridge} label="Copy link" />
-        <button type="button" onClick={share} className="rounded-card bg-ink px-3 py-1.5 text-sm font-semibold text-white hover:brightness-125">
-          Send to {sendTo}
-        </button>
+        <button type="button" onClick={share} className="btn btn-primary btn-sm">Send to {sendTo}</button>
       </div>
-      <p className="text-sm text-muted">
-        {sendTo} vouches on this link, then forwards {" "}
-        <a href={absolute(card.targetUrl)} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4 hover:text-ink">the target&apos;s view</a>.
+      <p className="text-[14px] text-muted">
+        {sendTo} vouches here, then forwards{" "}
+        <a href={absolute(card.targetUrl)} target="_blank" rel="noopener noreferrer" className="font-medium text-ink underline underline-offset-4">the target&apos;s view</a>.
       </p>
     </section>
+  );
+}
+
+function CardIcon({ small }: { small?: boolean }) {
+  return (
+    <span aria-hidden className={`flex shrink-0 items-center justify-center rounded-ctl bg-soft text-ink ${small ? "h-9 w-9" : "h-12 w-12"}`}>
+      <svg viewBox="0 0 24 24" className={small ? "h-4 w-4" : "h-6 w-6"} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+        <rect x="3.5" y="5" width="17" height="14" rx="3" /><path d="M7 15c1.5-3 3-4.5 5-4.5s3.5 1.5 5 4.5" />
+      </svg>
+    </span>
   );
 }

@@ -1,14 +1,56 @@
 "use client";
-// Boosters on the Orbit screen's right rail: ways to add people the public research missed.
-// Every one goes through a server check or is labelled as the user's own data; none of them
-// creates a path without a tap.
-import { useEffect, useState } from "react";
+// Boosters on the Orbit screen's right rail: ways to add people the public research missed,
+// grouped in one card with a row per booster. Every one goes through a server check or is
+// labelled as the user's own data; none of them creates a path without a tap.
+import { useEffect, useState, type ReactNode } from "react";
 import { parseConnections } from "@/lib/client/connections";
 import type { Connection } from "@/lib/types";
+import { firstName } from "@/lib/client/labels";
 import { VoiceButton } from "./VoiceButton";
 
 type Msg = { ok: boolean; text: string } | null;
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+function Status({ msg }: { msg: Msg }) {
+  if (!msg) return null;
+  return <p role="status" className={`mt-3 rounded-ctl px-3 py-2 text-[14px] font-medium ${msg.ok ? "bg-ok-soft text-ok" : "bg-warn-soft text-warn"}`}>{msg.text}</p>;
+}
+
+type Row = "name" | "shot" | "csv";
+
+// The grouped card. Panels stay mounted while closed, so pasting a screenshot works anytime.
+export function Boosters({ targetName, org, showKnowAnyone, onKnowName, onMutuals, onConnections }: {
+  targetName: string; org?: string; showKnowAnyone: boolean;
+  onKnowName?: (name: string) => Promise<string | null>;
+  onMutuals?: (image: string) => Promise<string>;
+  onConnections?: (list: Connection[]) => Promise<string>;
+}) {
+  const [open, setOpen] = useState<Row | null>(showKnowAnyone ? "name" : null);
+  // "Know anyone at {org}?" opens itself when research ends with no one tapped near the target.
+  useEffect(() => { if (showKnowAnyone) setOpen(o => o ?? "name"); }, [showKnowAnyone]);
+  const rows: { id: Row; title: string; body: ReactNode }[] = [];
+  if (showKnowAnyone && org && onKnowName) rows.push({ id: "name", title: `Know anyone at ${org}?`, body: <KnowAnyone org={org} onSubmit={onKnowName} /> });
+  if (onMutuals) rows.push({ id: "shot", title: `Screenshot of ${firstName(targetName)}'s mutuals`, body: <MutualsPaste targetName={targetName} onSubmit={onMutuals} /> });
+  if (onConnections) rows.push({ id: "csv", title: "Your LinkedIn connections", body: <ConnectionsUpload onUpload={onConnections} /> });
+  if (!rows.length) return null;
+  return (
+    <section aria-label="Add people we missed" className="card h-full overflow-hidden">
+      <h2 className="border-b border-line px-5 py-4 text-[18px] font-semibold">Know someone we missed?</h2>
+      <ul className="divide-y divide-line">
+        {rows.map(r => (
+          <li key={r.id}>
+            <button type="button" aria-expanded={open === r.id} aria-controls={`booster-${r.id}`} onClick={() => setOpen(o => o === r.id ? null : r.id)}
+              className="flex min-h-14 w-full items-center justify-between gap-3 px-5 py-3 text-left text-[15px] font-medium transition hover:bg-soft">
+              {r.title}
+              <svg viewBox="0 0 24 24" aria-hidden className={`h-4 w-4 shrink-0 text-muted transition-transform duration-200 ${open === r.id ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
+            </button>
+            <div id={`booster-${r.id}`} hidden={open !== r.id} className="px-5 pb-5">{r.body}</div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 // #31: LinkedIn's Connections.csv, read and parsed here. Only names, companies, positions,
 // dates and profile URLs are sent; the file and its emails stay in the browser.
@@ -31,18 +73,17 @@ export function ConnectionsUpload({ onUpload }: { onUpload: (list: Connection[])
   };
 
   return (
-    <section aria-label="LinkedIn connections" className="rounded-card border border-line bg-surface p-3 shadow-card" data-connections>
-      <p className="text-[15px] font-semibold">Add your LinkedIn connections</p>
-      <p className="text-sm text-muted">
-        LinkedIn → Settings → Data privacy → Get a copy of your data → Connections. Read on this device; emails are never sent.
+    <div data-connections>
+      <p className="text-[14px] text-muted">
+        LinkedIn → Settings → Data privacy → Get a copy of your data → Connections. Read on this device. Emails are never sent.
       </p>
-      <label className="mt-2 inline-flex cursor-pointer items-center rounded-card border border-line px-3 py-1.5 text-[15px] font-medium hover:border-ink/40">
+      <label className="btn btn-outline btn-sm mt-2 cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-ink">
         {busy ? "Reading…" : "Choose Connections.csv"}
         <input type="file" accept=".csv,text/csv" className="sr-only" disabled={busy}
           onChange={e => { void read(e.target.files?.[0]); e.target.value = ""; }} />
       </label>
-      {msg && <p role="status" className={`mt-2 text-sm ${msg.ok ? "text-ok" : "text-warn"}`}>{msg.text}</p>}
-    </section>
+      <Status msg={msg} />
+    </div>
   );
 }
 
@@ -63,8 +104,8 @@ export function MutualsPaste({ targetName, onSubmit }: { targetName: string; onS
   const [msg, setMsg] = useState<Msg>(null);
 
   const take = async (file: File | null | undefined) => {
-    if (!file || !/^image\/(png|jpeg|webp|gif)$/.test(file.type)) return setMsg({ ok: false, text: "That isn't a PNG, JPEG, WebP or GIF image" });
-    if (file.size > IMAGE_MAX_BYTES) return setMsg({ ok: false, text: "That image is over 4 MB" });
+    if (!file || !/^image\/(png|jpeg|webp|gif)$/.test(file.type)) return setMsg({ ok: false, text: "Use a PNG, JPEG, WebP or GIF." });
+    if (file.size > IMAGE_MAX_BYTES) return setMsg({ ok: false, text: "Use an image under 4 MB." });
     setMsg(null);
     setImage(await readDataUrl(file));
   };
@@ -96,30 +137,28 @@ export function MutualsPaste({ targetName, onSubmit }: { targetName: string; onS
   };
 
   return (
-    <section aria-label={`Screenshot of ${targetName}'s mutual connections`} className="rounded-card border border-line bg-surface p-3 shadow-card" data-mutuals>
-      <p className="text-[15px] font-semibold">Paste a screenshot of {targetName}&apos;s mutual connections</p>
-      <p className="text-sm text-muted">Their &ldquo;Followed by…&rdquo; line or mutuals list. Press Ctrl/⌘+V, or upload. It isn&apos;t stored.</p>
+    <div data-mutuals>
+      <p className="text-[14px] text-muted">Their &ldquo;Followed by…&rdquo; line or mutuals list. Paste with Ctrl/⌘+V, or upload. Not stored.</p>
       {image && (
-        <img src={image} alt="Screenshot preview" className="mt-2 max-h-40 w-full rounded-card border border-line object-contain" />
+        <img src={image} alt="Screenshot preview" className="mt-2 max-h-40 w-full rounded-ctl border border-line object-contain" />
       )}
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <label className="inline-flex cursor-pointer items-center rounded-card border border-line px-3 py-1.5 text-[15px] font-medium hover:border-ink/40">
-          Upload
+        <label className="btn btn-outline btn-sm cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-ink">
+          {image ? "Change" : "Upload image"}
           <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="sr-only"
             onChange={e => { void take(e.target.files?.[0]); e.target.value = ""; }} />
         </label>
         {image && (
           <>
-            <button type="button" onClick={() => void send()} disabled={busy}
-              className="rounded-card bg-ink px-3 py-1.5 text-[15px] font-semibold text-white disabled:opacity-50">
+            <button type="button" onClick={() => void send()} disabled={busy} className="btn btn-ink btn-sm">
               {busy ? "Reading names…" : "Read names"}
             </button>
-            <button type="button" onClick={() => setImage(null)} disabled={busy} className="text-sm text-muted underline">Remove</button>
+            <button type="button" onClick={() => setImage(null)} disabled={busy} className="btn btn-ghost btn-sm">Remove</button>
           </>
         )}
       </div>
-      {msg && <p role="status" className={`mt-2 text-sm ${msg.ok ? "text-ok" : "text-warn"}`}>{msg.text}</p>}
-    </section>
+      <Status msg={msg} />
+    </div>
   );
 }
 
@@ -142,19 +181,17 @@ export function KnowAnyone({ org, onSubmit }: { org: string; onSubmit: (name: st
   };
 
   return (
-    <section aria-label={`Know anyone at ${org}`} className="rounded-card border border-line bg-surface p-3 shadow-card" data-know-name>
-      <label htmlFor="know-name" className="text-[15px] font-semibold">Know anyone at {org}?</label>
-      <p className="text-sm text-muted">Type or say a name. We check it against public results first.</p>
-      <form className="mt-2 flex items-center gap-2" onSubmit={e => { e.preventDefault(); void submit(); }}>
+    <div data-know-name>
+      <label htmlFor="know-name" className="text-[14px] text-muted">Type or say a name. We check public results first.</label>
+      <form className="mt-3 flex items-center gap-2" onSubmit={e => { e.preventDefault(); void submit(); }}>
         <VoiceButton size="sm" label="Hold to say a name" onInterim={setName} onFinal={t => { if (t) { setName(t); void submit(t); } }} />
         <input id="know-name" value={name} onChange={e => setName(e.target.value)} placeholder="First and last name" maxLength={80}
-          className="min-w-0 flex-1 rounded-card border border-line px-3 py-2 text-[15px] outline-none focus:border-accent" />
-        <button type="submit" disabled={busy || name.trim().length < 3}
-          className="shrink-0 rounded-card bg-ink px-3 py-2 text-[15px] font-semibold text-white disabled:opacity-50">
+          className="field min-w-0 flex-1 py-2 text-[16px]" />
+        <button type="submit" disabled={busy || name.trim().length < 3} className="btn btn-ink btn-sm shrink-0">
           {busy ? "Checking…" : "Check"}
         </button>
       </form>
-      {msg && <p role="status" className={`mt-2 text-sm ${msg.ok ? "text-ok" : "text-warn"}`}>{msg.text}</p>}
-    </section>
+      <Status msg={msg} />
+    </div>
   );
 }

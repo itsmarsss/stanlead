@@ -151,7 +151,7 @@ function reducer(s: UIState, a: Action): UIState {
 | `TalkingPoints` | `points` | Two lists: "With {B}" and "With {D}"; D points link to their hook source |
 | `CardPanel` | `path`, `card?`, `onCreate` | "Create Path Card" → bridge link + copy + "Send to {B}" (`navigator.share` when available); shows the `Ladder` live |
 | `Ladder` | `rung`, `vouch?` | Found ✓ → Confirmed ✓ → Vouched → Accepted, with the current rung highlighted; animates when it climbs |
-| `FallbackPlan` | `fallback`, `targets`, `onTryTarget` | "No warm path yet. Here's how to earn one:" 3 steps with sources; "Try another target" |
+| `FallbackPlan` | `fallback`, `targets`, `onTryTarget`, `onBack?` | "No warm path yet." then "Here's how to earn one with {D}" as the page's heading; a "Try another target" link beside the heading; the 3 steps with sources as equal cards; the other targets as a grid of equal cards under "Try another target"; "Tap more people" |
 | `DebugOverlay` (P1) | `state` | Press `d`: run id, replay flag, step timings, tokens, rejected edges |
 
 ## Orbit view
@@ -246,17 +246,27 @@ The card shows only the people on the path, public sourced facts, and A's own in
 
 ## Visual design (for Best Design)
 
-- **One accent colour**, used only for the chosen path, known chips, the ladder's current rung and the primary button. Everything else is neutral.
-- **Evidence is always visible:** every claim has a source chip next to it. That's the product's promise, so the design makes it obvious.
-- **Motion only where it carries meaning:** chips arriving, the path drawing, the ladder climbing.
-- **Projector sizes:** body text at least 16 px, chip names at least 15 px, path names at least 20 px. No scrolling at 1440 × 900 at 110% zoom.
+Restyled in D32: calm, modern and grid-based, like a good consumer product. A white page, one sans (Inter, self-hosted by `next/font`), a restrained type scale, hairline borders and soft shadows, consistent radii, an 8 px spacing scale and one centred container. Fewer elements per screen, one clear primary action.
+
+- **Layout:** every screen sits in `.page` (max 1280 px, gutters 16 / 24 / 40 px). App screens share a sticky top bar (`TopBar`): logo left, the goal as a compact search pill in the middle (tap it for a new goal), actions right. One layout pattern per screen type: Orbit = tabs, then the orbit beside a sticky 360 px action panel, then two equal cards (boosters, sources checked); Results = a 5/7 grid with the messages and Path Card in a sticky panel; no-path = header, three equal step cards, a grid of other targets. Cards in a row are equal height.
+- **Type:** Inter only. Page titles 28–36 px semibold, section titles 22 px semibold, card titles 18–20 px, body 16 px. Nothing extrabold, nothing oversized.
+- **One accent colour**, used sparingly: the chosen path, known chips, the ladder's current rung and the primary button (plus the logo). Selection elsewhere is a black outline; secondary actions are outlined or plain text buttons.
+- **Evidence is always visible:** every claim has a source chip next to it. Public sources are green "✓ domain · relation" pills; the user's own data (D29) is a grey pill with a person icon, never green.
+- **Calm progress:** while research runs, one line under the top bar ("Finding people around them… · Step 3 of 4") with a thin bar; no pulsing dots. The honesty counter is one quiet line (pages read · links verified · rejected). Loading states are skeletons, not spinners.
+- **Short copy:** short labels, one-line helper text, obvious next action. The fit score reads "94% match".
+- **Phones:** Find my path sits in a bar pinned to the bottom; the KnowPopover is a bottom sheet; the orbit is a grouped list below 900 px.
+- **Motion:** people fade and scale in, the path draws, the ladder climbs, panels open; hover lifts cards with a shadow. Short and quiet, all off under `prefers-reduced-motion`.
+- **Projector sizes:** body text at least 16 px, chip names at least 15 px, path names at least 20 px. At 1440 × 900 (and 110% zoom) the tabs, the orbit and the action panel fit without scrolling; the boosters and sources checked sit below.
+- **Contrast:** every text colour pair meets WCAG AA (accent on white 4.9:1, muted on white 5.4:1). One focus ring everywhere (`:focus-visible`, ink).
 
 ```css
 :root {
-  --bg: #FAFAF7;  --surface: #FFFFFF;  --ink: #16181D;  --muted: #6B7280;  --line: #E5E7EB;
-  --accent: #4F46E5;  --accent-soft: #EEF0FF;
-  --ok: #16A34A;  --warn: #D97706;
-  --radius: 12px;  --shadow: 0 1px 2px rgb(0 0 0 / .06);
-  --font: Inter, system-ui, sans-serif;  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --bg: #FFFFFF;  --surface: #FFFFFF;  --ink: #222222;  --muted: #6A6A6A;  --line: #EBEBEB;  --soft: #F7F7F7;
+  --accent: #D61F69;  --accent-strong: #B5145A;  --accent-soft: #FDECF3;
+  --ok: #15803D;  --ok-soft: #EDF7F0;  --warn: #B45309;  --warn-soft: #FDF4E7;
+  --radius: 16px;  --radius-sm: 12px;  --page: 1280px;
+  --shadow: 0 1px 2px rgb(0 0 0 / .04), 0 2px 8px rgb(0 0 0 / .05);
 }
 ```
+
+Shared classes in `app/globals.css`: `.page`, `.card`, `.card-raised`, `.btn` (+ `-primary`, `-ink`, `-outline`, `-ghost`, `-sm`, `-lg`), `.field`, `.label`, `.skeleton`, `.hover-lift`. The mark and top bar are in `components/Brand.tsx`.

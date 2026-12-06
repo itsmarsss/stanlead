@@ -32,12 +32,12 @@ export const OrbitChip = forwardRef<HTMLButtonElement, Props>(function OrbitChip
   const known = state === "known";
   const suggested = state === "suggested";
   const tone = known
-    ? "border-accent bg-accent text-white shadow-[0_4px_14px_rgb(79_70_229/.35)]"
+    ? "border-accent bg-accent text-white"
     : suggested
-      ? "border-accent/60 bg-surface text-ink shadow-[0_0_0_4px_var(--accent-soft),0_0_22px_rgb(79_70_229/.35)]"
+      ? "border-accent/50 bg-surface text-ink shadow-[0_0_0_3px_var(--accent-soft),0_0_14px_rgb(214_31_105/.25)]"
       : ring === "org"
-        ? "border-line bg-[#FCFCFA] text-ink/80 hover:text-ink"
-        : "border-line bg-surface text-ink shadow-card";
+        ? "border-line bg-surface text-ink/85 hover:text-ink"
+        : "border-line bg-surface text-ink";
   const sub = suggested ? "We think you know them" : label;
   const status = known ? `, you know them ${closeness === 3 ? "well" : "a bit"}` : suggested ? ", we think you know them" : "";
   return (
@@ -47,12 +47,12 @@ export const OrbitChip = forwardRef<HTMLButtonElement, Props>(function OrbitChip
       onClick={onClick}
       data-person={person.id}
       aria-label={`${person.name}${label ? `, ${label}` : ""}${status}`}
-      className={`group flex h-11 ${wide ? "w-full" : "w-[168px]"} items-center gap-2 rounded-full border pl-1.5 pr-3 text-left transition-colors duration-200 hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${tone}`}
+      className={`group flex h-11 ${wide ? "w-full" : "w-[168px]"} items-center gap-2 rounded-full border pl-1.5 pr-3 text-left transition duration-200 hover:border-ink hover:shadow-lift active:scale-[.98] ${tone}`}
     >
       {/* A known chip keeps its check: the tap is the information there, not the face. */}
       <Avatar name={person.name} photoUrl={person.photoUrl} showPhoto={!known}
         className={`h-8 w-8 rounded-full text-[13px] font-semibold ${known
-          ? "bg-white text-accent" : suggested ? "bg-accent-soft text-accent" : "bg-[#F1F1EE] text-ink/70"}`}>
+          ? "bg-white text-accent" : suggested ? "bg-accent-soft text-accent-strong" : "bg-soft text-ink"}`}>
         {known ? (
           <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="M3.5 8.5l3 3 6-7" strokeLinecap="round" strokeLinejoin="round" /></svg>
         ) : undefined}
@@ -61,7 +61,7 @@ export const OrbitChip = forwardRef<HTMLButtonElement, Props>(function OrbitChip
         <span className="truncate text-[15px] font-semibold">{person.name}</span>
         <span className="flex min-w-0 items-center gap-1.5">
           {known && closeness && <ClosenessDots closeness={closeness} light />}
-          <span className={`truncate text-[12px] ${known ? "text-white/80" : suggested ? "font-medium text-accent" : "text-muted"}`}>{sub}</span>
+          <span className={`truncate text-[12px] ${known ? "text-white/90" : suggested ? "font-medium text-accent-strong" : "text-muted"}`}>{sub}</span>
         </span>
       </span>
     </button>
