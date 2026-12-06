@@ -186,4 +186,13 @@ describe("fetchPage", () => {
     expect(await fetchPage("https://short.link/abc")).toBeNull();
     expect(seen.some(u => u.startsWith("https://www.linkedin.com"))).toBe(false);
   });
+
+  it("drops a redirect to a people-data broker without requesting it", async () => {
+    const seen = fake(u => (u.startsWith("https://r.jina.ai/") ? new Response("", { status: 404 })
+      : u.startsWith("https://short.link/") ? new Response(null, { status: 302, headers: { location: "https://www.short.link/hop" } })
+      : new Response(null, { status: 301, headers: { location: "https://www.rocketreach.co/maya-lee-email" } })));
+    expect(await fetchPage("https://short.link/broker")).toBeNull();
+    expect(seen).toContain("https://www.short.link/hop");
+    expect(seen.some(u => u.includes("rocketreach"))).toBe(false);
+  });
 });
