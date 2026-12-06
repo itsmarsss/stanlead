@@ -17,7 +17,8 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ## Sun Dec 6 — Claude: the phone is the identity (D67) 📸
 **Did:** owners come only from a phone session: the web cookie or the extension's bearer token (`client: "extension"` on verify). Every personal route answers 401 `{ error: "sign_in" }` signed out and ignores `owner`. Links are attributes of the phone (`POST /api/auth/profile`, D57 merge on add, detach on remove; a link on another phone is refused). Signed-out runs have no owner and no memory; taps only remember from the run owner's session. Closes #118, #119.
-**Broke / learned:** the old `withMemory` fallback keyed a signed-out run by its profile's first link, so typing someone's GitHub on the home page quietly read their network; and `linkOwner` would have moved a whole phone network to whoever added one of its links. Both closed.
+**Broke / learned:** the old `withMemory` fallback keyed a signed-out run by its profile's first link, so typing someone's GitHub on the home page quietly read their network; and `linkOwner` would have moved a whole phone network to whoever added one of its links. Both closed. Login codes went through Pingram whenever the key was set, even on `MESSAGING=sim`; now only with `MESSAGING=pingram`.
+**Numbers:** on a copy of the live DB, a fresh test phone adding the founder's two old links merged 506 rows (504 people, 7 runs, 500 LinkedIn 1st-degree) in one call; a second phone adding the same link got 400.
 
 ## Sun Dec 6 — Claude: faces from Exa profile results 📸
 **Did:** Exa's `image` on a `linkedin.com/in/<slug>` result is that person's profile photo; `lib/search.ts` keeps it (only `profile-displayphoto` urls on media.licdn.com, never a post's image) and `lib/profile-photos.ts` remembers it by slug, so `PeopleIndex.add` gives anyone met through that profile url a `photoUrl`. Avatars are round everywhere, with initials when there's no photo.
