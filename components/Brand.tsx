@@ -59,18 +59,23 @@ function GoalPill({ goal, onGoal }: { goal: string; onGoal?: (goal: string) => v
   const next = draft.trim();
   const changed = !!onGoal && next !== goal.trim() && next.length >= GOAL_MIN;
   const restore = () => setDraft(goal);
+  // The button always searches: the edited goal, or the same goal again. Enter searches only
+  // an edited goal, so pressing it in an untouched field never restarts the run.
+  const search = () => { if (onGoal && (changed || goal.trim())) onGoal(changed ? next : goal.trim()); };
   return (
     <form role="search" title={goal} onSubmit={e => {
         e.preventDefault();
-        if (changed) onGoal!(next); else { restore(); (document.activeElement as HTMLElement | null)?.blur(); }
+        if (changed) search(); else { restore(); (document.activeElement as HTMLElement | null)?.blur(); }
       }}
       className="goal-pill order-last flex h-12 w-full min-w-0 items-center gap-3 rounded-full border-[3px] border-ink bg-cream pl-5 pr-1.5 text-left shadow-[3px_4px_0_var(--ink)] md:order-none">
+      <span aria-hidden className="goal-pill-label shrink-0 text-[13px] font-medium">Goal</span>
       <input value={draft} readOnly={!onGoal} maxLength={GOAL_MAX} aria-label="Your goal" placeholder="…"
         onChange={e => setDraft(e.target.value)}
         onKeyDown={e => { if (e.key === "Escape") { restore(); e.currentTarget.blur(); } }}
         onBlur={e => { if (!e.currentTarget.form?.contains(e.relatedTarget as Node | null)) restore(); }}
         className="min-w-0 flex-1 truncate bg-transparent text-[15px] font-bold outline-none" />
-      <button type="submit" aria-label={changed ? "Search for this goal" : "Search"} disabled={!onGoal}
+      <button type="button" onClick={search} disabled={!onGoal}
+        aria-label={changed ? "Search for this goal" : "Search again for this goal"} title={changed ? "Search for this goal" : "Search again"}
         className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-ink bg-accent text-white"><SearchIcon /></button>
     </form>
   );

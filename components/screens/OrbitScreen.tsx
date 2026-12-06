@@ -7,7 +7,7 @@
 import { useRef, useState } from "react";
 import type { UIState } from "@/app/state";
 import type { Connection, Edge, RejectedEdge, StepId } from "@/lib/types";
-import { edgesBetween, firstName } from "@/lib/client/labels";
+import { edgesBetween, firstName, LEVEL_LABEL, levelOf } from "@/lib/client/labels";
 import { OrbitView } from "../OrbitView";
 import { TargetTabs } from "../TargetTabs";
 import { HonestyCounter } from "../HonestyCounter";
@@ -22,7 +22,7 @@ import { gsap, reducedMotion, useCountUp, useGSAP, useStaggerIn, EASE } from "..
 import { Meta } from "../Meta";
 
 export type OrbitHandlers = {
-  onKnow: (personId: string, closeness: 1 | 2 | 3, voiceNote?: string) => void;
+  onKnow: (personId: string, closeness: 1 | 2 | 3, voiceNote?: string, level?: 1 | 2 | 3 | 4 | 5) => void;
   onUnknow: (personId: string) => void;
   onDismiss: (personId: string) => void;
   onFocus: (dId: string) => void;
@@ -90,7 +90,7 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
       <KnowPopover key={openId} person={person} evidence={evidence} know={s.knows[openId]} isTarget={!!target}
         orgEvidence={target ? { url: target.sourceUrl, quote: target.sourceQuote } : person.orgEvidence}
         suggestion={sug ? { edge: s.edges[sug.edgeId], dismissed: !!s.dismissed[openId] } : undefined}
-        onKnow={(c, note) => h.onKnow(openId, c, note)} onRemove={() => h.onUnknow(openId)}
+        onKnow={(c, note, level) => h.onKnow(openId, c, note, level)} onRemove={() => h.onUnknow(openId)}
         onDismiss={() => h.onDismiss(openId)} onClose={closePopover} />
     );
   })() : null;
@@ -266,7 +266,7 @@ function YouKnow({ s, knownIds, open }: { s: UIState; knownIds: string[]; open: 
           <button type="button" onClick={() => open(id)}
             className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-[15px] transition hover:bg-soft">
             <span className="truncate font-medium">{s.people[id]?.name ?? id}</span>
-            <span className="shrink-0 text-[14px] text-muted">{s.knows[id]?.closeness === 3 ? "Know well" : "Know a bit"}</span>
+            <span className="shrink-0 text-[14px] text-muted">{s.knows[id] ? LEVEL_LABEL[levelOf(s.knows[id])] : ""}</span>
           </button>
         </li>
       ))}
