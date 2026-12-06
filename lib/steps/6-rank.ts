@@ -4,8 +4,8 @@
 import { buildGraph, findPaths } from "../graph";
 import { llm } from "../llm";
 import { applyMerge, indexFor } from "../people";
-import { RELATION_VERB, whyPrompt, type WhyPath } from "../prompts/why";
-import { jargonIn } from "../messages.lint";
+import { orientLinks, RELATION_VERB, whyPrompt, type WhyOut, type WhyPath } from "../prompts/why";
+import { jargonIn, whyInverted } from "../messages.lint";
 import { linkEdges, pickTop, ratePath, RELATION_PHRASE, weakOrgPath } from "../score";
 import { domainOf } from "../search";
 import type { Path, Person, RunSnapshot } from "../types";
@@ -62,17 +62,46 @@ export function peopleOn(paths: Path[], people: Record<string, Person>): Record<
   return out;
 }
 
+// Each why is linted (D38): internal vocabulary (jargonIn) or a link told backwards (whyInverted,
+// round three) gets one regeneration for those paths with the problem named; still failing, the
+// path keeps the template, which is direction-safe. A debug event says what happened.
 async function explain(ctx: StepCtx, paths: Path[]): Promise<Map<string, string>> {
-  const input = paths.map(p => whyInput(p, ctx.snap));
-  const out = await soft(() => llm({ tier: "strong", tag: "why", signal: ctx.signal, schema: whyPrompt.schema, prompt: whyPrompt.build(input) }, ctx.run), null);
-  const ids = new Set(paths.map(p => p.id));
+  const input = new Map(paths.map(p => [p.id, whyInput(p, ctx.snap)]));
+  const call = (prompt: string) => soft(() => llm({ tier: "strong", tag: "why", signal: ctx.signal, schema: whyPrompt.schema, prompt }, ctx.run), null);
   const why = new Map<string, string>();
-  for (const w of out?.why ?? []) {
-    const text = w.text.trim();
-    // Internal vocabulary ("per the org evidence", seen live) falls back to the template.
-    if (ids.has(w.pathId) && text && text.split(/\s+/).length <= WHY_WORDS + 5 && !jargonIn(text)) why.set(w.pathId, text);
+  const problems = new Map<string, string>();
+  const take = (out: WhyOut | null, want: Set<string>) => {
+    for (const w of out?.why ?? []) {
+      const text = w.text.trim();
+      const p = input.get(w.pathId);
+      if (!p || !want.has(w.pathId) || why.has(w.pathId)) continue;
+      if (!text || text.split(/\s+/).length > WHY_WORDS + 5) continue;
+      const problem = whyProblem(text, p);
+      if (problem) problems.set(w.pathId, problem);
+      else { why.set(w.pathId, text); problems.delete(w.pathId); }
+    }
+  };
+  take(await call(whyPrompt.build([...input.values()])), new Set(input.keys()));
+  const was = new Map(problems);
+  if (!was.size) return why;
+  const fix = [...was].map(([id, problem]) => `${id}: ${problem}`).join("\n");
+  take(await call(`${whyPrompt.build([...was.keys()].map(id => input.get(id)!))}\nYour last text broke these rules; rewrite each of these paths and fix it:\n${fix}`), new Set(was.keys()));
+  for (const [id, problem] of was) {
+    ctx.run.emit({ type: "debug", kind: "messages", detail: { tag: "why.lint", cache: false,
+      note: why.has(id) ? `${id} why fixed on regeneration (was: ${problem})` : `${id} why kept the template: ${problems.get(id) ?? problem}` } });
   }
   return why;
+}
+
+/** What's wrong with a why, in words for the regeneration prompt, or null. */
+export function whyProblem(text: string, p: WhyPath): string | null {
+  // Internal vocabulary ("per the org evidence", seen live).
+  const jargon = jargonIn(text);
+  if (jargon) return `internal word "${jargon}"; use plain words`;
+  const links = orientLinks(p);
+  const bad = whyInverted(text, links);
+  if (bad) return `"${bad}" states a link backwards; tell it as: ${links.map(l => `"${l.says}"`).join(", ")}`;
+  return null;
 }
 
 const weakOrg = (p: Path, snap: RunSnapshot) =>
