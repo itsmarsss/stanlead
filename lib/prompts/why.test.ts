@@ -81,3 +81,17 @@ describe("why: link direction", () => {
     expect(whyPrompt.build([co("University of Toronto", true)])).toContain('"largeOrg":true');
   });
 });
+
+describe("why: a stale target (round six)", () => {
+  it("passes stale to the model with the past-tense rule", () => {
+    const p: WhyPath = {
+      pathId: "p_arina_dina", kind: "company",
+      nodes: [{ name: "You", role: null, org: null }, { name: "Arina Hemati", role: "Creative Director", org: "Province Apothecary" }, { name: "Dina Lipton", role: "Brand Manager", org: "Province Apothecary" }],
+      edges: [], orgEvidence: "Arina Hemati - Creative Director at Province Apothecary", sharedContext: null,
+      stale: { kind: "left_org", reason: "Held Brand Manager role at Province Apothecary until November 2025" },
+    };
+    const out = whyPrompt.build([p]);
+    expect(out).toContain('A path with "stale" ends at someone whose own latest post says they may have moved on');
+    expect(out).toContain('"stale":{"kind":"left_org","reason":"Held Brand Manager role at Province Apothecary until November 2025"}');
+  });
+});

@@ -200,6 +200,7 @@ export function whyInput(p: Path, snap: RunSnapshot): WhyPath & { weakOrg?: true
     sharedContext: snap.parsedNotes[p.nodes[1]]?.sharedContext ?? null,
     ...(p.weakest.label ? { weakest: p.weakest.label } : {}),
     ...(weakOrg(p, snap) ? { weakOrg: true as const } : {}),
+    stale: snap.targets.find(t => t.person.id === p.nodes.at(-1))?.stale,
   };
 }
 

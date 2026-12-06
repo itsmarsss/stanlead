@@ -15,6 +15,13 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: stale targets in the past tense, B at B's own org (D38 fifth follow-up)
+**Did:** fixed live round six run A's message findings. `messagesInput` and `whyInput` carry `Target.stale`; new lint rules with code repairs: `stale_present`, `b_org`, `closeness`, `voice`, and `hook_kind` for reaction hooks ("Liking …"); A's pronoun only from A's own words (`aOwn`); the subject line is repaired too; plan dates get their year (`datePlan`, `planIssues`). Eval: `checkMessageRoundSix`, `checkWhyStale`.
+**Numbers:** offline on the run A snapshot, the stored Dina set raises `stale_present` x2, `closeness`, `pronoun`, `voice`, `hook_kind`; after `repairMessages` none remain (only the old `untied_point`). Live, 6 calls (1 why, 4 messages at most, 1 plan): the Dina why and the ask to Arina now say "where Dina Lipton used to work", the forward has no pronoun, no reaction point; the Megan plan dated all 3 steps with the year.
+**Broke / learned:** "she's looking" passed the pronoun lint because the model's own ABOUT A ("She also runs…") counted as a source for A. Repairing it as "Erin is looking for Erin's first deal" read badly, so a possessive after a pronoun-turned-name in the same sentence becomes "their". Still open: an opener's "…, and would a creator brief be the place to start?" is a second ask that `doubleAsk` misses (its subject is not you/I/we/that/it/this).
+
+---
+
 ## Sun Dec 6 — Mars + Claude: known names, same answer cold and warm (D49 follow-up)
 **Did:** fixed live round six's regression (cold tapped Arina Hemati with 2 paths, warm on the same cache found her near no target). Known-name searches fill fixed slots; when the last returns, `matchKnown` checks every target against every title and snippet in search order, outside the page cap, then the pages are read in that order. Garbled Exa titles are not org proof; the person's own LinkedIn profile ("### Role - Org (Current)") gives their real org and closes other orgs' rings to them. A name with no public link is tapped on A's word with their own org and no edge; the feed says "Checked {name} against {n} targets: no public link found".
 **Numbers:** offline on the A/B cache, `matchKnown` gives no target and Arina's profile as Founder & Creative Director at Barclay Media. Live goal c `--know "Arina Hemati:3"`: cold 75.1 s (phase 1 67.8 s), warm 71.4 s (phase 1 62.8 s); both tapped Arina with the same evidence (Barclay Media, her profile), 0 paths each. 921 → 927 tests (shuffled-arrival fake world: same taps, evidence and paths in 5 orders).
