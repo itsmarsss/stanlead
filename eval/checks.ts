@@ -7,6 +7,7 @@
 //    an output check failing means one got through.
 import { cacheKey, get } from "../lib/cache";
 import { freezePayload, isCardError } from "../lib/cards";
+import { offersOnPages } from "../lib/handles";
 import { hooksWithPlaces } from "../lib/hooks";
 import { placeIsTheirs, placeOnPage, samePlace } from "../lib/places";
 import type { RunEvent } from "../lib/events";
@@ -288,6 +289,22 @@ export function checkPlaces(snap: RunSnapshot, pageText: PageText): CheckResult 
   return r;
 }
 
+/** Every stored offer (D43) is on one of A's cached pages: A's links or A's Stan Store. */
+export function checkOffers(snap: RunSnapshot, pageText: PageText): CheckResult {
+  const r = result("Offers on A's store page", true);
+  const offers = snap.normalized?.offers ?? [];
+  const store = snap.normalized?.bookingUrl;
+  const texts = [...snap.profile.links, ...(store ? [store] : [])].flatMap(u => pageText(u) ?? []);
+  const kept = offersOnPages(offers, texts);
+  for (const o of offers) {
+    r.checked++;
+    const k = kept.find(x => x.title === o.title);
+    if (!k) r.failures.push(`"${short(o.title)}" isn't on A's pages`);
+    else if (o.price && k.price !== o.price) r.failures.push(`"${short(o.title)}": price ${o.price} isn't on A's pages`);
+  }
+  return r;
+}
+
 export function outputChecks(snap: RunSnapshot, pageText: PageText): CheckResult[] {
   return [
     checkEdges(snap, pageText),
@@ -301,10 +318,11 @@ export function outputChecks(snap: RunSnapshot, pageText: PageText): CheckResult
     checkMessageNames(snap),
     checkAuthorMatches(snap, pageText),
     checkFallbackQuality(snap),
+    checkOffers(snap, pageText),
   ];
 }
 
-export type Expect = { pathIncludes?: string[]; sharedPlace?: { person: string; place: string }; firstLead?: string };
+export type Expect = { pathIncludes?: string[]; sharedPlace?: { person: string; place: string }; firstLead?: string; offers?: number };
 
 /**
  * What a goal says the run must find (offline fixtures, D39): a shared place with a named person
@@ -328,6 +346,13 @@ export function checkExpected(snap: RunSnapshot, events: RunEvent[], expect: Exp
     const first = events.find(e => e.type === "step.progress" && e.message.startsWith("Following lead:"));
     const msg = first?.type === "step.progress" ? first.message : "";
     if (!msg.includes(expect.firstLead)) r.failures.push(`first lead was "${msg || "none"}", expected one with "${expect.firstLead}"`);
+    out.push(r);
+  }
+  if (expect?.offers) {
+    const r = result("Expected offers read from the store", true);
+    r.checked++;
+    const n = snap.normalized?.offers?.length ?? 0;
+    if (n < expect.offers) r.failures.push(`${n} offers in normalized.offers, expected ${expect.offers}`);
     out.push(r);
   }
   return out;

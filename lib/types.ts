@@ -82,6 +82,11 @@ export type Page = {
 // the smallest container that holds only this image; "" when that isn't clear.
 export type PageImage = { src: string; alt: string; nearbyText: string };
 
+// One thing A sells on their Stan Store (D43). The title is copied from the store page and was
+// found in its text before it was stored; url is the product page when the store links one.
+export type OfferKind = "digital product" | "coaching" | "course" | "community" | "membership" | "event" | "freebie";
+export type Offer = { title: string; kind: OfferKind; price?: string; url?: string };
+
 export type Hook = { hook: string; url: string; date: string | "unknown" };
 
 export type TalkingPoints = { withB: string[]; withD: { point: string; url: string | null }[] };
@@ -157,7 +162,9 @@ export type RunSnapshot = {
                  isCreator: boolean; styleSamples: string[]; bookingUrl?: string;
                  styleCard?: StyleCard;                  // added by step 7 (D38)
                  // A's world, for lead affinity (D39). Optional: older runs omit them.
-                 schools?: string[]; locations?: string[]; platforms?: string[]; topics?: string[] };
+                 schools?: string[]; locations?: string[]; platforms?: string[]; topics?: string[];
+                 // What A sells and for whom, from A's Stan Store (D43). Optional: older runs omit them.
+                 offers?: Offer[]; audience?: string };
   spec?: TargetSpec;
   targets: Target[];                                   // top 3
   people: Record<string, Person>;

@@ -3,7 +3,7 @@
 // template built from the goal. A fatal error (bad key, no credits) still ends the run.
 import { anySignal, timeoutSignal } from "../http";
 import { llm } from "../llm";
-import { specPrompt, type SpecOut } from "../prompts/spec";
+import { specPrompt, type SpecInput, type SpecOut } from "../prompts/spec";
 import type { Goal, RunSnapshot, TargetSpec } from "../types";
 import { soft } from "./shared";
 import { DEFAULT_TIES, MAX_TIES } from "./ties";
@@ -25,10 +25,10 @@ export const spec: Step = {
 export const STRONG_MS = 8_500;
 
 async function run(ctx: StepCtx) {
-  const { aboutA, goal } = inputs(ctx.snap);
+  const { aboutA, goal, offers, audience } = inputs(ctx.snap);
   const ask = (tier: "strong" | "fast", signal: AbortSignal) => soft(() => llm({
     tier, tag: "spec", signal,
-    system: specPrompt.system, prompt: specPrompt.build({ aboutA, goal }), schema: specPrompt.schema,
+    system: specPrompt.system, prompt: specPrompt.build({ aboutA, goal, offers, audience }), schema: specPrompt.schema,
   }, ctx.run), null);
   // Anything but a fatal error ends in a spec (the template at worst): step 3 and the UI need one.
   const out = (await ask("strong", anySignal(ctx.signal, timeoutSignal(STRONG_MS)))) ?? (await ask("fast", ctx.signal));
@@ -37,10 +37,11 @@ async function run(ctx: StepCtx) {
   ctx.run.emit({ type: "spec.ready", spec: ctx.snap.spec });
 }
 
-export function inputs(snap: RunSnapshot): { aboutA: string; goal: Goal } {
+export function inputs(snap: RunSnapshot): SpecInput {
   return {
     aboutA: snap.normalized?.aboutA ?? snap.profile.about ?? "",
     goal: snap.normalized?.goal ?? { intent: snap.goal, domain: "", constraints: [] },
+    offers: snap.normalized?.offers, audience: snap.normalized?.audience,   // A's Stan Store (D43)
   };
 }
 

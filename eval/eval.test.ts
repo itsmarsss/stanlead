@@ -49,6 +49,9 @@ describe("npm run eval, offline", () => {
       expect(g.checks.find(c => c.name === "Expected shared place found")).toMatchObject({ checked: 1, failures: [] });
       expect(g.checks.find(c => c.name === "Lead affinity: first lead")).toMatchObject({ checked: 1, failures: [] });
       expect(g.checks.find(c => c.name === "Shared places re-verified")!.checked).toBeGreaterThan(0);
+      // D43: Kay's Stan Store offers are read offline and re-checked on the cached store page.
+      expect(g.checks.find(c => c.name === "Expected offers read from the store")).toMatchObject({ checked: 1, failures: [] });
+      expect(g.checks.find(c => c.name === "Offers on A's store page")).toMatchObject({ checked: 2, failures: [] });
     }
 
     const text = format(r);
