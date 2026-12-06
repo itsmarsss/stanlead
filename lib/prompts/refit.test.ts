@@ -31,3 +31,20 @@ describe("refit prompt (D47)", () => {
     expect(out.checks.map(c => c.stillFits)).toEqual([false, true]);
   });
 });
+
+import { departureIn } from "./refit";
+describe("departureIn (code backstop, live Dec 6)", () => {
+  const u = "https://www.linkedin.com/posts/coleatkinson_thank-you-shopify";
+  it("flags a farewell hook and a 'before {other org}' hook", () => {
+    expect(departureIn("Shopify", [{ text: "At Shopify, before Lightspeed Commerce: posted a farewell thanking colleagues", url: u }])?.url).toBe(u);
+    expect(departureIn("Shopify", [{ text: "At Shopify, before Lightspeed Commerce: praised his article", url: u }])).not.toBeNull();
+  });
+  it("flags joining a team at another org", () => {
+    expect(departureIn("Shopify", [{ text: "I am thrilled to be joining Brandon Chatreau and the team at Lightspeed Golf this week!", url: u }])).not.toBeNull();
+  });
+  it("does not flag neutral posts or joining within the same org", () => {
+    expect(departureIn("Shopify", [{ text: "Excited to share our Shopify Markets launch", url: u }])).toBeNull();
+    expect(departureIn("Shopify", [{ text: "Thrilled to be joining the Shopify Flow team", url: u }])).toBeNull();
+    expect(departureIn("Shopify", [{ text: "Roberto tagged Cole on his January 2026 guide", url: u }])).toBeNull();
+  });
+});
