@@ -6,7 +6,7 @@ import { badOwner, preflight, withCors } from "@/lib/crm-http";
 import { guard } from "@/lib/http";
 import { INGEST_BODY_BYTES, LiIngestBody, refreshRuns } from "@/lib/li-graph";
 import { ingest } from "@/lib/li-store";
-import { ownerKeyForClaim } from "@/lib/memory";
+import { ownerFrom } from "@/lib/auth/session";
 import "@/lib/runner";   // registers the SQLite run loader
 
 // POST { owner, people: { url, name, headline?, org?, location?, degree: 1|2|3 }[] (≤ 200),
@@ -20,7 +20,7 @@ export async function POST(req: Request) {
   if (limited) return withCors(req, limited);
   const body = await parseBody(req, LiIngestBody);
   if ("res" in body) return withCors(req, body.res);
-  const owner = ownerKeyForClaim(body.data.owner);
+  const owner = ownerFrom(req, body.data.owner);
   if (!owner) return withCors(req, badOwner());
   const r = ingest(owner, body.data);
   const runs = r.people || r.links ? refreshRuns(owner) : [];

@@ -5,7 +5,7 @@ import { parseBody } from "@/lib/apiUtil";
 import { AGENT_BODY_BYTES, AgentStepBody, agentStep } from "@/lib/crm-agent";
 import { badOwner, preflight, withCors } from "@/lib/crm-http";
 import { guard, publicUrlBlockReason } from "@/lib/http";
-import { ownerKeyForClaim } from "@/lib/memory";
+import { ownerFrom } from "@/lib/auth/session";
 
 // POST { owner, mission, task, observation | search, history, step? }: one Smart Scout step (D53).
 // `observation`: the page the user's own Chrome shows (the server never requests it). `search`: a
@@ -18,7 +18,7 @@ export async function POST(req: Request) {
   if (limited) return withCors(req, limited);
   const body = await parseBody(req, AgentStepBody);
   if ("res" in body) return withCors(req, body.res);
-  const owner = ownerKeyForClaim(body.data.owner);
+  const owner = ownerFrom(req, body.data.owner);
   if (!owner) return withCors(req, badOwner());
   const blocked = body.data.observation ? await publicUrlBlockReason(body.data.observation.url) : null;
   if (blocked) return withCors(req, Response.json({ error: `Not a public page: ${blocked}` }, { status: 400 }));

@@ -15,6 +15,10 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Claude: phone login (D65) 📸
+**Did:** `/login` texts a 6-digit code (hashed, 10 min, 5 tries, per-phone and per-IP limits) and sets an HttpOnly session; the phone's key is Text StanLead's, so texting and the web are one network. Every owner-taking route prefers the session (`ownerFrom`); signed out, claims still work for the demo, but a verified phone can't be typed in. "Link your link too" merges the old `web:` network into the phone. Partly addresses #118/#119.
+**Next:** founder: test with a real number once Pingram SMS merges.
+
 ## Sun Dec 6 — Claude: LinkedIn photos (D62) 📸
 **Did:** the extension now keeps each person's own LinkedIn photo (her connections, mutual cards, search results, profiles): only `media.licdn.com/dms/image` urls, never the ghost avatar, never an insight-line face. Stored as `photo_url` on her CRM and graph rows (newest wins), shown on People, chat cards (web and side panel) and run chips via Avatar. The server never fetches an image.
 **Next:** reload the extension and re-sync connections to backfill photos for people already imported.
