@@ -157,7 +157,9 @@ export type RejectedEdge = {
 // The quote passed verifyQuote on url, names the place, and the person is named within 600
 // characters of it. A match between A's places and someone else's is decided in code (lib/places.ts).
 export type PlaceType = "event" | "org" | "school" | "show" | "campaign";
-export type Place = { name: string; type: PlaceType; quote: string; url: string };
+// fromProfile (D39 follow-up 2): A's own words (the about line or A's linked page), not a public
+// quote; url is "" then. Only A has such places, and only schools.
+export type Place = { name: string; type: PlaceType; quote: string; url: string; fromProfile?: true };
 export type SharedPlace = {
   personId: string; place: { name: string; type: PlaceType };
   aQuote: string; theirQuote: string; urls: string[];     // [A's page, their page]
