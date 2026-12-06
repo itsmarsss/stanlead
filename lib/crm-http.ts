@@ -1,5 +1,6 @@
-// CORS for the personal CRM routes only (D51): the Save extension (any chrome-extension:// origin)
-// and the app's own origin may call them from a browser. Every other route stays same-origin.
+// CORS for the personal routes and sign-in only (D51, D67): the extension (any chrome-extension://
+// origin) and the app's own origin may call them from a browser, the extension with its bearer
+// token in Authorization (no cookies: credentials are never allowed). Every other route stays same-origin.
 import { getEnv } from "./env";
 
 const EXTENSION = /^chrome-extension:\/\/[a-z0-9]+$/;
@@ -16,7 +17,7 @@ export function crmCors(req: Request): Record<string, string> {
   return {
     "Access-Control-Allow-Origin": origin!,
     "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
-    "Access-Control-Allow-Headers": "content-type, x-bridge-team",
+    "Access-Control-Allow-Headers": "content-type, authorization, x-bridge-team",
     "Access-Control-Max-Age": "600",
     Vary: "Origin",
   };
@@ -29,6 +30,3 @@ export async function withCors(req: Request, res: Response | Promise<Response>):
 }
 
 export const preflight = (req: Request) => new Response(null, { status: 204, headers: crmCors(req) });
-
-export const badOwner = () =>
-  Response.json({ error: "Invalid owner: send your own link (https://…) or your Text StanLead phone number" }, { status: 400 });

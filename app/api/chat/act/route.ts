@@ -3,9 +3,9 @@ export const dynamic = "force-dynamic";
 
 import { parseBody } from "@/lib/apiUtil";
 import { act, ActBody } from "@/lib/chat-tools";
-import { badOwner, preflight, withCors } from "@/lib/crm-http";
+import { preflight, withCors } from "@/lib/crm-http";
 import { guard } from "@/lib/http";
-import { ownerFrom } from "@/lib/auth/session";
+import { ownerFrom, signIn } from "@/lib/auth/session";
 import "@/lib/runner";   // registers the SQLite run loader
 
 // POST one card button (D55), no model: { act: "tap" | "dismiss" | "save" | "messages", … } →
@@ -15,8 +15,8 @@ export async function POST(req: Request) {
   if (limited) return withCors(req, limited);
   const body = await parseBody(req, ActBody);
   if ("res" in body) return withCors(req, body.res);
-  const ownerKey = ownerFrom(req, body.data.owner);
-  if (!ownerKey) return withCors(req, badOwner());
+  const ownerKey = ownerFrom(req);
+  if (!ownerKey) return withCors(req, signIn());
   try {
     const r = await act(ownerKey, body.data, req.signal);
     return withCors(req, Response.json(r.body, { status: r.status }));

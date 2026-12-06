@@ -8,9 +8,10 @@ import { ingestPage, scout, scoutQueries, type ScoutEvent } from "./crm-scout";
 import { db, KNOWN_PEOPLE_COLUMNS, listCrmRows, listKnown, migrate } from "./db";
 import { resetEnvForTests } from "./env";
 import { resetLimitsForTests } from "./http";
-import { matchKnown, ownerKeyFor, ownerKeyForClaim, recall } from "./memory";
+import { claimKey, matchKnown, ownerKeyFor, recall } from "./memory";
 import { spec } from "./steps/2-spec";
 import { makeTestCtx } from "./testing/ctx";
+import { authAs } from "./testing/session";
 import { fakeNet, htmlPage, resetNet, stubKeys } from "./testing/fakeNet";
 import type { Person } from "./types";
 
@@ -27,14 +28,14 @@ afterEach(() => {
 });
 
 describe("owner key", () => {
-  it("the extension's owner claim keys the CRM exactly as a run keys its first link", () => {
+  it("a link she adds is keyed exactly as a run keys its first link", () => {
     const run = ownerKeyFor({ name: "Kenny", links: ["https://github.com/itsmarsss"] });
     expect(run).toBe(OWNER);
-    expect(ownerKeyForClaim("https://github.com/itsmarsss")).toBe(run);
-    expect(ownerKeyForClaim("github.com/itsmarsss/")).toBe(run);
-    expect(ownerKeyForClaim("+1 (555) 123-4567")).toBe("sms:+15551234567");
-    expect(ownerKeyForClaim("Kenny")).toBeUndefined();
-    expect(ownerKeyForClaim("")).toBeUndefined();
+    expect(claimKey("https://github.com/itsmarsss")).toBe(run);
+    expect(claimKey("github.com/itsmarsss/")).toBe(run);
+    expect(claimKey("+1 (555) 010-0167")).toBe("sms:+15550100167");
+    expect(claimKey("Kenny")).toBeUndefined();
+    expect(claimKey("")).toBeUndefined();
   });
 });
 
@@ -236,9 +237,10 @@ describe("scout", () => {
 
 // ---- Routes ----
 
-const call = (url: string, init: RequestInit & { origin?: string; ip?: string } = {}) =>
+// Signed in as OWNER (D67) unless `anon`.
+const call = (url: string, init: RequestInit & { origin?: string; ip?: string; anon?: boolean } = {}) =>
   new Request(`http://localhost:3000${url}`, {
-    ...init, headers: { "content-type": "application/json", "x-real-ip": init.ip ?? "7.7.7.7", ...(init.origin ? { origin: init.origin } : {}) },
+    ...init, headers: { "content-type": "application/json", "x-real-ip": init.ip ?? "7.7.7.7", ...(init.origin ? { origin: init.origin } : {}), ...(init.anon ? {} : authAs(OWNER)) },
   });
 
 describe("routes", () => {
@@ -248,8 +250,9 @@ describe("routes", () => {
     const bad = await POST(call("/api/crm/save", { method: "POST", body: JSON.stringify({ owner: "github.com/itsmarsss", person: { name: "Cole" } }), origin: ext }));
     expect(bad.status).toBe(400);
     expect(bad.headers.get("access-control-allow-origin")).toBe(ext);
-    const noOwner = await POST(call("/api/crm/save", { method: "POST", body: JSON.stringify(save({ name: "Cole Ashworth", url: COLE_LI }, { owner: "nobody" })) }));
-    expect(noOwner.status).toBe(400);
+    const noOwner = await POST(call("/api/crm/save", { method: "POST", body: JSON.stringify(save({ name: "Cole Ashworth", url: COLE_LI })), anon: true }));
+    expect(noOwner.status).toBe(401);
+    expect(await noOwner.json()).toEqual({ error: "sign_in" });
     const ok = await POST(call("/api/crm/save", { method: "POST", body: JSON.stringify(save({ name: "Cole Ashworth", url: COLE_LI }, { closeness: 2 })), origin: "https://evil.example" }));
     expect(await ok.json()).toEqual({ ok: true, personKey: "cole ashworth", merged: false });
     expect(ok.headers.get("access-control-allow-origin")).toBeNull();
@@ -267,7 +270,7 @@ describe("routes", () => {
     const q = "?owner=https%3A%2F%2Fgithub.com%2Fitsmarsss";
     const list = await (await people.GET(call(`/api/crm/people${q}`))).json() as { people: { name: string }[] };
     expect(list.people.map(p => p.name).sort()).toEqual(["Cole Ashworth", "Paul Neuhart"]);
-    expect((await people.GET(call("/api/crm/people"))).status).toBe(400);
+    expect((await people.GET(call("/api/crm/people", { anon: true }))).status).toBe(401);
     expect((await people.DELETE(call(`/api/crm/people${q}`, { method: "DELETE" }))).status).toBe(400);
     await one.DELETE(call(`/api/crm/people/${encodeURIComponent(a.personKey)}${q}`, { method: "DELETE" }), { params: Promise.resolve({ personKey: encodeURIComponent(a.personKey) }) });
     expect(listPeople(OWNER).map(p => p.name)).toEqual(["Paul Neuhart"]);
@@ -363,7 +366,7 @@ describe("ingest", () => {
     expect(priv.status).toBe(400);
     expect((await priv.json() as { error: string }).error).toMatch(/Not a public page/);
     expect((await POST(call("/api/crm/ingest", { method: "POST", body: body({ personKey: "nobody here" }) }))).status).toBe(404);
-    expect((await POST(call("/api/crm/ingest", { method: "POST", body: body({ owner: "nobody" }) }))).status).toBe(400);
+    expect((await POST(call("/api/crm/ingest", { method: "POST", body: body(), anon: true }))).status).toBe(401);
     const big = new Request("http://localhost:3000/api/crm/ingest", { method: "POST", body: body(), headers: { "content-type": "application/json", "content-length": String(200 * 1024) } });
     expect((await POST(big)).status).toBe(413);
     expect(OPTIONS(call("/api/crm/ingest", { method: "OPTIONS", origin: "chrome-extension://abc" })).status).toBe(204);

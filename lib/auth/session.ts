@@ -1,12 +1,13 @@
-// Signed-in browsers (D65). A session is a random token in an HttpOnly cookie; the database keeps
-// only its SHA-256. Her owner key is her phone's Text StanLead key (ownerKeyFor({ handle })), so
-// texting StanLead and signing in on the web are one network. ownerFrom is the one place routes
-// turn a request into an owner: the session's when there is one (a different claimed owner is
-// ignored), else the old typed claim (D51/D57) so the demo works without signing in.
+// Signed-in browsers and extensions (D65, D67). A session is a random token: in an HttpOnly cookie
+// for the web app, or sent as `Authorization: Bearer …` by the extension. The database keeps only
+// its SHA-256. Her owner key is her phone's Text StanLead key (ownerKeyFor({ handle })), so texting
+// StanLead and signing in are one network. The phone is the only identity (D67): ownerFrom is the
+// one place routes turn a request into an owner, and without a session there is none.
 import { createHash, randomBytes } from "node:crypto";
-import { canonicalOwner, deleteSession, getSession, markPhoneVerified, phoneVerified, putSession, touchSession } from "../db";
-import { claimKey, handleKey } from "../memory";
-import { makeCanonical } from "../owners";
+import { canonicalOwner, deleteSession, getSession, markPhoneVerified, putSession, sameOwner, touchSession } from "../db";
+import { handleKey } from "../memory";
+import { identities, makeCanonical, profileOf } from "../owners";
+import { maskPhone } from "./phone";
 
 export const SESSION_COOKIE = "stanlead_session";
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60_000;
@@ -40,9 +41,15 @@ function cookieValue(req: Request, name: string): string | undefined {
   return undefined;
 }
 
-/** The request's live session, its owner resolved through D57 aliases; undefined when signed out or expired. */
+/** The bearer token the extension sends (D67), else undefined. */
+function bearer(req: Request): string | undefined {
+  const m = /^Bearer\s+(\S+)$/i.exec(req.headers.get("authorization") ?? "");
+  return m?.[1];
+}
+
+/** The request's live session (cookie or bearer), its owner resolved through D57 aliases; undefined when signed out or expired. */
 export function sessionFrom(req: Request, now = Date.now()): Session | undefined {
-  const token = cookieValue(req, SESSION_COOKIE);
+  const token = bearer(req) ?? cookieValue(req, SESSION_COOKIE);
   if (!token || token.length > 200) return undefined;
   const tokenHash = sha256(token);
   const s = getSession(tokenHash);
@@ -57,18 +64,11 @@ export function endSession(req: Request): void {
   if (s) deleteSession(s.tokenHash);
 }
 
-/**
- * The owner key a route acts for. Signed in: always the session's, whatever `claimed` says.
- * Signed out: the typed claim, except a phone that has signed in once (only its session reads it).
- */
-export function ownerFrom(req: Request, claimed: string | null | undefined): string | undefined {
-  const s = sessionFrom(req);
-  if (s) return s.ownerKey;
-  const k = claimKey(claimed ?? "");
-  if (!k) return undefined;
-  if (k.startsWith("sms:+") && phoneVerified(k.slice(4))) return undefined;
-  return canonicalOwner(k);
-}
+/** The owner key a personal route acts for: the session's, or undefined when signed out (D67). */
+export const ownerFrom = (req: Request): string | undefined => sessionFrom(req)?.ownerKey;
+
+/** What a personal route answers when no one is signed in (D67): the client sends her to /login. */
+export const signIn = () => Response.json({ error: "sign_in" }, { status: 401 });
 
 /** Set-Cookie for a new session: HttpOnly, SameSite=Lax, Secure on https or in production. */
 export function sessionCookie(req: Request, token: string): string {
@@ -78,3 +78,15 @@ export function sessionCookie(req: Request, token: string): string {
 export const clearCookie = (req: Request) => `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure(req) ? "; Secure" : ""}`;
 
 const secure = (req: Request) => process.env.NODE_ENV === "production" || new URL(req.url).protocol === "https:" || req.headers.get("x-forwarded-proto") === "https";
+
+/** True when the request is signed in as this run's owner (D67): only then does a tap write her memory. */
+export const ownsRun = (req: Request, runOwner: string | undefined): boolean => sameOwner(ownerFrom(req), runOwner);
+
+/** Who she is, as /api/auth/me, verify and profile answer it (D67): her owner key, masked phone, name and links. */
+export function meBody(s: Pick<Session, "phone" | "ownerKey">) {
+  const ids = identities(s.ownerKey), prof = profileOf(s.ownerKey), masked = maskPhone(s.phone);
+  return {
+    signedIn: true as const, owner: ids.canonical, ownerKey: ids.canonical, phone: masked, masked,
+    ...(prof.name ? { name: prof.name } : {}), links: prof.links, aliases: ids.aliases,
+  };
+}
