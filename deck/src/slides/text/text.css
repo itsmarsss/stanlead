@@ -20,7 +20,6 @@
 .tx-hero .u { font-size: 84px; font-weight: 700; color: var(--muted); margin-left: 14px; letter-spacing: -.02em; }
 .tx-hero-l { position: absolute; left: 4px; top: 712px; font-size: 40px; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; }
 .tx-hero-l span { color: var(--purple); }
-.tx-cav { position: absolute; left: 4px; top: 878px; font-size: 24px; font-weight: 500; color: var(--muted); }
 
 /* ---- phone ---- */
 .tx-phonewrap { position: absolute; left: 1262px; top: 128px; }

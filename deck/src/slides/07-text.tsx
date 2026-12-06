@@ -107,8 +107,7 @@ function Slide({ step }: SlideProps) {
     tl.fromTo(".tx-phonewrap", { y: 44, opacity: 0 }, { y: 0, opacity: 1, duration: 1.2, ease: "expo.out" }, 0)
       .fromTo(".tx-axis", { scaleY: 0 }, { scaleY: 1, duration: 1.0, ease: "inout" }, 0.3)
       .fromTo(".tx-row", { y: 16, opacity: 0, filter: "blur(8px)" },
-        { y: 0, opacity: 1, filter: "blur(0px)", duration: 0.8, stagger: 0.06, ease: "out" }, 0.3)
-      .fromTo(".tx-cav", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.8, ease: "out" }, 0.3);
+        { y: 0, opacity: 1, filter: "blur(0px)", duration: 0.8, stagger: 0.06, ease: "out" }, 0.3);
 
     // ---- the thread ----
     let at = 1.0, si = 0;
@@ -191,7 +190,6 @@ function Slide({ step }: SlideProps) {
       .set(hero, { autoAlpha: 1 }, L + 0.1)
       .fromTo(hero, { x: sOff.x - hOff.x, y: sOff.y - hOff.y, scale: k, opacity: 0 },
         { x: 0, y: 0, scale: 1, opacity: 1, duration: 1.0, ease: "inout", immediateRender: false }, L + 0.1)
-      .to(".tx-cav", { y: -92, duration: 1.0, ease: "inout" }, L + 0.1)
       .fromTo(".tx-hero-l", { autoAlpha: 0, y: 16, filter: "blur(6px)" },
         { autoAlpha: 1, y: 0, filter: "blur(0px)", duration: 0.7, immediateRender: false }, L + 0.75);
     tl.addLabel("s1", Math.max(tl.duration(), O + OD + 0.4));
@@ -214,7 +212,6 @@ function Slide({ step }: SlideProps) {
 
         <div className="tx-hero"><span className="n">{live.textBridgeSecs}</span><span className="u">s</span></div>
         <div className="tx-hero-l">first text <span>→</span> Path Card link</div>
-        <div className="tx-cav">Measured on a test run · simulated phone, cached</div>
       </div>
 
       <div className="tx-phonewrap">
@@ -292,6 +289,6 @@ function CardBody() {
 
 const def: SlideDef = {
   id: "text", title: "Text StanLead", section: "Text StanLead", steps: 2, Slide,
-  notes: "[s0] No app needed, nothing to install. She texts StanLead a goal and who she is, it asks who she already knows, and it texts back. Those times on the left are from one test run: three seconds in it's looking for who can say yes, about twenty-three seconds in it sends the people around the brand contact, and she just replies with a number.\n\n[s1] Forty-three point three seconds after her first text, the path, things to talk about, the ask and the Path Card link have all landed. That's a simulated phone on a cached run; your own cold run takes about a minute. She taps the link, and the card's ready to send to Jordan. (Hand a judge the phone.) Here's the StanLead number: text it your own goal.\n\n[→ next] And if she'd rather talk than text, she just asks.",
+  notes: "[s0] No app needed, nothing to install. She texts StanLead a goal and who she is, it asks who she already knows, and it texts back. Those times on the left are from one test run: three seconds in it's looking for who can say yes, about twenty-three seconds in it sends the people around the brand contact, and she just replies with a number.\n\n[s1] Forty-three point three seconds after her first text, on a cached run, the path, things to talk about, the ask and the Path Card link have all landed. A cold run takes about a minute. She taps the link, and the card's ready to send to Jordan. (Hand a judge the phone.) Here's the StanLead number: text it your own goal.\n\n[→ next] And if she'd rather talk than text, she just asks.",
 };
 export default def;
