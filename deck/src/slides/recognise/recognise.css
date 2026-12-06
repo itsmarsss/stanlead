@@ -89,3 +89,9 @@
 .rc-card .q { border-left: 4px solid var(--mint); padding-left: 22px; font-size: 24px; line-height: 1.35; font-style: italic; color: #E6E4FF; margin-top: 12px; }
 .rc-card .src { font-family: var(--mono); font-size: 17px; color: var(--muted); margin-top: 12px; padding-left: 26px; }
 .rc-card .src .ok { color: var(--mint); }
+
+/* s4: names on the two hops of the lit path, just under the line. */
+.rc-hop { transform: translate(-50%, 22px) !important; font-size: 21px; font-weight: 700; color: var(--mint);
+  padding: 5px 14px; border-radius: 999px; background: rgb(16 9 47 / .85); border: 1.5px solid rgb(48 255 180 / .5); }
+.rc-hop.up { transform: translate(-50%, calc(-100% - 16px)) !important; }
+.rc-hop.src { font-weight: 600; font-size: 19px; color: #E6E4FF; border-style: dashed; transform: translate(-50%, 38px) !important; }

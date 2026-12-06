@@ -44,7 +44,7 @@ function Slide({ step }: SlideProps) {
     // s4: the path lights and the talking point arrives.
     tl.to(".rc-tag2 .sub", { color: "#B5BCFF", duration: 0.3 })
       .to(".rc-tag3", lit, "<").fromTo(".rc-tag3 .num", { scale: 0.7 }, litNum, "<").to(".rc-tag3 .sub", { opacity: 1, duration: 0.4 }, "<0.15")
-      .to(".rc-count", { opacity: 0.35, duration: 0.4 }, "<")
+      .to(".rc-count", { autoAlpha: 0, y: 12, duration: 0.4 }, "<")
       .from(".rc-card", { y: 80, autoAlpha: 0, duration: 0.7, ease: "expo.out" }, "<0.25")
       .from(".rc-card > div > *", { y: 16, opacity: 0, stagger: 0.07, duration: 0.5 }, "<0.15")
       .addLabel("s4");
@@ -98,6 +98,8 @@ function Slide({ step }: SlideProps) {
             )}
           </div>
         ))}
+        <div className="rc-lbl" ref={reg("hop1")}><div className="rc-hop up">you know {JORDAN.name.split(" ")[0]}</div></div>
+        <div className="rc-lbl" ref={reg("hop2")}><div className="rc-hop src">on a panel together · sourced</div></div>
         <div className="rc-lbl" ref={reg("you")}>
           <div className="rc-you"><div className="nm">You</div><div className="sm">{creator.name}</div></div>
         </div>

@@ -31,10 +31,11 @@ for (const n of near) {
 const list = [...seen.values()];
 
 // Fixed slots on each ring (angles in screen degrees, 0 = right, clockwise; the front of a ring
-// is the bottom of the screen). The inner ring skips straight up and down so the target's
-// label stays clear. People take slots in the product's golden-angle fill order.
+// is the bottom of the screen). Picked so no chip lands on the target's name, on another ring's
+// chip, or on the You node; the outer ring keeps off the left, where You sits. People take
+// slots in the product's golden-angle fill order (Jordan, the first arrival, lands at 335).
 const slots = (angles: number[]): Slot[] => angles.map(angle => ({ x: 0, y: 0, angle }));
-const ANGLES = { linked: [35, 90, 145, 215, 325], org: [0, 180, 270] };
+const ANGLES = { linked: [0, 35, 145, 205, 335], org: [110, 180, 270] };
 const order = { linked: fillOrder(slots(ANGLES.linked)), org: fillOrder(slots(ANGLES.org)) };
 const used = { linked: 0, org: 0 };
 

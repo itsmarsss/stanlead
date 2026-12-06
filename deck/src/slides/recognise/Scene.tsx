@@ -83,6 +83,8 @@ export function Scene({ step }: SlideProps) {
   const glow = useRef<ComponentRef<typeof Line>>(null!);
   const pulse = useRef<THREE.Sprite>(null!);
   const mayaLabel = useRef<THREE.Object3D>(null!);
+  const hop1 = useRef<THREE.Object3D>(null!);
+  const hop2 = useRef<THREE.Object3D>(null!);
 
   // Damped state: one number per thing that fades or flies.
   const v = useMemo(() => ({
@@ -100,7 +102,7 @@ export function Scene({ step }: SlideProps) {
     first.current = false;
     const st = (x: number) => d ?? x;
 
-    const chosen = s >= 2 || (s === 1 && t > 1.5);         // hold the three in a row for a beat, then pick
+    const chosen = s >= 2 || (s === 1 && t > 1.15);        // hold the three in a row for a beat, then pick (settled by ~2.3 s)
     // Targets: rise in a row (s1), then the chosen one takes the centre and the others recede.
     TARGETS.forEach((_, i) => {
       const o = v.tgt[i], g = tg.current[i];
@@ -110,7 +112,7 @@ export function Scene({ step }: SlideProps) {
       if (chosen) {
         if (i === CHOSEN) { goal = CENTRE; scale = 1.05; } else { goal = AWAY[i < CHOSEN ? i : i - 1]; a = 0.3; scale = 0.8; }
       }
-      easing.damp3(o.pos, goal, st(chosen ? 0.45 : 0.32), dt);
+      easing.damp3(o.pos, goal, st(chosen ? 0.33 : 0.28), dt);
       easing.damp(o, "a", a, st(0.25), dt);
       easing.damp(o, "row", risen && !chosen ? 1 : 0, st(0.2), dt);
       easing.damp(o, "s", scale, st(0.4), dt);
@@ -123,14 +125,14 @@ export function Scene({ step }: SlideProps) {
       place(`t:${TARGETS[i].id}`, g, o.row * o.a);
     });
     easing.damp(v, "maya", chosen ? 1 : 0, st(0.3), dt);
-    place("maya", mayaLabel.current, v.maya * (s >= 2 || t > 1.8 ? 1 : 0));
+    place("maya", mayaLabel.current, v.maya * (s >= 2 || t > 1.4 ? 1 : 0));
 
     // The orbit: rings fade in, the view tilts down and pans as people stream in.
     const open = s >= 2;
     easing.damp(v, "ring", open ? 1 : 0, st(0.35), dt);
     easing.damp(v, "dim", s >= 4 ? 1 : 0, st(0.35), dt);
     easing.damp(v, "lift", s >= 4 ? 0.5 : 0, st(0.5), dt);
-    easing.damp(v, "shrink", s >= 4 ? 0.8 : 1, st(0.5), dt);
+    easing.damp(v, "shrink", s >= 4 ? 0.9 : 1, st(0.5), dt);
     easing.damp(v, "rotY", open ? 0 : -0.4, st(0.9), dt);
     easing.damp(v, "tilt", open ? TILT : 0.78, st(0.8), dt);
     root.current.position.y = v.lift;
@@ -148,7 +150,7 @@ export function Scene({ step }: SlideProps) {
       const here = s >= 3 || (s === 2 && t > STREAM.delay + i * STREAM.gap);
       const isJ = p.id === JORDAN.id;
       easing.damp(o, "f", here ? 1 : 0, st(0.32), dt);
-      easing.damp(o, "a", here ? (s >= 4 && !isJ ? 0.2 : 1) : 0, st(0.3), dt);
+      easing.damp(o, "a", here ? (s >= 4 && !isJ ? 0.12 : 1) : 0, st(0.3), dt);
       easing.damp(o, "mint", isJ && (s >= 4 || (s === 3 && t > 0.9)) ? 1 : 0, st(0.2), dt);
       const [x1, , z1] = ringPos(p.ring, p.angle);
       const [x0, , z0] = ringPos(p.ring, p.angle + 0.6, R[p.ring] * 1.9);
@@ -196,7 +198,12 @@ export function Scene({ step }: SlideProps) {
       const j = Math.min(pts.length / 3 - 1, Math.floor(u * (pts.length / 3)));
       pulse.current.position.set(pts[j * 3], pts[j * 3 + 1], pts[j * 3 + 2]);
       (pulse.current.material as THREE.SpriteMaterial).opacity = v.path > 0.95 ? Math.sin(u * Math.PI) : 0;
+      // Name each hop, at its midpoint, once the line has drawn past it.
+      hop1.current.position.fromArray(pts, 28 * 3);
+      hop2.current.position.fromArray(pts, (57 + 8) * 3);
     }
+    place("hop1", hop1.current, s >= 4 ? THREE.MathUtils.clamp((v.path - 0.35) * 4, 0, 1) : 0);
+    place("hop2", hop2.current, s >= 4 ? THREE.MathUtils.clamp((v.path - 0.8) * 6, 0, 1) : 0);
 
     starsRef.current.rotation.y = T * 0.006;
     starsRef.current.rotation.x = Math.sin(T * 0.05) * 0.02;
@@ -272,6 +279,8 @@ export function Scene({ step }: SlideProps) {
 
         <Line ref={glow} points={ARC_INIT} frustumCulled={false} color="#30FFB4" lineWidth={14} transparent opacity={0} depthWrite={false} />
         <Line ref={path} points={ARC_INIT} frustumCulled={false} color="#30FFB4" lineWidth={4.5} transparent opacity={0} depthWrite={false} />
+        <object3D ref={hop1} />
+        <object3D ref={hop2} />
         <sprite ref={pulse} scale={0.5}>{haloMat(MINT, 0)}</sprite>
       </group>
     </>
