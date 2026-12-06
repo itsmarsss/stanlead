@@ -176,3 +176,26 @@ describe("earn-a-link quality: dates, voice, concrete steps", () => {
     expect(bad[4]).toContain("isn't a known source");
   });
 });
+
+describe("earn-a-link prompt knows what the creator sells (D44)", () => {
+  const offers = [{ title: "4-week oily-skin routine course", kind: "course" }, { title: "routine call", kind: "coaching" },
+    { title: "starter guide", kind: "freebie" }, { title: "brand kit", kind: "digital product" }];
+  it("lists at most 3 offers and the audience, with the single-offer rule, in both branches", () => {
+    const sources = [{ url: "https://example.com/panel", quote: "Rachel Aaron spoke on the panel." }];
+    for (const p of [
+      fallbackPrompt.build({ aName: "Kay", d: { name: "Rachel Aaron" }, intent: "a brand deal", hooks, offers, audience: "people with acne-prone skin" }),
+      fallbackPrompt.build({ aName: "Kay", d: { name: "Rachel Aaron" }, intent: "a brand deal", hooks: [], sources, offers, audience: "people with acne-prone skin" }),
+    ]) {
+      expect(p).toContain(`What Kay sells (Stan Store, titles as written): "4-week oily-skin routine course" (course); "routine call" (coaching); "starter guide" (freebie). For: people with acne-prone skin`);
+      expect(p).not.toContain("brand kit");
+      expect(p).toContain("one step may use ONE of them");
+      expect(p).toContain("Never more than one offer in a step or a plan");
+      expect(p).toContain("never a price");
+    }
+  });
+  it("adds nothing without offers", () => {
+    const p = fallbackPrompt.build({ aName: "Kay", d: { name: "Rachel Aaron" }, intent: "a brand deal", hooks, audience: "people with acne-prone skin" });
+    expect(p).not.toContain("sells");
+    expect(p).not.toContain("offers");
+  });
+});
