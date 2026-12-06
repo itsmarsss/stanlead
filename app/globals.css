@@ -951,3 +951,15 @@ button.reply:hover { transform: none; box-shadow: none; background: #C6F51F; }
 .outreach-does { font-size: 14px; line-height: 1.45; color: var(--ink); opacity: .85; }
 .outreach-gets { font-size: 13px; line-height: 1.4; color: var(--muted); }
 .outreach-gets::before { content: "→ "; }
+
+/* Path Card pages in our palette: the bridge's talk scene drops the editorial look (selection
+   frame, serif headline, lime band, hard ink panels) for the question screen's type and panels. */
+.run .talk-frame { display: none; }
+.run .talk-top { border-bottom-color: var(--line); }
+.run .talk-q .talk-text { font: 500 clamp(28px, 4.4vw, 44px)/1.12 var(--font); letter-spacing: -.025em; }
+.run .talk-text .b { color: var(--accent); font-style: normal; }
+.run .talk-text .w:has(.b) { background: none; padding-right: 0; margin-right: 0; }
+.run .talk-panel, .run .talk-card { border: 1px solid var(--line); border-radius: 16px; background: var(--surface);
+  box-shadow: var(--shadow-lift); transform: none; }
+.run .composer:focus-within { box-shadow: 0 0 0 3px var(--accent-soft); border-color: var(--accent); }
+.run .sugg, .run .reply { background: var(--accent-soft); color: var(--ink); border-color: transparent; }
