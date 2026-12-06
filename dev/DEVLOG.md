@@ -22,6 +22,11 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: the target's own post naming a teammate (D42 follow-up 2)
+**Did:** an org-ring quote on the target's own page, in their own voice, naming the colleague ("I work with X", "my teammate X") is now also a `worked_with` edge with `authorMatch` (`teammateOnOwnPage`, same `acceptEdge` + D42 author check), so the pair is a direct path. Pages that say "Reshared from" / "Reposted from" get no author match at all (`ownVoice`).
+**Numbers:** offline replay of run r_dbbaeb5f713f (no LLM): You → Nikolai Garnett → Paul Neuhart stays company, link 0.12, score 0.072, old and new. The quote passes D42 by itself (Paul's byline, "how we enable", Nikolai named in it); with Paul's own voice it would be direct, link 0.8, score 0.42.
+**Broke / learned:** the post was Paul's reshare of Ethan Seldner's hiring post ("Reshared from Ethan Seldner:" at the end of the snippet); the "I'm now leading … Work with Nikolai" voice is Ethan's, so turning it into a Paul ↔ Nikolai edge would have been an invented link. The reshare guard is what keeps it org-only.
+
 ## Sun Dec 6 — Mars + Claude: npm to pnpm
 **Did:** `pnpm import` from package-lock.json (same resolved versions), package-lock.json deleted, `packageManager: pnpm@10.34.9`, `engines.node` now `>=22`. pnpm 10 skips install scripts unless allowed, so `pnpm.onlyBuiltDependencies` lists better-sqlite3 and esbuild (the only two it flagged). No phantom deps, no `.npmrc`. Dockerfile uses `corepack enable` + `pnpm install --frozen-lockfile` and copies corepack's pnpm into the node user's HOME so `as-app pnpm run doctor` works in the Railway shell. Docs and script comments use pnpm commands. `scripts/cli-shared.ts` skips a leading `--`.
 **Numbers:** 1041 tests pass (76 files); `pnpm eval --no-report` 0 blocking failures; `pnpm smoke` PASS locally; image builds and goes healthy with `PORT=8080`.
