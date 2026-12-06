@@ -13,6 +13,11 @@ export const schema = z.object({
   orgs: z.array(z.string()),
   isCreator: z.boolean(),
   styleSamples: z.array(z.string()),
+  // A's world, for lead affinity (D39). Optional so an older reply still parses.
+  schools: z.array(z.string()).nullish(),
+  locations: z.array(z.string()).nullish(),
+  platforms: z.array(z.string()).nullish(),
+  topics: z.array(z.string()).nullish(),
 });
 
 export type ProfileOut = z.infer<typeof schema>;
@@ -32,7 +37,11 @@ Return JSON:
   "aliases": ["other names they go by on these pages: channel names, short names"],
   "orgs": ["organisations they belong or belonged to"],
   "isCreator": true|false,
-  "styleSamples": ["up to 5 passages THEY wrote, copied verbatim, each <= 400 chars"]
+  "styleSamples": ["up to 5 passages THEY wrote, copied verbatim, each <= 400 chars"],
+  "schools": ["schools or universities they attend or attended"],
+  "locations": ["cities or regions they are based in, e.g. Toronto"],
+  "platforms": ["platforms they publish on, e.g. YouTube, TikTok, Instagram, podcast, newsletter"],
+  "topics": ["up to 5 short topics of their work or niche, e.g. oily skin, skincare reviews"]
 }
 Use only what the pages and the user's words say. Leave unknown fields empty.`;
 }

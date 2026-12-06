@@ -94,6 +94,8 @@ export const RelationSchema = z.enum([
   "coauthored", "sponsored", "collaborated", "invested_in", "mentored", "other",
 ]);
 
+export const PlaceTypeSchema = z.enum(["event", "org", "school", "show", "campaign"]);
+
 export const PersonSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1), aliases: z.array(z.string()), handles: z.array(z.string()),
@@ -106,7 +108,7 @@ export const EdgeSchema = z.object({
   id: z.string().min(1), from: z.string().min(1), to: z.string().min(1),
   relation: RelationSchema,
   evidenceUrl: z.string(), evidenceQuote: z.string(),
-  evidenceVia: z.enum(["page", "snippet", "import", "screenshot"]),
+  evidenceVia: z.enum(["page", "snippet", "import", "screenshot", "memory"]),
   pageDate: z.string(),
   confidence: z.number().min(0).max(1),
   foundVia: z.array(z.string()),
@@ -189,6 +191,8 @@ export const RunEventSchema = z.discriminatedUnion("type", [
   ev({ type: z.literal("person.near"), dId: z.string(), ring: RingSchema, person: PersonSchema, edge: EdgeSchema.optional(), orgEvidence: evidence.optional() }),
   ev({ type: z.literal("person.suggested"), personId: z.string(), dId: z.string(), edgeId: z.string(), edge: EdgeSchema.optional() }),
   ev({ type: z.literal("people.merged"), into: z.string(), from: z.array(z.string()) }),
+  ev({ type: z.literal("place.shared"), personId: z.string(), place: z.object({ name: z.string(), type: PlaceTypeSchema }).strict(),
+    aQuote: z.string(), theirQuote: z.string(), urls: z.array(z.string()) }),
   ev({ type: z.literal("stats"), stats: RunStatsSchema }),
   ev({ type: z.literal("research.done"), stats: RunStatsSchema }),
   ev({ type: z.literal("path.ranked"), paths: z.array(PathSchema), people: z.record(PersonSchema) }),

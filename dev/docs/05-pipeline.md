@@ -213,7 +213,7 @@ export async function search(q: string, n = 5, signal?: AbortSignal): Promise<Se
 - **Exa `objective`** (build-with-exa guidance): every pipeline search passes the goal it serves (which pages should rank first, which to exclude, what to pull), built in `lib/objectives.ts`. It's part of Exa's cache key. `numResults` (the page caps) and `includeDomains` (only for explicit `site:` queries) are deliberate; no `category`, no date or freshness filters.
 - **`site:` operators:** queries may contain `site:linkedin.com/in`. Brave understands `site:` natively. For Exa and Tavily, strip the token from the query, pass the domain as `includeDomains` / `include_domains`, and filter results to URLs that contain the path part (`/in/`).
 - **Cache key:** `search:{provider}:{q}:{n}`, with the query lowercased and whitespace collapsed.
-- **Fallback:** on 429, 402 or 5xx from the primary (after 2 retries with 0.5 s then 1.5 s backoff), switch to `SEARCH_FALLBACK` for the rest of the process (a sticky flag), and log it as a `debug` event.
+- **Fallback:** on 429, 402 or 5xx from the primary (after 2 retries with 0.5 s then 1.5 s backoff), answer from `SEARCH_FALLBACK`. Two such failures in a row open a circuit breaker: the fallback answers for 60 s, then one probe (no retries) tries the primary and closes or re-opens it. A primary cache hit always answers first. State changes are `debug` events (07 § Hosting, Search breaker).
 - **Blocked domains** (`BLOCK_DOMAINS`): pinterest.*, quora.com, and search engines' own pages are dropped. People-data brokers (RocketReach, ZoomInfo, Spokeo …; `DATA_BROKERS` in `lib/search.ts`) are always dropped, including from cached results (D31).
 - **Snippet-only domains** (`SNIPPET_ONLY_DOMAINS`, default `linkedin.com`): kept, marked `snippetOnly: true`, and **never fetched** (D17).
 - **URL canonicalisation:** strip `utm_*`, `ref`, `fbclid` and the `#fragment`; force https; remove a trailing slash. The canonical URL is the key for de-duplication and for the page cache.
@@ -379,13 +379,20 @@ Return JSON:
   "aliases": ["other names they go by on these pages: channel names, short names"],
   "orgs": ["organisations they belong or belonged to"],
   "isCreator": true|false,
-  "styleSamples": ["up to 5 passages THEY wrote, copied verbatim, each <= 400 chars"]
+  "styleSamples": ["up to 5 passages THEY wrote, copied verbatim, each <= 400 chars"],
+  "schools": ["schools or universities they attend or attended"],
+  "locations": ["cities or regions they are based in, e.g. Toronto"],
+  "platforms": ["platforms they publish on, e.g. YouTube, TikTok, Instagram, podcast, newsletter"],
+  "topics": ["up to 5 short topics of their work or niche, e.g. oily skin, skincare reviews"]
 }
 Use only what the pages and the user's words say. Leave unknown fields empty.
 ```
 
+The four world fields (D39) are optional in the schema, so an older reply still parses. They feed lead affinity (Step 4 → Lead affinity).
+
 6. Run `verifyQuote` on each style sample against its page; drop the ones that fail. Only A's real writing is used as a style example.
-7. Write `snap.normalized = { aboutA, goal, aliases, handles, orgs, isCreator, styleSamples, bookingUrl }`. Seed the people index with A (name, aliases, handles).
+7. Write `snap.normalized = { aboutA, goal, aliases, handles, orgs, isCreator, styleSamples, bookingUrl, schools?, locations?, platforms?, topics? }`. Seed the people index with A (name, aliases, handles).
+   - **World fields (D39, optional, additive):** `schools`, `locations` and `topics` (at most 5) from the model; `platforms` is the model's list merged with the platforms read in code from the hosts of A's own links (`platformsFromUrls`: youtube.com / youtu.be → YouTube, tiktok.com, instagram.com, twitch.tv, substack.com, x.com / twitter.com → X, github.com, medium.com). Each field is written only when non-empty.
 
 - **Events:** `step.progress` "Reading {domain}" per page.
 - **If links can't be fetched:** continue with the name, the one-line about, and the goal. `aboutA` = the about line.
@@ -560,7 +567,9 @@ Return JSON:
   "relation": "cofounded|worked_with|same_team|hosted|guest_of|coauthored|
                sponsored|collaborated|invested_in|mentored|other",
   "quote": "the exact sentence from the page that proves it, copied verbatim"
-}]}
+}],
+"places":[{ "name": "Creator Week 2025", "type": "event|org|school|show|campaign",
+  "quote": "the exact sentence from the page naming this place and {focal.name}, copied verbatim" }]}
 
 - "linked": the page states a direct relationship between this person and
   {focal.name}: worked together, co-founded, hired or was hired by, client or
@@ -570,7 +579,10 @@ Return JSON:
   {orgRingRule}
 - Full names only. A first name plus a handle is fine for creators.
 - Never infer a relationship from two names appearing on the same page.
-- Return {"people": []} if nothing qualifies.
+- "places": named events (with the year when the page gives one), organisations, schools,
+  shows or podcasts, and campaigns the page says {focal.name} took part in. The quote must
+  name both the place and {focal.name}. Never a generic word alone ("a panel", "the podcast").
+- Return {"people": [], "places": []} if nothing qualifies.
 PAGE ({url}, published {date or "unknown"}):
 {text}
 ```
@@ -608,7 +620,33 @@ Return JSON {"queries":[{"q":"...","lead":"<= 10 words: what this follows up"}]}
 Return {"queries":[]} if there's nothing specific to follow.
 ```
 
-- Emit `step.progress` "Following lead: {lead}" for each query, then run it at priority 60 with the same extraction.
+- Each query must pass the D30 lead check (`leadOnTarget`), then **code orders them** (lead affinity, below). Emit `step.progress` "Following lead: {lead}" for each query in that order, with the reason appended when affinity > 0 ("Following lead: Creator Week 2025 panel — mentions Toronto, like you"), then run it at priority **60 − target index + affinity** with the same extraction.
+
+### Lead affinity (D39)
+
+The model only proposes the follow-up searches; deterministic code (`lib/affinity.ts`) decides which runs first, leaning toward A's world. Same leads and snapshot → same order, same feed line.
+
+| Signal | Weight | How it's matched |
+|---|---|---|
+| Names someone in A's footprint | +4 | an `aLinked` person's name or handle, as a whole phrase in `q + lead` |
+| Names one of A's orgs | +3 | `pageNamesOrg` (every `normOrg` token) against A's orgs (`aOrgs`: profile orgs, A's org, headline orgs) |
+| Names A's school or city | +2 | `normalized.schools` / `normalized.locations`, whole phrase |
+| On a platform A is active on | +1.5 | `normalized.platforms`: the platform word (YouTube, TikTok, podcast/episode, newsletter/substack, …) in the lead or its domain |
+| Topic overlap with A's niche | 0 to +2 | 2 × keyword Jaccard between the lead's words and `normalized.topics` words |
+| Pages already read from the same domain | −1 each | the lead's domain is its `site:` operator, else the read page whose title shares the most words (≥ 2) with it; counted over every page read so far |
+
+- Each signal counts once. The weights are one const table (`AFFINITY`); they are starting guesses, to be tuned on the spike's goals.
+- `priority = base + affinity`; ties keep the model's order. The feed line names the strongest positive reason; a lead with affinity ≤ 0 shows the plain line.
+
+### Shared places (D39)
+
+A shared event, org, school, show or campaign is common ground even with no shared person ("you both spoke at Creator Week 2025"). The orbit prompt (targets and the A side) also returns `places: [{ name, type, quote }]`.
+
+- **Checked in code** (`lib/places.ts` `placeOnPage`): the type is one of the five words, the name isn't one generic word, the quote passes `verifyQuote` (unchanged) and names the place itself. A place that fails is dropped and reported as a `debug` event (`kind: "page"`, tag `place:dropped`); nothing else about it is stored.
+- **Whose place:** the focal person's, and on a target's page also each person linked to the target from that page, if they are named within 600 characters of the quote (`findName`, as `acceptEdge`). On the A side only A. Pages that fail the D30 / `pageAboutA` checks give no places.
+- **Matching** (code only, never the model): orgs and schools by `normOrg`; events, shows and campaigns as lowercase words (camel case split) keeping the year. Same family only (an org never matches an event); if both name a year it must be the same; then the same words ignoring spaces ("CreatorWeek 2025" = "Creator Week 2025") or token Jaccard ≥ 0.8. "Creator Week 2023" never matches "Creator Week 2025".
+- **Stored** in `snap.places = { found: { [personId]: Place[] }, shared: SharedPlace[] }` (additive). Each new match emits `place.shared { personId, place: { name, type }, aQuote, theirQuote, urls: [A's page, their page] }` once per (person, place), for the cue chip "You and Maya: Creator Week 2025". Merges remap both.
+- **Talking points:** `hooksWithPlaces` (`lib/hooks.ts`) appends the places A shares with D to D's hooks when the messages input is built ("You and Maya Lee both took part in Creator Week 2025 (event)", url = their page), so a talking point may cite it. `snap.hooks` itself is unchanged.
 
 ### A-side suggestions ("We think you know them")
 
@@ -619,6 +657,16 @@ Low-cost research on A's own public footprint. **It only suggests.** A path exis
 - **Is the page about A? (D35 follow-up, D30 applied to A):** a page from the A-side searches counts only if it is one of A's own links or a link on A's link-in-bio page (step 1's "own" set), names one of A's handles, or names one of A's orgs (`normalized.orgs`, A's org, and the employer A's headline names via `headlineOrgs`; matched like a target's org with `pageNamesOrg` / `aboutFocal`). When A has no org, the page must instead contain **every** anchor word the search used (`asideAboutWords`, the 1–2 about-line words): one word ("Toronto") is not enough. With no org, no handle and no anchor the name searches never run (D35), so only A's own links pass. A's own links are always about A. A page that fails is still extracted, and every link that passes `acceptEdge` is recorded in `snap.rejected` as `not_about_a` instead of being stored. `pageAboutA` in `lib/steps/aside.ts`.
 - **Matching:** whenever a person is both in `aLinked` and in any `snap.near[dId]`, whichever came first, emit `person.suggested` once per (person, D).
 - A–B edges found this way are also shown as receipts on the A → B link of a path.
+
+### Network memory ("you told Bridge you know them", D40)
+
+Bridge remembers who each user taps, so a later run (any goal) starts from what they already told it. This is A's own data (D29): labelled as theirs, never public evidence, never a path by itself (rule 2), never invented (rule 3). `lib/memory.ts`; the hooks in `lib/runner.ts` are `withMemory` (in `createRun` / `createReplay`) and one `rememberTap` line in `applyKnow`.
+
+- **Owner:** `snap.ownerKey` (additive). Text Bridge: the sender handle, `sms:+15551234567` (or `sms:` + a lowercased iMessage email). Web: the first link as `web:` + lowercased host (no `www.`) + path (no query, no trailing slash), else `name:` + `normName` when it has 2+ tokens; otherwise no memory. The web key is a claim, not a login: anyone who enters the same first link or full name reads that owner's remembered names (never the notes).
+- **Write:** every tap through `applyKnow` (the web, the Text Bridge numbers, the know-name booster) upserts `known_people` with the name, org, closeness, the voice note and `source` (`tap`, or `text` for an `sms:` owner). An untap or "I don't know them" forgets that person. A replay run (`sourceRunId`) never refreshes a row already remembered; it can only add someone new. At most 500 people per owner, the least recently seen dropped first.
+- **Read:** `watchMemory` recalls the owner's people once and, for every `target.found` / `person.near` during phase 1, matches them (`matchKnown`: the exact `normName` of a name or alias, 2+ tokens, and the org must match when both sides have one, so a namesake at another org never matches). A match emits `person.suggested` (on a microtask, after the event that introduced the person) with an A–person edge `evidenceVia: "memory"`, `evidenceUrl: ""`, quote "You told Bridge you know Jordan Park (Sun Dec 6), know well". The edge id starts `mem_`; it is **not** added to `snap.edges`, so it can't become a path receipt, reach a Path Card or a prompt, and it never counts in `edgesVerified`. The chip glows; the user still taps (a fresh tap overrides the remembered closeness).
+- **Replays:** a replay drops the source run's memory suggestions (events and `snap.suggested`) and recalls its own owner's, so one sender's memory never shows in another's replay.
+- **Off and delete:** `MEMORY=0` turns reads and writes off (the eval sets it: its taps are scripted). `forget(ownerKey)` deletes an owner's rows (or one person's); it works with memory off.
 
 ### Stats and research.done
 

@@ -32,7 +32,8 @@ async function run(ctx: StepCtx) {
   const pages = await readLinks(ctx, links);
   // Only A's own links and the links on A's link-in-bio pages count as A's.
   const own = [...links, ...pages.filter(p => isLinkInBio(p.requested)).flatMap(p => p.page.links)];
-  const base = { ...snap.normalized!, handles: handlesFromUrls(own), bookingUrl: pickBookingUrl(own) };
+  const platforms = platformsFromUrls(own);
+  const base = { ...snap.normalized!, handles: handlesFromUrls(own), bookingUrl: pickBookingUrl(own), ...(platforms.length ? { platforms } : {}) };
   writeNormalized(ctx, base);
 
   const readable = pages.filter(p => p.page.text.trim().length > 0);
@@ -62,7 +63,38 @@ async function run(ctx: StepCtx) {
     orgs: unique(out.orgs.filter(Boolean)),
     isCreator: out.isCreator,
     styleSamples,
+    ...world(out, platforms),
   });
+}
+
+const MAX_TOPICS = 5;
+
+// The world fields (D39), only when the model or A's links gave something: older runs and tests
+// see the same normalized profile as before.
+function world(out: { schools?: string[] | null; locations?: string[] | null; platforms?: string[] | null; topics?: string[] | null }, fromLinks: string[]) {
+  const f = {
+    schools: unique(out.schools ?? []), locations: unique(out.locations ?? []),
+    platforms: unique([...fromLinks, ...(out.platforms ?? [])]), topics: unique(out.topics ?? []).slice(0, MAX_TOPICS),
+  };
+  return Object.fromEntries(Object.entries(f).filter(([, v]) => v.length)) as Partial<typeof f>;
+}
+
+// Platforms A publishes on, read from the hosts of A's own links (deterministic, no model).
+const PLATFORM_HOSTS: [RegExp, string][] = [
+  [/(^|\.)youtube\.com$|(^|\.)youtu\.be$/, "YouTube"], [/(^|\.)tiktok\.com$/, "TikTok"], [/(^|\.)instagram\.com$/, "Instagram"],
+  [/(^|\.)twitch\.tv$/, "Twitch"], [/(^|\.)substack\.com$/, "Substack"], [/(^|\.)(twitter|x)\.com$/, "X"],
+  [/(^|\.)github\.com$/, "GitHub"], [/(^|\.)medium\.com$/, "Medium"],
+];
+
+export function platformsFromUrls(urls: string[]): string[] {
+  const out: string[] = [];
+  for (const u of urls) {
+    let host = "";
+    try { host = new URL(u).hostname.toLowerCase(); } catch { continue; }
+    const hit = PLATFORM_HOSTS.find(([re]) => re.test(host));
+    if (hit && !out.includes(hit[1])) out.push(hit[1]);
+  }
+  return out;
 }
 
 type Read = { requested: string; page: Page };
