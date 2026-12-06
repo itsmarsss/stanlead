@@ -2,8 +2,8 @@
 // code or copied from real output, and names its source. Live numbers (goal → people, cost,
 // Text StanLead) come from numbers.ts.
 
-// scripts/doctor.ts: check names as the doctor prints them (it prints Pinned "<label>").
-export const doctorLocal = ["Env (required)", "Database", "Disk", "Pinned run"];
+// scripts/doctor.ts: check names as the doctor prints them (it prints Pinned "<label>"; the default label is "demo").
+export const doctorLocal = ["Env (required)", "Database", "Disk", "Pinned \"demo\""];
 
 // dev/DEVLOG.md, "Sun Dec 6 — demo doctor, warm-up and run resilience", Numbers:
 // "doctor on the dev laptop: 1.5 s, search 467 ms, fast 676 ms, strong 766 ms, page 612 ms, Jina 1479 ms".
@@ -46,7 +46,16 @@ export const evalCorrupt = {
   exit: "Command failed with exit code 1.",
 };
 
-// Tests: `pnpm test` on main plus the deck, Dec 6: 1,041 tests in 76 files, all passing (the
+// Eval breadth: eval/checks.ts defines 28 checks (28 result("…") calls), and the offline run
+// prints all 28 per goal: links, author matches, places, offers, cards, messages, earn-a-link plans.
+export const evalCheckCount = 28;
+
+// Replay: lib/cache.ts keys every search, page and llm cache entry by sha256 of its canonical
+// input (cacheKey); lib/llm.ts caches every text-model call (vision calls are not cached);
+// lib/replay.ts re-emits a completed source run's stored events, and phase 2 replays when the
+// taps match. Hence "text-model call" and "a saved run replays exactly".
+
+// Tests:`pnpm test` on main plus the deck, Dec 6: 1,041 tests in 76 files, all passing (the
 // lead's run; README's "921 tests across 73 files" predates it).
 export const tests = { count: 1041, files: 76 };
 

@@ -21,11 +21,10 @@ function box(el: HTMLElement, anc: HTMLElement) {
 }
 
 const CAPS: { l: string; t: string }[] = [
-  { l: `${A.first}'s Path Card`, t: `${A.first} → ${B.first} → ${D.first}: her tap, then a public source to Maya.` },
-  { l: `On ${B.first}'s phone`, t: `${B.first} chooses: intro, mention, advice only, or not now. Nothing goes out without them.` },
-  { l: `${B.first}'s voice note · 0:08`, t: `${B.first} vouches for ${A.first}, in their own voice.` },
-  { l: `On ${D.first}'s phone, at ${D.org}`, t: `${D.first} sees the path, ${B.first}'s voice and ${A.first}'s note.` },
-  { l: `${D.first} opens ${A.first}'s Stan page to book`, t: "Her audience turns into income through someone she already knows." },
+  { l: `${A.first} → ${B.first} → ${D.first}: her tap, then a public source to ${D.first}.`,
+    t: `${B.first} chooses: intro, mention, advice only, or not now. Nothing goes out without them.` },
+  { l: `${B.first}'s voice note · 0:08, on ${D.first}'s phone`, t: `${D.first} hears ${B.first} vouch, next to the path and ${A.first}'s note.` },
+  { l: `${D.first} opens ${A.first}'s Stan page`, t: "Her audience turns into income through someone she already knows." },
 ];
 
 function Slide({ step }: SlideProps) {
@@ -38,7 +37,7 @@ function Slide({ step }: SlideProps) {
     const book = box($(".pc-book"), scr);
 
     gsap.set(CAPS.slice(1).map((_, i) => `.pc-cap${i + 1}`), { autoAlpha: 0 });
-    gsap.set(".pc-m", { autoAlpha: 0, x: 70 });
+    gsap.set(".pc-m", { clipPath: "inset(0% 0% 0% 100%)", visibility: "hidden" });
     gsap.set(".pc-bub", { left: intro.x, top: intro.y, width: intro.w, height: intro.h });
 
     const caption = (i: number, at: number) => {
@@ -59,57 +58,48 @@ function Slide({ step }: SlideProps) {
         .to(".pc-touch", { scale: 1, opacity: 0, duration: 0.4, ease: "out" }, at + 0.86);
     };
 
-    // ---- s0: everything enters together ----
+    // ---- s0: everything enters together, then Jordan taps Intro → Confirmed ----
     lineRise(tl, ".pc-h", 0);
     rise(tl, ".pc-phone", 0, { y: 24, duration: 1 });
     clipWipe(tl, ".pc-root", ".pc-j", 0, { from: "top", duration: 1.1 });
     rise(tl, ".pc-steps", 0, { duration: 0.9 });
     rise(tl, ".pc-cap0 > *", 0, { stagger: 0.08, duration: 0.9 });
-    tl.from(".pc-cur", { opacity: 0, duration: 0.4 }, 0.5)
-      .to(".pc-r0 .pc-dot", { backgroundColor: "#6355FF", borderColor: "#6355FF", duration: 0.3 }, 0.5)
-      .to(".pc-r0 .pc-rlab", { color: "#131F60", duration: 0.3 }, 0.5)
-      .addLabel("s0");
+    tl.from(".pc-cur", { opacity: 0, duration: 0.4 }, 0.3)
+      .to(".pc-r0 .pc-dot", { backgroundColor: "#6355FF", borderColor: "#6355FF", duration: 0.3 }, 0.3)
+      .to(".pc-r0 .pc-rlab", { color: "#131F60", duration: 0.3 }, 0.3);
+    tap(intro.cx, intro.cy, 0.7);
+    tl.to(".pc-opt-intro", { borderColor: "#6355FF", backgroundColor: "#F4F2FF", duration: 0.3, ease: "out" }, 1.5)
+      .to(".pc-opt-x", { opacity: 0.4, duration: 0.4, ease: "out" }, 1.5);
+    rung(1, 1.2);
+    tl.addLabel("s0");
 
-    // ---- s1: Jordan taps Intro → Confirmed ----
+    // ---- s1 (signature): the Intro becomes Jordan's voice note and travels into Maya's view → Vouched ----
     let t = tl.duration();
     caption(1, t);
-    tap(intro.cx, intro.cy, t);
-    tl.to(".pc-opt-intro", { borderColor: "#6355FF", backgroundColor: "#F4F2FF", duration: 0.3, ease: "out" }, t + 0.8)
-      .to(".pc-opt-x", { opacity: 0.4, duration: 0.4, ease: "out" }, t + 0.8);
-    rung(1, t + 0.5);
-    tl.addLabel("s1");
-
-    // ---- s2: the Intro becomes a voice-note message → Vouched ----
-    t = tl.duration();
-    caption(2, t);
     tl.set(".pc-bub", { opacity: 1 }, t).set(".pc-opt-intro", { opacity: 0 }, t)
       .to(".pc-opt-x, .pc-ans-lab", { opacity: 0, duration: 0.35, ease: "power2.in" }, t)
       .to(".pc-bub", { left: jSlot.x, top: jSlot.y, width: jSlot.w, height: jSlot.h, borderRadius: 34,
-        backgroundColor: "#6355FF", borderColor: "#6355FF", duration: 1, ease: "inout" }, t)
-      .to(".pc-bub-opt", { opacity: 0, duration: 0.3, ease: "power2.in" }, t)
-      .to(".pc-bub-voice", { opacity: 1, duration: 0.5, ease: "out" }, t + 0.55)
-      .to(".pc-wave i", { opacity: 1, duration: 0.1, stagger: 0.035, ease: "none" }, t + 1.0)
-      .to(".pc-sent", { opacity: 1, duration: 0.5, ease: "out" }, t + 1.0);
-    rung(2, t + 0.5);
-    tl.addLabel("s2");
+        backgroundColor: "#6355FF", borderColor: "#6355FF", duration: 0.8, ease: "inout" }, t)
+      .to(".pc-bub-opt", { opacity: 0, duration: 0.25, ease: "power2.in" }, t)
+      .to(".pc-bub-voice", { opacity: 1, duration: 0.4, ease: "out" }, t + 0.4);
+    // One wipe: Maya's page covers Jordan's from the right, so only one page shows at any point,
+    // while the message rides across into its place on her page.
+    tl.set(".pc-m", { visibility: "visible" }, t + 0.7)
+      .fromTo(".pc-m", { clipPath: "inset(0% 0% 0% 100%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: 1.0, ease: "wipe", immediateRender: false }, t + 0.7)
+      .to(".pc-bub", { left: mSlot.x, top: mSlot.y, duration: 1.0, ease: "inout" }, t + 0.7)
+      .set(".pc-j", { autoAlpha: 0 }, t + 1.7)
+      .to(".pc-wave i", { opacity: 1, duration: 0.08, stagger: 0.03, ease: "none" }, t + 1.3);
+    rung(2, t + 0.6);
+    tl.addLabel("s1");
 
-    // ---- s3: signature: the message travels into Maya's view ----
+    // ---- s2: Maya taps "Book on Kay's Stan page" → it opens → Accepted ----
     t = tl.duration();
-    caption(3, t);
-    tl.to(".pc-j", { x: -70, autoAlpha: 0, duration: 0.9, ease: "inout" }, t)
-      .to(".pc-m", { x: 0, autoAlpha: 1, duration: 0.9, ease: "inout" }, t + 0.15)
-      .to(".pc-bub", { left: mSlot.x, top: mSlot.y, duration: 1.2, ease: "inout" }, t)
-      .to(".pc-wave i", { opacity: 0.4, duration: 0.4, ease: "out" }, t + 0.8)
-      .addLabel("s3");
-
-    // ---- s4: Maya taps Book → Accepted ----
-    t = tl.duration();
-    caption(4, t);
+    caption(2, t);
     tap(book.cx, book.cy, t);
     tl.to(".pc-book .todo", { opacity: 0, y: -12, duration: 0.3, ease: "power2.in" }, t + 0.8)
       .fromTo(".pc-book .done", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.5, ease: "out", immediateRender: false }, t + 0.95);
     rung(3, t + 0.5);
-    tl.addLabel("s4");
+    tl.addLabel("s2");
   });
 
   return (
@@ -154,13 +144,11 @@ const def: SlideDef = {
   id: "card",
   title: "Path Card",
   section: "Path Card",
-  steps: 5,
+  steps: 3,
   notes: [
-    "What travels is the Path Card: one link Kay sends to a friend. Kay to Jordan is her own tap; Jordan to Maya at Glow Recipe has a public source. It starts at Found.",
-    "Jordan opens it and chooses: intro, mention, advice only, or not now. Nothing goes out without them. Jordan taps Intro. Confirmed.",
-    "The intro goes with Jordan's voice, eight seconds. Vouched. That's what a brand can't get from a cold pitch.",
-    "And it travels: this is Maya's phone. She sees the path, Jordan's voice and Kay's note.",
-    "One button opens Kay's Stan page, where Maya can book a call. Accepted means she tapped it. Her audience turns into income through someone she already knows.",
+    "You just saw a real vouch. Here's what travels: the Path Card. On Jordan's phone, Jordan chooses intro, mention, advice only, or not now; nothing goes out without them. Jordan taps Intro.",
+    "Jordan's voice note goes with it, straight into Maya's view at Glow Recipe, next to the path and Kay's note.",
+    "One button opens Kay's Stan page, where Maya books. Her audience turns into income through someone she already knows.",
   ].join("\n\n"),
   Slide,
 };

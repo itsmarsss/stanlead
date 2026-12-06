@@ -11,10 +11,12 @@
 .arch .a-cam { position: absolute; inset: 0; }
 .arch svg { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
 
-.arch .a-row { position: absolute; left: 0; height: 48px; margin-top: -24px; display: flex; align-items: center; }
+.arch .a-row { position: absolute; left: 0; width: 1920px; height: 48px; margin-top: -24px; display: flex; align-items: center; }
 .arch .a-dot { position: absolute; width: 10px; height: 10px; margin-left: -5px; border-radius: 99px; background: #fff; }
 .arch .a-name { position: absolute; font-size: 34px; font-weight: 500; letter-spacing: -.01em; color: #fff; white-space: nowrap; }
 .arch .a-dim { opacity: .4; }
+.arch .a-act { position: absolute; font-size: 24px; font-weight: 500; color: rgb(255 255 255 / .7); white-space: nowrap; }
+.arch .a-act.a-dim { opacity: .5; }
 .arch .a-check { position: absolute; display: flex; align-items: center; gap: 10px; font-size: 24px; font-weight: 500;
   color: rgb(255 255 255 / .55); white-space: nowrap; }
 .arch .a-check svg { position: static; flex: none; }

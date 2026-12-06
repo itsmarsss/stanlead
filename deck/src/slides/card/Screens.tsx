@@ -30,10 +30,10 @@ export function JordanScreen() {
       <div className="pc-top">Path Card</div>
       <div className="pc-title">{`${A.first} asks you for an intro to ${D.first}`}</div>
       <div className="pc-path">
-        <Row name={A.name} sub="Creator · 40k on YouTube" tone="a" />
+        <Row name={A.name} sub={A.headline ?? "Creator"} tone="a" />
         <Hop>Friends</Hop>
         <Row name={B.name} sub="You" tone="b" />
-        <Hop>{`Worked together · ${receipts.length} sources`}</Hop>
+        <Hop>{`${receipts.length} public sources`}</Hop>
         <Row name={D.name} sub={D.org ?? ""} tone="d" />
       </div>
       <div className="pc-ans">
@@ -45,7 +45,7 @@ export function JordanScreen() {
           <div className="pc-opt pc-opt-x">Not now</div>
         </div>
         <div className="pc-slot pc-j-slot" />
-        <div className="pc-sent">Sent with your voice note</div>
+        
       </div>
     </div>
   );
@@ -60,9 +60,9 @@ export function MayaScreen() {
       <div className="pc-lab">{B.first}'s voice</div>
       <div className="pc-slot pc-m-slot" />
       <div className="pc-lab">{A.first}'s note</div>
-      <div className="pc-note">{toD}</div>
+      <div className="pc-note">{toD.split(/(?<=[.?!])\s/)[0]}</div>
       <div className="pc-dock">
-        <div className="pc-book"><span className="todo">Book a call with {A.first}</span><span className="done">Opening {A.first}'s Stan page…</span></div>
+        <div className="pc-book"><span className="todo">Book on {A.first}'s Stan page</span><span className="done">Opening {A.first}'s Stan page…</span></div>
         <div className="pc-url">{storeChip}</div>
       </div>
     </div>

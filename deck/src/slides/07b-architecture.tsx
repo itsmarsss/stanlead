@@ -2,21 +2,23 @@ import { useRef, type ReactNode } from "react";
 import type { SlideDef, SlideProps } from "../deck/types";
 import { gsap, useStepTimeline } from "../deck/timeline";
 import { focus, lineRise, push, rise } from "../deck/motion";
-import { CHECK_X, LOOP, PUSH, SPINE_X, STEPS, TEXT_X, Y, pushedY } from "./architecture/geo";
+import { ACT_X, CHECK_RIGHT, LOOP, PUSH, SPINE_X, STEPS, TEXT_X, Y } from "./architecture/geo";
 import "./architecture/architecture.css";
 
-// Slide 10, how it's built. Type-led: the run is a vertical spine of plain step names.
-// s0 the spine: link + goal in, eight steps, the verify.ts gate.
+// Backup slide, how it's built. Type-led: the run is a vertical spine of plain step names, each
+// with what the model does in it.
+// s0 the spine: link + goal in, eight steps, the gate (verify.ts · messages.lint.ts).
 // s1 signature: one packet travels the spine; each step brightens as it passes, and a small
-//    purple check appears where code checks what the model drafted.
-// s2 the camera pushes in on verify.ts, the rest recedes, the gate turns mint (the one mint moment).
+//    purple check appears where code referees what the model did.
+// s2 the camera pushes in toward the gate, the rest dims, the gate turns mint (the one mint moment).
 // s3 pull back: results go out to three surfaces, and the user's taps loop back into phase 2.
 // Facts: README "Architecture", lib/steps, lib/verify.ts, lib/messages.lint.ts, lib/sse.ts.
 
 const BODY = [
-  <>Eight steps on one Next.js server. Every model call, search and page read is cached, so a run replays exactly.</>,
-  <>The model drafts in all eight. Code checks six of them.</>,
-  <>Every link quote-checked. Every message linted. No invented facts ship.</>,
+  // Image calls and null results aren't cached (lib/llm.ts), hence "text-model".
+  <>Eight steps on one Next.js server. Every search, page read and text-model call is cached, so a run replays exactly.</>,
+  <>The model researches, ranks and writes in all eight. Code referees six of them.</>,
+  <>Every link quote-checked. Every message checked for invented claims about her.</>,
   <>Results stream as it works, to the web app, Text StanLead and a Path Card. The run keeps going if you leave.</>,
 ];
 
@@ -69,10 +71,7 @@ function Slide({ step }: SlideProps) {
       { el: q(".a-row-in"), y: Y.input }, { el: q(".a-ph1"), y: Y.phase1 }, { el: q(".a-ph2"), y: Y.phase2 },
       ...STEPS.map((_, i) => ({ el: q(`.a-s${i}`), y: Y.steps[i] })),
     ];
-    rows.forEach(r => {
-      if (pushedY(r.y) < 150) tl.to(r.el, { autoAlpha: 0, duration: 0.5, ease: "inout" }, L2);
-      else focus(tl, r.el, L2);
-    });
+    focus(tl, rows.flatMap(r => r.el), L2, { opacity: 0.3, blur: 0 });
     tl.to(q(".a-spine"), { opacity: 0.3, duration: 0.6, ease: "inout" }, L2)
       .to(q(".a-pk"), { y: span + 16, opacity: 0, duration: 0.6, ease: "inout" }, L2 + 0.5)
       .to(q(".a-gate-mint"), { opacity: 1, duration: 0.6, ease: "out" }, L2 + 0.8)
@@ -83,7 +82,7 @@ function Slide({ step }: SlideProps) {
     // s3 · pull back; results out, taps loop back into phase 2
     const L3 = tl.labels.s2;
     tl.to(q(".a-cam"), { scale: 1, duration: 1.2, ease: "inout" }, L3)
-      .to(rows.flatMap(r => r.el), { autoAlpha: 1, filter: "blur(0px)", duration: 0.6, ease: "inout" }, L3)
+      .to(rows.flatMap(r => r.el), { opacity: 1, filter: "blur(0px)", duration: 0.6, ease: "inout" }, L3)
       .to(q(".a-spine"), { opacity: 1, duration: 0.6, ease: "inout" }, L3)
       .from(q(".a-loop"), { drawSVG: "0%", duration: 1.0, ease: "inout" }, L3 + 0.4);
     tl.fromTo(q(".a-row-out, .a-loop-lab"), { visibility: "hidden" }, { visibility: "visible", duration: 0.01 }, L3 + 0.39);
@@ -94,7 +93,7 @@ function Slide({ step }: SlideProps) {
 
   return (
     <div ref={root} className="slide dark arch">
-      <h2 className="a-h a-abs">AI drafts.<br /><em>Code checks.</em></h2>
+      <h2 className="a-h a-abs">AI does the work.<br /><em>Code referees.</em></h2>
       {BODY.map((b, i) => <p key={i} className={`a-body a-abs a-b${i}`}>{b}</p>)}
 
       <div className="a-cam">
@@ -110,7 +109,7 @@ function Slide({ step }: SlideProps) {
         <Row y={Y.input} cls="a-row-in">
           <i className="a-dot" style={{ left: SPINE_X }} />
           <span className="a-name" style={{ left: TEXT_X }}>Stan link + goal</span>
-          <span className="a-check" style={{ left: CHECK_X }}>web or iMessage</span>
+          <span className="a-act" style={{ right: 1920 - CHECK_RIGHT }}>web or iMessage</span>
         </Row>
         <div className="a-cap a-ph a-ph1" style={{ left: TEXT_X, top: Y.phase1 - 16 }}>Runs on its own</div>
         <div className="a-cap a-ph a-ph2" style={{ left: TEXT_X, top: Y.phase2 - 16 }}>After your taps</div>
@@ -118,10 +117,11 @@ function Slide({ step }: SlideProps) {
           <Row key={s.name} y={Y.steps[i]} cls={`a-row-step a-s${i}`}>
             <i className="a-dot a-dim" style={{ left: SPINE_X }} />
             <span className="a-name a-dim" style={{ left: TEXT_X }}>{s.name}</span>
-            {s.check && <span className="a-check" style={{ left: CHECK_X }}><Tick />{s.check}</span>}
+            <span className="a-act a-dim" style={{ left: ACT_X }}>{s.does}</span>
+            {s.check && <span className="a-check" style={{ right: 1920 - CHECK_RIGHT }}><Tick />{s.check}</span>}
           </Row>
         ))}
-        <div className="a-gate-lab a-row-gate" style={{ left: TEXT_X, top: Y.gate + 12 }}>verify.ts</div>
+        <div className="a-gate-lab a-row-gate" style={{ left: TEXT_X, top: Y.gate + 12 }}>verify.ts · messages.lint.ts</div>
 
         <Row y={Y.out} cls="a-row-out">
           <i className="a-dot" style={{ left: SPINE_X }} />
@@ -138,9 +138,9 @@ function Slide({ step }: SlideProps) {
 const def: SlideDef = {
   id: "architecture", title: "How it's built", section: "How it's built", backup: true, steps: 4, dark: true, Slide,
   notes:
-    "Under the hood it's one Next.js server: your Stan link and a goal come in from the web or by iMessage, and every model call, search and page read is cached, so runs replay exactly. " +
-    "A run is eight steps, the second half after your taps. The model drafts in every one, and code checks six: targets and paths are scored in code, links are quote-checked, messages are linted and repaired. " +
-    "This is verify.ts: every link is quote-checked on the page, every message linted, so no invented fact ships. " +
-    "Results stream to the web app, Text StanLead and the Path Card as they're found, the run keeps going if you leave, and your taps go straight back into ranking.",
+    "Backup, for technical questions. It's one Next.js server: her Stan link and a goal come in from the web or by iMessage, and every search, page read and text-model call is cached, so a run replays exactly. " +
+    "A run is eight steps, the second half after her taps. The model does the work in every one: reads her page, finds targets, proposes links, explains the ranking, writes the ask. Code referees six of them: targets and paths are scored in code, links are quote-checked, messages are linted and repaired. " +
+    "The gate is two files: verify.ts quote-checks every link against its page, and messages.lint.ts checks every message for invented claims about her audience and history, and for pronoun errors. " +
+    "Results stream to the web app, Text StanLead and the Path Card as they're found, the run keeps going if she leaves, and her taps go straight back into ranking.",
 };
 export default def;

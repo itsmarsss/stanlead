@@ -2,18 +2,18 @@ import { useRef, type CSSProperties, type ReactNode } from "react";
 import type { SlideDef, SlideProps } from "../deck/types";
 import { gsap, SplitText, useStepTimeline } from "../deck/timeline";
 import { lineRise, rise, clipWipe } from "../deck/motion";
-import { ASK_BODY, ASK_GREETING, MEASURED, OPENER, POINTS } from "./voice/data";
+import { ASK_BODY, ASK_GREETING, MEASURED, OPENER } from "./voice/data";
 
-// Slide 4, part 3 of the brief: what StanLead gives her to say, in her own voice, and how code
-// keeps the writing honest. Real output from the mock run (voice/data.ts).
-// s0 two things to talk about, each from a page · s1 a generic draft (signs off, she never does) ·
-// s2 signature: the generic draft fades as her own ask writes into a compose field and is sent ·
-// s3 an opener draft with an invented detail, flagged · s4 rewritten, checked again; the measured before/after.
+// Slide 4, part 3 of the brief: the AI writes what she says, in her own voice, and code checks
+// what it claims about her. Real output from the mock run (voice/data.ts).
+// s0 a generic draft (signs off, she never does) · s1 signature: the generic draft fades as her own
+// ask writes into a compose field and is sent · s2 an opener draft with an invented detail, flagged ·
+// s3 rewritten by the AI, checked again; the measured before/after.
 
 const L = 144;
 const SLOT = { left: 896, top: 300, width: 880 };      // the message surface, right 7 columns
-const DRAFT = { top: 330, width: 1180 };               // s3/s4 draft surface; s3 sits lower, s4 lifts
-const DRAFT_DROP = 70;
+const DRAFT = { top: 360, width: 1180 };               // s2/s3 draft surface; s2 sits lower, s3 lifts
+const DRAFT_DROP = 50;
 
 const abs = (s: CSSProperties): CSSProperties => ({ position: "absolute", ...s });
 const H: CSSProperties = { fontSize: 104, fontWeight: 700, letterSpacing: "-.035em", lineHeight: 0.98, margin: 0 };
@@ -26,88 +26,61 @@ function Slide({ step }: SlideProps) {
 
   useStepTimeline(root, step, tl => {
     const typed = SplitText.create(".v-type", { type: "words" }).words;
-    gsap.set(".v-s1, .v-s3, .v-mine, .v-text-final, .v-pass, .v-ok, .v-sent, .v-stats", { autoAlpha: 0 });
+    gsap.set(".v-s3, .v-mine, .v-text-final, .v-pass, .v-ok, .v-sent, .v-stats", { autoAlpha: 0 });
     gsap.set(".v-mid", { y: DRAFT_DROP });
 
-    // s0: the claim, and two things to bring up with Maya, each from a page she can open.
-    lineRise(tl, ".v-h0", 0);
-    rise(tl, ".v-item, .v-cap0", 0.1, { stagger: 0.06 });
-    tl.from(".v-rule0", { scaleX: 0, transformOrigin: "0 50%", duration: 0.9, ease: "out", stagger: 0.06 }, 0.1)
+    // s0: a generic draft of the ask to Jordan. It signs off; her own writing never does.
+    lineRise(tl, ".v-h1", 0);
+    clipWipe(tl, ".v-gen", ".v-gen-in", 0, { duration: 1.0 });
+    tl.set(".v-gen", { clipPath: "inset(-120px -120px -120px -120px)" }, 1.0);
+    rise(tl, ".v-body1", 0);
+    tl.from(".v-strike", { scaleX: 0, transformOrigin: "0 50%", duration: 0.4, ease: "out" }, 0.7)
+      .from(".v-lead", { scaleX: 0, transformOrigin: "100% 50%", duration: 0.5, ease: "out" }, 0.7)
+      .from(".v-note", { opacity: 0, duration: 0.4, ease: "out" }, 0.9)
       .addLabel("s0");
 
-    // s1: a generic draft of the ask to Jordan. It signs off; her own writing never does.
-    tl.to(".v-s0", { autoAlpha: 0, y: -16, duration: 0.4, ease: "power2.in" }, "s0")
-      .set(".v-s1", { autoAlpha: 1 }, "s0+=0.4");
-    lineRise(tl, ".v-h1", "s0+=0.4");
-    clipWipe(tl, ".v-gen", ".v-gen-in", "s0+=0.4", { duration: 1.0 });
-    tl.set(".v-gen", { clipPath: "inset(-120px -120px -120px -120px)" }, "s0+=1.4");
-    rise(tl, ".v-body1", "s0+=0.4");
-    tl.from(".v-strike", { scaleX: 0, transformOrigin: "0 50%", duration: 0.4, ease: "out" }, "s0+=1.1")
-      .from(".v-lead", { scaleX: 0, transformOrigin: "100% 50%", duration: 0.5, ease: "out" }, "s0+=1.1")
-      .from(".v-note", { opacity: 0, duration: 0.4, ease: "out" }, "s0+=1.3")
+    // s1: the generic draft fades as her own words write into the compose field, and she sends it.
+    tl.to(".v-gen, .v-lead, .v-note, .v-body1", { autoAlpha: 0, duration: 0.45, ease: "power2.in" }, "s0")
+      .to(".v-mine", { autoAlpha: 1, duration: 0.6, ease: "out" }, "s0+=0.15");
+    tl.fromTo(".v-body2", { autoAlpha: 0, y: 16, filter: "blur(8px)" }, { autoAlpha: 1, y: 0, filter: "blur(0px)", duration: 0.8, ease: "out" }, "s0+=0.35")
+      .from(".v-greet", { opacity: 0, duration: 0.2, ease: "none" }, "s0+=0.4")
+      .from(typed, { opacity: 0, duration: 0.05, stagger: 0.01, ease: "none" }, "s0+=0.5")
+      // Sent: the field becomes her bubble.
+      .to(".v-send", { autoAlpha: 0, duration: 0.25, ease: "power2.in" }, "s0+=1.15")
+      .to(".v-field", { backgroundColor: "#6355FF", borderColor: "#6355FF", color: "#FFFFFF",
+        borderBottomRightRadius: 8, duration: 0.45, ease: "inout" }, "s0+=1.15")
+      .to(".v-sent", { autoAlpha: 1, duration: 0.35, ease: "out" }, "s0+=1.45")
       .addLabel("s1");
 
-    // s2: the generic draft fades as her own words write into the compose field, and she sends it.
-    tl.to(".v-gen, .v-lead, .v-note, .v-body1", { autoAlpha: 0, duration: 0.45, ease: "power2.in" }, "s1")
-      .to(".v-mine", { autoAlpha: 1, duration: 0.6, ease: "out" }, "s1+=0.15");
-    tl.fromTo(".v-body2", { autoAlpha: 0, y: 16, filter: "blur(8px)" }, { autoAlpha: 1, y: 0, filter: "blur(0px)", duration: 0.8, ease: "out" }, "s1+=0.35")
-      .from(".v-greet", { opacity: 0, duration: 0.2, ease: "none" }, "s1+=0.4")
-      .from(typed, { opacity: 0, duration: 0.05, stagger: 0.01, ease: "none" }, "s1+=0.5")
-      // Sent: the field becomes her bubble.
-      .to(".v-send", { autoAlpha: 0, duration: 0.25, ease: "power2.in" }, "s1+=1.15")
-      .to(".v-field", { backgroundColor: "#6355FF", borderColor: "#6355FF", color: "#FFFFFF",
-        borderBottomRightRadius: 8, duration: 0.45, ease: "inout" }, "s1+=1.15")
-      .to(".v-sent", { autoAlpha: 1, duration: 0.35, ease: "out" }, "s1+=1.45")
+    // s2: an opener draft to Maya; code flags a detail that is on none of her pages.
+    tl.to(".v-s1", { autoAlpha: 0, y: -16, duration: 0.4, ease: "power2.in" }, "s1")
+      .set(".v-s3", { autoAlpha: 1 }, "s1+=0.4");
+    lineRise(tl, ".v-h3", "s1+=0.4");
+    rise(tl, ".v-sub", "s1+=0.4");
+    clipWipe(tl, ".v-draft", ".v-draft-in", "s1+=0.4", { duration: 1.0 });
+    tl.set(".v-draft", { clipPath: "inset(-120px -120px -120px -120px)" }, "s1+=1.4");
+    tl.from(".v-bad", { backgroundSize: "0% 100%", duration: 0.5, ease: "inout" }, "s1+=1.1")
+      .to(".v-bad", { color: "#D93636", duration: 0.3, ease: "out" }, "s1+=1.1")
+      .from(".v-flag-lead", { scaleX: 0, transformOrigin: "0 50%", duration: 0.5, ease: "out" }, "s1+=1.2")
+      .from(".v-flag", { opacity: 0, duration: 0.4, ease: "out" }, "s1+=1.35")
       .addLabel("s2");
 
-    // s3: an opener draft to Maya; code flags a detail that is on none of her pages.
-    tl.to(".v-s1", { autoAlpha: 0, y: -16, duration: 0.4, ease: "power2.in" }, "s2")
-      .set(".v-s3", { autoAlpha: 1 }, "s2+=0.4");
-    lineRise(tl, ".v-h3", "s2+=0.4");
-    clipWipe(tl, ".v-draft", ".v-draft-in", "s2+=0.4", { duration: 1.0 });
-    tl.set(".v-draft", { clipPath: "inset(-120px -120px -120px -120px)" }, "s2+=1.4");
-    tl.from(".v-bad", { backgroundSize: "0% 100%", duration: 0.5, ease: "inout" }, "s2+=1.1")
-      .to(".v-bad", { color: "#D93636", duration: 0.3, ease: "out" }, "s2+=1.1")
-      .from(".v-flag-lead", { scaleX: 0, transformOrigin: "0 50%", duration: 0.5, ease: "out" }, "s2+=1.2")
-      .from(".v-flag", { opacity: 0, duration: 0.4, ease: "out" }, "s2+=1.35")
-      .addLabel("s3");
-
-    // s4: the AI rewrites it, code checks again; the draft lifts and the measured before/after arrives.
-    tl.from(".v-line", { scaleX: 0, transformOrigin: "0 50%", duration: 0.3, ease: "out" }, "s3")
-      .to(".v-bad", { maxWidth: 0, opacity: 0, duration: 0.5, ease: "inout" }, "s3+=0.3")
-      .to(".v-flag, .v-flag-lead, .v-no", { autoAlpha: 0, duration: 0.3, ease: "power2.in" }, "s3+=0.3")
-      .set(".v-text-draft", { autoAlpha: 0 }, "s3+=0.8")
-      .set(".v-text-final", { autoAlpha: 1 }, "s3+=0.8")
-      .to(".v-mid", { y: 0, duration: 0.9, ease: "power2.inOut" }, "s3+=0.6")
-      .to(".v-ok, .v-pass", { autoAlpha: 1, duration: 0.4, ease: "out" }, "s3+=0.8")
-      .set(".v-stats", { autoAlpha: 1 }, "s3+=0.9");
-    rise(tl, ".v-stat", "s3+=0.9", { stagger: 0.06 });
-    tl.addLabel("s4");
+    // s3: the AI rewrites it, code checks again; the draft lifts and the measured before/after arrives.
+    tl.from(".v-line", { scaleX: 0, transformOrigin: "0 50%", duration: 0.3, ease: "out" }, "s2")
+      .to(".v-bad", { maxWidth: 0, opacity: 0, duration: 0.5, ease: "inout" }, "s2+=0.3")
+      .to(".v-flag, .v-flag-lead, .v-no", { autoAlpha: 0, duration: 0.3, ease: "power2.in" }, "s2+=0.3")
+      .set(".v-text-draft", { autoAlpha: 0 }, "s2+=0.8")
+      .set(".v-text-final", { autoAlpha: 1 }, "s2+=0.8")
+      .to(".v-mid", { y: 0, duration: 0.9, ease: "power2.inOut" }, "s2+=0.6")
+      .to(".v-ok, .v-pass", { autoAlpha: 1, duration: 0.4, ease: "out" }, "s2+=0.8")
+      .set(".v-stats", { autoAlpha: 1 }, "s2+=0.9");
+    rise(tl, ".v-stat", "s2+=0.9", { stagger: 0.06 });
+    tl.addLabel("s3");
   });
 
   return (
     <div ref={root} className="slide" style={{ padding: 0 }}>
       <div className="example-tag">Example · names are illustrative</div>
-
-      {/* s0 */}
-      <div className="v-s0">
-        <h2 className="v-h0" style={abs({ ...H, left: L, top: 150 })}>
-          Something <span className="hl">real</span> to say.
-        </h2>
-        <div style={abs({ left: L, top: 340, width: 1200 })}>
-          <div className="v-item" style={{ ...label, marginBottom: 20 }}>To bring up with Maya Lee, at Glow Recipe</div>
-          {POINTS.map(p => (
-            <div key={p.url} style={{ position: "relative", padding: "34px 0 36px" }}>
-              <div className="v-rule0" style={{ position: "absolute", left: 0, right: 0, top: 0, height: 1, background: "rgb(19 31 96 / .14)" }} />
-              <div className="v-item" style={{ fontSize: 44, fontWeight: 600, letterSpacing: "-.015em", lineHeight: 1.15 }}>{p.point}</div>
-              <div className="v-item" style={{ ...label, marginTop: 12 }}>Quoted on {p.url.split("/")[0]}</div>
-            </div>
-          ))}
-        </div>
-        <div className="v-cap0" style={abs({ ...body, left: L, top: 760, width: 900, color: "var(--muted)" })}>
-          Each one links to the page it came from.
-        </div>
-      </div>
 
       {/* s1 + s2: the ask to Jordan */}
       <div className="v-s1">
@@ -167,8 +140,11 @@ function Slide({ step }: SlideProps) {
       {/* s3 + s4: the opener to Maya */}
       <div className="v-s3">
         <h2 className="v-h3" style={abs({ ...H, left: L, top: 150, whiteSpace: "nowrap" })}>
-          Code keeps the AI <span className="hl">honest.</span>
+          <span className="hl">Checked</span> before she sees it.
         </h2>
+        <div className="v-sub" style={abs({ ...body, left: L, top: 272, width: 1300, color: "var(--muted)" })}>
+          The AI writes it; code checks what it says about her.
+        </div>
         <div className="v-mid" style={abs({ left: 0, top: 0, width: 1920, height: 0 })}>
           <div className="v-draft" style={abs({ ...surface, left: L, top: DRAFT.top, width: DRAFT.width, overflow: "hidden" })}>
             <div className="v-draft-in" style={{ padding: "32px 48px 40px", transformOrigin: "50% 0" }}>
@@ -176,7 +152,7 @@ function Slide({ step }: SlideProps) {
                 <span>Opener to Maya · example draft</span>
                 <span style={{ position: "relative" }}>
                   <span className="v-no" style={{ color: "#D93636", fontWeight: 600 }}>1 problem</span>
-                  <span className="v-ok" style={{ position: "absolute", right: 0, top: 0, whiteSpace: "nowrap", color: "var(--ok)", fontWeight: 600 }}>Passes every check</span>
+                  <span className="v-ok" style={{ position: "absolute", right: 0, top: 0, whiteSpace: "nowrap", color: "var(--ok)", fontWeight: 600 }}>Passes the checks</span>
                 </span>
               </div>
               <div style={{ position: "relative", marginTop: 20 }}>
@@ -204,12 +180,13 @@ function Slide({ step }: SlideProps) {
           <div className="v-pass" style={abs({ left: L + DRAFT.width + 72, top: DRAFT.top + 128, width: 1776 - (L + DRAFT.width + 72),
             ...body, fontSize: 30, lineHeight: 1.3 })}>
             Rewritten by the AI, then checked again.
+            <div style={{ ...label, fontSize: 26, lineHeight: 1.35, marginTop: 20 }}>Offers and prices are checked against her store.</div>
           </div>
         </div>
         <div className="v-stats" style={abs({ left: L, top: 750, width: 1632 })}>
           <Stat left={0} big={<>{MEASURED.openersBefore} <Arrow /> <span className="hl">{MEASURED.openersAfter}</span></>} sub="words per opener" />
-          <Stat left={720} big={<>{MEASURED.passBefore} <Arrow /> <span className="hl">{MEASURED.passAfter}</span></>} sub="drafts pass every check" />
-          <div className="v-stat" style={abs({ ...label, left: 1252, top: 14, width: 380 })}>Before and after the checks, measured on test creators.</div>
+          <Stat left={760} big={<>0 <Arrow /> <span className="hl">4</span></>} sub="of 4 drafts pass the checks" />
+          <div className="v-stat" style={abs({ ...label, left: 1180, top: 14, width: 452 })}>4 drafts, 2 test creators, before → after the checks.</div>
         </div>
       </div>
     </div>
@@ -235,13 +212,12 @@ const def: SlideDef = {
   id: "voice",
   title: "In her voice",
   section: "In her voice",
-  steps: 5,
+  steps: 4,
   notes:
-    "Part three of the brief: something to talk about. For Maya, StanLead gives Kay two real things to bring up, and each one links to the page it came from. " +
-    "→ Here's the ask to her friend Jordan, the way a generic tool writes it. It signs off 'Thanks, Kay'. Her own writing never does. " +
-    "→ StanLead learns from her own Stan page and posts, so the ask sounds like her. She sends it herself; StanLead never sends anything. " +
-    "→ And code keeps the AI honest. This draft invents who her audience is, and code flags it: that phrase is on none of her pages. " +
-    "→ The AI rewrites it once and code checks again; if it still invents, code cuts the sentence. Offers and prices must be her real ones too. On our test creators, openers went from 91–114 words to 49–58, and every draft passed.",
+    "Part three of the brief: what to say. Here's the ask to her friend Jordan the way a generic tool writes it: it signs off 'Thanks, Kay'. Her own writing never does. " +
+    "→ The AI learns her voice from her own Stan page and posts, so the ask sounds like her. She sends it herself; StanLead never sends anything. " +
+    "→ The AI writes; code checks what it says about her. This draft invents who her audience is, and code flags it: that phrase is on none of her pages. " +
+    "→ The AI rewrites it once and code checks again; if an invented claim about her audience or history survives, code cuts that sentence. Offers and prices are checked against her store too, and a draft that gets them wrong is rewritten. Across 4 drafts on 2 test creators, openers went from 91–114 words to 49–58, and all 4 passed the checks, up from none.",
   Slide,
 };
 export default def;
