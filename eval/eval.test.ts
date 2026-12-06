@@ -9,7 +9,7 @@ import { fakeNet, resetNet, stubKeys } from "../lib/testing/fakeNet";
 import type { RunSnapshot } from "../lib/types";
 import { OFFER_FAKE, URL as U } from "./fixtures/research/world";
 import {
-  blockingFailures, checkCards, checkEdges, checkFallback, checkFallbackFresh, checkMessageFacts, checkOfferMentions, checkWhyDirection, checkTalkingPoints, checkTargetView, outputChecks,
+  blockingFailures, checkCards, checkEdges, checkFallback, checkFallbackFresh, checkMessageCourtesy, checkMessageFacts, checkOfferMentions, checkWhyPronouns, checkWhyDirection, checkTalkingPoints, checkTargetView, outputChecks,
 } from "./checks";
 import { format, liveGoals, parseArgs, Refused } from "./cli";
 import { cachedPageText, evalOffline, OFFLINE_GOALS, recordingWorld, runGoal } from "./harness";
@@ -154,6 +154,18 @@ describe("output checks catch what got through", () => {
     snap.fallback = { dId, steps: [{ action: "Comment on the March 2020 #OpenForBusiness post", where: "x", url: U.team, why: "y" }] };
     expect(checkFallbackFresh(snap).failures).toHaveLength(1);
     expect(blockingFailures([checkWhyDirection(snap), checkMessageFacts(snap), checkFallbackFresh(snap)])).toBe(0);
+  });
+
+  it("round four: a message with no greeting or a statement ask, and a why with a pronoun nothing uses (reported)", async () => {
+    const snap = await finished();
+    const p = snap.paths![0];
+    expect(checkMessageCourtesy(snap).failures).toEqual([]);
+    snap.messages[p.id].toD = "I'd love to be considered for a paid series, if it fits.";
+    expect(checkMessageCourtesy(snap).failures.find(f => f.startsWith(p.id))).toMatch(/toD greeting.*toD ask_question/);
+    expect(checkWhyPronouns(snap).failures).toEqual([]);
+    p.why = "You know them, and she works with the target.";
+    expect(checkWhyPronouns(snap).failures).toEqual([expect.stringContaining('"she"')]);
+    expect(blockingFailures([checkMessageCourtesy(snap), checkWhyPronouns(snap)])).toBe(0);
   });
 
   it("a card receipt that isn't a verified edge, and a target view carrying the token or toB", async () => {
