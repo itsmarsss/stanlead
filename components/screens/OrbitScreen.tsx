@@ -15,6 +15,7 @@ import { ResearchFeed } from "../ResearchFeed";
 import { KnowPopover } from "../KnowPopover";
 import { Boosters } from "../Boosters";
 import { TopBar } from "../Brand";
+import { gsap, reducedMotion, useCountUp, useGSAP, useStaggerIn, EASE } from "../motion";
 
 export type OrbitHandlers = {
   onKnow: (personId: string, closeness: 1 | 2 | 3, voiceNote?: string) => void;
@@ -134,7 +135,7 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
             {target ? (
               <>
                 <OrbitView target={target} people={s.people} near={s.near[target.person.id] ?? []} edges={s.edges}
-                  knows={s.knows} suggested={s.suggested} dismissed={s.dismissed}
+                  knows={s.knows} suggested={s.suggested} dismissed={s.dismissed} loading={!s.researchDone}
                   onChip={open} onCentre={() => open(target.person.id)} />
                 {!nearCount && (
                   s.researchDone
@@ -149,10 +150,10 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
           {/* The action panel: sticky beside the orbit on desktop; a bottom bar on phones. */}
           <aside aria-label="Your taps" className="card-raised hidden flex-col gap-5 p-6 lg:sticky lg:top-[104px] lg:mt-[46px] lg:flex">
             <div>
-              <h2 className="text-[22px] font-semibold">{taps ? `You know ${taps}` : "Who do you know?"}</h2>
-              <p className="mt-1 text-[15px] text-muted">{taps ? "We'll find the warmest path through them." : "Tap people you know in the orbit."}</p>
+              <h2 className="text-[22px] font-semibold">{taps ? <>You know <TapCount n={taps} /></> : "Who do you know?"}</h2>
+              <p className="mt-1 text-[15px] text-muted">{s.ranking ? "Ranking the warmest paths…" : taps ? "We'll find the warmest path through them." : "Tap people you know in the orbit."}</p>
             </div>
-            <YouKnow s={s} knownIds={knownIds} open={open} />
+            {s.ranking ? <PathSkeleton /> : <YouKnow s={s} knownIds={knownIds} open={open} />}
             {findButton("btn-lg w-full")}
             <div className="border-t border-line pt-4">
               <HonestyCounter stats={s.stats} people={s.people} loadRejected={h.onLoadRejected} />
@@ -195,10 +196,40 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
 
 const RESEARCH: StepId[] = ["profile", "spec", "targets", "orbit"];
 
-// A calm progress line under the top bar while research runs: one label and a thin bar.
+function TapCount({ n }: { n: number }) {
+  return <span className="tabular-nums">{useCountUp(n, 0.3)}</span>;
+}
+
+// While paths are ranked: the shape of the path cards that are coming.
+function PathSkeleton() {
+  const ref = useRef<HTMLUListElement>(null);
+  useStaggerIn(ref, "li", []);
+  return (
+    <ul ref={ref} className="flex flex-col gap-3" aria-hidden>
+      {[0, 1, 2].map(i => (
+        <li key={i} className="rounded-ctl border border-line p-4">
+          <span className="skeleton block h-3 w-12" />
+          <span className="skeleton mt-2 block h-5" style={{ width: `${85 - i * 12}%` }} />
+          <span className="skeleton mt-3 block h-3 w-2/5" />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// A calm progress line under the top bar while research runs: one label and a thin bar. The
+// bar eases to each step with GSAP.
 function Progress({ s }: { s: UIState }) {
-  if (s.researchDone && !s.ranking) return null;
+  const bar = useRef<HTMLDivElement>(null);
+  const show = !(s.researchDone && !s.ranking);
   const done = RESEARCH.filter(k => s.steps[k] && s.steps[k]!.status !== "running").length;
+  const width = `${Math.max(8, (done / RESEARCH.length) * 100)}%`;
+  useGSAP(() => {
+    if (!bar.current || s.ranking) return;
+    if (reducedMotion()) { gsap.set(bar.current, { width }); return; }
+    gsap.to(bar.current, { width, duration: 0.6, ease: EASE });
+  }, { dependencies: [width, s.ranking, show] });
+  if (!show) return null;
   const label = runningStep(s) ?? (s.ranking ? "Ranking paths" : "Starting");
   return (
     <div className="page pt-4" role="status" aria-live="polite">
@@ -209,7 +240,7 @@ function Progress({ s }: { s: UIState }) {
       <div className="mt-2 h-1 overflow-hidden rounded-full bg-soft" aria-hidden>
         {s.ranking
           ? <div className="indeterminate h-full w-2/5 rounded-full bg-ink" />
-          : <div className="progress-bar h-full rounded-full bg-ink" style={{ width: `${Math.max(8, (done / RESEARCH.length) * 100)}%` }} />}
+          : <div ref={bar} className="h-full w-[8%] rounded-full bg-ink" />}
       </div>
     </div>
   );

@@ -10,7 +10,9 @@ import { MessagePanel } from "../MessagePanel";
 import type { RegenStatus } from "../MessagePanel";
 import { CardPanel } from "../CardPanel";
 import { FallbackPlan } from "../FallbackPlan";
+import { useRef } from "react";
 import { TopBar } from "../Brand";
+import { useStaggerIn } from "../motion";
 
 export type ResultsHandlers = {
   onSelect: (id: string) => void;
@@ -35,6 +37,8 @@ export function ResultsScreen({ s, h, regen, cardError }: {
   const d = path ? s.people[path.nodes.at(-1)!] : undefined;
   const bName = b ? firstName(b.name) : undefined;
   const dName = firstName(d?.name);
+  const list = useRef<HTMLOListElement>(null);
+  useStaggerIn(list, ":scope > li", [s.paths.length], { opacity: 0, y: 16 });
 
   return (
     <div className="min-h-dvh pb-16">
@@ -58,7 +62,7 @@ export function ResultsScreen({ s, h, regen, cardError }: {
           </div>
           <div className="grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start">
           <section aria-label="Paths" className="min-w-0">
-            <ol className="flex flex-col gap-4">
+            <ol ref={list} className="flex flex-col gap-4">
               {s.paths.map((p, i) => (
                 <li key={p.id} className="flex">
                   <PathItem path={p} people={s.people} knows={s.knows} rank={i + 1} selected={p.id === path.id} onSelect={() => h.onSelect(p.id)} />

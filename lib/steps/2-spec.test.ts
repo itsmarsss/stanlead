@@ -3,7 +3,7 @@ import { SPEC_REPLY } from "../../eval/fixtures/research/world";
 import { isFatal } from "../llm";
 import { makeTestCtx } from "../testing/ctx";
 import { fakeNet, resetNet, stubKeys } from "../testing/fakeNet";
-import { cleanSpec, spec, templateSpec } from "./2-spec";
+import { cleanOrg, cleanSpec, cleanTies, spec, templateSpec } from "./2-spec";
 
 beforeEach(() => stubKeys());
 afterEach(() => resetNet());
@@ -31,6 +31,29 @@ describe("cleanSpec", () => {
   it("keeps named targets, without empty orgs", () => {
     const s = cleanSpec({ ...base, namedTargets: [{ name: " Ali Abdaal ", org: null, why: "named in the goal" }, { name: "", why: "x" }] });
     expect(s.namedTargets).toEqual([{ name: "Ali Abdaal", why: "named in the goal" }]);
+  });
+
+  it("strips notes from org names and drops orgs the note rules out (live: they went into quoted queries)", () => {
+    expect(cleanOrg("Fuze (Toronto)")).toBe("Fuze");
+    expect(cleanOrg(" Rangle.io  (Toronto) ")).toBe("Rangle.io");
+    expect(cleanOrg("Cleveroad (not Canadian, skip)")).toBeNull();
+    expect(cleanOrg("Acme (Skip)")).toBeNull();
+    expect(cleanOrg("Glow Recipe")).toBe("Glow Recipe");
+    const s = cleanSpec({
+      ...base,
+      exampleOrgs: ["Cleveroad (not Canadian, skip)", "Fuze (Toronto)", "Rangle.io (Toronto)", "Fuze"],
+      namedTargets: [{ name: "Sam Lee", org: "Northwind (Vancouver)", why: "x" }],
+      queries: ['"Fuze (Toronto)" team', '"Cleveroad (not Canadian, skip)" CTO', 'site:linkedin.com/in "CTO" "Rangle.io (Toronto)"'],
+    });
+    expect(s.exampleOrgs).toEqual(["Fuze", "Rangle.io"]);
+    expect(s.namedTargets[0].org).toBe("Northwind");
+    expect(s.queries).toContain('"Fuze" team');
+    expect(s.queries).toContain('site:linkedin.com/in "CTO" "Rangle.io"');
+    expect(s.queries.join(" ")).not.toMatch(/Cleveroad|\(/);
+  });
+
+  it("keeps at most 2 ties: the wave runs one query per tie", () => {
+    expect(cleanTies(["a OR b", "c OR d", "e OR f"])).toEqual(["a OR b", "c OR d"]);
   });
 });
 

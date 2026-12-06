@@ -32,6 +32,9 @@ export type TargetSpec = {
   namedTargets: { name: string; org?: string; why: string }[];
   roles: string[]; orgTypes: string[]; exampleOrgs: string[];
   queries: string[]; mustHave: string[]; why: string;
+  // How people in this goal's field show they worked together, as search phrases ("case study"
+  // OR client; coauthor OR lab; podcast OR panel). Optional: older runs and templates omit it (D34).
+  ties?: string[];
 };
 
 export type Target = { person: Person; fit: number; fitReason: string; sourceUrl: string; sourceQuote: string; named: boolean };
@@ -91,7 +94,9 @@ export type StepId = "profile" | "spec" | "targets" | "orbit" | "notes" | "rank"
 
 export type RejectedEdge = {
   url: string; from: string; to: string; quote: string;
-  reason: "quote_not_found" | "name_missing" | "names_far_from_quote" | "self_edge" | "quote_too_short";
+  reason: "quote_not_found" | "name_missing" | "names_far_from_quote" | "self_edge" | "quote_too_short"
+    // A target candidate the goal doesn't name, found with no org (D30): from is "targets", to is the person.
+    | "target_no_org";
 };
 
 // Path Cards

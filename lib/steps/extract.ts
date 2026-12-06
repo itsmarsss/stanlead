@@ -13,14 +13,15 @@ import type { RunHandle } from "../registry";
 import { edgeConfidence } from "../score";
 import { canonicalUrl } from "../search";
 import type { Edge, Page, Person, Ring } from "../types";
-import { acceptEdge, findName, norm, orgEvidenceOk, pageNamesOrg, verifyQuote, type NameRef } from "../verify";
+import { acceptEdge, findName, norm, orgEvidenceOk, pageNamesOrg, tok, verifyQuote, type NameRef } from "../verify";
 import { addMention, edgeId, hasFullName, isA, reject, soft } from "./shared";
 import type { StepCtx } from "./types";
 
 export const MAX_ORG_PER_PAGE = 12;
 const NEAR = 600;
 // Roles worth keeping when a team page lists more people than the org-ring cap.
-const GOAL_ROLES = /partner|marketing|creator|talent|influenc|brand|community|social|collab|booking|producer|content|pr\b|communications/i;
+// People who can decide or deliver, whatever the goal; the spec's own roles rank first (D34).
+const DECIDER = /\b(founder|owner|ceo|chief|head|director|vp|president|partner|principal|lead|manager)\b/i;
 
 export type Focal = { id: string; name: string; headline?: string; org?: string; aliases: string[]; handles: string[] };
 
@@ -70,7 +71,7 @@ export async function processResult(ctx: StepCtx, st: OrbitState, focal: Focal, 
   // A target's page must be about *this* target, not a namesake (D30): it names their org
   // (aboutFocal: the org as a phrase, squashed as in a domain, or a handle; pageNamesOrg: every
   // org word). It still used up a page of the cap, but nothing is extracted and it can't seed leads.
-  if (focal.id !== "a" && !aboutFocal(focal, page) && !(focal.org && pageNamesOrg(page, focal.org))) {
+  if (focal.id !== "a" && !aboutFocal(focal, page) && ![focal.org, ...headlineOrgs(focal.headline)].some(o => o && pageNamesOrg(page, o))) {
     ctx.run.emit({ type: "debug", kind: "page", detail: { tag: "skip:other-person", cache: false, url: page.url } });
     return true;
   }
@@ -106,6 +107,32 @@ export function linkedInColleague(title: string, url: string, snippet: string, o
   return { name: li.name, ...(li.headline ? { headline: li.headline } : {}), quote: title.trim() };
 }
 
+/**
+ * Organisations a headline names as the person's employer ("Founder of Harborview Web Design",
+ * "Partner at Acme & Co", "Head of Growth @ Stripe"). A founder's LinkedIn often lists another
+ * employer as the org (live, Dec 6: org "Logos", headline "Founder of Harborview Web Design"),
+ * so a page naming either is about them. Only the employer part counts: in each headline part
+ * (split on | , · ; / and " - "), the last "at X" / "@ X", and "of X" only after a founder,
+ * owner, CEO, president or partner. Job-title words ("Head of Partnerships at …", "Director
+ * of Brand Marketing") are never orgs: they would find namesakes (D30).
+ */
+const ORG = String.raw`([A-Z0-9][\w&'.-]*(?:\s+(?:&\s+)?[A-Z0-9][\w&'.-]*){0,4})`;
+const AT_ORG = new RegExp(String.raw`(?:\bat\s+|@\s*)${ORG}`, "g");
+// Case-sensitive on purpose (org words start with a capital), so the role words spell both cases.
+const OF_ORG = new RegExp(String.raw`\b(?:[Cc]o-?[Ff]ounder|[Ff]ounder|[Oo]wner|CEO|[Cc]eo|[Pp]resident|[Pp]artner)\s+of\s+${ORG}`, "g");
+const THEN_AT = /^\s*(?:at\b|@)/;
+
+export function headlineOrgs(headline?: string): string[] {
+  if (!headline) return [];
+  const out: string[] = [];
+  for (const part of headline.split(/\s*(?:[|,·•;/]|\s[-–—]\s)\s*/)) {
+    const ofs = [...part.matchAll(OF_ORG)].filter(m => !THEN_AT.test(part.slice(m.index! + m[0].length)));
+    const at = [...part.matchAll(AT_ORG)].at(-1);
+    for (const m of [...ofs, ...(at ? [at] : [])]) out.push(m[1].trim());
+  }
+  return [...new Set(out)];
+}
+
 // The quote check proves a sentence is on the page, not that the page is about *our* person:
 // in the first live run "Bill Baker" (founder of Consonant) picked up a brewer's and an
 // architect's collaborators. So a page counts for a focal person only if it also names their
@@ -139,17 +166,18 @@ export async function extractPage(ctx: StepCtx, focal: Focal, page: Page, o: Pag
   if (!out || ctx.signal.aborted) return;
   const people = out.people.filter(p => p.name.trim() && p.quote.trim());
   const linked = people.filter(p => p.ring === "linked");
-  const org = o.allowOrgRing && focal.org ? capOrg(people.filter(p => p.ring === "org")) : [];
+  const org = o.allowOrgRing && focal.org ? capOrg(people.filter(p => p.ring === "org"), ctx.snap.spec?.roles) : [];
   for (const p of linked) onLinked(ctx, focal, page, p, o.foundVia);
   for (const p of org) onOrg(ctx, focal, page, p);
 }
 
 type Extracted = OrbitOut["people"][number];
 
-// Team pages can list 50+ people: keep 12, preferring roles related to the goal.
-export function capOrg(list: Extracted[]): Extracted[] {
+// Team pages can list 50+ people: keep 12, preferring the goal's roles (spec.roles), then deciders.
+export function capOrg(list: Extracted[], roles: string[] = []): Extracted[] {
   if (list.length <= MAX_ORG_PER_PAGE) return list;
-  const score = (p: Extracted) => (p.role && GOAL_ROLES.test(p.role) ? 1 : 0);
+  const words = new Set(roles.flatMap(r => tok(norm(r))).filter(w => w.length >= 4));
+  const score = (p: Extracted) => !p.role ? 0 : (tok(norm(p.role)).some(w => words.has(w)) ? 2 : 0) + (DECIDER.test(p.role) ? 1 : 0);
   return list.map((p, i) => ({ p, i })).sort((a, b) => score(b.p) - score(a.p) || a.i - b.i).slice(0, MAX_ORG_PER_PAGE).map(x => x.p);
 }
 
