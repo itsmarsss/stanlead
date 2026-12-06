@@ -15,6 +15,14 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: browser Scout, LinkedIn helpers, all mutuals (D52)
+**Did:** Scout now runs in the user's Chrome: a service-worker loop started from the side panel opens each saved person's public pages in a visible "StanLead Scout" tab group, reads the visible text, closes the tab, and posts it to the new `POST /api/crm/ingest`, which runs server Scout's per-page step (`learnFromPages`) on that text and keeps only quotes found in it. Social sites are blocked unless allowed per site in Options (with the ToS warning). Opt-in "Save to StanLead" button on LinkedIn profiles; the popup saves a whole page of LinkedIn's mutual-connections list as mutuals of the person it belongs to (`mutuals` now also takes `{ name, headline, url }`).
+**Numbers:** live smoke, 1 model call: Paul Nuschke's Submarine post → 3 checked receipts. Real Chrome run (local pages): 3 pages in 20.6 s, stopped at a "Just a moment..." page without sending it. 1184 tests (86 files), eval PASS.
+**Broke / learned:** a content script's fetch comes from linkedin.com's origin, which StanLead's CORS refuses, so the LinkedIn button saves through the service worker. Permission prompts need the click's user gesture, so the panel computes the queue before Start and the permission request is the click handler's first await.
+📸 The side panel's live log scrolling while the "StanLead Scout" tab group blinks a tab open and shut.
+
+---
+
 ## Sun Dec 6 — Mars + Claude: personal CRM backend (Save, People, Scout; D51)
 **Did:** `/api/crm/save`, `/api/crm/people`, `/api/crm/scout` (SSE), CORS for the extension; `known_people` grows CRM columns by an in-place `ALTER TABLE`, plus `crm_evidence` and `crm_nudges`. Saved profile urls and handles match orbit people first; saved "want to meet" people become up to 2 named targets in step 2. Scout is server-side and open-web only.
 **Numbers:** live smoke, 3 saves + scout limit 2, 5 live calls: Cole Atkinson Shopify → Lightspeed Commerce with a `job_change` nudge from his own profile snippet; Leonice unchanged plus 2 checked receipts. A rerun was fully cached (0 calls).
