@@ -291,6 +291,7 @@ The most important code in the project. Unchanged from v2 except D35 (no bare su
 5. Otherwise drop the edge and record it as rejected.
 6. Both people must appear on the page by name (the full name, "first last" without a middle name, the initial form "F. Last", or a known alias or handle; a bare surname or first name does not count, D35), **within 600 characters of where the quote matched**.
 7. **The author's own page (D42).** Step 6 has one exception, for person `a` only, and only when code has shown that `a` wrote the page (`pageAuthorMatch`, below): if `a`'s name is missing or far, the quote still passes when it is `a` speaking in the first person ("I", "me", "my", "we" and contractions), carries no other voice (no double quotes, no "says"/"said") and names `b` inside the quote itself. The edge records `authorMatch`. Either end of a link may be the author (D42 follow-up): step 4 calls `acceptEdge` with the author as `a`, so on the other person's own post the focal person must be named inside the quote, and the edge is stored **from the author** (the eval re-derives the match for an edge's `from`).
+8. **Short quotes are widened, not loosened.** Before step 2 rejects a quote, step 4 tries `widenQuote(fragment, page.text, ends)` (pure, `lib/verify.ts`): the shortest run of whole sentences on the page (split as for `displayQuote`: `. ! ?` and newlines) that contains the fragment verbatim after normalising, names **both** ends in full (`findName`, D35: never a bare surname) and is at most 320 characters. A one-word fragment is never widened. If such a run exists, it replaces the quote and the **unchanged** `acceptEdge` checks it (the org ring: the unchanged `orgEvidenceOk`); otherwise the original quote is rejected as `quote_too_short` with its detail, as before. A linked run stays inside one line or paragraph, so a roster (one name per line) never becomes a link; an org-ring run may span lines and must name the target and the person, with the org still within 600 characters. An edge accepted this way stores `quoteWidened: true` (additive; also on `orgEvidence`), and `evidenceQuote` is the widened text, so the eval re-runs `acceptEdge` on exactly that. Live, run `r_c8761d1d3fe9` ("Get featured in a MrBeast video"): 9 of 12 rejections were bare names from a LinkedIn "BEAST TEAM" roster; replayed from the cached snippet, all 9 widen to a roster run naming Kyle Rohrmann and the person and pass `orgEvidenceOk` (org-ring entries, not links). The orbit prompt now asks for "the whole sentence that proves it, at least 8 words, as it appears on the page".
 
 **`pageAuthorMatch(page, person)`** returns `"handle"`, `"byline"` or `null`:
 
@@ -646,7 +647,7 @@ Return JSON:
   "relation": "cofounded|worked_with|same_team|hosted|guest_of|coauthored|
                sponsored|collaborated|invested_in|mentored|other",
   "direction": "focal_to_other" | "other_to_focal" | null,
-  "quote": "the exact sentence from the page that proves it, copied verbatim"
+  "quote": "the whole sentence that proves it, at least 8 words, as it appears on the page (on a list: the whole line)"
 }],
 "places":[{ "name": "Creator Week 2025", "type": "event|org|school|show|campaign",
   "quote": "the exact sentence from the page naming this place and {focal.name}, copied verbatim" }]}
