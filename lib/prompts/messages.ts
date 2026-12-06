@@ -2,7 +2,7 @@
 // temperature 0.4. Variants: known / direct / company path, style mine / generic, tone.
 // The rubric here is the one lib/messages.lint.ts checks; keep them in step.
 import { z } from "zod";
-import { BIG_ORG, hookWhen } from "../messages.lint";
+import { BIG_ORG, hookWhen, isHiringHook, MENTION_HOOK, RECENT_DAYS, YEAR_MONTHS } from "../messages.lint";
 import type { Hook, Offer, StyleCard } from "../types";
 
 export type MessagesInput = {
@@ -15,7 +15,7 @@ export type MessagesInput = {
   d: { name: string; headline?: string; org?: string };
   sharedContext: string | null;                        // how A knows B (or D, on a known path), from A
   closeness?: 1 | 2 | 3;                               // from A's tap (and voice note): 3 = know well
-  edges: { relation: string; quote: string; url: string }[];   // B–D evidence, or A–D on a known path
+  edges: { relation: string; quote: string; url: string; says?: string }[];   // B–D evidence, or A–D on a known path; says: "Janice Figov hosted Graydon Moffat" (round five)
   org?: { name: string; quote: string; url: string };  // company path: B's org evidence
   hooks: Hook[];
   styleSamples: string[];                              // empty for style "generic"
@@ -187,12 +187,16 @@ const OPENER = [
   "  agency will be agentic within 12 months.\"). Then who A is in one clause, the ask in one",
   "  sentence. Lead with the hook marked NEWEST when there is one; an OLD hook may only be history",
   "  (\"back in 2020 you…\").",
+  "  Never open on a job ad or a hiring post (marked JOB AD). A hook marked TAGGED is someone else's post:",
+  "  never say D made, led or did what it is about. Put words in D's mouth (\"you said…\") only when the hook",
+  "  says D said them; in an episode D hosted, the words may be the guest's.",
   "  No flattery adjectives (amazing, incredible, inspiring...).",
   "  Never say anyone suggested, recommended or endorsed this contact.",
 ];
 const ASK = [
   "The ask fits the goal; do not default to \"a 15-minute call\". ONE ask per message: pick one option, never",
-  "\"X, or Y?\" and never two alternatives. The ask is a question ending in \"?\", never a statement and never",
+  "\"X, or Y?\" and never two alternatives, and never a second request joined on (\"…, and would you share…?\",",
+  "\"in return\"): one question mark in the ask. The ask is a question ending in \"?\", never a statement and never",
   "\"if it fits\":",
   ...ASKS.map(a => `  ${a}`),
 ];
@@ -222,7 +226,13 @@ const RULES = [
   "evidence of what D did, not of what A consumed. Say what they did: \"you released…\", \"your episode with…\",",
   "\"you wrote that…\". Never claim history between A and B or D (\"recent conversations\", \"our existing",
   "connection\", \"when we spoke\") beyond what HOW A KNOWS says. Not as an opinion either (\"your episode stuck with me\").",
-  "toB and toD are in A's own voice (\"I\"): never A's own name in the third person there.",
+  "toB and toD are in A's own voice (\"I\"): never A's own name in the third person there. A sign-off, if any,",
+  "carries A's first name (\"Thanks,\\nKay\"). The forwardable is in B's voice: never B's own name in it (\"like me\", not \"like Glen\").",
+  "Links between people: say only what LINKS says, with its verb (hosted, was a guest of, sponsored…). Never upgrade a",
+  "link to \"collaborated\", \"collaboration\", \"partnership\", \"worked together\" or \"working relationship\" unless its",
+  "verb is that; a tag or a mention in someone's post is not a collaboration, a shared employer is not working together,",
+  "and between A and B there is only what HOW A KNOWS B says.",
+  `Time: "recently", "just", "lately", "last week" and "this month" only for a hook marked RECENT (${RECENT_DAYS} days or less).`,
   "Courtesy, whatever A's style: toB and toD open with a greeting that names the person (\"Hi Glen,\", \"Hey Glen,\" or",
   "\"Glen,\" as A's style has it; the name is always there), and at most one exclamation mark per message.",
 ];
@@ -257,31 +267,44 @@ function offerRules(i: MessagesInput): string[] {
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
+function daysBefore(today: string, n: number): string {
+  return new Date(Date.parse(`${today.slice(0, 10)}T00:00:00Z`) - n * 864e5).toISOString().slice(0, 10);
+}
+
 function monthsBefore(today: string, n: number): string {
   const t = new Date(`${today.slice(0, 10)}T00:00:00Z`);
   t.setUTCMonth(t.getUTCMonth() - n);
   return t.toISOString().slice(0, 10);
 }
 
-function hookLine(h: Hook, today: string, newest: boolean): string {
+function hookLine(h: Hook, today: string, newest: boolean, intent: string): string {
   const w = hookWhen(h, today);
   const when = w.when === "past" ? `${w.date}, already happened: past tense`
     : w.when === "upcoming" ? `${w.date}, upcoming`
     : w.when === "old" ? `${w.date}, OLD (over 18 months ago): history only, never the lead or the thing to act on`
     : "date unknown: no tense claims";
-  // Round four: "the workshop in August" for an August 2025 panel, 16 months back.
-  const year = w.date && /^\d{4}-\d\d/.test(w.date) && w.date < monthsBefore(today, 12)
-    ? `; over a year ago: say the year with its month ("in ${MONTHS[Number(w.date.slice(5, 7)) - 1]} ${w.date.slice(0, 4)}")` : "";
-  return `${h.hook} (${h.url}, ${when}${year}${newest ? ", NEWEST: lead with this one" : ""})`;
+  // Round four: "the workshop in August" for an August 2025 panel, 16 months back. Round five:
+  // "December 19" for Dec 2025 and "recently" for a 10-month-old post: the year from 6 months,
+  // and "recent" only within 90 days.
+  const dated = w.date && /^\d{4}-\d\d/.test(w.date) ? w.date : null;
+  const year = dated && dated < monthsBefore(today, YEAR_MONTHS)
+    ? `; over ${YEAR_MONTHS} months ago: say the year with its month ("in ${MONTHS[Number(dated.slice(5, 7)) - 1]} ${dated.slice(0, 4)}")` : "";
+  const recent = dated && w.when === "past" && dated >= daysBefore(today, RECENT_DAYS) ? ", RECENT" : "";
+  const kind = isHiringHook(h, intent) ? ", JOB AD: never the opener" : MENTION_HOOK.test(h.hook) ? ", TAGGED: someone else's post, not D's work" : "";
+  return `${h.hook} (${h.url}, ${when}${year}${recent}${kind}${newest ? ", NEWEST: lead with this one" : ""})`;
 }
 
 /**
  * The hook to lead with: the soonest upcoming one, else the latest past one within 18 months.
  * Round three led with a 2020 post; the prompt marks this one NEWEST instead of reordering, so
- * the hooks keep the order they were found in. null when no hook is dated and recent.
+ * the hooks keep the order they were found in. null when no hook is dated and recent. Round five:
+ * a job ad (unless the goal is a job) or a post D was only tagged in leads only when nothing else can.
  */
-export function newestHook(hooks: Hook[], today: string): Hook | null {
-  const w = hooks.map(h => ({ h, ...hookWhen(h, today) }));
+export function newestHook(hooks: Hook[], today: string, intent = ""): Hook | null {
+  const weak = (h: Hook) => isHiringHook(h, intent) || MENTION_HOOK.test(h.hook);
+  const strong = hooks.filter(h => !weak(h));
+  const w = (strong.some(h => ["upcoming", "past"].includes(hookWhen(h, today).when)) ? strong : hooks)
+    .map(h => ({ h, ...hookWhen(h, today) }));
   const up = w.filter(x => x.when === "upcoming").sort((x, y) => x.date!.localeCompare(y.date!));
   const past = w.filter(x => x.when === "past").sort((x, y) => y.date!.localeCompare(x.date!));
   return (up[0] ?? past[0])?.h ?? null;
@@ -290,10 +313,14 @@ export function newestHook(hooks: Hook[], today: string): Hook | null {
 export function build(i: MessagesInput): string {
   const today = i.today ?? new Date().toISOString().slice(0, 10);
   const evidence = i.edges.length
-    ? i.edges.map(e => `${e.relation}: "${e.quote}" (${e.url})`).join("; ")
+    ? i.edges.map(e => `${e.says ?? e.relation}: "${e.quote}" (${e.url})`).join("; ")
     : "none";
-  const lead = newestHook(i.hooks, today);
-  const hooks = i.hooks.length ? i.hooks.map(h => hookLine(h, today, h === lead)).join("; ") : "none";
+  // Round five: the only words for each link (a tag became "the OLIPOP collaboration").
+  const links = i.edges.length
+    ? `LINKS (the only way to describe how these people are connected; use these verbs, never stronger ones): ${[...new Set(i.edges.map(e => e.says ?? e.relation))].join("; ")}`
+    : null;
+  const lead = newestHook(i.hooks, today, i.intent);
+  const hooks = i.hooks.length ? i.hooks.map(h => hookLine(h, today, h === lead, i.intent)).join("; ") : "none";
   const pat = patternsFor(seedOf(i));
   const askShape = `  The ask's shape for this message: ${TOD_PATTERNS[pat.toD]}`;
   // Without this, a tap with no note read as "a stranger" and the ask opened like fan mail (seen live).
@@ -315,6 +342,7 @@ export function build(i: MessagesInput): string {
       `PATH: ${i.aName} -> ${hl(i.d)}`,
       `HOW A KNOWS D (from A, verbatim): ${shared}`,
       `A and D have a public connection: ${evidence}. Write as a re-connection; no intro is needed.`,
+      ...(links ? [links] : []),
       `HOOKS ABOUT D: ${hooks}`,
       ...voice(i),
       "",
@@ -352,6 +380,7 @@ export function build(i: MessagesInput): string {
     `PATH: ${i.aName} -> ${hl(b)} -> ${hl(i.d)}`,
     `HOW A KNOWS B (from A, verbatim): ${shared}`,
     `HOW B KNOWS D (evidence): ${bd}`,
+    ...(links && !company ? [links] : []),
     `HOOKS ABOUT D: ${hooks}`,
     ...voice(i),
     "",

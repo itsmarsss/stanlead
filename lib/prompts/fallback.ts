@@ -1,6 +1,7 @@
 // Earn-a-link prompt (dev/docs/05-pipeline.md § Step 8), strong model.
 import { z } from "zod";
 import { dateLabel, hookAge } from "../hooks";
+import { isHiringHook, MENTION_HOOK, RECENT_DAYS, YEAR_MONTHS } from "../messages.lint";
 import type { Hook } from "../types";
 import { newestHook } from "./messages";
 
@@ -40,12 +41,72 @@ const label = (text: string, today: string, date?: string) => {
   const age = hookAge(text, date, today);
   if (age.label === "old") return `[OLD: ${age.date}, history only]`;
   const l = dateLabel(text, today);
-  if (l.label === "past") return `[PAST: happened ${l.date}]`;
+  if (l.label === "past") return `[PAST: happened ${l.date}]${ageNote(l.date, today)}`;
   if (l.label === "upcoming") return `[UPCOMING: ${l.date}]`;
-  return "[undated]";
+  return `[undated]${ageNote(age.date, today)}`;
 };
 
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const daysAgo = (date: string, today: string) => (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${date.slice(0, 10)}T00:00:00Z`)) / 864e5;
+
+// Round five: "Reply to Maggie's December 19 post" for Dec 2025. A source over 6 months old is
+// dated with its year; "recently" only within 90 days.
+function ageNote(date: string | undefined | null, today: string): string {
+  if (!date || !/^\d{4}-\d\d-\d\d/.test(date)) return "";
+  const days = daysAgo(date, today);
+  if (days > YEAR_MONTHS * 30.4) return ` [over ${YEAR_MONTHS} months ago: write "${MONTHS[Number(date.slice(5, 7)) - 1]} ${Number(date.slice(8, 10))}, ${date.slice(0, 4)}", never "recently"]`;
+  if (days > RECENT_DAYS) return ` [over ${RECENT_DAYS} days ago: never "recently" or "just"]`;
+  return "";
+}
+
+// A step that only reads and takes notes reaches no one (d1: all 3 steps were "read … and jot down").
+export const CONTACT_RE = /\b(?:repl\w*|comment\w*|respond\w*|messag\w*|dm|email\w*|writ(?:e|es|ing) (?:to|a note to|a short note to)|send\w*|ask\w*|introduc\w*|tag\w*|mention\w*|answer\w*|pitch\w*|follow up)\b/i;
+const THIRD_PARTY = /\b(?:write|send|message|email|dm|ask|note|reply|introduce yourself)\b[^.;]{0,30}?\bto\s+(\p{Lu}[\p{L}'’-]+(?:\s+\p{Lu}[\p{L}'’-]+)?)|\b(?:ask|message|email|dm)\s+(\p{Lu}[\p{L}'’-]+\s+\p{Lu}[\p{L}'’-]+)/u;
+const RECENT_WORDS = /\b(recently|lately|last week|this week|this month|just (?:posted|launched|released|published|shared|announced|wrote))\b/i;
+const MONTH_DAY = new RegExp(`\\b(${MONTHS.join("|")}|${MONTHS.map(m => m.slice(0, 3)).join("|")})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?!,?\\s+\\d{4})`, "i");
+
+export type PlanStep = { action: string; where: string; url: string; why: string };
+
+/**
+ * What's wrong with an earn-a-link plan (round five), for the eval: a step that neither names the
+ * target nor acts on the target's own page (one of their hooks, not a post they were only tagged in), a step that writes to someone else, an old source's
+ * date with no year or called recent, and a plan with no step that reaches the target.
+ */
+export function planIssues(steps: PlanStep[], d: { name: string }, hooks: Hook[], today: string): string[] {
+  const out: string[] = [];
+  const names = d.name.replace(/["“”][^"“”]*["“”]/g, " ").split(/\s+/).filter(p => p.length > 2 && !/^(dr|prof|mr|mrs|ms)\.?$/i.test(p));
+  const named = (t: string) => names.some(n => new RegExp(`\\b${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "iu").test(t));
+  const slugs = names.map(n => n.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
+  const own = (url: string) => {
+    const h = hooks.find(x => x.url === url);
+    const u = url.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    // A hook is something the target did (their post, talk, launch), unless they were only tagged in it.
+    return h ? !MENTION_HOOK.test(h.hook) : slugs.some(s => s.length > 3 && u.includes(s));
+  };
+  for (const s of steps) {
+    const text = `${s.action} ${s.where}`;
+    const what = `"${s.action.slice(0, 50)}"`;
+    if (!named(text) && !own(s.url)) out.push(`${what}: names neither ${d.name} nor their own page`);
+    const m = s.action.match(THIRD_PARTY);
+    const who = m?.[1] ?? m?.[2];
+    if (who && !named(who)) out.push(`${what}: writes to ${who}, not ${d.name}`);
+    const h = hooks.find(x => x.url === s.url);
+    const date = h ? hookAge(h.hook, h.date, today).date : undefined;
+    if (date && /^\d{4}-\d\d-\d\d/.test(date)) {
+      const days = daysAgo(date, today);
+      if (days > YEAR_MONTHS * 30.4 && MONTH_DAY.test(s.action)) out.push(`${what}: dates a source from ${date} without its year`);
+      if (days > RECENT_DAYS && RECENT_WORDS.test(`${s.action} ${s.why}`)) out.push(`${what}: calls a source from ${date} recent`);
+    }
+  }
+  if (steps.length && !steps.some(s => CONTACT_RE.test(s.action) && (named(`${s.action} ${s.where}`) || own(s.url) || /\b(their|them)\b/i.test(s.action)))) {
+    out.push(`no step reaches ${d.name}: one step should reply, comment or write to them`);
+  }
+  return out;
+}
+
 const today = (i: FallbackInput) => (i.today ?? new Date().toISOString()).slice(0, 10);
+
+const JOB_HINT = " unless the goal is a job";
 
 const RULES = (i: FallbackInput, t: string) => `Today is ${t}.
 Write 3 steps ${i.aName} can take this week so ${i.d.name} knows who they are before they ask for anything.
@@ -58,6 +119,8 @@ Each step:
 - is short: action and why together under 30 words.
 Dates: a source marked [PAST] already happened. Mention it only in the past tense ("the seminar she ran in October") and never suggest attending, joining or registering for it. Suggest attending only something marked [UPCOMING]. Assume an [undated] event may be over.
 Age: a source marked [OLD] is more than 18 months old. Never make it the thing a step acts on (no commenting on, replying to, sharing or congratulating an old post); it may only be background ("since their 2020 post on…"). Steps act on [UPCOMING], [undated] or [PAST] sources, starting with the one marked [NEWEST]. Prefer what ${i.d.name} posted, said or did over a comment ${i.d.name} left on someone else's post.
+Reach: every step acts toward ${i.d.name}: it names ${i.d.name} or acts on ${i.d.name}'s own post, page or channel. Never write to, ask or message anyone else (not the author of a post that tagged ${i.d.name}, not a colleague). At least one step reaches ${i.d.name} directly (a reply, a comment or a short note to ${i.d.name}); reading and taking notes is never a step on its own.
+Never base a step on a job ad or a hiring post${JOB_HINT}, or on a post ${i.d.name} was only tagged in as if it were their own work.
 About ${i.aName}: use only what this prompt states about them. Never add experience, skills, numbers or audience details they don't state. Call ${i.d.name} by name or they/their unless the sources use he or she for them.
 Never write "engage with their content", "add value", "get on their radar", "as a fan", or anything a fan rather than a peer would say. No generic advice that would fit anyone.${offerRule(i)}`;
 
@@ -77,8 +140,9 @@ ${i.aName}'s offers: one step may use ONE of them, by its title or a shorter pie
 
 export function build(i: FallbackInput): string {
   const t = today(i);
-  const lead = newestHook(i.hooks, t);
-  const hooks = i.hooks.map(h => `- ${h.hook} (${h.url}, posted ${h.date}) ${label(h.hook, t, h.date)}${h === lead ? " [NEWEST]" : ""}`).join("\n");
+  const lead = newestHook(i.hooks, t, i.intent);
+  const kind = (h: Hook) => (isHiringHook(h, i.intent) ? " [JOB AD]" : MENTION_HOOK.test(h.hook) ? " [TAGGED: someone else's post]" : "");
+  const hooks = i.hooks.map(h => `- ${h.hook} (${h.url}, posted ${h.date}) ${label(h.hook, t, h.date)}${kind(h)}${h === lead ? " [NEWEST]" : ""}`).join("\n");
   const allOld = i.hooks.every(h => hookAge(h.hook, h.date, t).label === "old");
   // Run 6 (Dec 5): without the org, the plan told the user to review a product from the
   // target's previous employer and tag the current one. Every step stays on the current org.
