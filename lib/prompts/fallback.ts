@@ -104,4 +104,44 @@ Return JSON {"steps":[{"action":"<= 20 words","where":"e.g. the panel page that 
 Use only the facts given.`;
 }
 
-export const fallbackPrompt = { build, schema };
+// No target at all (live round 3, a1: 0 targets and `steps: []`). The plan tells A how to find
+// who can say yes this week, from the spec (roles, example orgs, the goal's ties) and the pages
+// step 3 actually read; each step cites one of those pages.
+export type NoTargetInput = {
+  aName: string; aboutA?: string; intent: string;
+  roles: string[]; orgTypes: string[]; exampleOrgs: string[]; ties?: string[]; mustHave?: string[];
+  sources: { url: string; quote: string; date?: string }[];
+  today?: string;
+};
+
+export function buildNoTarget(i: NoTargetInput): string {
+  const t = (i.today ?? new Date().toISOString()).slice(0, 10);
+  const list = (xs: string[] | undefined) => (xs ?? []).filter(Boolean).slice(0, 4).join("; ");
+  const sources = i.sources.map(s => `- "${s.quote}" (${s.url}, ${s.date || "unknown"}) ${label(s.quote, t)}`).join("\n");
+  const lines = [
+    `${i.aName} wants this: ${i.intent}.`,
+    i.aboutA?.trim() ? `Who's asking: ${i.aboutA.trim()}` : "",
+    "Bridge searched public pages but couldn't name one person who can say yes yet.",
+    list(i.roles) ? `Who usually says yes: ${list(i.roles)}${list(i.orgTypes) ? `, at ${list(i.orgTypes)}` : ""}.` : "",
+    list(i.exampleOrgs) ? `Example organisations: ${list(i.exampleOrgs)}.` : "",
+    list(i.mustHave) ? `Must-haves: ${list(i.mustHave)}.` : "",
+    list(i.ties) ? `In this field people show they worked together through: ${list(i.ties)}.` : "",
+    "Pages Bridge read (with sources):",
+    sources,
+    `Today is ${t}.`,
+    `Write 3 steps ${i.aName} can take this week to find the one person who can say yes.`,
+    "Write like a well-connected friend who knows this space giving advice over coffee, not a growth-hack list.",
+    "Each step:",
+    "- starts with a verb and uses one page above, saying what it is (the list, the directory, the article);",
+    "- says who to look for there (a role above) and how to tell they decide;",
+    `- is doable this week from where ${i.aName} is;`,
+    "- has a \"why\" of one short clause; action and why together under 30 words.",
+    "Never name a person, post, event or fact the pages above don't show. Never write \"engage with their content\", \"add value\", \"get on their radar\" or \"as a fan\".",
+    "Each step's url must be one of the page urls above.",
+    `Return JSON {"steps":[{"action":"<= 20 words","where":"e.g. the agency directory","url":"page url","why":"<= 8 words"}]}`,
+    "Use only the facts given.",
+  ];
+  return lines.filter(Boolean).join("\n");
+}
+
+export const fallbackPrompt = { build, buildNoTarget, schema };
