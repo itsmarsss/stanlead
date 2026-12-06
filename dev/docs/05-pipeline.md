@@ -369,6 +369,20 @@ export function acceptEdge(quote: string, a: NameRef, b: NameRef, pageText: stri
 
 Every rejection is pushed to `snap.rejected` and counted in `stats.edgesRejected`.
 
+**Rejection detail.** Each rejection also carries `detail`, a plain-English reason of at most ~20 words from `explainReject(reason, quote, pageText, a, b)` (pure, no model calls; `reject()` in `lib/steps/shared.ts` fills it from the page text and the two ends the check saw). It only explains; it never changes what passes.
+
+| Reason | Detail |
+|---|---|
+| `name_missing` | a run of page words within 2 edits per word of the missing full name (0 for 1-3 letters, 1 for 4-5, 2 from 6; nearest the quote on ties): "the page spells the name 'Paul Nuhort', not Neuhart; we don't guess". Else "the page never names X"; with both names near, "the quote never names X" (a roster line) |
+| `names_far_from_quote` | "the page names X, but 900 characters away from the quote" (rounded to 10) |
+| `quote_not_found` | "that sentence isn't on the page" |
+| `quote_too_short` | "the quote is too short to check (under 20 characters)" |
+| `not_about_a` | "the page doesn't mention your org, handle or links" |
+| `target_no_org` | "no org on the page to tell X from namesakes" |
+| `self_edge` | "both ends are the same person" |
+
+With no page text, or a sentence over 20 words, it falls back to the short code label (`REJECT_LABEL`). Older runs have no `detail`. The Text Bridge result adds one line when there are rejections: "I threw out N links I couldn't prove, e.g. {detail}."
+
 ---
 
 ## Step 1 · Profile and link-in-bio pivot (`1-profile.ts`)

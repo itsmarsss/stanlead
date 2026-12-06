@@ -303,3 +303,110 @@ function nearest(tokens: string[], p: string, near: number): number {
   }
   return best;
 }
+
+// ---- Why a link was thrown out (05 § Quote verification → Rejection detail) ----
+
+/** The short code label, used when nothing better fits. */
+export const REJECT_LABEL: Record<RejectedEdge["reason"], string> = {
+  quote_not_found: "quote not on the page",
+  name_missing: "a name isn't on the page near the quote",
+  names_far_from_quote: "names too far from the quote",
+  self_edge: "same person twice",
+  quote_too_short: "quote too short",
+  target_no_org: "no org to tell them from namesakes",
+  not_about_a: "the page doesn't mention your org, handle or links",
+};
+
+const MAX_DETAIL_WORDS = 20;
+
+/**
+ * A plain-English reason for one rejection, at most ~20 words, for the honesty counter and the
+ * Text Bridge reply. Pure and deterministic (no model calls). `pageText` is the page's text (the
+ * whole page, so a far name can be measured); `a` and `b` are the two ends as the check saw them,
+ * either may be missing (the org ring checks one person). Falls back to `REJECT_LABEL`.
+ */
+export function explainReject(reason: RejectedEdge["reason"], quote: string, pageText?: string | null,
+  a?: NameRef | null, b?: NameRef | null): string {
+  const out = explainOne(reason, quote, pageText ?? "", a ?? null, b ?? null);
+  return out && out.split(/\s+/).length <= MAX_DETAIL_WORDS ? out : REJECT_LABEL[reason];
+}
+
+function explainOne(reason: RejectedEdge["reason"], quote: string, page: string, a: NameRef | null, b: NameRef | null): string | null {
+  switch (reason) {
+    case "quote_too_short": return "the quote is too short to check (under 20 characters)";
+    case "self_edge": return "both ends are the same person";
+    case "not_about_a": return "the page doesn't mention your org, handle or links";
+    case "target_no_org": return b ? `no org on the page to tell ${b.name} from namesakes` : null;
+    case "quote_not_found": return page ? "that sentence isn't on the page" : null;
+    case "name_missing":
+    case "names_far_from_quote": {
+      if (!page) return null;
+      const v = verifyQuote(quote, page);
+      if (!v.ok) return null;
+      const ends = [a, b].filter((x): x is NameRef => !!x?.name.trim());
+      for (const who of ends) {
+        if (findName(who.name, who.aliases, page, v.at) >= 0) continue;
+        const spelled = nearSpelling(who.name, page, v.at!);
+        if (spelled) return `the page spells the name '${spelled.text}', not ${spelled.not}; we don't guess`;
+      }
+      for (const who of ends) {
+        if (findName(who.name, who.aliases, page, v.at) < 0) return `the page never names ${who.name}`;
+      }
+      for (const who of ends) {
+        const at = findName(who.name, who.aliases, page, v.at);
+        const d = Math.abs(at - v.at!);
+        if (d > MAX_DISTANCE) return `the page names ${who.name}, but ${Math.round(d / 10) * 10} characters away from the quote`;
+      }
+      // Both on the page and near: the quote itself never names one of them (a roster line).
+      const missing = ends.find(who => findName(who.name, who.aliases, quote) < 0);
+      return missing ? `the quote never names ${missing.name}` : null;
+    }
+  }
+}
+
+// Edits allowed per name token: none for 1-3 letters, 1 for 4-5, 2 from 6 ("Nuhort" for "Neuhart").
+const slack = (t: string) => Math.min(2, Math.floor(t.length / 3));
+
+/**
+ * The run of page words closest to the full name, each word within `slack` edits of the name's
+ * word and at least one edit in all, nearest the quote on ties. `text` is how the page writes it;
+ * `not` the name's words the page spells differently.
+ */
+export function nearSpelling(name: string, pageText: string, near = 0): { text: string; not: string } | null {
+  const nameRaw = name.trim().split(/\s+/).filter(w => tok(norm(w)).length);
+  const want = nameRaw.map(w => tok(norm(w)).join(""));
+  if (want.length < 2) return null;
+  const words = [...pageText.matchAll(/[\p{L}\p{N}'’.]+/gu)]
+    .map(m => ({ raw: m[0].replace(/^[.']+|[.']+$/g, ""), at: m.index! }))
+    .filter(w => w.raw);
+  const nearAt = (i: number) => norm(pageText.slice(0, words[i].at)).length;
+  let best: { cost: number; i: number; dist: number } | null = null;
+  for (let i = 0; i + want.length <= words.length; i++) {
+    let cost = 0;
+    for (let k = 0; k < want.length && cost >= 0; k++) {
+      const got = tok(norm(words[i + k].raw)).join("");
+      const d = editDistance(got, want[k]);
+      cost = d <= slack(want[k]) ? cost + d : -1;
+    }
+    if (cost <= 0) continue;
+    const dist = Math.abs(nearAt(i) - near);
+    if (!best || cost < best.cost || (cost === best.cost && dist < best.dist)) best = { cost, i, dist };
+  }
+  if (!best) return null;
+  const got = words.slice(best.i, best.i + want.length);
+  const not = nameRaw.filter((_, k) => tok(norm(got[k].raw)).join("") !== want[k]);
+  return { text: got.map(w => w.raw).join(" "), not: not.join(" ") };
+}
+
+export function editDistance(s: string, t: string): number {
+  if (s === t) return 0;
+  let prev = Array.from({ length: t.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= s.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= t.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (s[i - 1] === t[j - 1] ? 0 : 1));
+    }
+    prev = cur;
+  }
+  return prev[t.length];
+}
