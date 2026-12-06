@@ -30,8 +30,10 @@ Every event carries `seq` (global across phases) and `t` (milliseconds since the
 | `POST /api/cards/:id/accept` | — | `{ bookingUrl? }` | D pressed "Book a call" |
 | `GET /api/health` | — | `{ ok, db, version }` | Deploy check |
 | `GET /api/mock-run?phase=1\|2` | — | SSE | Streams `eval/fixtures/demo-phase{1,2}.jsonl` with their timings. Frontend dev without keys |
+| `POST /api/sms/sim` | `{ from, text }` (from 1–64, text 1–1,000 characters) | `{ ok: true }` | Text Bridge (#58): a text to Bridge from the `/dev/phone` fake phone. The conversation engine (`lib/messaging/conversation.ts`, one state machine per `from`, stored in `conversations`) replies only to `from`, never to B or D. ALLOW_MOCK=1 and `MESSAGING=sim` only, else 404 |
+| `GET /api/sms/sim/stream?from=` | — | SSE | The fake phone's thread for one handle: `data: { dir: "in" \| "out", text, at }` per text, the thread so far and then live. ALLOW_MOCK=1 and `MESSAGING=sim` only. Real iMessage (BlueBubbles) is #59 |
 
-Pages: `/` (the app: input → orbit → results), `/c/[id]` (Path Card: bridge view with a valid `?k=`, target view without).
+Pages: `/` (the app: input → orbit → results), `/c/[id]` (Path Card: bridge view with a valid `?k=`, target view without), `/dev/phone` (Text Bridge fake phone, ALLOW_MOCK=1 only).
 
 ### `POST /api/run/:id/know` bodies
 

@@ -29,6 +29,7 @@ export const EnvSchema = z.object({
   PUBLIC_BASE_URL: z.preprocess(blankToUndef, z.string().url().default("http://localhost:3000")),
   DATA_DIR: z.preprocess(blankToUndef, z.string().default("./data")),
   CACHE_PATH: z.preprocess(blankToUndef, z.string().default("./data/bridge.db")),
+  MESSAGING: z.preprocess(blankToUndef, z.enum(["sim", "bluebubbles"]).default("sim")),   // Text Bridge transport (#58, #59)
   ALLOW_MOCK: z.preprocess(blankToUndef, z.enum(["0", "1"]).default("0")).transform(v => v === "1"),
 
   REPLAY_SPEED: z.preprocess(blankToUndef, z.coerce.number().positive().default(0.35)),

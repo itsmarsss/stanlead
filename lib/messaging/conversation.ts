@@ -1,0 +1,233 @@
+// Text Bridge (#58): one conversation per sender, new → profile → researching → numbers → done,
+// stored in the conversations table. It drives the runner the way scripts/run-cli.ts does
+// (startOrReplay, applyKnow, phase2) and only ever texts the sender back: never B or D.
+import { createCard, isCardError } from "../cards";
+import { loadConversation, saveConversation, type Conversation } from "../db";
+import { getEnv } from "../env";
+import { getRun, type RunHandle } from "../registry";
+import { applyKnow, phase2, startOrReplay, type KnowResult } from "../runner";
+import type { KnowBody, RunRequest } from "../schemas";
+import { getTransport, type Transport } from "./transport";
+import { isReset, listText, orbitList, parseProfile, parseReply, resolveId, resultTexts, splitText } from "./text";
+
+export type BridgeDeps = {
+  send(to: string, text: string): Promise<void>;
+  start(req: RunRequest): Promise<RunHandle | null>;
+  getRun(id: string): RunHandle | undefined;
+  know(h: RunHandle, body: KnowBody): KnowResult;
+  rank(h: RunHandle): Promise<void>;
+  cardUrl(runId: string, pathId: string): string | undefined;
+  base: string;
+  listAfterMs: number;     // send the people early once research has run this long…
+  minPeople: number;       // …and found at least this many
+};
+
+export const ASK_PROFILE = "On it. Who are you, in one line? (or send a link)";
+export const LOOKING = "Looking for who can say yes…";
+const ASK_GOAL = "What do you want to make happen? One line, e.g. \"get a skincare brand deal\".";
+
+// Live watchers per handle (a run's events → texts). In memory: after a restart the next text
+// re-attaches them from the stored run.
+type Watch = { kind: "research" | "result"; stop: () => void };
+const g = globalThis as { __bridgeWatches?: Map<string, Watch>; __bridgeQueues?: Map<string, Promise<void>>; __bridgeOn?: boolean };
+const watches: Map<string, Watch> = (g.__bridgeWatches ??= new Map());
+const queues: Map<string, Promise<void>> = (g.__bridgeQueues ??= new Map());
+
+const fresh = (handle: string): Conversation => ({ handle, state: "new", updatedAt: Date.now() });
+const save = (c: Conversation) => saveConversation({ ...c, updatedAt: Date.now() });
+
+async function say(d: BridgeDeps, to: string, text: string) {
+  for (const part of splitText(text)) await d.send(to, part);
+}
+
+function stopWatch(handle: string) {
+  watches.get(handle)?.stop();
+  watches.delete(handle);
+}
+
+// Everything for one sender (their texts and the run's replies) runs one at a time, in order.
+function enqueue(handle: string, fn: () => Promise<void>): Promise<void> {
+  const next = (queues.get(handle) ?? Promise.resolve()).then(fn).catch((err: unknown) => {
+    console.error(`text bridge: ${err instanceof Error ? err.message : String(err)}`);
+  });
+  queues.set(handle, next);
+  return next;
+}
+
+export const handleText = (d: BridgeDeps, from: string, text: string) => enqueue(from, () => step(d, from, text.trim()));
+
+async function step(d: BridgeDeps, from: string, text: string) {
+  if (!text) return;
+  const c = loadConversation(from) ?? fresh(from);
+  if (isReset(text)) {
+    stopWatch(from);
+    save(fresh(from));
+    return say(d, from, `Fresh start. ${ASK_GOAL}`);
+  }
+  switch (c.state) {
+    case "new": return onGoal(d, c, text);
+    case "profile": return onProfile(d, c, text);
+    case "researching": return onWaiting(d, c);
+    case "numbers": return onNumbers(d, c, text);
+    case "done": return say(d, from, `Text "new" to start another goal.`);
+  }
+}
+
+async function onGoal(d: BridgeDeps, c: Conversation, text: string) {
+  if (text.length < 5) return say(d, c.handle, ASK_GOAL);
+  save({ ...fresh(c.handle), state: "profile", goal: text.slice(0, 500) });
+  return say(d, c.handle, ASK_PROFILE);
+}
+
+async function onProfile(d: BridgeDeps, c: Conversation, text: string) {
+  const profile = parseProfile(text);
+  const h = await d.start({ profile, goal: c.goal!, mode: "auto" });
+  if (!h) return say(d, c.handle, `I couldn't start that one. Text "new" to try again.`);
+  save({ ...c, state: "researching", profile, runId: h.snap.id });
+  await say(d, c.handle, LOOKING);
+  watchResearch(d, c.handle, h);
+}
+
+async function onWaiting(d: BridgeDeps, c: Conversation) {
+  const h = c.runId ? d.getRun(c.runId) : undefined;
+  if (!h) return lost(d, c);
+  if (!watches.has(c.handle)) watchResearch(d, c.handle, h);
+  return say(d, c.handle, "Still looking. I'll text you the people as soon as I have them.");
+}
+
+async function lost(d: BridgeDeps, c: Conversation) {
+  save({ ...c, state: "done" });
+  return say(d, c.handle, `I lost track of that run. Text "new" to start again.`);
+}
+
+// Phase 1 → the numbered list: when research is done, or after listAfterMs with minPeople found.
+function watchResearch(d: BridgeDeps, handle: string, h: RunHandle) {
+  stopWatch(handle);
+  let over = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let unsub = () => {};
+  const stop = () => { over = true; if (timer) clearTimeout(timer); unsub(); };
+  const finish = (fn: () => Promise<void>) => {
+    if (over) return;
+    stop();
+    if (watches.get(handle)?.stop === stop) watches.delete(handle);
+    void enqueue(handle, fn);
+  };
+  watches.set(handle, { kind: "research", stop });
+  unsub = h.subscribe(-1, e => {
+    if (e.type === "research.done") finish(() => sendList(d, handle, h));
+    if (e.type === "error" && !e.recoverable) finish(() => failed(d, handle, h, e.message));
+  });
+  if (over) { unsub(); return; }
+  const check = () => {
+    if (orbitList(h.events).count >= d.minPeople) finish(() => sendList(d, handle, h));
+    else timer = setTimeout(check, 1_000);
+  };
+  timer = setTimeout(check, d.listAfterMs);
+}
+
+// Only acts while the conversation still points at this run (a reset moves it on).
+const current = (handle: string, h: RunHandle) => {
+  const c = loadConversation(handle);
+  return c && c.runId === h.snap.id ? c : undefined;
+};
+
+async function failed(d: BridgeDeps, handle: string, h: RunHandle, message: string) {
+  const c = current(handle, h);
+  if (!c) return;
+  save({ ...c, state: "done" });
+  return say(d, handle, `Something went wrong: ${message.replace(/[.\s]+$/, "")}. Text "new" to try again.`);
+}
+
+async function sendList(d: BridgeDeps, handle: string, h: RunHandle) {
+  const c = current(handle, h);
+  if (!c || c.state !== "researching") return;
+  const l = orbitList(h.events);
+  if (!l.target) {
+    save({ ...c, state: "done" });
+    return say(d, handle, `I couldn't find who can say yes to that. Text "new" to try a different goal.`);
+  }
+  save({ ...c, state: "numbers", picks: l.picks.map(p => p.personId) });
+  if (!l.picks.length) {
+    return say(d, handle, `Best person to say yes: ${l.target.person.name}. I couldn't find anyone around them yet. Reply "none" for ways to earn a link.`);
+  }
+  await say(d, handle, listText(l));
+  await say(d, handle, `Prefer tapping? ${d.base.replace(/\/+$/, "")}/?run=${h.snap.id}`);
+}
+
+async function onNumbers(d: BridgeDeps, c: Conversation, text: string) {
+  const h = c.runId ? d.getRun(c.runId) : undefined;
+  if (!h) return lost(d, c);
+  if (watches.get(c.handle)?.kind === "result") return say(d, c.handle, "Still working out your path…");
+  const picks = c.picks ?? [];
+  const r = parseReply(text, picks.length);
+  if (!r.none && !r.taps.length) {
+    return say(d, c.handle, `Reply with the numbers of anyone you know (e.g. 1, 4), or "none".`);
+  }
+  const named: string[] = [];
+  for (const t of r.taps) {
+    const personId = resolveId(h.events, picks[t.n - 1]);
+    const res = d.know(h, { personId, closeness: t.closeness, ...(t.voiceNote ? { voiceNote: t.voiceNote } : {}) });
+    if (!res.ok) return say(d, c.handle, `I couldn't use that: ${res.error}.`);
+    named.push(`${h.snap.people[personId]?.name ?? personId}${t.closeness === 3 ? " (know well)" : ""}`);
+  }
+  await say(d, c.handle, named.length ? `Got it: ${named.join(", ")}. Finding your best path…` : "Got it. Working out how to reach them…");
+  watchResult(d, c.handle, h);
+  void d.rank(h);
+}
+
+// Phase 2 → the result texts. Subscribed before phase 2 starts, so no event is missed.
+function watchResult(d: BridgeDeps, handle: string, h: RunHandle) {
+  stopWatch(handle);
+  let over = false;
+  let unsub = () => {};
+  const stop = () => { over = true; unsub(); };
+  const finish = (fn: () => Promise<void>) => {
+    if (over) return;
+    stop();
+    if (watches.get(handle)?.stop === stop) watches.delete(handle);
+    void enqueue(handle, fn);
+  };
+  watches.set(handle, { kind: "result", stop });
+  unsub = h.subscribe(h.lastSeq, e => {
+    if (e.type === "run.completed") finish(() => sendResult(d, handle, h));
+    if (e.type === "error" && !e.recoverable) finish(() => failed(d, handle, h, e.message));
+  });
+}
+
+async function sendResult(d: BridgeDeps, handle: string, h: RunHandle) {
+  const c = current(handle, h);
+  if (!c) return;
+  const best = h.snap.paths?.[0];
+  const card = best ? d.cardUrl(h.snap.id, best.id) : undefined;
+  save({ ...c, state: "done" });
+  for (const t of resultTexts(h.snap, card)) await d.send(handle, t);
+}
+
+// ---- Wiring ----
+
+export function bridgeDeps(t: Transport): BridgeDeps {
+  const base = getEnv().PUBLIC_BASE_URL;
+  return {
+    send: (to, text) => t.send(to, text),
+    start: startOrReplay,
+    getRun,
+    know: applyKnow,
+    rank: h => phase2(h),
+    cardUrl: (runId, pathId) => {
+      const card = createCard(runId, pathId, base);
+      return isCardError(card) ? undefined : card.bridgeUrl;
+    },
+    base,
+    listAfterMs: 25_000,
+    minPeople: 6,
+  };
+}
+
+// Hooks the conversation engine to the transport once per process.
+export function startBridge(t: Transport = getTransport()) {
+  if (g.__bridgeOn) return;
+  g.__bridgeOn = true;
+  const d = bridgeDeps(t);
+  t.onInbound((from, text) => handleText(d, from, text));
+}
