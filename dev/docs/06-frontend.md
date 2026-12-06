@@ -244,6 +244,15 @@ Mobile-first (designed at 390 px wide), server-rendered from `GET /api/cards/:id
 
 The card shows only the people on the path, public sourced facts, and A's own info. The id is random and unlisted.
 
+**Media kit block (D45).** Both views get `card.creator` (absent on cards made before D45; render nothing then). Fields, all from the run, none written by a model:
+- `name`, `handle?` (e.g. `@kaybeauty`), `platforms?` (e.g. `["YouTube", "TikTok"]`).
+- `storeUrl?` (the Stan Store, `https://stan.store/<h>`) and `bookingUrl?` (same as `a.bookingUrl`).
+- `offers?`: up to 3 `{ title, kind, price? }`, freebies last; `kind` is one of `digital product | coaching | course | community | membership | event | freebie`. Absent when the run read no offers.
+- `audience?`: one line, who A's offers are for.
+- `proof`: `{ label, url }[]` (≤ 6, may be empty): the verified links on the path and the places A shares with D, ready to show as source chips.
+
+The target view is where it matters (D deciding whether to take the call); the demo card (`/c/demo`) carries a filled-in block.
+
 ## Visual design (for Best Design)
 
 Restyled in D32: calm, modern and grid-based, like a good consumer product. A white page, one sans (Inter, self-hosted by `next/font`), a restrained type scale, hairline borders and soft shadows, consistent radii, an 8 px spacing scale and one centred container. Fewer elements per screen, one clear primary action.

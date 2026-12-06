@@ -4,23 +4,24 @@
 // really on A's pages. Writes snap.normalized first from the user's own words, so a timeout
 // or a failed fetch still leaves a usable profile. A's Stan Store (D43) also says what A sells
 // and for whom: offers are read from the store page in code, the model adds missed ones and the
-// audience, and every offer is checked against the page text before it is stored.
+// audience, and every offer is checked against the page text before it is stored. Writing samples
+// for Your voice (D38) also come from code: the store's bio and product descriptions, first-person
+// passages on A's pages, and A's first two newsletter posts, all from A's own pages only.
 import { fetchPage } from "../fetchPage";
 import { anySignal, timeoutSignal } from "../http";
 import {
-  handlesFromUrls, isLinkInBio, isStorefront, OFFER_KINDS, offerKind, offersOnPages, parseStorefront, pickBookingUrl,
-  productUrlFor, storefrontUrl,
+  firstPersonPassages, handlesFromUrls, isLinkInBio, isStorefront, newsletterIndex, OFFER_KINDS, offerKind, offersOnPages,
+  parseStorefront, pickBookingUrl, pickStyleSamples, postLinks, productUrlFor, storeSamples, storefrontUrl, type SampleCandidate,
 } from "../handles";
 import { llm } from "../llm";
 import { indexFor } from "../people";
 import { profilePrompt, type ProfileOut } from "../prompts/profile";
 import { domainOf } from "../search";
-import type { Offer, OfferKind, Page, RunSnapshot } from "../types";
+import type { Offer, OfferKind, Page, RunSnapshot, StyleSource } from "../types";
 import { verifyQuote } from "../verify";
 import type { Step, StepCtx } from "./types";
 
 const MAX_LINKS = 3;
-const MAX_STYLE_SAMPLES = 5;
 
 export const profile: Step = {
   id: "profile",
@@ -46,28 +47,38 @@ async function run(ctx: StepCtx) {
   const pageTexts = () => pages.filter(p => p.page.text.trim()).map(p => p.page.text);
   const offers = fromStore ? offersOnPages(fromStore.offers, pageTexts()) : [];
   const storeName = fromStore?.name && fromStore.name.toLowerCase() !== snap.profile.name.trim().toLowerCase() ? [fromStore.name] : [];
+  const fromPages = codeSamples(pages, store);
   const base = {
     ...snap.normalized!, aliases: storeName, handles: handlesFromUrls(own), bookingUrl: pickBookingUrl(own),
     ...(platforms.length ? { platforms } : {}), ...(offers.length ? { offers } : {}),
+    ...samplesOf(fromPages),
   };
   writeNormalized(ctx, base);
 
+  // A's newsletter posts are read alongside the profile call; it doesn't need them.
+  const posts = readPosts(ctx, own);
   const readable = pages.filter(p => p.page.text.trim().length > 0);
-  if (!readable.length || ctx.signal.aborted) return;
-  const out = await llm({
+  const out = readable.length > 0 && !ctx.signal.aborted ? await llm({
     tier: "fast", tag: "profile", signal: ctx.signal, schema: profilePrompt.schema,
     prompt: profilePrompt.build({
       name: snap.profile.name, about: snap.profile.about, goal: snap.goal,
       pages: readable.map(p => ({ url: p.page.url, text: p.page.text })),
       ...(store ? { store: { offers } } : {}),
     }),
-  }, ctx.run);
-  if (!out) return;
+  }, ctx.run) : null;
+  const fromPosts = (await posts).flatMap(p => firstPersonPassages(p.page.text, { url: p.page.url, kind: "post" }));
+  if (!out) {
+    if (fromPosts.length) writeNormalized(ctx, { ...base, ...samplesOf([...fromPages, ...fromPosts]) });
+    return;
+  }
 
-  const texts = readable.map(p => p.page.text);
-  const styleSamples = out.styleSamples
-    .filter(s => texts.some(t => verifyQuote(s, t).ok))
-    .slice(0, MAX_STYLE_SAMPLES);
+  // The model's picks count only when they are really on one of A's pages.
+  const fromModel = out.styleSamples.flatMap((s): SampleCandidate[] => {
+    const page = readable.find(p => verifyQuote(s, p.page.text).ok);
+    if (!page) return [];
+    const same = fromPages.find(c => c.url === page.page.url && c.text.toLowerCase() === s.trim().toLowerCase());
+    return [{ text: s.trim(), url: page.page.url, kind: same?.kind ?? "page", model: true }];
+  });
   writeNormalized(ctx, {
     ...base,
     aboutA: out.aboutA.trim() || base.aboutA,
@@ -79,10 +90,57 @@ async function run(ctx: StepCtx) {
     aliases: unique([...storeName, ...out.aliases].filter(a => a.trim() && a.trim().toLowerCase() !== snap.profile.name.trim().toLowerCase())),
     orgs: unique(out.orgs.filter(Boolean)),
     isCreator: out.isCreator,
-    styleSamples,
+    ...samplesOf([...fromModel, ...fromPages, ...fromPosts]),
     ...world(out, platforms),
     ...(store ? storeFields(out, offers, store, pageTexts) : {}),
   });
+}
+
+// Code's samples from the pages already read: the store's bio and descriptions, and first-person
+// passages on A's other pages. Every page here is one of A's links or the store behind them.
+// ownText (keepShort) keeps the store's bio, which page.text loses to Readability.
+function codeSamples(pages: Read[], store: Read | null): SampleCandidate[] {
+  return pages.flatMap(p => {
+    const text = p.page.ownText ?? p.page.text;
+    return p === store
+      ? storeSamples({ ...p.page, text }, p.requested).map(c => ({ ...c, url: p.page.url }))
+      : firstPersonPassages(text, { url: p.page.url, kind: "page" });
+  });
+}
+
+function samplesOf(cands: SampleCandidate[]): { styleSamples: string[]; styleSampleSources?: StyleSource[] } {
+  const { samples, sources } = pickStyleSamples(cands);
+  return { styleSamples: samples, ...(sources.length ? { styleSampleSources: sources } : {}) };
+}
+
+const POST_MS = 2_500;
+const MAX_POSTS = 2;
+
+// A's first two newsletter posts (Substack, Beehiiv, Medium among A's own URLs): post links A
+// gave, else the publication's post list, one extra read. Each read has a short cap and stops
+// with the step, and whatever arrived by then is used.
+async function readPosts(ctx: StepCtx, own: string[]): Promise<Read[]> {
+  const index = newsletterIndex(own);
+  if (!index || ctx.signal.aborted) return [];
+  let urls = postLinks(own, index, MAX_POSTS);
+  if (urls.length < MAX_POSTS) {
+    const list = await readOne(ctx, index);
+    urls = postLinks([...urls, ...(list?.page.links ?? [])], index, MAX_POSTS);
+  }
+  const got = await Promise.all(urls.map(u => readOne(ctx, u)));
+  return got.filter((x): x is Read => !!x);
+}
+
+// Post pages are read the default way: Readability keeps the post and drops the comments under it.
+async function readOne(ctx: StepCtx, url: string): Promise<Read | null> {
+  if (ctx.signal.aborted) return null;
+  ctx.progress(`Reading ${domainOf(url) || url}`, url);
+  const page = await fetchPage(url, undefined, {
+    signal: anySignal(ctx.signal, timeoutSignal(POST_MS)), focal: [ctx.snap.profile.name], h: ctx.run,
+  }).catch(() => null);
+  if (!page) return null;
+  ctx.bumpStats({ pagesRead: 1 });
+  return { requested: url, page };
 }
 
 const STORE_MS = 3_000;
@@ -95,7 +153,7 @@ async function readStore(ctx: StepCtx, pages: Read[], own: string[]): Promise<Re
   const url = storefrontUrl(own);
   if (!url || ctx.signal.aborted) return null;
   ctx.progress(`Reading ${domainOf(url) || url}`, url);
-  const page = await fetchPage(url, undefined, { signal: anySignal(ctx.signal, timeoutSignal(STORE_MS)), focal: [ctx.snap.profile.name], h: ctx.run }).catch(() => null);
+  const page = await fetchPage(url, undefined, { signal: anySignal(ctx.signal, timeoutSignal(STORE_MS)), focal: [ctx.snap.profile.name], h: ctx.run, keepShort: true }).catch(() => null);
   if (!page) return null;
   ctx.bumpStats({ pagesRead: 1 });
   return { requested: url, page };
@@ -155,7 +213,8 @@ async function readLinks(ctx: StepCtx, links: string[]): Promise<Read[]> {
   const focal = [ctx.snap.profile.name];
   const got = await Promise.all(links.map(async url => {
     ctx.progress(`Reading ${domainOf(url) || url}`, url);
-    const page = await fetchPage(url, undefined, { signal: ctx.signal, focal, h: ctx.run }).catch(() => null);
+    // keepShort: these are A's own pages, where a short bio line is writing, not a menu.
+    const page = await fetchPage(url, undefined, { signal: ctx.signal, focal, h: ctx.run, keepShort: true }).catch(() => null);
     if (page) ctx.bumpStats({ pagesRead: 1 });
     return page ? { requested: url, page } : null;
   }));

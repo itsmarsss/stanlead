@@ -1,15 +1,28 @@
 [
   {
-    "id": 1,
-    "profile": { "name": "TODO: the demo A's name", "about": "TODO: one line about them", "links": ["TODO: their link-in-bio or site"] },
-    "goal": "TODO: the demo goal (#24)",
-    "knows": ["TODO: names this person recognised in the spike (spike/results)"],
-    "expect": { "pathIncludes": ["TODO: the B they know", "TODO: the target D"] }
+    "id": "brand-deal",
+    "profile": { "name": "TODO: the creator's name", "about": "TODO: niche and size, e.g. skincare for oily skin, 40k on YouTube", "links": ["TODO: https://stan.store/<handle>", "TODO: their YouTube or TikTok"] },
+    "goal": "TODO: land a paid deal with <brand or kind of brand>",
+    "knows": ["TODO: creators or brand people they recognised in the spike (spike/results)"],
+    "expect": { "pathIncludes": ["TODO: the B they know", "TODO: the brand partnerships lead D"] }
   },
   {
-    "id": 2,
-    "profile": { "name": "TODO", "about": "TODO", "links": [] },
-    "goal": "TODO: a spike goal",
-    "knows": ["TODO"]
+    "id": "podcast-slot",
+    "profile": { "name": "TODO: the creator's name", "about": "TODO: what they teach or make, in one line", "links": ["TODO: https://stan.store/<handle> or their link-in-bio"] },
+    "goal": "TODO: get booked as a guest on <podcast or kind of podcast>",
+    "knows": ["TODO: past guests or hosts they recognised"],
+    "expect": { "pathIncludes": ["TODO: the B they know", "TODO: the host or booker D"] }
+  },
+  {
+    "id": "collab",
+    "profile": { "name": "TODO: the creator's name", "about": "TODO: niche and platform", "links": ["TODO: their link-in-bio"] },
+    "goal": "TODO: do a collab with <creator> or a creator in <niche>",
+    "knows": ["TODO: creators they've collabed with or met"]
+  },
+  {
+    "id": "sponsor",
+    "profile": { "name": "TODO: the creator's name", "about": "TODO: their show, newsletter or channel and its audience", "links": ["TODO: https://stan.store/<handle>", "TODO: the show's page"] },
+    "goal": "TODO: get <brand or kind of brand> to sponsor my <podcast, newsletter or channel>",
+    "knows": ["TODO: names they recognised in the spike"]
   }
 ]

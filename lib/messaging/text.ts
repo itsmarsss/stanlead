@@ -5,6 +5,12 @@ import type { RunEvent } from "../events";
 import type { Edge, Person, Profile, Ring, RunSnapshot, Target } from "../types";
 
 export const MAX_TEXT = 600;
+
+// Creator-first copy (D45): the engine takes any goal, but the questions are asked the way a
+// creator thinks about it, and a Stan Store link is the best profile Bridge can get.
+export const ASK_GOAL = "What do you want to land: a brand deal, a podcast slot, a collab? Tell me the goal in one line.";
+export const ASK_PROFILE = "On it. Send your Stan Store or link-in-bio, or tell me who you are in one line.";
+export const KIT_LINE = "Your Path Card shows what you sell and who it's for.";
 const RESET = new Set(["new", "reset", "start over"]);
 
 export const isReset = (text: string) => RESET.has(text.trim().toLowerCase().replace(/[.!?]+$/, "").replace(/\s+/g, " "));
@@ -209,7 +215,10 @@ export function resultTexts(snap: RunSnapshot, cardUrl?: string, remembered: str
     if (b && m.toB) out.push(`Your ask to ${firstName(b)} (ready to forward):\n\n${m.toB}`);
     else out.push(`Your message to ${firstName(d)}:\n\n${m.toD}`);
   }
-  if (cardUrl) out.push(`Path Card${b ? ` (send it to ${firstName(b)} to vouch for you)` : ""}: ${cardUrl}`);
+  if (cardUrl) {
+    const kit = snap.normalized?.offers?.length ? `\n${KIT_LINE}` : "";
+    out.push(`Path Card${b ? ` (send it to ${firstName(b)} to vouch for you)` : ""}: ${cardUrl}${kit}`);
+  }
   out.push(memo ? `${memo} Text "new" to start another goal.` : `Text "new" to start another goal.`);
   return out.flatMap(t => splitText(t));
 }
