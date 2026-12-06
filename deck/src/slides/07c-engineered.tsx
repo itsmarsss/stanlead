@@ -3,7 +3,7 @@ import type { SlideDef, SlideProps } from "../deck/types";
 import { gsap, reducedMotion, useStepTimeline } from "../deck/timeline";
 import { clipWipe, lineRise, rise, ticker } from "../deck/motion";
 import { live } from "../content/numbers";
-import { budgetsSecs, costCents, doctorLive, doctorLocal, doctorTotalSecs, evalCorrupt, evalPass, tests } from "./engineered/facts";
+import { budgetsSecs, costCents, doctorLive, doctorLocal, doctorTotalSecs, evalCheckCount, evalCorrupt, evalPass, tests } from "./engineered/facts";
 import "./engineered/engineered.css";
 
 // Backup slide for Q&A (DESIGN.md). Headline left, one statement per step under it, one piece of
@@ -218,7 +218,7 @@ function Tracks() {
           </g>
         </svg>
       </div>
-      <div className="eng-cap-ui">Time limit per step, from lib/steps.</div>
+      <div className="eng-cap-ui">Time limit per step, from lib/steps. Every search, page read and text-model call is cached by hash, so a saved run replays exactly.</div>
     </div>
   );
 }
@@ -234,6 +234,7 @@ function Eval() {
         <div className="eng-line">{evalPass.summary}</div>
         <div className="eng-pass">{evalPass.verdict}</div>
       </div>
+      <div className="eng-cap-ui">{`${evalCheckCount} checks per goal: links, places, offers, cards, messages, earn-a-link plans.`}</div>
       <div className="eng-tests">
         <div className="eng-num eng-tests-n">{tests.count.toLocaleString("en-US")}</div>
         <div><div className="eng-lab">tests, all passing</div><div className="eng-src">{`${tests.files} files · pnpm test, Dec 6`}</div></div>

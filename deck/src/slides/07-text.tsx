@@ -12,6 +12,7 @@ const PW = 430;                 // phone width on the slide (the shared phone's 
 const TW = 86, TH = 58;         // the typing bubble (matches .ph-dots)
 const ROW = 80;                 // timeline row pitch
 const SHEET_TOP = 64, BAND = 206;
+const LAST_ME = thread.reduce((n, m, i) => (m.who === "me" && m.step === 0 ? i : n), -1);   // "Delivered" goes under it
 
 type El = HTMLElement;
 // Offset of `el` inside `anc`, summed up the offsetParent chain (layout px, transforms ignored).
@@ -111,7 +112,7 @@ function Slide({ step }: SlideProps) {
 
     // ---- the thread ----
     let at = 1.0, si = 0;
-    const WAIT = [0.45, 0.45, 0.8, 0.4, 0.5];       // typing time per mark: longer where real time was longer
+    const WAIT = [0.4, 0.4, 0.75, 0.4, 0.5];       // typing time per mark: longer where real time was longer
 
     const sendMe = (i: number) => {
       const g = geo[i], e = items[i], p = typed[si++];
@@ -120,12 +121,12 @@ function Slide({ step }: SlideProps) {
       at += dur + 0.1;
       tl.set(p, { v: 2 }, at);
       // iOS send: the bubble rises out of the compose bar and settles as the thread scrolls.
-      const bottom = i === 5 ? rc.top + rc.h : g.top + g.h;
+      const bottom = i === LAST_ME ? rc.top + rc.h : g.top + g.h;
       const from = scroll(bottom, at, 0.6, "out");
       tl.set(e, { autoAlpha: 1 }, at)
         .fromTo(e, { y: viewH + 6 - (g.top + from) }, { y: 0, duration: 0.6, ease: "out", immediateRender: false }, at);
       shown.push({ e, top: g.top });
-      if (i === 5) {
+      if (i === LAST_ME) {
         tl.to(receipt, { autoAlpha: 1, duration: 0.4 }, at + 0.4);
         shown.push({ e: receipt, top: rc.top });
       }
@@ -133,12 +134,15 @@ function Slide({ step }: SlideProps) {
     };
 
     const reply = (i: number) => {
-      const g = geo[i], e = items[i], m = thread[i].mark!;
-      // The typing bubble slides in at the bottom.
-      tl.fromTo(e, { autoAlpha: 0, y: 10 }, { autoAlpha: 1, y: 0, duration: 0.4, immediateRender: false }, at);
+      const g = geo[i], e = items[i], m = thread[i].mark;
+      const wait = m === undefined ? 0.4 : WAIT[m];
+      // The typing bubble slides in at the bottom, its dots pulsing while StanLead "types".
+      tl.fromTo(e, { autoAlpha: 0, y: 10 }, { autoAlpha: 1, y: 0, duration: 0.4, immediateRender: false }, at)
+        .fromTo(e.querySelectorAll(".ph-dots i"), { opacity: 0.35 },
+          { opacity: 0.9, duration: 0.2, stagger: 0.1, repeat: 1, yoyo: true, ease: "inout", immediateRender: false }, at + 0.05);
       scroll(g.top + TH, at, 0.4, "out");
-      if (m > 0) fillTo(m, at, WAIT[m] + 0.1);
-      at += WAIT[m];
+      if (m !== undefined && m > 0) fillTo(m, at, wait + 0.1);
+      at += wait;
       // …and grows into the message, the thread scrolling with it so its bottom stays put.
       const G = g.h > 120 ? 0.65 : 0.55;
       tl.to(e, { width: g.w, height: g.h, duration: G, ease: "inout" }, at)
@@ -147,7 +151,7 @@ function Slide({ step }: SlideProps) {
           { opacity: 1, filter: "blur(0px)", duration: 0.45, ease: "out", immediateRender: false }, at + 0.18);
       scroll(g.top + g.h, at, G, "inout");
       shown.push({ e, top: g.top });
-      light(m, at + 0.15);
+      if (m !== undefined) light(m, at + 0.15);
       at += G + 0.3;
     };
 
@@ -211,7 +215,7 @@ function Slide({ step }: SlideProps) {
 
         <div className="tx-hero"><span className="n">{live.textBridgeSecs}</span><span className="u">s</span></div>
         <div className="tx-hero-l">first text <span>→</span> Path Card link</div>
-        <div className="tx-cav">simulated phone · cached run</div>
+        <div className="tx-cav">Measured on a test run · simulated phone, cached</div>
       </div>
 
       <div className="tx-phonewrap">
@@ -248,12 +252,12 @@ function Item({ i }: { i: number }) {
       <Bubble from={m.who === "me" ? "me" : "them"} typing={m.who === "lead"} className="tx-item">
         {m.text}
       </Bubble>
-      {i === 5 && <Receipt className="tx-receipt" />}
+      {i === LAST_ME && <Receipt className="tx-receipt" />}
     </>
   );
 }
 
-// The preview image: You → Jordan → Maya on the Stan gradient.
+// The preview image: You → Jordan → Maya on a flat Stan purple band.
 function Art() {
   return (
     <div className="tx-art">
@@ -271,12 +275,13 @@ function CardBody() {
       <div className="tx-c-chain">
         <div className="tx-c-node">
           <div className="tx-c-rail"><i className="tx-c-av k">{initials(A.name)}</i><b /></div>
-          <div><div className="tx-c-nm">{A.name}</div><div className="tx-c-chip mine">She knows {B.first}</div></div>
+          <div><div className="tx-c-nm">{A.name}</div><div className="tx-c-sub">She knows {B.first}</div></div>
         </div>
         <div className="tx-c-node">
           <div className="tx-c-rail"><i className="tx-c-av">{initials(B.name)}</i><b /></div>
           <div><div className="tx-c-nm">{B.name}</div>
-            {receipts.map(r => <div key={r} className="tx-c-chip ok"><em>✓</em>{r}</div>)}</div>
+            <div className="tx-c-src"><em aria-hidden><svg viewBox="0 0 24 24"><path d="M6 12.5l4 4L18 8" /></svg></em>
+              <span>{receipts.map(r => <span key={r}>{r}</span>)}</span></div></div>
         </div>
         <div className="tx-c-node">
           <div className="tx-c-rail"><i className="tx-c-av d">{initials(D.name)}</i></div>
@@ -289,6 +294,6 @@ function CardBody() {
 
 const def: SlideDef = {
   id: "text", title: "Text StanLead", section: "Text StanLead", steps: 2, Slide,
-  notes: "No app, no login: you text StanLead a goal and who you are, and it texts back. The timeline on the left is our measured run: the people around the brand contact come back at 23.5 seconds, and she replies with the number of the one she knows.\n\n(click) At 43.3 seconds from her first text, the path, things to talk about, the ask and the Path Card link have all landed; she taps the link and the card opens, ready to send to Jordan. That time is from our simulated phone on a cached run. Hand over the phone with the StanLead number and say: text it your own goal.",
+  notes: "No app, no login: you text StanLead a goal and who you are, it asks who you already know, and it texts back. The times on the left were measured on one test run (simulated phone, cached; the names are our example): the people around the brand contact came back at 23.5 seconds, and she replies with the number of the one she knows.\n\n(click) At 43.3 seconds from her first text, the path, things to talk about, the ask and the Path Card link have all landed; she taps the link and the card opens, ready to send to Jordan. That time is from our simulated phone on a cached run; a judge's own cold run takes about a minute, so set that expectation before handing it over. Hand over the phone with the StanLead number and say: text it your own goal.",
 };
 export default def;

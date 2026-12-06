@@ -11,7 +11,7 @@
 
 .eng-stage { position: absolute; left: 880px; top: 0; width: 896px; height: 1080px; }
 .eng-panel { position: absolute; left: 0; width: 896px; visibility: hidden; }
-.eng-cap-ui { font-size: 22px; font-weight: 500; color: var(--muted); margin-top: 22px; padding-left: 4px; }
+.eng-cap-ui { font-size: 24px; line-height: 1.4; font-weight: 500; color: var(--muted); margin-top: 22px; padding-left: 4px; }
 
 /* Real terminal output (s0, s2, s3) */
 .eng-term { background: var(--night); border-radius: 24px; box-shadow: var(--ui-shadow); color: #fff;

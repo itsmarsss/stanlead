@@ -71,7 +71,7 @@ function Slide({ step }: SlideProps) {
         The model proposes.<br /><span className="hl">Code decides.</span>
       </h2>
       <p className="g-sub" style={{ ...body, position: "absolute", left: 144, top: 396, width: 700, color: "var(--muted)" }}>
-        AI finds the people and drafts every link. <span style={{ color: "var(--navy)" }}>Code checks each one before you see it.</span>
+        AI reads the pages, finds the people and proposes every link. <span style={{ color: "var(--navy)" }}>Code checks each one before she sees it.</span>
       </p>
 
       <Checks cls="g-k1" fail={false} />
@@ -102,7 +102,7 @@ function Slide({ step }: SlideProps) {
         Rejects are listed with the reason. Never drawn as a connection.
       </p>
       <p className="g-priv" style={{ ...caption, position: "absolute", left: 144, top: 744, width: 700 }}>
-        No emails or phone numbers. Only who worked with whom, with the quote.
+        We never look up or show anyone's email or phone number.
       </p>
       <div className="g-sum" style={{ ...surface, visibility: "hidden", left: 1000, top: 400, width: 776, height: 360 }}>
         <div className="g-sum-in" style={{ padding: "40px 48px" }}>
@@ -134,7 +134,7 @@ function Proposal({ cls, p, ok }: { cls: string; p: typeof PROPOSAL_OK; ok: bool
         {!ok && <span className="g-strike" style={{ position: "absolute", left: -4, right: -4, top: "54%", height: 3, background: "var(--no)" }} />}
       </div>
       <div style={{ ...caption, marginTop: 10, whiteSpace: "nowrap" }}>
-        <span style={{ fontFamily: "var(--mono)", fontSize: 22 }}>{p.url}</span>
+        <span style={{ fontFamily: "var(--mono)", fontSize: 24 }}>{p.url}</span>
       </div>
     </div>
   );
@@ -182,7 +182,7 @@ function Page({ cls, page, children }: { cls: string; page: typeof PAGE_OK; chil
   return (
     <div className={cls} style={{ position: "absolute", inset: 0, padding: "70px 44px 0 44px" }}>
       <div style={caption}>{page.site}</div>
-      <div style={{ fontSize: 22, fontFamily: "var(--mono)", color: "var(--muted)", marginTop: 4, whiteSpace: "nowrap" }}>{page.url.split("/")[0]}</div>
+      <div style={{ fontSize: 24, fontFamily: "var(--mono)", color: "var(--muted)", marginTop: 4, whiteSpace: "nowrap" }}>{page.url.split("/")[0]}</div>
       <div style={{ fontSize: 32, fontWeight: 700, color: "var(--navy)", marginTop: 30, letterSpacing: "-.01em" }}>{page.title}</div>
       <div style={{ ...body, fontSize: 31, color: "var(--navy)", marginTop: 18 }}>
         <span className="g-mark" style={markStyle}>{children}</span>
@@ -218,10 +218,10 @@ const def: SlideDef = {
   section: "The honesty gate",
   steps: 4,
   notes: [
-    "AI does the finding: it reads public pages and drafts every link between two people. Code decides what you see. Here's one link the AI proposed (illustrative names): Jordan Park collaborated with Maya Lee.",
+    "The AI does the research: it reads public pages, finds the people and proposes every link between two people. Code is the referee. Here's one link the AI proposed (illustrative names): Jordan Park collaborated with Maya Lee.",
     "Code opens the page it cites. First: is this page even about our Maya Lee? It names Glow Recipe, her company, so yes. Then the link: is the quote really on the page? Yes. Are both full names within 600 characters of it? Yes. Verified.",
     "A second proposal: Alex Chen and Maya Lee. The page check passes and the quote is on the page, but the page only says 'Chen'. A surname alone never counts. Rejected: full name not near the quote.",
-    "So she sees the verified link drawn, and the reject listed with its reason, never drawn as a connection. This isn't hypothetical: in a live run, our AI tied a Marcus Chen to a public figure through a quote that never named him; only a stray 'Chen' sat nearby. The gate now rejects exactly that. And we keep no emails or phone numbers, only who worked with whom and the quote.",
+    "So she sees the verified link drawn, and the reject listed with its reason, never drawn as a connection. This isn't hypothetical: in a live run, our AI tied a Marcus Chen to a public figure through a quote that never named him; only a stray 'Chen' sat nearby. The gate now rejects exactly that. And we never look up or show anyone's email or phone number.",
   ].join("\n\n"),
   Slide,
 };

@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import "./phone.css";
 
-// The deck's one phone: a flat, untilted iPhone (thin dark bezel, Dynamic Island, iOS status
+// The deck's one phone: a flat, untilted iPhone (thin navy bezel, Dynamic Island, iOS status
 // bar, white screen, soft shadow), matching slide 8's look. Everything inside scales with
 // `width` through --s (1 at the 430 px reference width), so type sizes in phone.css are the
 // on-slide sizes at 430 px. Children fill the whole screen; respect the safe areas with
@@ -86,6 +86,8 @@ export function Messages({ name, initials, children, className = "" }:
 // grey received bubble on the left. `tail` draws the iOS tail (last bubble of a run).
 // `typing` adds the typing dots inside, so the slide can grow the dots bubble into the message:
 // size .ph-b from the typing size to its natural size while .ph-dots fades out and .ph-b-txt in.
+// The dots pulse twice from mount (CSS) and then hold; a slide that reveals typing later should
+// pulse the .ph-dots i itself in its timeline.
 export function Bubble({ from, tail = true, typing = false, className = "", children }:
   { from: "me" | "them"; tail?: boolean; typing?: boolean; className?: string; children: ReactNode }) {
   return (
