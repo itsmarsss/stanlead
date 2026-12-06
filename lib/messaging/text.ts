@@ -185,11 +185,20 @@ export function listText(l: OrbitList): string {
 
 const nameIn = (snap: RunSnapshot, id: string) => (id === "a" ? "You" : snap.people[id]?.name ?? id);
 
+// "I'll remember you know Jordan and Sam next time." for the people Bridge remembered (D40).
+export function rememberLine(names: string[]): string | undefined {
+  const first = [...new Set(names.map(n => firstName(n)).filter(Boolean))];
+  if (!first.length) return undefined;
+  const list = first.length === 1 ? first[0] : `${first.slice(0, -1).join(", ")} and ${first.at(-1)}`;
+  return `I'll remember you know ${list} next time.`;
+}
+
 // The best path, why, 3 things to talk about, the ask (ready to forward) and the card link.
-// With no path: the earn-a-link steps.
-export function resultTexts(snap: RunSnapshot, cardUrl?: string): string[] {
+// With no path: the earn-a-link steps. `remembered` adds one line before the sign-off.
+export function resultTexts(snap: RunSnapshot, cardUrl?: string, remembered: string[] = []): string[] {
+  const memo = rememberLine(remembered);
   const best = snap.paths?.[0];
-  if (!best) return fallbackTexts(snap);
+  if (!best) return memo ? [...fallbackTexts(snap), memo] : fallbackTexts(snap);
   const m = snap.messages[best.id] ?? snap.messages[`${best.id}#generic`];
   const d = nameIn(snap, best.nodes.at(-1)!);
   const b = best.nodes.length === 3 ? nameIn(snap, best.nodes[1]) : undefined;
@@ -201,7 +210,7 @@ export function resultTexts(snap: RunSnapshot, cardUrl?: string): string[] {
     else out.push(`Your message to ${firstName(d)}:\n\n${m.toD}`);
   }
   if (cardUrl) out.push(`Path Card${b ? ` (send it to ${firstName(b)} to vouch for you)` : ""}: ${cardUrl}`);
-  out.push(`Text "new" to start another goal.`);
+  out.push(memo ? `${memo} Text "new" to start another goal.` : `Text "new" to start another goal.`);
   return out.flatMap(t => splitText(t));
 }
 

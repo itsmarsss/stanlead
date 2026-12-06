@@ -12,7 +12,9 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "cli": "tsx scripts/run-cli.ts",
-    "eval": "tsx eval/run.ts"
+    "eval": "tsx eval/run.ts",
+    "doctor": "tsx scripts/doctor.ts",
+    "warm": "tsx scripts/warm.ts"
   },
   "dependencies": {
     "@gsap/react": "^2.1.2",

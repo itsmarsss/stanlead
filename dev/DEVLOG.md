@@ -20,6 +20,52 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 **Numbers:** 8 live calls (2 hooks gathers, 3 before/after pairs). Creator (Kay → Oyéta Kokoroko) and agency (Marcus → Stefan Katanic): every after-step names a dated post/episode, 27–34 words; the Nov 25 workshop is "she ran November 25", never "attend". Before: "Engages with her venture story", "Makes you visible by engaging thoughtfully".
 **Broke / learned:** The first after-prompt asked for 25-word actions and got 41-word steps; a combined "under 30 words" rule fixed it. Step 8 doesn't pass `aboutA`, so the model only knows A through the goal; a one-line follow-up in `8-fallback.ts`.
 
+---
+
+## Sat Dec 5, late — Mars + Claude: one person, one id; exact honesty counts (D43)
+**Did:** `PeopleIndex` rule 2b (`samePerson`): same full name + same org by `sameOrg` ("Tiller" ⊂ "Tiller Digital"), a shared url/handle, or a headline naming the other org; checked on arrival and against existing same-name ids, so merges now fire (`people.merged` + `applyMerge`). `RunHandle.emit` sends `person.near` once per (person, target) plus the org → linked move; later edges go out as the new `edge.added` (reducer adds the edge). `edgesVerified` / `edgesRejected` / `people` are recomputed from the snapshot (`exactCounts`).
+**Numbers:** live run before: 0 merges in 9 runs, Luka ×3 / Pauline ×4 `person.near`, 58 "verified" for 47 distinct links. 560 → 570 tests; offline eval PASS.
+**Broke / learned:** a counter that adds 1 per stored edge lies as soon as evidence repeats; count distinct facts from the snapshot instead.
+
+---
+
+## Sun Dec 6 — Mars + Claude: step 3 picks the same targets twice (D41)
+**Did:** Found why warm reruns changed targets and fit scores: round 1 stopped at whichever 12 people arrived first, a person kept whichever mention arrived first, and all fresh candidates went into one fit call, so one extra person changed the prompt, missed the cache and re-scored everyone relative to a new list. Now pages apply in search order (the early stop counts that prefix), fit runs in 3 chunks by a hash of the id, and the pick is a pure `choose()`. The spec's `mustHave` and source dates reach the fit prompt; a `violates` answer caps fit at 0.3 in code. Target orgs go through `targetOrg` (no more 120-character ids), LinkedIn orgs over 60 characters stay in the headline.
+**Numbers:** 545 tests (8 new; the shuffled-arrival test fails on the old step 3). Agency goal live, three runs back to back: cold run Wendy Corey 0.72, Arsh Sanwarwala 0.6, Afton Negrea 0.5 (extraction hit 10 s, the morphsites page was aborted); warm run 2 and warm run 3 both Wendy Corey @ TREW Marketing 0.72, Pete Fairburn @ morphsites 0.6, Tom Savage @ morphsites 0.6, identical reasons; run 3's step 3 took 28 ms (every fit chunk a cache hit). Wendy's 0.72 held across all three even though run 2 had more candidates.
+**Broke / learned:** A cold run that times out still differs from the next one, because aborted page reads aren't cached. That's the remaining source of "different targets", and it only goes one way: more people, never fewer. The model's must-have for this goal was "B2B SaaS website experience", not location; "unconfirmed" reasons land at 0.5-0.6 as the prompt asks.
+**Next:** "Jonathan Steele at Building relationships to grow with Vena." came through as a LinkedIn org (a tagline after "at"); worth a look.
+
+---
+
+## Sun Dec 6 — Mars + Claude: Bridge remembers who you know (D40)
+**Did:** taps now outlive the run. New `known_people` table and `lib/memory.ts`: `applyKnow` remembers each tap (closeness, voice note) for the run's owner (the Text Bridge phone handle, else the first link, else the full name), and the next run, on any goal, glows a remembered person the moment they appear in an orbit, labelled "You told Bridge you know Jordan Park (Sun Dec 6), know well". The suggestion edge is `evidenceVia: "memory"` and never enters `snap.edges`, so it can't make a path without a fresh tap. Text Bridge's last text adds "I'll remember you know Jordan next time." `MEMORY=0` switches it off; `forget(ownerKey)` deletes; 500 people per owner.
+**Numbers:** 535 → 550 tests; offline eval PASS (the eval runs with `MEMORY=0`, its taps are scripted).
+**Broke / learned:** a replay re-emits the source run's events, which would have shown one Text Bridge sender's memory to another with the same profile line, so replays drop memory suggestions and recall their own owner's. The web owner key is a claim, not a login (noted in D40).
+📸 Text Bridge, second goal from the same phone: Jordan is number 1 before you reply.
+
+---
+
+## Sun Dec 6 — Mars + Claude: search breaker and phase 2 keeps its paths
+**Did:** #81: the search fallback was sticky for the whole process, so one 429 burst moved every later search (and the stage run) to the fallback, cold for everything `npm run warm` cached on the primary. Now a circuit breaker: 2 failed primary calls in a row open it for 60 s, then one no-retry probe closes or re-opens it; `debug` events `breaker:open|half-open|closed`. Search cache keys stay per provider (results differ), but `search()` checks the primary's entry first in every state, so warmed queries hit even while the breaker is open. #79: a fatal model error (401/402, no credits) in phase 2 after `path.ranked` no longer fails the run; it emits a recoverable `error` + `step.progress` ("Messages unavailable … Your paths are kept."), skips the rest of phase 2, sets `snap.partial`, and ends with `run.completed`, so the Results screen keeps the paths. Recoverable on purpose: `app/state.ts` sends any non-recoverable error to the error screen.
+**Numbers:** 553 tests (+9); offline eval PASS.
+
+---
+
+## Sun Dec 6 — Mars + Claude: the orbit leans toward the user's world (D39, #54 Ideas 1+2)
+**Did:** lead affinity: the model still proposes the follow-up searches, and `lib/affinity.ts` decides the order from one weight table (aLinked name +4, A's org +3, school or city +2, platform +1.5, topic Jaccard 0–2, −1 per page already read from that domain). The feed says why: "Following lead: Creator Week 2025 panel — mentions Toronto, like you". Shared places: the orbit prompt also returns `places`, each checked with the unchanged `verifyQuote` plus "the quote names the place" and "the person is named within 600 chars"; `lib/places.ts` matches A's places to targets' and ring-1 people's in code (Jaccard ≥ 0.8, same year). New additive `snap.places`, `place.shared` event and profile fields `schools/locations/platforms/topics`; shared places reach the talking points as hooks.
+**Numbers:** 508 → 524 tests; offline eval PASS (10 edges re-verified, 0 blocking failures, 8 bad model outputs caught, +1: the fixture's made-up "Milan Beauty Summit" place). In the fake world the Toronto lead, listed last by the model, runs first, and Kay's "CreatorWeek 2025" matches Maya's and Jordan's "Creator Week 2025" with both quotes re-verified.
+**Broke / learned:** the domain penalty finds a lead's domain by title overlap, so "Glow Recipe creator summit workshop" maps to Maya's LinkedIn result title (2 linkedin.com pages read, −2) rather than the team page. Deterministic, and arguably right (it pushes away from LinkedIn), but worth watching when tuning. No live run yet: the weights are untuned guesses.
+📸 the feed line "— mentions Toronto, like you" next to the orbit
+
+---
+
+## Sun Dec 6 — Mars + Claude: demo doctor, warm-up and run resilience
+**Did:** `npm run doctor` (scripts/doctor.ts): a PASS/WARN/FAIL preflight for Node, env names, the database and migrations, disk, the pinned runs, `ALLOW_MOCK`/`MESSAGING`/`PUBLIC_BASE_URL`, and one tiny live call each to search, the fast and strong models, a page fetch and Jina; exits 1 on a critical FAIL. `npm run warm` (scripts/warm.ts) runs phase 1 once through the normal runner so the stage run is live but mostly cache hits; it shares argument parsing and the event printer with `npm run cli` (scripts/cli-shared.ts). Resilience audit of the runner and steps: the runner now leaves behind a step that ignores its signal 5 s after its timeout (partial, "Took too long" progress, late rejection swallowed); anything that escapes a phase ends it with one fatal `error` instead of a silent hang; snapshot and event writes and subscribers can't throw into a step; step 2's strong call stops at 8.5 s so the fast retry can answer inside 12 s (it used to get 0 s); step 7 waits for every path before finishing, so no `messages.ready` lands after `run.completed`. SSE sends `: open` at once and pings every 10 s (was 15 s); the client watchdog re-attaches after 35 s of silence. Search failover was already covered (search.test.ts).
+**Numbers:** doctor on the dev laptop: 1.5 s, search 467 ms, fast 676 ms, strong 766 ms, page 612 ms, Jina 1479 ms. 517 tests (+9); offline eval PASS.
+**Broke / learned:** filed #79 (a fatal model error in phase 2 hides paths already ranked), #80 (a step left behind can still write to the snapshot) and #81 (the search fallback stays on for the whole process, so one 429 burst moves the stage run off the warmed provider's cache).
+
+---
+
 ## Sun Dec 6 — Mars + Claude: Text Bridge over real iMessage, code half (#59)
 **Did:** `MESSAGING=bluebubbles` now works end to end in code. `lib/messaging/bluebubbles.ts` posts to BlueBubbles' `/api/v1/message/text` (chat `iMessage;-;<handle>`, AppleScript), falls back once to `/api/v1/chat/new` when the chat doesn't exist, splits at 600 characters like the sim, and sends ~1 text per second per chat. `POST /api/sms/inbound?secret=` takes the new-message webhook, ignores Bridge's own texts, dedupes on the message guid (new `inbound_messages` table) and hands the text to the same conversation engine as the fake phone. Mac checklist in `dev/demo/imessage-setup.md`.
 **Numbers:** 508 → 527 tests; offline eval PASS. Nothing run against a real BlueBubbles server yet.
