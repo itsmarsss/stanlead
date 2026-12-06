@@ -41,7 +41,15 @@ describe("npm run eval, offline", () => {
     expect(caught.some(c => c.startsWith("hooks | quote not on its page") && c.includes("Milan"))).toBe(true);
     expect(caught.filter(c => c === "messages | link not in the prompt | https://made-up.example/not-a-hook")).toHaveLength(3);
     expect(caught).toContain("fallback | link not in the prompt | https://made-up.example/team");
-    expect(caught).toHaveLength(7);
+    // The made-up place quote (D39): dropped by the place check, counted here.
+    expect(caught.some(c => c.startsWith('orbit | quote not on its page | place "Milan Beauty Summit"'))).toBe(true);
+    expect(caught).toHaveLength(8);
+    // D39: the shared place and the lead ordering checks ran and passed on both goals.
+    for (const g of r.goals) {
+      expect(g.checks.find(c => c.name === "Expected shared place found")).toMatchObject({ checked: 1, failures: [] });
+      expect(g.checks.find(c => c.name === "Lead affinity: first lead")).toMatchObject({ checked: 1, failures: [] });
+      expect(g.checks.find(c => c.name === "Shared places re-verified")!.checked).toBeGreaterThan(0);
+    }
 
     const text = format(r);
     expect(text).toContain("OFFLINE · SYNTHETIC");
