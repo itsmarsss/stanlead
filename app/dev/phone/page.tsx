@@ -1,4 +1,4 @@
-// Dev-only fake phone for Text Bridge (#58): text Bridge a goal and get the path back, over the
+// Dev-only fake phone for Text StanLead (#58): text StanLead a goal and get the path back, over the
 // sim transport. Served only when ALLOW_MOCK=1.
 import { notFound } from "next/navigation";
 import { getEnv } from "@/lib/env";

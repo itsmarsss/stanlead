@@ -357,7 +357,7 @@ export function isStoreOf(url: string, handle: string): boolean {
 /** A's name until one is given or read: one word, so the A-side search never looks it up. */
 export const A_PLACEHOLDER = "You";
 
-/** True for no name and for the "You" placeholder (Text Bridge, the CLI, a nameless run). */
+/** True for no name and for the "You" placeholder (Text StanLead, the CLI, a nameless run). */
 export const isPlaceholderName = (name?: string) => {
   const n = normName(name ?? "");
   return !n || n === "you";

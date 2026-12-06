@@ -12,7 +12,7 @@ describe("ogSummary", () => {
     expect(s.rungLabel).toBe("Vouched");
     expect(s.org).toBe("Glow Recipe");
     expect(s.vouchedBy).toBe("Jordan Park");
-    expect(s.title).toBe("Kay Brooks would like to talk with Maya Lee · Bridge");
+    expect(s.title).toBe("Kay Brooks would like to talk with Maya Lee · StanLead");
     expect(s.description).toContain("through Jordan Park");
     expect(s.description).toContain("Vouched by Jordan Park.");
   });

@@ -134,7 +134,7 @@ function keepSourced(steps: Step8[] | undefined, allowed: string[]): Step8[] {
     .slice(0, MAX_STEPS);
 }
 
-export const NO_SOURCES_NOTE = "Bridge found no public pages for this goal, so there's nothing sourced to plan from yet: try naming an organisation or a person in the goal.";
+export const NO_SOURCES_NOTE = "StanLead found no public pages for this goal, so there's nothing sourced to plan from yet: try naming an organisation or a person in the goal.";
 
 /** No target at all: how to find who can say yes this week, from the spec and the pages step 3 read. Never empty. */
 async function noTarget(ctx: StepCtx) {

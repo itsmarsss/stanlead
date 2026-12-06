@@ -233,16 +233,16 @@ export function Lab() {
         <span className="ml-1 rounded bg-blue-100 px-1 text-xs">we think you know them
           <button className="ml-1 underline" onClick={() => know(pid, { personId: pid, dismiss: true })}>dismiss</button></span>)}
       {(given.has(name(pid).toLowerCase()) || memoryEdges.some(e => e.from === pid || e.to === pid)) &&
-        <span className="ml-1 rounded bg-purple-100 px-1 text-xs">you told Bridge</span>}
+        <span className="ml-1 rounded bg-purple-100 px-1 text-xs">you told StanLead</span>}
     </>
   );
 
   return (
     <main className="min-h-screen bg-gray-50 p-3 font-mono text-sm text-gray-900">
       <header className="mb-2 flex flex-wrap items-center gap-3">
-        <h1 className="text-lg font-bold">Bridge lab</h1>
+        <h1 className="text-lg font-bold">StanLead lab</h1>
         <span>status: <b>{status}</b>{runId.current && <> · run <code>{runId.current}</code></>}{s.replay && " (replay)"}</span>
-        <a href="/dev/phone" className="text-blue-700 underline">Text Bridge (/dev/phone)</a>
+        <a href="/dev/phone" className="text-blue-700 underline">Text StanLead (/dev/phone)</a>
         {error && <span className="text-red-700">error: {error}</span>}
       </header>
 
@@ -391,7 +391,7 @@ export function Lab() {
                   <div className="mt-1 text-xs">
                     {card.error ? <span className="text-red-700">card: {card.error}</span> : <>
                       <a className="text-blue-700 underline" href={card.links.targetUrl} target="_blank" rel="noreferrer">target view {card.links.targetUrl}</a>{" · "}
-                      <a className="text-blue-700 underline" href={card.links.bridgeUrl} target="_blank" rel="noreferrer">bridge view {card.links.bridgeUrl}</a>
+                      <a className="text-blue-700 underline" href={card.links.bridgeUrl} target="_blank" rel="noreferrer">friend's view {card.links.bridgeUrl}</a>
                       <pre className="mt-1 max-h-96 overflow-auto bg-gray-100 p-1">{JSON.stringify({ links: card.links, target: card.target, bridge: card.bridge }, null, 2)}</pre></>}
                   </div>)}
               </div>

@@ -16,7 +16,7 @@ export function sourceOf(p: Props): { href: string; label: string; quote: string
     if (e.evidenceVia === "snippet") return { href: e.evidenceUrl, label: "LinkedIn · search result", quote: e.evidenceQuote };
     if (e.evidenceVia === "import") return { href: e.evidenceUrl, label: "your LinkedIn connections", quote: e.evidenceQuote };
     if (e.evidenceVia === "screenshot") return { href: "", label: "mutual connection · your screenshot", quote: e.evidenceQuote };
-    if (e.evidenceVia === "memory") return { href: "", label: "you told Bridge", quote: e.evidenceQuote };
+    if (e.evidenceVia === "memory") return { href: "", label: "you told StanLead", quote: e.evidenceQuote };
     return { href: receiptUrl(e.evidenceUrl, e.evidenceQuote), label: `${domainOf(e.evidenceUrl) ?? "source"} · ${RELATION_LABEL[e.relation]}`, quote: e.evidenceQuote };
   }
   const o = p.orgEvidence!;

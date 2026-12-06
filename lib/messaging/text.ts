@@ -1,4 +1,4 @@
-// Pure helpers for Text Bridge (#58): reading the user's texts and writing Bridge's replies.
+// Pure helpers for Text StanLead (#58): reading the user's texts and writing StanLead's replies.
 // No I/O, so the parsing and formatting are unit-tested on their own.
 import { RELATION_LABEL, domainOf, firstName } from "../client/labels";
 import { RELATION_VERB } from "../prompts/why";
@@ -8,7 +8,7 @@ import type { Edge, KnownName, Person, Profile, Ring, RunSnapshot, Target, Vouch
 export const MAX_TEXT = 600;
 
 // Creator-first copy (D45): the engine takes any goal, but the questions are asked the way a
-// creator thinks about it, and a Stan Store link is the best profile Bridge can get.
+// creator thinks about it, and a Stan Store link is the best profile StanLead can get.
 export const ASK_GOAL = "What do you want to land: a brand deal, a podcast slot, a collab? Tell me the goal in one line.";
 export const ASK_PROFILE = "On it. Send your Stan Store or link-in-bio, or tell me who you are in one line.";
 export const KIT_LINE = "Your Path Card shows what you sell and who it's for.";
@@ -253,7 +253,7 @@ export function listText(l: OrbitList): string {
 
 const nameIn = (snap: RunSnapshot, id: string) => (id === "a" ? "You" : snap.people[id]?.name ?? id);
 
-// "I'll remember you know Jordan and Sam next time." for the people Bridge remembered (D40).
+// "I'll remember you know Jordan and Sam next time." for the people StanLead remembered (D40).
 export function rememberLine(names: string[]): string | undefined {
   const first = [...new Set(names.map(n => firstName(n)).filter(Boolean))];
   if (!first.length) return undefined;

@@ -8,7 +8,7 @@ import type { Rung } from "@/lib/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const alt = "A Bridge Path Card";
+export const alt = "A StanLead Path Card";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -18,7 +18,7 @@ const RUNGS = Object.keys(RUNG_LABEL) as Rung[];
 export default async function Image({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const card = id === DEMO_CARD_ID ? await demoCard() : getPublicCard(id);
-  if (!card) return new ImageResponse(<Frame><div style={{ display: "flex", fontSize: 64, color: C.ink }}>A Path Card on Bridge</div></Frame>, size);
+  if (!card) return new ImageResponse(<Frame><div style={{ display: "flex", fontSize: 64, color: C.ink }}>A Path Card on StanLead</div></Frame>, size);
   const s = ogSummary(card);
   const at = RUNGS.indexOf(s.rung);
   return new ImageResponse(
@@ -72,7 +72,7 @@ function Frame({ children, footer = "Every link backed by a public source." }: {
     <div style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", background: C.bg, padding: 56, fontFamily: "Noto Sans" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 16, fontSize: 34, color: C.ink, flexShrink: 0 }}>
         <BridgeMark />
-        <div style={{ display: "flex", fontWeight: 700 }}>Bridge</div>
+        <div style={{ display: "flex", fontWeight: 700 }}>StanLead</div>
         <div style={{ display: "flex", marginLeft: 4, fontSize: 26, color: C.muted }}>Path Card</div>
       </div>
       <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", flexGrow: 1, overflow: "hidden" }}>{children}</div>

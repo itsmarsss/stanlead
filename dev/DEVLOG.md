@@ -36,6 +36,12 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: Bridge is now StanLead
+**Did:** renamed the product to StanLead everywhere a user, judge or new developer sees it: metadata and OG images, the wordmark, card titles, the lab and fake phone, Text StanLead, scripts, eval headings, README, current docs and demo material. Kept the role word "bridge" (B on a path, `bridge_token`, the bridge view) and storage/deploy identifiers (`bridge.db`, `x-bridge-team`, the `bridge.profile` localStorage key, `__bridge*` globals). Pitch receipt reworded: the Nicolas post is one Paul shared (original author Eytan Seidman), not his own.
+**Broke / learned:** nothing that holds data was renamed; older entries below still say Bridge.
+
+---
+
 ## Sun Dec 6 — Mars + Claude: hooks by goal, Your voice from the card (D38 sixth follow-up)
 **Did:** fixed the judge panel's message findings on the demo run (r_dbbaeb5f713f). Hooks for the opener are ranked by relevance to the goal, then recency, and an opener hook over 24 months old never leads while a newer one exists; a checked quote on D's own LinkedIn post is now a hook (Paul's careers and internships post wasn't one). Your voice opens "Leonice," and drops the sign-off when the card has none; `voiceStrength: "weak"` on two short samples. Step 7 skips stale targets while a fresh one exists. New lint `ask_to_ask` (with `realAsk`) and `hook_lead`.
 **Numbers:** 8 live strong calls (Leonice and Paul, Your voice and Generic, one regeneration each). Paul's opener: Flow API bump → his Shopify Foundations post (Oct 2025, from the careers URL), with the real ask. Leonice: still the 2018 workshop, now told as history, because none of her three hooks is within 24 months and it's the only one that touches the goal.

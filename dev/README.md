@@ -1,6 +1,6 @@
 # dev/
 
-Everything the team (and coding agents) need to build **Bridge** for HackAI 3.0. The app code lives at the repo root; this folder holds the plan, the spec and the working logs. **The work itself is tracked in [GitHub issues](https://github.com/itsmarsss/hackaistan3.0/issues)**; start with the pinned tracker.
+Everything the team (and coding agents) need to build **StanLead** for HackAI 3.0. The app code lives at the repo root; this folder holds the plan, the spec and the working logs. **The work itself is tracked in [GitHub issues](https://github.com/itsmarsss/hackaistan3.0/issues)**; start with the pinned tracker.
 
 | File | What it's for | Update it when |
 |---|---|---|
@@ -15,7 +15,7 @@ Everything the team (and coding agents) need to build **Bridge** for HackAI 3.0.
 | [hack-detail.md](hack-detail.md) | The challenge, judging, prizes, sponsor, logistics | — |
 | [tim-hackai-plan.md](tim-hackai-plan.md) | Tim's merged plan (Keystone); its Path Card and vouch are in v3 | — |
 | [hackai-build-plan.docx](hackai-build-plan.docx) | The original v2 build plan export | — |
-| [plan-compare.html](plan-compare.html) | The first comparison of Bridge and Keystone (superseded by v3) | — |
+| [plan-compare.html](plan-compare.html) | The first comparison of StanLead and Keystone (superseded by v3) | — |
 
 ## Start here
 
