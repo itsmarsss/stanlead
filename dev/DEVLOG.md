@@ -15,6 +15,13 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: boring deploy
+**Did:** two-stage Dockerfile (compilers only in the build stage; the run stage keeps tsx so doctor, warm and `--pin` run in the Railway shell), an `as-app` wrapper that chowns the root-mounted `/data` volume and drops to the `node` user, `HEALTHCHECK` on `/api/health`, and `PORT` honoured with `exec` so SIGTERM reaches Next. `railway.json` loses its `startCommand` (it would have bypassed the `CMD`), restart policy `ALWAYS`, health timeout 120 s. `/api/health` adds `uptime` and answers 503 when the database won't open. `npm run smoke -- <url>`: health, `/`, 5 s of the mock stream, exit 1 on failure. Runbook in `dev/docs/DEPLOY.md` (env table, shell, rollback, the 4:30 plan).
+**Numbers:** `npm run build` clean apart from the root `metadataBase` warning. Image smoke with a root-owned volume and `PORT=8080`: server runs as uid 1000, the root-owned file on the volume re-owned, health `healthy`, smoke 3/3, `docker stop` 0.2 s; with `ALLOW_MOCK` unset smoke exits 1 on the stream check.
+**Broke / learned:** Railway mounts volumes root-owned, so a plain `USER node` image can't write `/data` (Railway's documented fix, `RAILWAY_RUN_UID=0`, just runs everything as root). A root shell creating `bridge.db-wal` would also lock the server out; hence `as-app` for shell commands. better-sqlite3 13 needs Node 22 while `engines` still says `>=20`.
+
+---
+
 ## Sun Dec 6 — Mars + Claude: backend lab at /dev/lab
 **Did:** a dev-only page (ALLOW_MOCK=1) to exercise the backend end to end without the real UI: run form (goal, links, name, about, known names, Live), raw event feed (debug behind a toggle), targets with each orbit's receipts and Know well / Know a bit / Untap, stats, rejected, places, known names from the snapshot, then paths, both message styles, talking points, lint notes, the earn-a-link plan and Create Path Card with the card JSON. It runs on the real client reducer (`app/state.ts`) and `lib/client/api.ts`, plus `GET /api/run/:id` every 4 s while streaming. `?mock=1&go=1` plays the fixture.
 **Broke / learned:** the real client's `startRun` has no `knows`, so the lab posts `/api/run` through `streamEvents` with the same body plus `knows`. Headless `--screenshot` / `--dump-dom` fire before React hydrates; a CDP script that waits works.

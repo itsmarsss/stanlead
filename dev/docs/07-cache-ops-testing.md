@@ -121,17 +121,18 @@ If Find my path is pressed mid-replay, stop re-emitting phase 1 and copy the sou
 
 ## Hosting
 
-**One always-on instance with a persistent volume** (D18). Railway is the default; Fly.io works the same way.
+**One always-on instance with a persistent volume** (D18). Railway is the default; Fly.io works the same way. The runbook (every env var and what breaks without it, the Railway shell, rollback, the 4:30 plan) is [DEPLOY.md](DEPLOY.md).
 
 | Setting | Value |
 |---|---|
 | Source | GitHub repo, branch `main`, deploy on push |
-| Build / start | `npm ci && npm run build` / `npm start` (`next start -p $PORT`) |
-| Node | 20 (`"engines": { "node": ">=20" }` in package.json) |
-| Volume | one volume mounted at `/data` |
-| Env | everything in `dev/env.example`, plus `DATA_DIR=/data`, `CACHE_PATH=/data/bridge.db`, `PUBLIC_BASE_URL=https://<app>.up.railway.app` |
-| Health check | `GET /api/health` → `{ ok: true, db: true, version }` |
+| Build / start | `Dockerfile` (multi-stage: `npm ci && npm run build`, then a slim run stage) / its `CMD`: `as-app next start -p $PORT` (fixes `/data` ownership, drops to the `node` user). `railway.json` has no `startCommand` so the `CMD` runs |
+| Node | 22 in the image (better-sqlite3 13 needs 22; package.json `engines` says `>=20`) |
+| Volume | one volume mounted at `/data`; `DATA_DIR` must be that path (the image defaults to `DATA_DIR=/data`, `CACHE_PATH=/data/bridge.db`) |
+| Env | everything in `dev/env.example`, plus `PUBLIC_BASE_URL=https://<app>.up.railway.app` (table in [DEPLOY.md](DEPLOY.md#environment-variables)) |
+| Health check | `GET /api/health` → `{ ok, db, version, uptime }`, 503 when the database won't open; `railway.json` `healthcheckPath`, timeout 120 s; restart policy `ALWAYS` |
 | Instances | **exactly 1** (the registry and SQLite are per process) |
+| After deploy | `npm run smoke -- https://<app>.up.railway.app` (health, `/`, 5 s of the mock stream; exit 1 on failure) |
 
 - **HTTPS matters:** phones only allow microphone access on secure origins, so the vouch recorder works on the hosted URL. In local dev, `localhost` is fine. For testing on a phone against a laptop, use `cloudflared tunnel --url http://localhost:3000`.
 - `PUBLIC_BASE_URL` builds the bridge and target links in `POST /api/cards`. It must be the hosted URL, even when a card is created from a local run.
@@ -209,7 +210,7 @@ About **280k tokens** per live run (~60 fast calls × 4k + ~6 strong × 6k). Rep
 
 ## Configuration
 
-`.env.local` at the repo root (never committed). `lib/env.ts` validates with zod **lazily** (on first use), so the mock routes and the UI work without any keys.
+`.env.local` at the repo root (never committed). `lib/env.ts` validates with zod **lazily** (on first use), so the mock routes and the UI work without any keys. The full list with defaults is `dev/env.example`; the hosted values and what breaks without each are in [DEPLOY.md](DEPLOY.md#environment-variables).
 
 ```bash
 OPENROUTER_API_KEY=...          # from /credits in the team Discord channel
