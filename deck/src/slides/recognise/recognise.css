@@ -1,0 +1,75 @@
+/* Slide 3 (recognise), to deck/DESIGN.md: night canvas, one purple accent, mint once (the moment
+   she recognises Jordan), one card, no chips or glows. The orbit is 3D behind; names are DOM. */
+.rc { font-family: var(--sans); }
+.rc-h { position: absolute; left: 144px; top: 150px; width: 1700px; font-size: 104px; font-weight: 700;
+  line-height: .98; letter-spacing: -.035em; color: #fff; }
+.rc .rc-h .hl { color: var(--purple-soft); }
+
+.rc-goal { position: absolute; left: 144px; top: 396px; font-size: 32px; font-weight: 500; color: #fff; }
+.rc-goal .lbl { color: rgb(255 255 255 / .55); margin-right: 14px; }
+.rc-goal .sep { color: rgb(255 255 255 / .35); margin: 0 18px; }
+.rc-goal .url { font-family: var(--mono); font-size: 26px; color: var(--purple-soft); }
+.rc-read { position: absolute; left: 144px; top: 452px; font-size: 26px; font-weight: 500; color: #fff; white-space: pre; }
+.rc-read .lbl { color: rgb(255 255 255 / .55); margin-right: 14px; }
+
+/* The brief's three parts: an editorial numbered list. Only the current item carries its note. */
+.rc-list { position: absolute; left: 144px; top: 560px; width: 540px; list-style: none; display: grid; gap: 44px; }
+.rc-item { display: grid; grid-template-columns: 64px 1fr; align-items: baseline; opacity: .32; }
+.rc-item .n { font-size: 28px; font-weight: 600; color: var(--purple-soft); font-variant-numeric: tabular-nums; }
+.rc-item .t { font-size: 32px; font-weight: 600; line-height: 1.2; color: #fff; }
+
+/* Names placed by the scene: the outer div is a zero-size anchor at the projection. */
+.rc-labels { position: absolute; inset: 0; pointer-events: none; }
+.rc-lbl { position: absolute; left: 0; top: 0; transform-origin: 0 0; visibility: hidden; opacity: 0; will-change: transform, opacity; }
+.rc-lbl > div { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; }
+.rc-lbl > .pl { transform: translate(24px, -50%); }
+.rc-lbl > .pr { transform: translate(calc(-100% - 24px), -50%); }
+
+.rc-tcard { transform: translate(-50%, 44px) !important; text-align: center; white-space: normal !important; width: 290px; }
+.rc-tcard .why { font-size: 24px; font-weight: 500; line-height: 1.3; color: rgb(255 255 255 / .55); margin-top: 10px; }
+.rc-tcard .nm { font-size: 34px; font-weight: 700; color: #fff; }
+.rc-tcard .org { font-size: 24px; font-weight: 500; color: rgb(255 255 255 / .55); margin-top: 2px; }
+.rc-tcard .fit { font-size: 24px; font-weight: 600; color: var(--purple-soft); margin-top: 10px; }
+
+.rc-maya { transform: translate(-50%, calc(-100% - 6px)) !important; text-align: center; }
+.rc-maya .nm { font-size: 36px; font-weight: 700; color: #fff; letter-spacing: -.01em; }
+.rc-maya .org { font-size: 24px; font-weight: 500; color: rgb(255 255 255 / .55); }
+
+/* A knockout in the canvas colour behind each name (invisible on night), so ring and spoke lines never cut through text. */
+.rc-p, .rc-j .who, .rc-maya, .rc-you, .rc-hop { background: rgb(20 13 51); padding: 0 8px; border-radius: 8px; }   /* night as it renders under the deck grain */
+.rc-p { font-size: 26px; font-weight: 600; color: #fff; }
+.rc-p.org { color: rgb(255 255 255 / .55); font-weight: 500; }
+
+/* Jordan: a static ring and her own words at s3, then mint once she taps. */
+.rc-j { font-size: 28px; font-weight: 600; color: #fff; }
+.rc-j .who { transition: color .3s var(--ease); }
+.rc-j .check { opacity: 0; transition: opacity .3s; }
+.rc-j .ring { position: absolute; left: -41px; top: 50%; width: 34px; height: 34px; margin-top: -17px; border-radius: 50%;
+  border: 2px solid var(--purple-soft); opacity: 0; transition: opacity .3s; }
+.rc-j.ask .ring { opacity: 1; }
+.rc-j .check { color: var(--mint); }
+.rc-j.known .check { opacity: 1; }
+.rc-j.known.ask .check { transition-delay: .7s; }
+
+.rc-you { text-align: center; transform: translate(-50%, 30px) !important; }
+.rc-you .nm { font-size: 30px; font-weight: 700; color: #fff; }
+.rc-you .sm { font-size: 24px; font-weight: 500; color: rgb(255 255 255 / .55); }
+
+.rc-hop { font-size: 24px; font-weight: 500; color: #fff; }
+.rc-hop.up { transform: translate(calc(-100% + 24px), calc(-100% - 18px)) !important; }
+.rc-hop.dn { transform: translate(-50%, 30px) !important; color: rgb(255 255 255 / .55); }
+
+/* s4: the one card. White product surface, one shadow, no borders. */
+.rc-card { position: absolute; left: 696px; right: 144px; top: 788px; height: 228px; border-radius: 24px;
+  background: var(--paper); box-shadow: var(--ui-shadow); clip-path: inset(100% 0 0 0);
+  display: grid; grid-template-columns: 1fr 1fr; gap: 48px; padding: 28px 40px; color: var(--navy); }
+.rc-card .cap { font-size: 24px; font-weight: 500; color: var(--muted); }
+.rc-card .pt { font-size: 32px; font-weight: 700; line-height: 1.15; letter-spacing: -.01em; margin-top: 10px; }
+.rc-card .route { margin-top: 14px; font-size: 30px; font-weight: 500; color: var(--navy); }
+.rc-card .rj { color: var(--purple); font-weight: 600; }
+.rc-card .q { font-size: 28px; line-height: 1.35; color: var(--navy); align-self: center; }
+.rc-card .src { font-family: var(--mono); font-size: 24px; color: var(--muted); margin-top: 14px; }
+
+/* Jordan's name in flight from the orbit to the card's route line. */
+.rc-ghost { position: absolute; left: 0; top: 0; transform-origin: 0 0; visibility: hidden; z-index: 20;
+  font-size: 28px; font-weight: 600; white-space: nowrap; color: #fff; }

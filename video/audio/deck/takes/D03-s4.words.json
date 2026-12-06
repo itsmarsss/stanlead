@@ -1,0 +1,58 @@
+{
+ "model": "elevenlabs/eleven-v4",
+ "voice": "matilda",
+ "speed": 1.0,
+ "text": "Part three: what to talk about, straight from the page.",
+ "words": [
+  {
+   "text": "Part",
+   "start": 0,
+   "end": 0.32
+  },
+  {
+   "text": "three:",
+   "start": 0.4,
+   "end": 1.28
+  },
+  {
+   "text": "what",
+   "start": 1.36,
+   "end": 1.52
+  },
+  {
+   "text": "to",
+   "start": 1.56,
+   "end": 1.6
+  },
+  {
+   "text": "talk",
+   "start": 1.68,
+   "end": 1.92
+  },
+  {
+   "text": "about,",
+   "start": 2.08,
+   "end": 2.64
+  },
+  {
+   "text": "straight",
+   "start": 2.72,
+   "end": 3.04
+  },
+  {
+   "text": "from",
+   "start": 3.12,
+   "end": 3.2
+  },
+  {
+   "text": "the",
+   "start": 3.24,
+   "end": 3.28
+  },
+  {
+   "text": "page.",
+   "start": 3.36,
+   "end": 4.16
+  }
+ ]
+}

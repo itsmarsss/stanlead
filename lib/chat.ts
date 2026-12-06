@@ -85,6 +85,8 @@ export type ChatCtx = {
   owner: string;
   name?: string;
   linkedin: boolean;
+  /** D66: the turn came in as a text message (lib/messaging/agent-sms.ts). */
+  sms?: boolean;
   signal: AbortSignal;
   emit(e: ChatEvent): void;
   /** Runs a client tool in the user's browser and waits for its result. */
@@ -156,7 +158,7 @@ export async function chatTurn(ctx: ChatCtx, body: Pick<ChatBody, "message" | "h
     const move = await llm({
       tier: "strong", tag: "chat", temperature: 0, maxTokens: 900, signal: ctx.signal, schema: chatPrompt.schema,
       prompt: chatPrompt.build({
-        name: ctx.name, today: new Date(ctx.deps.now()).toISOString().slice(0, 10), linkedin: ctx.linkedin,
+        name: ctx.name, today: new Date(ctx.deps.now()).toISOString().slice(0, 10), linkedin: ctx.linkedin, ...(ctx.sms ? { sms: true } : {}),
         tools: left > 0 ? toolSpecs(tools, ctx.linkedin) : [], ...context,
         history: body.history.slice(-CHAT_HISTORY_MAX), message: body.message, steps, callsLeft: left,
       }),
