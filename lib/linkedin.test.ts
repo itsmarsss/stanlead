@@ -72,3 +72,19 @@ describe("parseLinkedInTitle cleans names (live run, Dec 5)", () => {
     expect(parseLinkedInTitle("Marcello, MBA - Partner - Acme | LinkedIn", li)).toBeNull();
   });
 });
+
+describe("parseLinkedInTitle caps the org (live run, Dec 6)", () => {
+  const long = "University of Toronto (Donnelly Centre for Cellular and Biomedical Research; Department of Molecular Genetics)";
+  it("keeps an over-long org out of org and in the headline", () => {
+    expect(parseLinkedInTitle(`John Morris - Professor - ${long} | LinkedIn`))
+      .toEqual({ name: "John Morris", headline: `Professor - ${long}` });
+    expect(parseLinkedInTitle(`John Morris - Professor at ${long} | LinkedIn`))
+      .toEqual({ name: "John Morris", headline: `Professor at ${long}` });
+    expect(parseLinkedInTitle(`John Morris - ${long} | LinkedIn`))
+      .toEqual({ name: "John Morris", headline: long });
+  });
+  it("still returns an org of normal length", () => {
+    expect(parseLinkedInTitle("John Morris - Professor at University of Toronto | LinkedIn"))
+      .toEqual({ name: "John Morris", headline: "Professor", org: "University of Toronto" });
+  });
+});

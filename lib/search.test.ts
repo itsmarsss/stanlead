@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearCacheForTests } from "./cache";
 import { resetEnvForTests } from "./env";
 import { setFetchForTests } from "./http";
-import { canonicalUrl, isBlocked, parseSite, resetSearchForTests, search } from "./search";
+import { RunHandle } from "./registry";
+import { newSnapshot } from "./runner";
+import { BREAKER_COOLDOWN_MS, BREAKER_TRIP, breakerState, canonicalUrl, isBlocked, parseSite, resetSearchForTests, search } from "./search";
 
 type Seen = { url: string; method: string; headers: Headers; body?: Record<string, unknown> };
 
@@ -126,7 +128,7 @@ describe("search providers and site:", () => {
     expect(r[0].snippetOnly).toBe(false);
   });
 
-  it("retries 429 twice, then switches to the fallback for good", async () => {
+  it("retries 429 twice, then answers that query from the fallback", async () => {
     useProvider("exa", "tavily");
     const seen = fake(s => s.url.includes("exa.ai")
       ? new Response("slow down", { status: 429 })
@@ -134,14 +136,102 @@ describe("search providers and site:", () => {
     const r = await search("first query", 5);
     expect(seen.filter(s => s.url.includes("exa.ai"))).toHaveLength(3);
     expect(r[0]).toMatchObject({ url: "https://b.example/y", provider: "tavily" });
-    await search("second query", 5);
-    expect(seen.filter(s => s.url.includes("exa.ai"))).toHaveLength(3);   // sticky: exa not called again
+    expect(breakerState()).toBe("closed");   // one failed call doesn't trip it
   });
 
   it("throws a clear error without a key", async () => {
     vi.stubEnv("SEARCH_API_KEY", "");
     resetEnvForTests();
     await expect(search("x y", 5)).rejects.toThrow(/SEARCH_API_KEY is not set/);
+  });
+});
+
+describe("search breaker (#81)", () => {
+  let exaUp = false;
+  let seen: Seen[] = [];
+  const exaCalls = () => seen.filter(s => s.url.includes("exa.ai")).length;
+  // Fake timers: the retry backoff (0.5 s + 1.5 s) and the cooldown run on the fake clock.
+  const settle = async <T>(p: Promise<T>) => { await vi.advanceTimersByTimeAsync(5_000); return p; };
+  const tagsOf = (h: RunHandle) => h.events.flatMap(e => e.type === "debug" && e.detail.tag.startsWith("breaker:") ? [e.detail.tag] : []);
+  const handle = () => new RunHandle(newSnapshot("r_breaker", { name: "Kay", links: [] }, "goal"));
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    useProvider("exa", "tavily");
+    exaUp = false;
+    seen = fake(s => s.url.includes("exa.ai")
+      ? exaUp ? Response.json({ results: [{ url: "https://a.example/x", title: "A", text: "a" }] }) : new Response("slow down", { status: 429 })
+      : Response.json({ results: [{ url: "https://b.example/y", title: "B", content: "b" }] }));
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  async function trip(h?: RunHandle) {
+    for (let i = 0; i < BREAKER_TRIP; i++) await settle(search(`burst ${i}`, 5, undefined, h));
+    expect(breakerState()).toBe("open");
+  }
+
+  it("trips after consecutive primary failures, then skips the primary", async () => {
+    const h = handle();
+    await trip(h);
+    expect(exaCalls()).toBe(3 * BREAKER_TRIP);
+    expect(tagsOf(h)).toEqual(["breaker:open:exa->tavily"]);
+    const r = await settle(search("while open", 5, undefined, h));
+    expect(r[0].provider).toBe("tavily");
+    expect(exaCalls()).toBe(3 * BREAKER_TRIP);
+  });
+
+  it("a success in between resets the failure count", async () => {
+    await settle(search("fail 1", 5));
+    exaUp = true;
+    await settle(search("ok", 5));
+    exaUp = false;
+    await settle(search("fail 2", 5));
+    expect(breakerState()).toBe("closed");
+  });
+
+  it("stays on the fallback for the cooldown, then probes the primary once", async () => {
+    await trip();
+    vi.advanceTimersByTime(BREAKER_COOLDOWN_MS - 15_000);   // trip() already moved the clock 10 s
+    await settle(search("still cooling", 5));
+    expect(breakerState()).toBe("open");
+    const before = exaCalls();
+    vi.advanceTimersByTime(10_000);
+    const h = handle();
+    await settle(search("probe", 5, undefined, h));
+    expect(exaCalls() - before).toBe(1);                    // the probe makes one attempt, no retries
+    expect(tagsOf(h)).toEqual(["breaker:half-open:exa", "breaker:open:exa->tavily"]);
+  });
+
+  it("half-open probe success closes the breaker and the primary answers again", async () => {
+    await trip();
+    vi.advanceTimersByTime(BREAKER_COOLDOWN_MS);
+    exaUp = true;
+    const h = handle();
+    const r = await settle(search("probe", 5, undefined, h));
+    expect(r[0].provider).toBe("exa");
+    expect(breakerState()).toBe("closed");
+    expect(tagsOf(h)).toEqual(["breaker:half-open:exa", "breaker:closed:exa"]);
+    expect((await settle(search("next", 5)))[0].provider).toBe("exa");
+  });
+
+  it("half-open probe failure re-opens for another cooldown", async () => {
+    await trip();
+    vi.advanceTimersByTime(BREAKER_COOLDOWN_MS);
+    const r = await settle(search("probe", 5));
+    expect(r[0].provider).toBe("tavily");
+    expect(breakerState()).toBe("open");
+    const before = exaCalls();
+    await settle(search("after failed probe", 5));
+    expect(exaCalls()).toBe(before);
+  });
+
+  it("a primary cache hit (npm run warm) still answers while the breaker is open", async () => {
+    exaUp = true;
+    await settle(search("warmed query", 5));
+    exaUp = false;
+    await trip();
+    const r = await settle(search("warmed query", 5));
+    expect(r[0]).toMatchObject({ url: "https://a.example/x", provider: "exa" });
   });
 });
 
