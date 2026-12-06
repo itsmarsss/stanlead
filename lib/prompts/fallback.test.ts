@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fallbackPrompt, planIssues } from "./fallback";
+import { addPlanYears, datePlan, fallbackPrompt, planIssues, yearlessDates } from "./fallback";
 import { hooksPrompt } from "./hooks";
 
 const hooks = [{ hook: "Hosted a launch lunch at Bubble", quote: "We hosted an intimate lunch.", url: "https://example.com/post", date: "2026-11-01" }];
@@ -269,5 +269,42 @@ describe("round five: steps reach the target, dated hooks carry the year", () =>
     expect(planIssues(fine, maggie, mh, "2026-12-06")).toEqual([]);
     const readOnly = [{ action: "Read Maggie Rummel's trip post and jot down three lines", where: "LinkedIn", url: mh[1].url, why: "prep" }];
     expect(planIssues(readOnly, maggie, mh, "2026-12-06")).toEqual(["no step reaches Maggie Rummel: one step should reply, comment or write to them"]);
+  });
+});
+
+describe("earn-a-link dates carry the year (round six)", () => {
+  const today = "2026-12-06";
+  it("yearlessDates: day or month alone, never a verb 'may' or a dated mention", () => {
+    expect(yearlessDates("Comment on the Aug 31 Webflow Conf Boston post and the July 2 thread").map(m => m.text)).toEqual(["Aug 31", "July 2"]);
+    expect(yearlessDates("Reply to the Sept 16 post, from October")).toHaveLength(2);
+    expect(yearlessDates("Reply to the Aug 31, 2026 post in March 2026; you may ask; Mar is short")).toEqual([]);
+  });
+
+  it("planIssues flags a date with no year whatever its age", () => {
+    const hooks = [{ hook: "Spoke at Webflow Conf Boston", url: "https://x.example/webflow", date: "2026-08-31" }];
+    const steps = [{ action: "Comment on Armando Ascione's Aug 31 Webflow Conf Boston post with one question", where: "LinkedIn", url: hooks[0].url, why: "shows you were paying attention" }];
+    expect(planIssues(steps, { name: "Armando Ascione" }, hooks, today)).toEqual([expect.stringContaining('"Aug 31" without its year (the source is from 2026-08-31)')]);
+  });
+
+  it("datePlan adds the source's year to its month; another month is left to the lint", () => {
+    const sources = [{ url: "https://x.example/a", text: "Webflow Conf Boston talk", date: "2026-08-31" },
+      { url: "https://x.example/b", text: "Announced joining the podcast on September 16, 2026", date: "2026-09-20" }];
+    const steps = [
+      { action: "Comment on their Aug 31 Webflow Conf Boston post", where: "their Aug 31 post", url: sources[0].url, why: "peer note" },
+      { action: "Reply to the Sept 16 announcement, not the July 2 one", where: "LinkedIn", url: sources[1].url, why: "timely" },
+    ];
+    const out = datePlan(steps, sources, today);
+    expect(out[0].action).toBe("Comment on their Aug 31, 2026 Webflow Conf Boston post");
+    expect(out[0].where).toBe("their Aug 31, 2026 post");
+    expect(out[1].action).toBe("Reply to the Sept 16, 2026 announcement, not the July 2 one");
+    expect(addPlanYears("since October", "2025-10-02")).toBe("since October 2025");
+  });
+
+  it("the prompt asks for the year and marks a reaction", () => {
+    const p = fallbackPrompt.build({ aName: "Erin", d: { name: "Dina Lipton" }, intent: "a brand deal", today,
+      hooks: [{ hook: "Liked LipDub AI's launch post", url: "https://x.example/l", date: "2026-10-01" }, { hook: "Posted a launch recap", url: "https://x.example/r", date: "2026-11-01" }] });
+    expect(p).toContain('writes every date with its year ("Nov 25, 2026"');
+    expect(p).toMatch(/Liked LipDub.*\[REACTION/);
+    expect(p).toMatch(/launch recap.*\[NEWEST\]/);
   });
 });

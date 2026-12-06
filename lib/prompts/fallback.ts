@@ -1,7 +1,7 @@
 // Earn-a-link prompt (dev/docs/05-pipeline.md § Step 8), strong model.
 import { z } from "zod";
 import { dateLabel, hookAge } from "../hooks";
-import { isHiringHook, MENTION_HOOK, RECENT_DAYS, YEAR_MONTHS } from "../messages.lint";
+import { isHiringHook, MENTION_HOOK, REACTION_HOOK, RECENT_DAYS, YEAR_MONTHS } from "../messages.lint";
 import type { Hook } from "../types";
 import { newestHook } from "./messages";
 
@@ -63,7 +63,51 @@ function ageNote(date: string | undefined | null, today: string): string {
 export const CONTACT_RE = /\b(?:repl\w*|comment\w*|respond\w*|messag\w*|dm|email\w*|writ(?:e|es|ing) (?:to|a note to|a short note to)|send\w*|ask\w*|introduc\w*|tag\w*|mention\w*|answer\w*|pitch\w*|follow up)\b/i;
 const THIRD_PARTY = /\b(?:write|send|message|email|dm|ask|note|reply|introduce yourself)\b[^.;]{0,30}?\bto\s+(\p{Lu}[\p{L}'’-]+(?:\s+\p{Lu}[\p{L}'’-]+)?)|\b(?:ask|message|email|dm)\s+(\p{Lu}[\p{L}'’-]+\s+\p{Lu}[\p{L}'’-]+)/u;
 const RECENT_WORDS = /\b(recently|lately|last week|this week|this month|just (?:posted|launched|released|published|shared|announced|wrote))\b/i;
-const MONTH_DAY = new RegExp(`\\b(${MONTHS.join("|")}|${MONTHS.map(m => m.slice(0, 3)).join("|")})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?!,?\\s+\\d{4})`, "i");
+// Every date mention in a plan, with its day and year when there (round six: "the Aug 31 Webflow
+// Conf Boston post", "July 2"). Case-sensitive, so "may" the verb isn't one; an abbreviation (and
+// "May") counts only with a day.
+const DATE_MENTION = new RegExp(`\\b(${MONTHS.join("|")}|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\\b(\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?\\b)?(,?\\s+(?:\\d{4}|'\\d\\d)\\b)?`, "g");
+const monthIndex = (m: string) => MONTHS.findIndex(x => x.slice(0, 3) === m.slice(0, 3));
+
+/** Date mentions in a text that carry no year ("Aug 31", "in October"). */
+export function yearlessDates(text: string): { text: string; month: number; index: number }[] {
+  return [...text.matchAll(DATE_MENTION)].filter(m => {
+    if (m[3]) return false;
+    const full = MONTHS.includes(m[1]) && m[1] !== "May";
+    return full || !!m[2];
+  }).map(m => ({ text: m[0], month: monthIndex(m[1]), index: m.index! }));
+}
+
+/** A source's date as YYYY-MM(-DD): the date in its text wins over its page date (hookAge). */
+function sourceDate(text: string, date: string | undefined, today: string): string | null {
+  const d = hookAge(text, date, today).date ?? date;
+  return d && /^\d{4}-\d\d/.test(d) ? d : null;
+}
+
+/** Adds the source's year to each mention of the source's month that has none ("Aug 31" → "Aug 31, 2026"). */
+export function addPlanYears(text: string, date: string | null): string {
+  if (!date) return text;
+  const year = date.slice(0, 4), month = Number(date.slice(5, 7)) - 1;
+  let out = text;
+  for (const m of yearlessDates(text).reverse()) {
+    if (m.month !== month) continue;
+    const withYear = /\d(?:st|nd|rd|th)?$/.test(m.text) ? `${m.text}, ${year}` : `${m.text} ${year}`;
+    out = out.slice(0, m.index) + withYear + out.slice(m.index + m.text.length);
+  }
+  return out;
+}
+
+/**
+ * The deterministic pass on a plan (round six): every step's date mentions get the year of the
+ * source the step cites, when that source is dated and the month is the source's.
+ */
+export function datePlan<S extends PlanStep>(steps: S[], sources: { url: string; text: string; date?: string }[], today: string): S[] {
+  return steps.map(s => {
+    const src = sources.find(x => x.url === s.url);
+    const date = src ? sourceDate(src.text, src.date, today) : null;
+    return { ...s, action: addPlanYears(s.action, date), where: addPlanYears(s.where, date), why: addPlanYears(s.why, date) };
+  });
+}
 
 export type PlanStep = { action: string; where: string; url: string; why: string };
 
@@ -92,10 +136,11 @@ export function planIssues(steps: PlanStep[], d: { name: string }, hooks: Hook[]
     if (who && !named(who)) out.push(`${what}: writes to ${who}, not ${d.name}`);
     const h = hooks.find(x => x.url === s.url);
     const date = h ? hookAge(h.hook, h.date, today).date : undefined;
-    if (date && /^\d{4}-\d\d-\d\d/.test(date)) {
-      const days = daysAgo(date, today);
-      if (days > YEAR_MONTHS * 30.4 && MONTH_DAY.test(s.action)) out.push(`${what}: dates a source from ${date} without its year`);
-      if (days > RECENT_DAYS && RECENT_WORDS.test(`${s.action} ${s.why}`)) out.push(`${what}: calls a source from ${date} recent`);
+    // Round six: every date carries its year, whatever its age ("Sept 16", "July 2" were all live).
+    const bare = yearlessDates(`${s.action} ${s.where} ${s.why}`).map(m => `"${m.text}"`);
+    if (bare.length) out.push(`${what}: ${bare.join(", ")} without its year${date ? ` (the source is from ${date})` : ""}`);
+    if (date && /^\d{4}-\d\d-\d\d/.test(date) && daysAgo(date, today) > RECENT_DAYS && RECENT_WORDS.test(`${s.action} ${s.why}`)) {
+      out.push(`${what}: calls a source from ${date} recent`);
     }
   }
   if (steps.length && !steps.some(s => CONTACT_RE.test(s.action) && (named(`${s.action} ${s.where}`) || own(s.url) || /\b(their|them)\b/i.test(s.action)))) {
@@ -113,7 +158,8 @@ Write 3 steps ${i.aName} can take this week so ${i.d.name} knows who they are be
 Write like a well-connected friend who knows this space giving advice over coffee, not a growth-hack list.
 Each step:
 - starts with a verb and names one specific thing from a source above (the post, episode, talk, launch or quote), with its date if known;
-- is something a peer in ${i.aName}'s field would do, drawing on what ${i.aName} actually does and knows (e.g. "Reply to their Nov 25 session post with the one question your clients ask about onboarding");
+- writes every date with its year ("Nov 25, ${t.slice(0, 4)}", "in October ${t.slice(0, 4)}"), never "Nov 25" or "in October" alone;
+- is something a peer in ${i.aName}'s field would do, drawing on what ${i.aName} actually does and knows (e.g. "Reply to their Nov 25, ${t.slice(0, 4)} session post with the one question your clients ask about onboarding");
 - is doable this week from where ${i.aName} is;
 - has a "why" of one short clause;
 - is short: action and why together under 30 words.
@@ -141,7 +187,8 @@ ${i.aName}'s offers: one step may use ONE of them, by its title or a shorter pie
 export function build(i: FallbackInput): string {
   const t = today(i);
   const lead = newestHook(i.hooks, t, i.intent);
-  const kind = (h: Hook) => (isHiringHook(h, i.intent) ? " [JOB AD]" : MENTION_HOOK.test(h.hook) ? " [TAGGED: someone else's post]" : "");
+  const kind = (h: Hook) => (isHiringHook(h, i.intent) ? " [JOB AD]" : MENTION_HOOK.test(h.hook) ? " [TAGGED: someone else's post]"
+    : REACTION_HOOK.test(h.hook) ? " [REACTION: they only liked or commented on it; never a step's topic]" : "");
   const hooks = i.hooks.map(h => `- ${h.hook} (${h.url}, posted ${h.date}) ${label(h.hook, t, h.date)}${kind(h)}${h === lead ? " [NEWEST]" : ""}`).join("\n");
   const allOld = i.hooks.every(h => hookAge(h.hook, h.date, t).label === "old");
   // Run 6 (Dec 5): without the org, the plan told the user to review a product from the
@@ -157,7 +204,7 @@ What ${i.d.name} has done (with sources):
 ${hooks}
 ${RULES(i, t)}
 Each step must use one of the hooks above.${allOld ? ` They are all [OLD]: base the steps on ${i.d.name}'s current role${i.d.org ? ` at ${i.d.org}` : ""}, cite a hook's url, and name the old hook only as background.` : ""}
-Return JSON {"steps":[{"action":"<= 20 words","where":"e.g. their Nov 25 session post on LinkedIn","url":"hook url","why":"<= 8 words"}]}
+Return JSON {"steps":[{"action":"<= 20 words","where":"e.g. their Nov 25, ${t.slice(0, 4)} session post on LinkedIn","url":"hook url","why":"<= 8 words"}]}
 Use only the facts given.`;
 }
 
