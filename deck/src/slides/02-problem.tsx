@@ -12,7 +12,7 @@ const F = { x: 960, y: 452 };    // the friend she forgot
 const COLD = "M505 672 C760 628 1160 628 1415 672";
 const WARM = `M470 588 C590 440 790 ${F.y} ${F.x} ${F.y} C1130 ${F.y} 1330 440 1450 588`;
 const X = { x: 960, y: 639 };    // where the cold route breaks (t = .5 on COLD)
-const PILE = { x: 1195, y: 772 };
+const PILE = { x: 1170, y: 772 };
 
 function Label({ x, y, w = 720, children, className, style }:
   { x: number; y: number; w?: number; children: ReactNode; className?: string; style?: CSSProperties }) {
@@ -56,7 +56,8 @@ function Slide({ step }: SlideProps) {
       .addLabel("s1");
 
     // s2: the warm path through someone she already knows
-    tl.to([".p2-cold", ".p2-seen", ".p2-coldlabel"], { opacity: 0.28, duration: 0.45 })
+    tl.to(".p2-cold", { opacity: 0.6, duration: 0.45 })
+      .to([".p2-seen", ".p2-coldlabel"], { opacity: 0.75, duration: 0.45 }, "<")
       .from(".p2-friend .p2-pop", { scale: 0, opacity: 0, duration: 0.7, ease: "back.out(2)" }, "<")
       .from(".p2-friendlabel", { y: 16, opacity: 0, duration: 0.5 }, "<0.15")
       .fromTo([".p2-warm", ".p2-warmglow"], { drawSVG: "0%" }, { drawSVG: "100%", duration: 1.0, ease: "power2.inOut" }, "<-0.1")
@@ -72,7 +73,7 @@ function Slide({ step }: SlideProps) {
     if (reducedMotion()) return;
     gsap.to(".p2-float", { y: -8, duration: 2.6, ease: "sine.inOut", yoyo: true, repeat: -1, stagger: { each: 0.9 } });
     gsap.to(".p2-coldpath", { strokeDashoffset: -68, duration: 1.4, ease: "none", repeat: -1 });
-    gsap.to(".p2-warmglow-pulse", { opacity: 0.55, duration: 1.3, ease: "sine.inOut", yoyo: true, repeat: -1 });
+    gsap.to(".p2-warmglow-pulse", { opacity: 0.4, duration: 1.3, ease: "sine.inOut", yoyo: true, repeat: -1 });
     gsap.to(".p2-friend-ring", { scale: 1.18, opacity: 0, duration: 2, ease: "power1.out", repeat: -1, transformOrigin: "50% 50%" });
   }, { scope: root });
 
@@ -151,16 +152,16 @@ function Slide({ step }: SlideProps) {
       {/* labels */}
       <Label x={C.x} y={808} w={560} className="p2-who">
         <div style={{ fontSize: 48, fontWeight: 800 }}>You</div>
-        <div style={{ fontSize: 32, fontWeight: 600, color: "var(--muted)" }}>creator · 40k followers<sup style={{ fontSize: 18 }}>*</sup></div>
+        <div style={{ fontSize: 32, fontWeight: 600, color: "var(--muted)" }}>creator · 40k followers</div>
       </Label>
       <Label x={L.x} y={808} w={560} className="p2-who">
         <div style={{ fontSize: 48, fontWeight: 800 }}>Partnerships lead</div>
         <div style={{ fontSize: 32, fontWeight: 600, color: "var(--muted)" }}>at the brand</div>
       </Label>
-      <Label x={X.x} y={X.y + 58} w={400} className="mono p2-coldlabel" style={{ fontSize: 28, fontWeight: 600, color: "var(--muted)" }}>
+      <Label x={720} y={588} w={300} className="mono p2-coldlabel" style={{ fontSize: 32, fontWeight: 700, color: "var(--no)" }}>
         cold DM
       </Label>
-      <Label x={PILE.x} y={PILE.y + 70} w={420} className="mono p2-seen" style={{ fontSize: 26, fontWeight: 600, color: "var(--no)" }}>
+      <Label x={PILE.x} y={PILE.y + 70} w={460} className="mono p2-seen" style={{ fontSize: 32, fontWeight: 700, color: "var(--no)" }}>
         Seen · no reply
       </Label>
       <Label x={F.x} y={F.y + 84} w={600} className="p2-friendlabel" style={{ fontSize: 32, fontWeight: 700, color: "var(--purple)" }}>
@@ -169,7 +170,6 @@ function Slide({ step }: SlideProps) {
       <Label x={960} y={930} w={1700} className="p2-close" style={{ fontSize: 46, fontWeight: 700, lineHeight: 1.2 }}>
         She knows someone who knows them. <span className="hl">She just can’t remember who.</span>
       </Label>
-      <div className="foot p2-gap">* Illustrative: Bridge's synthetic test creator has 40k followers.</div>
     </div>
   );
 }

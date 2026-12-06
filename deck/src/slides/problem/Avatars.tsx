@@ -94,20 +94,20 @@ export function FriendFace({ id }: P) {
   );
 }
 
-// A DM bubble centred on (0,0): 300 x 92.
+// A DM bubble centred on (0,0): 340 x 96.
 export function Bubble({ cls, tone = "live", bare = false }: { cls: string; tone?: "live" | "ghost"; bare?: boolean }) {
   const ghost = tone === "ghost";
   return (
     <g className={cls}>
       <g className="p2-bub-body">
-        <rect className="p2-bub-fill" x="-150" y="-46" width="300" height="92" rx="26"
+        <rect className="p2-bub-fill" x="-170" y="-48" width="340" height="96" rx="26"
           fill={ghost ? "var(--mist)" : "var(--purple)"} stroke={ghost ? "var(--purple-soft)" : "none"} strokeOpacity={ghost ? 0.45 : 1} strokeWidth="2" />
-        <path className="p2-bub-fill" d="M-124 40 L-138 62 L-100 44 Z" fill={ghost ? "var(--mist)" : "var(--purple)"} />
+        <path className="p2-bub-fill" d="M-144 42 L-158 64 L-120 46 Z" fill={ghost ? "var(--mist)" : "var(--purple)"} />
         {!bare && <>
-        <text className="p2-bub-k" x="-122" y="-10" fontFamily="var(--mono)" fontSize="19" fontWeight="600"
-          letterSpacing="1.5" fill={ghost ? "var(--muted)" : "var(--purple-soft)"}>COLD DM</text>
-        <text className="p2-bub-t" x="-122" y="24" fontFamily="var(--sans)" fontSize="27" fontWeight="700"
-          fill={ghost ? "var(--muted)" : "var(--paper)"}>Hi! Love your brand…</text>
+        <text className="p2-bub-k" x="-142" y="-16" fontFamily="var(--mono)" fontSize="22" fontWeight="700"
+          letterSpacing="1.5" fill={ghost ? "var(--no)" : "var(--lavender)"}>COLD DM</text>
+        <text className="p2-bub-t" x="-142" y="30" fontFamily="var(--sans)" fontSize="28" fontWeight="700"
+          fill={ghost ? "var(--ink)" : "var(--paper)"}>Hi! Love your brand…</text>
         </>}
       </g>
     </g>
