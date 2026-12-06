@@ -65,6 +65,26 @@ export type StepReply = { action: AgentAction; kept: Kept[]; dropped: Dropped[];
 const fullName = (n: string) => normName(n).split(" ").length >= 2;
 const clean = (s?: string | null) => s?.replace(/\s+/g, " ").trim() || undefined;
 
+// "MysticArt Pictures (Beast Games, Amazon Prime/MrBeast Youtube)" is a page's wording, not an org:
+// keep the name before any bracket (live, Dec 6: one lead stored twice under two such spellings).
+export const shortOrg = (s?: string) => clean(s?.split(/\s*[([]/)[0]);
+
+const ORG_STOP = new Set(["the", "and", "inc", "llc", "ltd", "co", "company", "group", "studio", "studios", "pictures", "media", "productions", "youtube", "amazon", "prime", "video"]);
+const orgWords = (s?: string) => new Set((s ?? "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+  .split(/[^a-z0-9]+/).filter(w => w.length >= 3 && !ORG_STOP.has(w)));
+
+/**
+ * A lead or connection already saved under the same full name, whose org text (brackets included)
+ * shares a distinctive word with this one: "Beast Games (Prime Video)" and "MysticArt Pictures
+ * (Beast Games, …)" are the same Katy Wallin. Never surname-only (D35): the full name must match.
+ */
+export function sameNameRelatedOrg(rows: CrmRow[], name: string, rawOrg?: string): CrmRow | undefined {
+  const n = normName(name);
+  if (!n || n.split(" ").length < 2) return undefined;
+  const mine = orgWords(rawOrg);
+  return rows.find(r => normName(r.name) === n && (!r.org || !rawOrg || [...orgWords(r.org)].some(w => mine.has(w))));
+}
+
 export type Checked = { ok: AgentFinding[]; dropped: Dropped[] };
 
 /**
@@ -214,8 +234,8 @@ async function store(ownerKey: string, b: AgentStep, row: CrmRow | undefined, fo
   }
   for (const f of found.filter(x => x.kind === "lead" || x.kind === "connection")) {
     const all = listCrmRows(ownerKey);
-    const org = clean(f.org), title = clean(f.title);
-    const prev = findRow(all, { name: f.name, org, urls: [], handles: [] });
+    const rawOrg = clean(f.org), org = shortOrg(rawOrg), title = clean(f.title);
+    const prev = findRow(all, { name: f.name, org, urls: [], handles: [] }) ?? sameNameRelatedOrg(all, f.name, rawOrg);
     if (prev) {
       addEvidence([ev(prev.personKey, f), ...(f.kind === "connection" && row ? [ev(row.personKey, f)] : [])]);
       out.push({ ...keptOf(f, f.url, prev.personKey), status: prev.closeness ? "already_known" : "already_saved" });

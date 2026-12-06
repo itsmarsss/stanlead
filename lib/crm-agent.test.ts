@@ -191,3 +191,17 @@ describe("POST /api/crm/agent-step", () => {
     expect(listPeople(OWNER)).toEqual([]);
   });
 });
+
+import { sameNameRelatedOrg, shortOrg } from "./crm-agent";
+describe("lead dedupe across org spellings (live, Dec 6)", () => {
+  const row = { personKey: "katy wallin@beast games prime video", name: "Katy Wallin", org: "Beast Games (Prime Video)" } as never;
+  it("keeps the org name before a bracket", () => {
+    expect(shortOrg("MysticArt Pictures (Beast Games, Amazon Prime/MrBeast Youtube)")).toBe("MysticArt Pictures");
+    expect(shortOrg("Shopify")).toBe("Shopify");
+  });
+  it("matches the same full name at a related org, never a different org or a surname", () => {
+    expect(sameNameRelatedOrg([row], "Katy Wallin", "MysticArt Pictures (Beast Games, Amazon Prime/MrBeast Youtube)")).toBe(row);
+    expect(sameNameRelatedOrg([row], "Katy Wallin", "Shopify")).toBeUndefined();
+    expect(sameNameRelatedOrg([row], "Wallin", "Beast Games")).toBeUndefined();
+  });
+});
