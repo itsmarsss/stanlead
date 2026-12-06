@@ -17,6 +17,40 @@ beforeEach(() => stubKeys());
 afterEach(() => { resetNet(); registry.clear(); vi.useRealTimers(); });
 
 describe("phase 1 with the real research steps", () => {
+  it("leans the orbit toward A's world: Toronto lead first, shared place found and checked (D39)", async () => {
+    fakeNet(world);
+    const h = createRun(PROFILE, GOAL);
+    await h.phase1Done;
+    const evs = h.events;
+    expect(h.snap.normalized).toMatchObject({ locations: ["Toronto"], platforms: ["Instagram", "YouTube", "TikTok"], topics: ["oily skin", "skincare reviews"] });
+
+    // Lead affinity: the model listed the Toronto lead last; code runs it first and says why.
+    // The Glow Recipe lead goes back to linkedin.com (2 pages read there, -2), so it runs last.
+    const leads = of(evs, "step.progress").map(e => e.message).filter(m => m.startsWith("Following lead:"));
+    expect(leads).toEqual([
+      "Following lead: Creator Week 2025 panel — mentions Toronto, like you",
+      "Following lead: Creator Week 2025 panel speaker list",
+      "Following lead: Glow Recipe creator summit workshop",
+    ]);
+
+    // Shared places: Kay's "CreatorWeek 2025" matches Creator Week 2025 for Maya (target) and Jordan (ring 1).
+    const shared = of(evs, "place.shared");
+    const name = (id: string) => h.snap.people[id].name;
+    expect(shared.map(e => [name(e.personId), e.place])).toEqual([
+      ["Maya Lee", { name: "Creator Week 2025", type: "event" }],
+      ["Jordan Park", { name: "Creator Week 2025", type: "event" }],
+    ]);
+    expect(shared[0]).toMatchObject({
+      aQuote: "Kay Brooks also spoke at CreatorWeek 2025 on the creator economy stage.",
+      theirQuote: "Maya Lee and Jordan Park both spoke at Creator Week 2025 in Toronto.",
+      urls: [URL.collab, URL.panels],
+    });
+    expect(h.snap.places?.shared).toHaveLength(2);
+    // The Milan summit's quote isn't on the page: dropped, and counted in a debug event.
+    expect(evs.filter(e => e.type === "debug" && e.detail.tag === "place:dropped")).toHaveLength(1);
+    expect(Object.values(h.snap.places?.found ?? {}).flat().some(p => /Milan/.test(p.name))).toBe(false);
+  });
+
   it("streams profile, spec, targets, orbit and suggestions in the order the UI expects", async () => {
     const net = fakeNet(world);
     const h = createRun(PROFILE, GOAL);
