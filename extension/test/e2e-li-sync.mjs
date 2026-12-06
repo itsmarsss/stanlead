@@ -119,8 +119,8 @@ try {
   let end;
   for (;;) {
     await sleep(1_000);
-    const tabs = await evaluate(`chrome.tabs.query({}).then(ts => ts.map(t => ({ url: t.url, active: t.active })))`);
-    for (const t of tabs) if (t.url.startsWith(ORIGIN) && !t.url.endsWith("/control")) { sawTab = true; if (t.active) background = false; }
+    const tabs = await evaluate(`chrome.tabs.query({}).then(ts => ts.map(t => ({ url: t.url, active: t.active, status: t.status })))`);
+    for (const t of tabs) if (t.url.startsWith(ORIGIN) && !t.url.endsWith("/control")) { sawTab = true; if (t.active) background = false; if (process.env.E2E_DEBUG) console.log(`    tab ${t.status} ${t.url.slice(ORIGIN.length, ORIGIN.length + 40)}`); }
     const events = await evaluate("window.__events");
     const state = events.filter(e => e.type === "state").at(-1);
     if (state && state.status !== last) { last = state.status; console.log(`  [${((Date.now() - started) / 1000).toFixed(0)}s] ${state.state}: ${state.status}`); }

@@ -42,11 +42,14 @@ const sleep = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve, 
 /** Resolves when the tab finished loading. A new tab may have loaded already (checkNow); a navigated one hasn't. */
 function waitLoaded(tabId: number, checkNow = false): Promise<void> {
   return new Promise(resolve => {
-    const done = () => { clearTimeout(timer); chrome.tabs.onUpdated.removeListener(on); resolve(); };
+    const done = () => { clearTimeout(timer); clearInterval(poll); chrome.tabs.onUpdated.removeListener(on); resolve(); };
     const on = (id: number, info: { status?: string }) => { if (id === tabId && info.status === "complete") done(); };
     const timer = setTimeout(done, LOAD_TIMEOUT_MS);
     chrome.tabs.onUpdated.addListener(on);
-    if (checkNow) void chrome.tabs.get(tabId).then(t => { if (t.status === "complete") done(); }, done);
+    // A new background tab's "complete" can come and go unseen while the group and the debugger are set up.
+    const check = () => void chrome.tabs.get(tabId).then(t => { if (t.status === "complete") done(); }, done);
+    const poll = checkNow ? setInterval(check, 500) : undefined;
+    if (checkNow) check();
   });
 }
 
