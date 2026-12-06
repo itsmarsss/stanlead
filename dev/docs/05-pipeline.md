@@ -261,13 +261,15 @@ export async function fetchPage(url: string, fallbackSnippet?: string, signal?: 
 
 1. **Cache:** `page:{canonicalUrl}`. A hit returns immediately.
 2. **Snippet-only domains** (linkedin.com): never fetched. Return `{ text: fallbackSnippet, via: "snippet" }`, or `null` if there's no snippet.
-3. If the domain is in `JINA_DOMAINS` (x.com, twitter.com, instagram.com, tiktok.com, youtube.com), skip to step 6.
-4. **Direct fetch:** browser-like `User-Agent`, `Accept: text/html`, follow redirects, **8 s timeout**. Read the body with a **2 MB cap**. Reject anything that isn't `text/html` or `text/plain`; PDFs are skipped.
-5. **Parse:** `jsdom` + `@mozilla/readability`. If Readability returns `null` or under 300 characters, use `document.body.textContent`. **Before Readability runs,** collect `links` (`a[href]`, made absolute) and the **date**, in this order: the search API's published date → `<meta property="article:published_time">` → JSON-LD `datePublished` → `<time datetime>` → `"unknown"`.
-6. **Jina fallback:** `GET https://r.jina.ai/{url}` returns markdown (links stay inline as `[text](url)`, which is enough for the pivot). Used when step 4 fails or gives under 300 characters.
-7. **Last resort:** if `fallbackSnippet` has at least 200 characters, use it with `via: "snippet"`.
-8. **Clean:** collapse whitespace; remove boilerplate (lines under 25 characters that repeat 3 or more times); cap at **12,000 characters**. For longer pages, keep the first 8,000 plus a 4,000-character window around the first mention of a focal name (pass `focal?: string[]` in options).
-9. **Cache** the page. Cache failures as `{ failed: true }` for **1 hour only**.
+3. **Blocked hosts** (`isBlocked`: `BLOCK_DOMAINS`, data brokers per D31, search-engine pages): never requested; return `null` (not cached, it's a rule, not a failure).
+4. If the domain is in `JINA_DOMAINS` (x.com, twitter.com, instagram.com, tiktok.com, youtube.com), skip the direct fetch: Jina starts at once.
+5. **Direct fetch:** browser-like `User-Agent`, `Accept: text/html`, follow redirects by hand, **5 s to the final headers, 8 s in all**. Read the body with a **2 MB cap**. Reject anything that isn't `text/html` or `text/plain`; PDFs are skipped.
+6. **Parse:** `jsdom` + `@mozilla/readability`. If Readability returns `null` or under 300 characters, use `document.body.textContent`. **Before Readability runs,** collect `links` (`a[href]`, made absolute) and the **date**, in this order: the search API's published date → `<meta property="article:published_time">` → JSON-LD `datePublished` → `<time datetime>` → `"unknown"`.
+7. **Jina, hedged (D37):** `GET https://r.jina.ai/{url}` returns markdown (links stay inline as `[text](url)`, which is enough for the pivot). It starts **3 s** after the direct fetch, or at once if the direct fetch fails or gives under 300 characters. The **first body of 300+ characters wins** (direct and Jina are equal; whichever lands first) and the other request is aborted.
+8. **Per-page deadline: 10 s.** If neither has a good body by then, both are aborted and the read goes to step 9. The read also resolves `null` at once when `signal` aborts, even if a request ignores its signal, so a slow host never holds a page slot or the step.
+9. **Last resort:** if `fallbackSnippet` has at least 200 characters, use it with `via: "snippet"`.
+10. **Clean:** collapse whitespace; remove boilerplate (lines under 25 characters that repeat 3 or more times); cap at **12,000 characters**. For longer pages, keep the first 8,000 plus a 4,000-character window around the first mention of a focal name (pass `focal?: string[]` in options).
+11. **Cache** the page. Cache failures (including a deadline with no snippet) as `{ failed: true }` for **1 hour only**, and a snippet stand-in for 1 hour too, so the real page is retried. A read cut short by `signal` (step timeout, Find my path) is not cached at all.
 
 ---
 
@@ -507,7 +509,7 @@ A URL is fetched once. If two focal people need the same page, it's extracted on
 - **37 s (timeout − 3 s):** the drain: no new work starts; work already running continues.
 - **40 s:** the step signal aborts whatever is still running and the step ends `partial`.
 
-A run that uses the whole 40 s without being `partial` was waiting on a straggler, not on an empty queue: typically a page read on the slow path (8 s direct timeout, then up to 10 s on Jina, then the snippet) or a model call near its 20 s timeout, with no events while it waits. `lib/steps/4-orbit.idle.test.ts` pins all three endings on a fake clock.
+A run that uses the whole 40 s without being `partial` was waiting on a straggler, not on an empty queue: typically a page read on the slow path (before D37 up to 18 s: 8 s direct timeout, then up to 10 s on Jina, then the snippet; now at most 10 s per page) or a model call near its 20 s timeout, with no events while it waits. `lib/steps/4-orbit.idle.test.ts` pins all three endings on a fake clock.
 
 ### First-wave queries per D (top 4 results each)
 
