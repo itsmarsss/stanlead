@@ -7,7 +7,7 @@ import { profile } from "./1-profile";
 import { spec } from "./2-spec";
 import { targets } from "./3-targets";
 import { orbit } from "./4-orbit";
-import { rosterNotLink } from "./extract";
+import { directedEdge, displayQuoteFor, hostOf, orient, rosterNotLink, trimCut } from "./extract";
 
 beforeEach(() => stubKeys());
 afterEach(() => resetNet());
@@ -146,4 +146,116 @@ describe("first-person quotes on the other person's own page (D42 follow-up)", (
       expect(ctx.snap.rejected).toContainEqual(expect.objectContaining({ url, to: "Sam Ortiz", reason: "name_missing" }));
     });
   }
+});
+
+// Live round 4 (Dec 6): 6 of 8 distinct hosted edges were stored backwards (D43 follow-up 2).
+// [quote, stored from, stored to, who really hosts]
+const R = (name: string, aliases: string[] = []) => ({ name, aliases });
+const HOSTED: [string, string, string, "a" | "b"][] = [
+  ["Ale with Glen Schofield, creator of Dead Space.", "Glen Schofield", "Ale Gengis Penno", "b"],
+  ["In this episode, I spent some time with fellow Sicilian (FINALLY!) and solo dev Davide Pinto.", "Davide Pinto", "Anthony L. Wolf", "b"],
+  ["Tune in to this episode of Seven Figure Builder where Juli Baranik sits down with web design wizard Rhami Aboud.", "Rhami Aboud", "Juli Baranik", "b"],
+  ["Hey there, welcome back to another episode of Mastering eCommerce Marketing with your host, Eitan Koter.", "Oyéta Kokoroko", "Eitan Koter", "b"],
+  ["In this episode, Rose Hamilton, Founder of Compass Rose Ventures, dives deep into the inspiring journey of Oyéta Kokoroko, the founder of OKOKO Cosmétiques, who transformed her personal struggles with acne into a flourishing natural skincare brand.", "Oyéta Kokoroko", "Rose Hamilton", "b"],
+  ["I'm your host Christian Cote joining us on the podcast today.", "Dr. Michael Hoffman", "Christian Cote", "b"],
+  // The two the run stored the right way round.
+  ["For a rather iconic episode, I invited over Evan Greenwood, founder and creative director of Devolver Digital-published studio Free Lives, to discuss the role of playfulness in dismantling masculinity tropes.", "Anthony L. Wolf", "Evan Greenwood", "a"],
+  ["For this very special occasion, we meet Nina Freeman, creator of Cibele, Last Call and how do you Do It?, to learn more about her as a game developer and what drives her forward.", "Anthony L. Wolf", "Nina Freeman", "a"],
+];
+
+describe("hostOf (live round 4 hosted quotes)", () => {
+  for (const [quote, from, to, host] of HOSTED) {
+    it(`${host === "a" ? from : to} hosts: "${quote.slice(0, 48)}…"`, () => {
+      expect(hostOf(quote, R(from), R(to))).toBe(host);
+      expect(hostOf(quote, R(to), R(from))).toBe(host === "a" ? "b" : "a");
+      const e = directedEdge(quote, { from: "x", to: "y", relation: "guest_of" }, R(from), R(to));
+      expect(e).toEqual(host === "a" ? { from: "x", to: "y", relation: "hosted" } : { from: "y", to: "x", relation: "hosted" });
+    });
+  }
+
+  it("reads the other label forms: hosted by, on X's show, X's guest, X welcomes Y, having me on", () => {
+    const [maya, omar] = [R("Maya Lee"), R("Omar Haddad")];
+    expect(hostOf("Maya Lee was a guest on the Glow Recipe Talks show hosted by Omar Haddad this spring", maya, omar)).toBe("b");
+    expect(hostOf("Maya Lee talked creator budgets on Omar Haddad's podcast last week.", maya, omar)).toBe("b");
+    expect(hostOf("This week Omar Haddad's guest is Maya Lee, talking creator budgets.", maya, omar)).toBe("b");
+    expect(hostOf("Omar Haddad welcomes Maya Lee to talk about creator budgets.", maya, omar)).toBe("b");
+    expect(hostOf("Thank you to Omar Haddad for having me on Glow Talk this week!", maya, omar)).toBe("b");
+    expect(hostOf("It was a pleasure to welcome my good friend Sam Ortiz on Glow Talk this week", maya, R("Sam Ortiz"))).toBe("a");
+  });
+
+  it("says unknown when the quote doesn't say who hosts", () => {
+    expect(hostOf("Maya Lee and Omar Haddad spoke on the same panel at Glow Summit 2025.", R("Maya Lee"), R("Omar Haddad"))).toBe("unknown");
+    expect(directedEdge("Maya Lee and Omar Haddad at Glow Summit 2025.", { from: "m", to: "o", relation: "guest_of" }, R("Maya Lee"), R("Omar Haddad")))
+      .toEqual({ from: "o", to: "m", relation: "hosted" });   // canonicalEdge (D43) as before
+    expect(directedEdge("Omar Haddad welcomes Maya Lee.", { from: "m", to: "o", relation: "collaborated" }, R("Maya Lee"), R("Omar Haddad")))
+      .toEqual({ from: "m", to: "o", relation: "collaborated" });   // only hosted / guest_of
+  });
+});
+
+describe("orient (orbit direction field)", () => {
+  it("follows direction for directional relations only, else the author, else the focal person first", () => {
+    expect(orient("d", "p", "hosted", "other_to_focal", false)).toEqual(["p", "d"]);
+    expect(orient("d", "p", "invested_in", "focal_to_other", true)).toEqual(["d", "p"]);
+    expect(orient("d", "p", "collaborated", "other_to_focal", false)).toEqual(["d", "p"]);
+    expect(orient("d", "p", "hosted", "sideways", true)).toEqual(["p", "d"]);
+    expect(orient("d", "p", "hosted", null, false)).toEqual(["d", "p"]);
+  });
+});
+
+// Live round 4, d2: the receipt for Hoffman – Bratman (oicr.on.ca, via snippet) was cut mid-word
+// and never named Scott Bratman.
+const OICR = "OICR-supported research has uncovered new details about how that hijacking happens and could provide a roadmap for how to stop it.\n“HPV has the incredible ability to integrate itself into a human’s chromosomes,” says Dr. Michael Hoffman, a Senior Scientist at Princess Margaret Cancer Centre who led the study with colleagues Dr. Mathieu Lupien (an OICR Investigator) and Dr. Scott Bratman. “Our study focuses on how that integration, and where it takes place, can contribute to cancer.”\nThe study, published in Genome Biology, describes how HPV DNA inserts itself into its host’s genome.";
+const CUT = "“HPV has the incredible ability to integrate itself into a human’s ch";
+
+describe("displayQuoteFor (live round 4 truncated receipt)", () => {
+  it("extends to the sentence that names both, never splitting at Dr.", () => {
+    const d = displayQuoteFor(CUT, OICR, R("Scott Bratman"), R("Michael Hoffman"))!;
+    expect(d).toBe("“HPV has the incredible ability to integrate itself into a human’s chromosomes,” says Dr. Michael Hoffman, a Senior Scientist at Princess Margaret Cancer Centre who led the study with colleagues Dr. Mathieu Lupien (an OICR Investigator) and Dr. Scott Bratman.");
+    expect(d.length).toBeLessThanOrEqual(320);
+  });
+
+  it("falls back to the quote cut at a word boundary, and leaves a whole quote naming the other person alone", () => {
+    expect(trimCut(CUT, OICR)).toBe("“HPV has the incredible ability to integrate itself into a human’s…");
+    expect(displayQuoteFor(CUT, OICR, R("Jane Nobody"), R("Michael Hoffman"))).toBe("“HPV has the incredible ability to integrate itself into a human’s…");
+    const whole = "“HPV has the incredible ability to integrate itself into a human’s chromosomes,” says Dr. Michael Hoffman, a Senior Scientist at Princess Margaret Cancer Centre who led the study with colleagues Dr. Mathieu Lupien (an OICR Investigator) and Dr. Scott Bratman.";
+    expect(displayQuoteFor(whole, OICR, R("Scott Bratman"), R("Michael Hoffman"))).toBeNull();
+    expect(trimCut("The study, published in Genome Biology", OICR)).toBeNull();
+  });
+});
+
+describe("direction, mirrors and receipts at store time (live round 4)", () => {
+  const ep = (host: string) => `https://${host}/episode/126-brand-building-strategies-in-beauty-with-maya-lee`;
+  const [captivate, vimmi] = [ep("commerce-untold.captivate.fm"), ep("vimmi.net")];
+  const QUOTE = "Hey there, welcome back to another episode of Mastering eCommerce Marketing with your host, Eitan Koter.";
+  const page = htmlPage("Brand building in beauty with Maya Lee of Glow Recipe", [QUOTE, "Today Maya Lee of Glow Recipe joins to talk about creator partnerships and launch seeding."]);
+  const w = (relation: string, direction?: string): FakeWorld => ({
+    ...world,
+    search: (q, d) => (/"Maya Lee" "Glow Recipe" interview/.test(q) ? [{ url: captivate, title: "Episode 126" }, { url: vimmi, title: "Episode 126" }] : world.search!(q, d)),
+    pages: { ...PAGES, [captivate]: page, [vimmi]: page },
+    llm: p => (orbitKey(p)?.url?.includes("/episode/126-")
+      ? { people: [{ ...linked("Eitan Koter", QUOTE, relation), ...(direction ? { direction } : {}) }] }
+      : llmReply(p)),
+  });
+
+  it("stores the host first whatever the model's relation said, and the mirror once with alsoAt", async () => {
+    for (const rel of ["hosted", "guest_of"]) {
+      const { ctx } = await research(w(rel));
+      const maya = ctx.snap.targets[0].person.id;
+      const eitan = Object.values(ctx.snap.people).find(p => p.name === "Eitan Koter")!.id;
+      const edges = ctx.snap.edges.filter(e => [e.from, e.to].includes(eitan));
+      expect(edges).toHaveLength(1);
+      expect(edges[0]).toMatchObject({ from: eitan, to: maya, relation: "hosted", evidenceQuote: QUOTE });
+      expect([edges[0].evidenceUrl, ...(edges[0].alsoAt ?? [])].sort()).toEqual([captivate, vimmi].sort());
+      expect(edges[0].displayQuote).toBeUndefined();
+    }
+  });
+
+  it("uses the direction field when the quote doesn't say who hosts", async () => {
+    const quiet = "Maya Lee and Eitan Koter talk creator partnerships and launch seeding in episode 126.";
+    const qw = w("hosted", "other_to_focal");
+    const qpage = htmlPage("Episode 126", [quiet, "Maya Lee of Glow Recipe on brand building in beauty."]);
+    const { ctx } = await research({ ...qw, pages: { ...PAGES, [captivate]: qpage, [vimmi]: qpage }, llm: p => (orbitKey(p)?.url?.includes("/episode/126-") ? { people: [{ ...linked("Eitan Koter", quiet, "hosted"), direction: "other_to_focal" }] } : llmReply(p)) });
+    const eitan = Object.values(ctx.snap.people).find(p => p.name === "Eitan Koter")!.id;
+    expect(ctx.snap.edges.find(e => [e.from, e.to].includes(eitan))).toMatchObject({ from: eitan, to: ctx.snap.targets[0].person.id, relation: "hosted" });
+  });
 });

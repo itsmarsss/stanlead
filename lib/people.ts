@@ -13,9 +13,37 @@ const ORG_STOP = new Set(["inc", "ltd", "llc", "co", "corp", "labs", "hq", "the"
 const fold = (s: string) => s.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const words = (s: string) => fold(s).replace(/['’]/g, "").replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean);
 
-// "Dr. Maya J. Lee PhD" -> "maya lee": no titles, suffixes, middle names or initials.
+// Live round 4 (Dec 6): "Dr. Michael Hoffman" became dr-michael-hoffman and "Selin Jessa, PhD"
+// selin-jessa-phd. A leading honorific and trailing credentials are not part of the name.
+const LEAD_HONORIFIC = /^((?:dr|prof|mr|mrs|ms|mx)\.?)\s+/i;
+// Duplicated from lib/linkedin.ts CREDENTIAL (not exported there): keep the two lists in step.
+const CREDENTIAL = /^(mba|cpa|ca|p\.?\s?eng|fec|icd\.d|ph\.?d|md|cfa|pmp|msc|bsc|esq\.?)$/i;
+const isCredential = (w: string) => CREDENTIAL.test(w.replace(/\.$/, ""));
+
+/**
+ * The display name without a leading honorific or trailing credentials, and the honorific as
+ * the page wrote it ("Dr."), so a message can still use it: "Dr. Michael Hoffman" ->
+ * { name: "Michael Hoffman", honorific: "Dr." }, "Selin Jessa, PhD" -> { name: "Selin Jessa" }.
+ * Generational suffixes (Jr., III) stay. Never strips a name down to nothing.
+ */
+export function splitName(raw: string): { name: string; honorific?: string } {
+  let s = raw.trim().replace(/\s+/g, " ");
+  let honorific: string | undefined;
+  for (let m = s.match(LEAD_HONORIFIC); m && s.slice(m[0].length).trim(); m = s.match(LEAD_HONORIFIC)) {
+    honorific ??= m[1][0].toUpperCase() + m[1].slice(1).toLowerCase().replace(/\.?$/, ".");
+    s = s.slice(m[0].length).trim();
+  }
+  let segs = s.split(",").map(x => x.trim()).filter(Boolean);
+  while (segs.length > 1 && isCredential(segs.at(-1)!)) segs = segs.slice(0, -1);
+  const w = segs.join(", ").split(" ");
+  while (w.length > 2 && isCredential(w.at(-1)!)) w.pop();
+  const name = w.join(" ").replace(/[,\s]+$/, "");
+  return { name: name || raw.trim(), ...(honorific ? { honorific } : {}) };
+}
+
+// "Dr. Maya J. Lee PhD" -> "maya lee": no titles, suffixes, credentials, middle names or initials.
 export function normName(s: string): string {
-  const w = words(s).filter(x => !TITLES.has(x) && !SUFFIXES.has(x));
+  const w = words(splitName(s).name).filter(x => !TITLES.has(x) && !SUFFIXES.has(x));
   const full = w.filter(x => x.length > 1);
   const keep = full.length ? full : w;
   return keep.length <= 2 ? keep.join(" ") : `${keep[0]} ${keep.at(-1)}`;
@@ -111,8 +139,9 @@ export class PeopleIndex {
     const found = byHandle ?? byName;
 
     if (!found) {
+      const { name, honorific } = splitName(m.name);
       const p: Person = {
-        id: this.newId(m.name, m.org), name: m.name.trim(), aliases: [],
+        id: this.newId(name, m.org), name, aliases: [], ...(honorific ? { honorific } : {}),
         handles: handle ? ["@" + handle] : [], urls: m.url ? [m.url] : [],
         ...(m.role ? { headline: m.role } : {}), ...(m.org ? { org: m.org } : {}),
       };
@@ -199,7 +228,8 @@ export class PeopleIndex {
   // Folds what a mention adds into an existing person.
   private absorb(id: string, m: Mention, handle?: string) {
     const p = this.snap.people[id];
-    const name = m.name.trim();
+    const { name, honorific } = splitName(m.name);
+    p.honorific ??= honorific;
     if (name && name.toLowerCase() !== p.name.toLowerCase() && !p.aliases.some(a => a.toLowerCase() === name.toLowerCase())) p.aliases.push(name);
     if (handle) addAll(p.handles, ["@" + handle]);
     if (m.url) addAll(p.urls, [m.url]);
@@ -330,6 +360,7 @@ function mergePerson(snap: RunSnapshot, into: string, from: string) {
   a.headline ??= b.headline;
   a.orgEvidence ??= b.orgEvidence;
   a.photoUrl ??= b.photoUrl;
+  a.honorific ??= b.honorific;
   delete snap.people[from];
 }
 
