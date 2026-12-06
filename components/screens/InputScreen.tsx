@@ -18,7 +18,9 @@ export function InputScreen({ onSubmit, initial, mock }: {
           {mock && <span className="rounded-ctl border border-line px-3 py-1 text-[13px] font-medium text-muted">Mock data</span>}
         </div>
       </header>
-      <main className="page flex flex-col items-center pb-16 pt-10 sm:pt-16">
+      <main className="page relative isolate flex flex-col items-center pb-16 pt-10 sm:pt-16">
+        {/* Texture only: absolutely placed, so it never moves the form. */}
+        <div aria-hidden className="dot-grid pointer-events-none absolute inset-x-0 top-0 -z-10 h-[460px]" />
         <div className="rise max-w-xl text-center">
           <h1 className="text-[28px] font-semibold leading-tight sm:text-[36px]">Find your warm intro</h1>
           <p className="mt-3 text-[17px] text-muted">Say a goal. We find who can say yes, and who you know near them.</p>
