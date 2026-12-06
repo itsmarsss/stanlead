@@ -7,7 +7,8 @@ import { profile } from "./1-profile";
 import { spec } from "./2-spec";
 import { targets } from "./3-targets";
 import { orbit } from "./4-orbit";
-import { directedEdge, displayQuoteFor, hostOf, orient, rosterNotLink, trimCut } from "./extract";
+import { exactCounts } from "../graph";
+import { directedEdge, displayQuoteFor, hostOf, notAName, orient, rosterNotLink, trimCut } from "./extract";
 
 beforeEach(() => stubKeys());
 afterEach(() => resetNet());
@@ -72,6 +73,46 @@ describe("team pages (live, Tiller's /company)", () => {
   it("the same lines would have passed acceptEdge: the routing is a tightening, not a loosening", () => {
     const text = "Maya Lee, Creator Partnerships Manager\nVishu Mahajan, Head of Design";
     expect(acceptEdge("Vishu Mahajan, Head of Design", MAYA, { name: "Vishu Mahajan", aliases: [] }, text).ok).toBe(true);
+  });
+});
+
+// Live round 6 (run A): "Marketing Manager at Province Apothecary" came back as a name on Claire
+// Davidson's LinkedIn result and became a second person; "Rudrakshi Sheoran (rudy)" kept the
+// nickname in the name and the id.
+describe("names, not titles (live round 6)", () => {
+  it("notAName: titles, sentences and unshaped names are never people; handles still pass", () => {
+    for (const n of ["Marketing Manager at Province Apothecary", "Head of Growth @ Tiller Digital", "Founder of Generation Nomad",
+      "the team behind our new spring launch campaign", "123 Main"]) expect(notAName(n)).toBe(true);
+    for (const n of ["Claire Davidson", "Rudrakshi Sheoran (rudy)", "Eliana Petralito, Chn, Rhnp", "marcello gortana", 'Ale "Gengis" Penno', "Deena DelZotto"]) expect(notAName(n)).toBe(false);
+    expect(notAName("riya.makes", "@riya.makes")).toBe(false);
+    expect(notAName("Marketing Manager at Province Apothecary", "@claire")).toBe(true);
+  });
+
+  const company = "https://glowrecipe.example/company";
+  const lines = ["Glow Recipe is a skincare brand founded in 2014. Meet the people behind Glow Recipe.",
+    "Maya Lee, Creator Partnerships Manager", "Marketing Manager at Glow Recipe", "Rudrakshi Sheoran (rudy), Developer"];
+  const org = (name: string, quote: string) => ({ name, handle: null, role: null, org: null, ring: "org", relation: "other", quote });
+  const w: FakeWorld = {
+    ...world,
+    search: (q, d) => (/"Glow Recipe" team OR about/i.test(q) ? [{ url: company, title: "Company | Glow Recipe" }] : world.search!(q, d)),
+    pages: { ...PAGES, [company]: htmlPage("Company | Glow Recipe", lines) },
+    llm: p => {
+      const k = orbitKey(p);
+      if (k?.url === company) return { people: [org("Marketing Manager at Glow Recipe", "Marketing Manager at Glow Recipe"), org("Rudrakshi Sheoran (rudy)", "Rudrakshi Sheoran (rudy), Developer")] };
+      return llmReply(p);
+    },
+  };
+
+  it("drops the title with a debug note, cleans the nickname, and counts only real people", async () => {
+    const { ctx, events } = await research(w);
+    const names = Object.values(ctx.snap.people).map(p => p.name);
+    expect(names.some(n => /manager at/i.test(n))).toBe(false);
+    expect(events).toContainEqual(expect.objectContaining({ type: "debug", detail: expect.objectContaining({ tag: "skip:not-a-name", note: "Marketing Manager at Glow Recipe" }) }));
+    const rudy = Object.values(ctx.snap.people).find(p => p.name === "Rudrakshi Sheoran")!;
+    expect(rudy).toMatchObject({ id: "rudrakshi-sheoran", aliases: ["Rudy"] });
+    expect(ctx.snap.near["maya-lee"]).toContainEqual({ personId: "rudrakshi-sheoran", ring: "org" });
+    // jordan-park, chris-tan, sam-okafor from the fixture world, plus Rudrakshi; never the title.
+    expect(exactCounts(ctx.snap).people).toBe(4);
   });
 });
 
