@@ -15,6 +15,14 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Tim + Claude: motion, typing suggestion, skeletons (D33)
+**Did:** GSAP motion across the app: screen fades, people staggering into the orbit as they arrive, path cards rising in, the research progress bar easing per step, count-ups on the honesty counter and the tap count, a press squeeze on buttons. The empty goal field types out example goals behind an iMessage-style typing bubble (Tab or click takes one); the example cards rotate through eight goals for any purpose, tilt toward the pointer and type the goal in. Skeletons for target tabs, orbit chips, the path cards while ranking, messages and the Path Card ladder.
+**Numbers:** 420 tests; offline eval PASS. Headless Chrome on a production build at 1440 × 900 and 375 × 812 (mock, pinned demo, stored no-path run): all scenes pass, no console errors beyond the expected 404s, layout shift 0 at rest. Under reduced motion the suggestion is a static example and everything is visible at once.
+**Broke / learned:** A transform on the screen wrapper would make the phone's fixed bottom bar position against the wrapper mid-fade, so screens fade with opacity only. Fading the server-rendered Path Card in would hide content already on screen, so it only gets press feedback.
+📸 `dev/docs/images/motion/typing.gif`
+
+---
+
 ## Sun Dec 6 — Tim + Claude: earn-a-link stays on the current org; spike speaks Tavily
 **Did:** the fallback and hooks prompts now get the target's org. Run 6's plan told the user to review a product from Rachel Aaker's previous employer (Bubble) and tag BYOMA; the fallback prompt now keeps every step on the current org, and the hooks prompt names an earlier employer when a hook is from one. `spike/recognition.ts` accepts `SEARCH_PROVIDER=tavily` (raw page text with the result, LinkedIn titles only), so the spike runs on our current key.
 **Numbers (live):** run 7, same goal, 35 s: 3 steps, all about BYOMA; the Bubble launch post appears only as a comment topic. 405 tests; offline eval PASS.
