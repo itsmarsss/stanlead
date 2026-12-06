@@ -14,12 +14,11 @@ import { suggestGoal } from "@/lib/client/suggest";
 import { LIMITS } from "@/lib/client/limit";
 import { dialogueReducer, firstInvalid, INPUT_STEPS, joinName, linkList, MAX_KNOWS, nameList, splitName, startDialogue } from "@/lib/client/dialogue";
 import { useDialogueKeys } from "./Dialogue";
-import { loadHistory, offer, rememberInputs, type InputHistory } from "@/lib/client/history";
+import { loadHistory, offer, rememberInputs, type InputHistory, PROFILE_KEY } from "@/lib/client/history";
 import { MiniBackdrop } from "./MiniBackdrop";
 
 export { EXAMPLE_GOALS } from "./Examples";
 
-const PROFILE_KEY = "bridge.profile";
 
 export function loadProfile(): Profile | null {
   try {
