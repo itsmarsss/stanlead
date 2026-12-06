@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Edge, Person, Target } from "../types";
-import { pathGraph, peopleRows } from "./people-list";
+import { pathGraph, peopleRows, shownPaths } from "./people-list";
 
 const person = (id: string): Person => ({ id, name: id, aliases: [], handles: [], urls: [] });
 const target = (id: string): Target => ({ person: person(id), fit: 0.9, fitReason: "", sourceUrl: "https://x.example", sourceQuote: "q", named: true });
@@ -37,5 +37,15 @@ describe("pathGraph", () => {
   it("a target you know yourself is a direct line", () => {
     const g = pathGraph(targets, near, {}, { dev: know("dev") });
     expect(g).toEqual({ known: [], direct: ["dev"], reached: ["dev"] });
+  });
+});
+
+describe("shownPaths", () => {
+  const path = (id: string, nodes: string[], kind: "known" | "intro" = "intro") => ({ id, nodes, kind }) as unknown as import("../types").Path;
+  it("shows the best 3, plus the best path through anyone tapped who isn't in them", () => {
+    const ps = [path("p1", ["a", "jordan", "maya"]), path("p2", ["a", "sam", "dev"]), path("p3", ["a", "jordan", "dev"]),
+      path("p4", ["a", "sam", "lena"]), path("p5", ["a", "nina", "maya"]), path("p6", ["a", "nina", "dev"]), path("p7", ["a", "lena"], "known")];
+    expect(shownPaths(ps).map(p => p.id)).toEqual(["p1", "p2", "p3", "p5", "p7"]);
+    expect(shownPaths(ps.slice(0, 2)).map(p => p.id)).toEqual(["p1", "p2"]);
   });
 });

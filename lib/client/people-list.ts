@@ -1,7 +1,7 @@
 // The orbit screen's two views of one graph (06 § Orbit view). Pure: no DOM, no React.
 // - peopleRows: everyone found around any target, once each, for the "who's around them" list.
 // - pathGraph: only you, the people you said you know, and the targets each one reaches.
-import type { Edge, Know, Near, Ring, Target } from "../types";
+import type { Edge, Know, Near, Path, Ring, Target } from "../types";
 import { edgesBetween } from "./labels";
 
 export type PersonRow = {
@@ -66,4 +66,23 @@ export function pathGraph(
   const direct = order.filter(d => knows[d]);
   const reached = order.filter(d => direct.includes(d) || known.some(k => k.dIds.includes(d)));
   return { known, direct, reached };
+}
+
+// ---- Results: which paths to show ----
+// The first person a path goes through: B, or the target itself on a direct path.
+const viaOf = (p: Path) => (p.kind === "known" ? p.nodes.at(-1)! : p.nodes[1]);
+
+/**
+ * The best 3, plus the best path through anyone you tapped who isn't in them, so a person you
+ * named is always answered for. The server ranks them (best first, tapped extras after the top).
+ */
+export function shownPaths(paths: Path[], top = 3): Path[] {
+  const out = paths.slice(0, top);
+  const have = new Set(out.map(viaOf));
+  for (const p of paths.slice(top)) {
+    if (have.has(viaOf(p))) continue;
+    have.add(viaOf(p));
+    out.push(p);
+  }
+  return out;
 }

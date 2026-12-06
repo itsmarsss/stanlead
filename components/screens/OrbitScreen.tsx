@@ -60,8 +60,8 @@ export function knowsByTarget(s: UIState): Record<string, number> {
 export function findLabel(s: UIState): string {
   const taps = Object.keys(s.knows).length;
   if (s.ranking) return taps ? "Finding your path…" : "Planning a way in…";
-  if (!taps) return s.researchDone ? "Show me my path" : "Find my path";
-  return "Find my path";
+  if (!taps) return "Show me a way in";
+  return taps === 1 ? "Show me my path" : "Show me my paths";
 }
 
 export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
@@ -166,7 +166,8 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
         </div>
       </main>
 
-      {/* The next action is always in reach, on every screen size: a dock pinned to the bottom. */}
+      {/* The next action is always in reach, pinned to the bottom. With nobody tapped it plans a
+          way in (the fallback); each tap turns it into your path through them. */}
       <div className="run-dock">
         <div className="mx-auto flex max-w-2xl items-center gap-4">
           {taps > 0 && (

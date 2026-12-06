@@ -64,6 +64,29 @@ export function rankPaths(snap: RunSnapshot): Path[] {
     fit: fit.get(p.nodes.at(-1)!) ?? 0, people: snap.people, knows: snap.knows, notes: snap.parsedNotes,
     dSourceUrl: source.get(p.nodes.at(-1)!),
   })).filter(p => p.score > 0);
+  return withEveryTap(pickTopFor(rated, stale), rated);
+}
+
+// The first person you go through: B, or the target itself on a direct path.
+export const viaOf = (p: Path) => (p.kind === "known" ? p.nodes.at(-1)! : p.nodes[1]);
+
+/**
+ * Everyone you tapped keeps their best path, even when it ranks below the top: you named them, so
+ * the results answer for them. Their extra paths go after the top, best first.
+ */
+export function withEveryTap(top: Path[], rated: Path[]): Path[] {
+  const have = new Set(top.map(viaOf));
+  const extra: Path[] = [];
+  for (const p of [...rated].sort((a, b) => b.score - a.score)) {
+    const via = viaOf(p);
+    if (have.has(via)) continue;
+    have.add(via);
+    extra.push(p);
+  }
+  return [...top, ...extra];
+}
+
+function pickTopFor(rated: Path[], stale: Set<string>): Path[] {
   if (!stale.size) return pickTop(rated, TOP);
   // Every path to a stale target ranks below every path to one that still fits, whatever its score.
   const isStale = (p: Path) => stale.has(p.nodes.at(-1)!);

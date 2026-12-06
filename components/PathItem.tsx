@@ -1,6 +1,6 @@
 "use client";
-// One ranked path (06 § Components → PathItem): the chain You → Jordan → Maya with a receipt
-// on every link, the match % (fit), the weakest link, the why sentence, and badges.
+// One ranked path (06 § Components → PathItem): the chain You → Jordan → Maya and the match %
+// (fit); opened, the why sentence, a receipt for every link, and badges.
 import type { Know, Path, Person } from "@/lib/types";
 import { edgesBetween, firstName, pct } from "@/lib/client/labels";
 import { SourceChip } from "./SourceChip";
@@ -50,27 +50,18 @@ export function PathItem({ path, people, knows, rank, selected, onSelect }: {
         <span className={`shrink-0 text-[15px] font-semibold ${selected ? "text-accent" : ""}`}>{pct(path.fit)} match</span>
       </div>
 
-      <ul className="mt-4 flex flex-col gap-2 border-t-[2.5px] border-dashed border-ink/25 pt-4">
-        {hops(path, people, knows).map(h => (
-          <li key={h.to} className="flex flex-wrap items-center gap-2 text-[15px]">
-            <span className="font-medium">{h.label}</span>
-            {h.from === "a" && <span className="text-muted">{h.tapped ? `you know them ${h.tapped.closeness === 3 ? "well" : "a bit"}` : "you tapped them"}</span>}
-            {h.edges.map(e => <SourceChip key={e.id} edge={e} size="sm" />)}
-            {h.org && <SourceChip orgEvidence={h.org} org={people[h.to]?.org} size="sm" />}
-          </li>
-        ))}
-      </ul>
-
-      <p className="mt-4 text-[15px]"><Meta parts={[<span key="w" className="font-semibold text-warn">Weakest link</span>, <span key="l" className="text-muted">{path.weakest.label}</span>]} /></p>
-      {path.why && <p className="mt-1 text-[15px] text-muted">{path.why}</p>}
-      {badges.length > 0 && (
-        <p className="mt-3 text-[14px] text-muted"><Meta parts={badges.map(b => BADGE[b])} /></p>
-      )}
-      {selected && (
-        <a href="#messages" onClick={e => e.stopPropagation()} className="btn btn-outline btn-sm mt-4 w-full lg:hidden">
-          Messages and Path Card
-        </a>
-      )}
+      {/* Opened: the why in one plain sentence, then the receipts as one row of chips. The
+          weakest link is in the why, and on hover over the chips. */}
+      <div className="mt-3 flex flex-col gap-3">
+        {path.why && <p className="text-[15px] leading-relaxed text-muted">{path.why}</p>}
+        <div className="flex flex-wrap gap-2" title={`Weakest link: ${path.weakest.label}`}>
+          {hops(path, people, knows).flatMap(h => [
+            ...h.edges.map(e => <SourceChip key={e.id} edge={e} size="sm" />),
+            ...(h.org ? [<SourceChip key={`org-${h.to}`} orgEvidence={h.org} org={people[h.to]?.org} size="sm" />] : []),
+          ])}
+        </div>
+        {badges.length > 0 && <p className="text-[13px] text-muted"><Meta parts={badges.map(b => BADGE[b])} /></p>}
+      </div>
     </article>
   );
 }
