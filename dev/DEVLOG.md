@@ -15,6 +15,14 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: the orbit leans toward the user's world (D39, #54 Ideas 1+2)
+**Did:** lead affinity: the model still proposes the follow-up searches, and `lib/affinity.ts` decides the order from one weight table (aLinked name +4, A's org +3, school or city +2, platform +1.5, topic Jaccard 0–2, −1 per page already read from that domain). The feed says why: "Following lead: Creator Week 2025 panel — mentions Toronto, like you". Shared places: the orbit prompt also returns `places`, each checked with the unchanged `verifyQuote` plus "the quote names the place" and "the person is named within 600 chars"; `lib/places.ts` matches A's places to targets' and ring-1 people's in code (Jaccard ≥ 0.8, same year). New additive `snap.places`, `place.shared` event and profile fields `schools/locations/platforms/topics`; shared places reach the talking points as hooks.
+**Numbers:** 508 → 524 tests; offline eval PASS (10 edges re-verified, 0 blocking failures, 8 bad model outputs caught, +1: the fixture's made-up "Milan Beauty Summit" place). In the fake world the Toronto lead, listed last by the model, runs first, and Kay's "CreatorWeek 2025" matches Maya's and Jordan's "Creator Week 2025" with both quotes re-verified.
+**Broke / learned:** the domain penalty finds a lead's domain by title overlap, so "Glow Recipe creator summit workshop" maps to Maya's LinkedIn result title (2 linkedin.com pages read, −2) rather than the team page. Deterministic, and arguably right (it pushes away from LinkedIn), but worth watching when tuning. No live run yet: the weights are untuned guesses.
+📸 the feed line "— mentions Toronto, like you" next to the orbit
+
+---
+
 ## Sun Dec 6 — Mars + Claude: Text Bridge on a fake phone (#58)
 **Did:** text Bridge a goal and it texts back. `lib/messaging/` has a `Transport` (`MESSAGING=sim`, BlueBubbles is #59), the in-memory sim behind `/dev/phone` (`POST /api/sms/sim`, `GET /api/sms/sim/stream?from=`), and a per-sender state machine (new → profile → researching → numbers → done, stored in a new `conversations` table) that drives the runner like `scripts/run-cli.ts`: startOrReplay, `1 know well …, 4` → applyKnow taps, phase2, then the path, 3 talking points, the ask to B and a Path Card link, each text ≤ 600 characters. It only ever replies to the sender.
 **Numbers:** offline on the pinned synthetic `demo` run: goal → profile → 4 numbered people in ~5 s → reply with the recorded taps → path, points, ask and card in ~1.5 s. 475 tests (+22).
