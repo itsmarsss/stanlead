@@ -1,71 +1,95 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><title>Save to StanLead</title><link rel="stylesheet" href="styles.css">
-<style>body { width: 360px; }</style></head>
+<head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>Save to StanLead</title><link rel="stylesheet" href="styles.css">
+<style>
+  body { width: 380px; }
+  .sticky-foot { position: sticky; bottom: 0; background: linear-gradient(to bottom, transparent, var(--bg) 16px); padding: 24px 16px 16px; margin: 0 -16px -16px; display: grid; gap: 8px; }
+  #blocker:empty, #mblocker:empty { display: none; }
+  #status { font-size: 13px; }
+  .person { display: flex; gap: 12px; align-items: center; }
+  .handle { font-size: 12px; color: var(--muted); }
+</style></head>
 <body>
-<main class="wrap">
-  <div class="top">
-    <img src="icon-32.png" alt="">
-    <h1 class="grow">Save to StanLead</h1>
-    <button class="btn btn-ghost small" id="open-scout" type="button">Scout</button>
-    <button class="btn btn-ghost small" id="open-options" type="button">Options</button>
+<header class="appbar">
+  <svg class="mark" viewBox="0 0 128 128" aria-hidden="true"><rect width="128" height="128" rx="30"/><path d="M74 100.66A38 38 0 1 0 54 100.66V66a10 10 0 0 1 20 0Z"/></svg>
+  <span class="wordmark">StanLead</span>
+  <h1 class="crumb">Save</h1>
+  <div class="actions">
+    <button class="btn btn-ghost" id="open-scout" type="button">Scout</button>
+    <button class="btn btn-ghost" id="open-options" type="button">Options</button>
   </div>
-
+</header>
+<main class="wrap">
   <p id="status" class="muted" role="status" aria-live="polite">Reading this page…</p>
 
   <form id="form" hidden novalidate>
-    <div style="display:grid;gap:10px">
-      <div><label class="label" for="name">Name</label><input class="field" id="name" autocomplete="off" required></div>
-      <div class="row">
-        <div><label class="label" for="headline">Role</label><input class="field" id="headline" autocomplete="off"></div>
-        <div><label class="label" for="org">Org</label><input class="field" id="org" autocomplete="off"></div>
-      </div>
-      <div id="handle-wrap" hidden><span class="label">Handle</span><span id="handle" class="chip"></span></div>
-      <fieldset id="mutuals-wrap" hidden style="border:0;padding:0;margin:0">
-        <legend class="label" id="mutuals-legend">Mutuals on this page</legend>
-        <div class="checks" id="mutuals"></div>
-      </fieldset>
-      <div>
-        <span class="label" id="closeness-label">How do you know them?</span>
-        <div class="seg" role="radiogroup" aria-labelledby="closeness-label" id="closeness">
-          <button type="button" role="radio" aria-checked="false" data-choice="well">Know well</button>
-          <button type="button" role="radio" aria-checked="false" data-choice="bit">Know a bit</button>
-          <button type="button" role="radio" aria-checked="false" data-choice="meet">Want to meet</button>
+    <div class="stack">
+      <div class="card stack">
+        <div><label class="label" for="name">Name</label><input class="field" id="name" autocomplete="off" required></div>
+        <div class="row">
+          <div><label class="label" for="headline">Role</label><input class="field" id="headline" autocomplete="off"></div>
+          <div><label class="label" for="org">Org</label><input class="field" id="org" autocomplete="off"></div>
         </div>
+        <div id="handle-wrap" hidden><span class="label">Handle</span><span id="handle" class="chip"></span></div>
+        <fieldset id="mutuals-wrap" hidden>
+          <legend class="label" id="mutuals-legend">Mutuals on this page</legend>
+          <div class="checks" id="mutuals"></div>
+        </fieldset>
       </div>
-      <div><label class="label" for="note">Note</label><textarea class="field" id="note" rows="2" placeholder="Met at CreatorCon, talked about brand deals"></textarea></div>
-      <div><label class="label" for="tags">Tags</label><input class="field" id="tags" autocomplete="off" placeholder="brand, podcast, Waterloo"></div>
-      <details id="preview-wrap"><summary>What will be sent</summary>
-        <p class="small muted" style="margin-top:4px">Only this, and only when you press Save, to <span id="preview-base"></span>.</p>
-        <pre id="preview" aria-live="off"></pre>
+      <div class="card stack">
+        <div>
+          <span class="label" id="closeness-label">How do you know them?</span>
+          <div class="seg" role="radiogroup" aria-labelledby="closeness-label" id="closeness">
+            <button type="button" role="radio" aria-checked="false" data-choice="well">Know well</button>
+            <button type="button" role="radio" aria-checked="false" data-choice="bit">Know a bit</button>
+            <button type="button" role="radio" aria-checked="false" data-choice="meet">Want to meet</button>
+          </div>
+        </div>
+        <div><label class="label" for="note">Note</label><textarea class="field" id="note" rows="2" placeholder="Met at CreatorCon, talked about brand deals"></textarea></div>
+        <div><label class="label" for="tags">Tags</label><input class="field" id="tags" autocomplete="off" placeholder="brand, podcast, Waterloo"></div>
+      </div>
+      <details id="preview-wrap" class="disclosure"><summary>What will be sent</summary>
+        <div class="disclosure-body">
+          <p class="small muted">Only this, and only when you press Save, to <span id="preview-base"></span>.</p>
+          <pre id="preview" aria-live="off"></pre>
+        </div>
       </details>
+    </div>
+    <div class="sticky-foot">
       <p id="blocker" class="small muted" aria-live="polite"></p>
       <button class="btn btn-primary btn-block" id="save" type="submit">Save</button>
     </div>
   </form>
 
   <form id="mform" hidden novalidate>
-    <div style="display:grid;gap:10px">
-      <div><label class="label" for="mutuals-of">Whose connections are these?</label>
-        <select class="field" id="mutuals-of" aria-describedby="mutuals-of-help"></select>
-        <p class="small muted" id="mutuals-of-help" style="margin-top:4px"></p></div>
-      <fieldset style="border:0;padding:0;margin:0">
-        <legend class="label" id="mcards-legend">People on this page</legend>
-        <div class="checks" id="mcards" style="max-height:220px"></div>
-      </fieldset>
-      <p id="mline" class="note note-soft" aria-live="polite"></p>
-      <details><summary>What will be sent</summary>
-        <p class="small muted" style="margin-top:4px">Only this, and only when you press Save.</p>
-        <pre id="mpreview" aria-live="off"></pre>
+    <div class="stack">
+      <div class="card stack">
+        <div><label class="label" for="mutuals-of">Whose connections are these?</label>
+          <select class="field" id="mutuals-of" aria-describedby="mutuals-of-help"></select>
+          <p class="help" id="mutuals-of-help"></p></div>
+        <fieldset>
+          <legend class="label" id="mcards-legend">People on this page</legend>
+          <div class="checks" id="mcards" style="max-height:220px"></div>
+        </fieldset>
+        <p id="mline" class="note note-soft" aria-live="polite"></p>
+      </div>
+      <details class="disclosure"><summary>What will be sent</summary>
+        <div class="disclosure-body">
+          <p class="small muted">Only this, and only when you press Save.</p>
+          <pre id="mpreview" aria-live="off"></pre>
+        </div>
       </details>
+    </div>
+    <div class="sticky-foot">
       <p id="mblocker" class="small muted" aria-live="polite"></p>
       <button class="btn btn-primary btn-block" id="msave" type="submit">Save mutuals</button>
     </div>
   </form>
 
-  <div id="done" hidden class="note note-ok" role="status">
+  <div id="done" hidden class="card success" role="status" style="margin-bottom:16px">
+    <span class="tick" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M5 10.5l3.2 3.2L15 6.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
     <p><strong id="done-text">Saved</strong></p>
-    <p><a id="people-link" href="#" target="_blank" rel="noopener">See your People in StanLead</a></p>
+    <a id="people-link" class="btn btn-outline btn-sm" href="#" target="_blank" rel="noopener">See your People in StanLead</a>
   </div>
 </main>
 <script src="popup.js"></script>
