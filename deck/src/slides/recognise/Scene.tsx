@@ -16,37 +16,10 @@ const ROW = [0.3, 2.1, 3.9];                                   // s1: the three 
 const AWAY: [number, number, number][] = [[5.2, 2.6, -8], [7.8, 1.9, -8]];
 const lerp = THREE.MathUtils.lerp;
 
-function haloTexture() {
-  const c = document.createElement("canvas");
-  c.width = c.height = 128;
-  const g = c.getContext("2d")!;
-  const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  r.addColorStop(0, "rgba(255,255,255,1)");
-  r.addColorStop(0.22, "rgba(255,255,255,.45)");
-  r.addColorStop(1, "rgba(255,255,255,0)");
-  g.fillStyle = r;
-  g.fillRect(0, 0, 128, 128);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
 function ringGeometry(r: number) {
   const pts: THREE.Vector3[] = [];
   for (let i = 0; i <= 160; i++) { const a = (i / 160) * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r)); }
   return new THREE.BufferGeometry().setFromPoints(pts);
-}
-
-function stars(n: number) {
-  const p = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) {
-    p[i * 3] = (Math.random() - 0.5) * 34;
-    p[i * 3 + 1] = (Math.random() - 0.5) * 20;
-    p[i * 3 + 2] = -4 - Math.random() * 18;
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.BufferAttribute(p, 3));
-  return g;
 }
 
 const v3 = new THREE.Vector3();
@@ -55,8 +28,6 @@ const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(),
 export function Scene({ step }: SlideProps) {
   const camera = useThree(s => s.camera);
   const reduce = useMemo(reducedMotion, []);
-  const halo = useMemo(haloTexture, []);
-  const starGeo = useMemo(() => stars(500), []);
   const rings = useMemo(() => ({ linked: ringGeometry(R.linked), org: ringGeometry(R.org) }), []);
   const spokeGeo = useMemo(() => {
     const g = new THREE.BufferGeometry();
@@ -64,8 +35,7 @@ export function Scene({ step }: SlideProps) {
     g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(PEOPLE.length * 8), 4));
     return g;
   }, []);
-  useEffect(() => () => { halo.dispose(); starGeo.dispose(); rings.linked.dispose(); rings.org.dispose(); spokeGeo.dispose(); },
-    [halo, starGeo, rings, spokeGeo]);
+  useEffect(() => () => { rings.linked.dispose(); rings.org.dispose(); spokeGeo.dispose(); }, [rings, spokeGeo]);
 
   // When we reached this step, and whether we came from a later one.
   const at = useRef({ step, t0: performance.now(), back: true });
@@ -74,14 +44,11 @@ export function Scene({ step }: SlideProps) {
   const first = useRef(true);
   const root = useRef<THREE.Group>(null!);
   const orbit = useRef<THREE.Group>(null!);
-  const starsRef = useRef<THREE.Points>(null!);
   const ringMat = useRef<{ linked: THREE.LineBasicMaterial | null; org: THREE.LineBasicMaterial | null }>({ linked: null, org: null });
   const tg = useRef<(THREE.Group | null)[]>([]);
   const pg = useRef<(THREE.Group | null)[]>([]);
   const you = useRef<THREE.Group>(null!);
   const path = useRef<ComponentRef<typeof Line>>(null!);
-  const glow = useRef<ComponentRef<typeof Line>>(null!);
-  const pulse = useRef<THREE.Sprite>(null!);
   const mayaLabel = useRef<THREE.Object3D>(null!);
   const hop1 = useRef<THREE.Object3D>(null!);
   const hop2 = useRef<THREE.Object3D>(null!);
@@ -93,9 +60,8 @@ export function Scene({ step }: SlideProps) {
     ring: 0, you: 0, path: 0, dim: 0, lift: 0, shrink: 1, rotY: -0.4, tilt: 0.78, maya: 0,
   }), []);
 
-  useFrame((state, dt) => {
+  useFrame((_, dt) => {
     dt = Math.min(dt, 0.1);
-    const T = state.clock.elapsedTime;
     const { step: s, t0, back } = at.current;
     const t = back || reduce ? 99 : (performance.now() - t0) / 1000;
     const d = reduce || first.current ? 1e-4 : undefined;        // snap: reduced motion, or arriving mid-slide
@@ -110,7 +76,7 @@ export function Scene({ step }: SlideProps) {
       let goal: [number, number, number] = risen ? [ROW[i], 0.25, 0] : [ROW[i], -3.6, 0];
       let a = risen ? 1 : 0, scale = 1;
       if (chosen) {
-        if (i === CHOSEN) { goal = CENTRE; scale = 1.05; } else { goal = AWAY[i < CHOSEN ? i : i - 1]; a = 0.3; scale = 0.8; }
+        if (i === CHOSEN) { goal = CENTRE; scale = 1.05; } else { goal = AWAY[i < CHOSEN ? i : i - 1]; a = 0; scale = 0.8; }
       }
       easing.damp3(o.pos, goal, st(chosen ? 0.33 : 0.28), dt);
       easing.damp(o, "a", a, st(0.25), dt);
@@ -118,7 +84,6 @@ export function Scene({ step }: SlideProps) {
       easing.damp(o, "s", scale, st(0.4), dt);
       if (!g) return;
       g.position.copy(o.pos);
-      g.position.y += Math.sin(T * 1.1 + i * 2) * 0.04 * (1 - v.ring);
       g.scale.setScalar(Math.max(o.s * (0.4 + 0.6 * o.a), 1e-3));
       g.visible = o.a > 0.01;
       setOpacity(g, o.a * (i === CHOSEN ? 1 : 1 - 0.5 * v.dim));
@@ -158,12 +123,10 @@ export function Scene({ step }: SlideProps) {
       if (g) {
         g.position.set(x, y, z);
         g.visible = o.a > 0.01;
-        const core = g.children[0] as THREE.Mesh, h = g.children[1] as THREE.Sprite;
-        const c = (core.material as THREE.MeshBasicMaterial).color.copy(p.ring === "linked" ? SOFT : PURPLE).lerp(MINT, o.mint);
-        (h.material as THREE.SpriteMaterial).color.copy(c);
+        const core = g.children[0] as THREE.Mesh;
+        (core.material as THREE.MeshBasicMaterial).color.copy(p.ring === "linked" ? SOFT : PURPLE).lerp(MINT, o.mint);
         (core.material as THREE.MeshBasicMaterial).opacity = o.a;
-        (h.material as THREE.SpriteMaterial).opacity = o.a * (0.55 + 0.45 * o.mint) * (isJ && s === 3 ? 0.75 + 0.25 * Math.sin(T * 6) : 1);
-        h.scale.setScalar(0.55 + o.mint * 0.5);
+        core.scale.setScalar(1 + o.mint * 0.4);
         place(`p:${p.id}`, g, o.a);
       }
       // Spoke back to the target, fading towards it. Jordan's spoke gives way to the lit path at s4.
@@ -182,7 +145,7 @@ export function Scene({ step }: SlideProps) {
     setOpacity(you.current, v.you);
     place("you", you.current, v.you);
 
-    // s4: the path You → Jordan → Maya draws itself, then a pulse travels it.
+    // s4: the path You → Jordan → Maya draws itself.
     easing.damp(v, "path", s >= 4 ? 1 : 0, st(s >= 4 ? 0.45 : 0.15), dt);
     const jg = pg.current[JORDAN.i];
     if (jg && path.current && (v.path > 0.01 || path.current.visible)) {
@@ -190,23 +153,14 @@ export function Scene({ step }: SlideProps) {
       const pts = arc(A, B, C);
       const segs = Math.max(1, Math.round((ARC_N - 1) * Math.min(1, v.path * 1.05)));
       writeLine(path.current, pts, segs);
-      writeLine(glow.current, pts, segs);
       (path.current.material as unknown as { opacity: number }).opacity = Math.min(1, v.path * 2);
-      (glow.current.material as unknown as { opacity: number }).opacity = Math.min(1, v.path * 2) * 0.22;
-      path.current.visible = glow.current.visible = v.path > 0.01;
-      const u = ((T * 0.45) % 1);
-      const j = Math.min(pts.length / 3 - 1, Math.floor(u * (pts.length / 3)));
-      pulse.current.position.set(pts[j * 3], pts[j * 3 + 1], pts[j * 3 + 2]);
-      (pulse.current.material as THREE.SpriteMaterial).opacity = v.path > 0.95 ? Math.sin(u * Math.PI) : 0;
+      path.current.visible = v.path > 0.01;
       // Name each hop, at its midpoint, once the line has drawn past it.
-      hop1.current.position.fromArray(pts, 14 * 3);
-      hop2.current.position.fromArray(pts, (57 + 8) * 3);
+      hop1.current.position.fromArray(pts, 8 * 3);
+      hop2.current.position.fromArray(pts, (57 + 3) * 3);
     }
     place("hop1", hop1.current, s >= 4 ? THREE.MathUtils.clamp((v.path - 0.35) * 4, 0, 1) : 0);
     place("hop2", hop2.current, s >= 4 ? THREE.MathUtils.clamp((v.path - 0.8) * 6, 0, 1) : 0);
-
-    starsRef.current.rotation.y = T * 0.006;
-    starsRef.current.rotation.x = Math.sin(T * 0.05) * 0.02;
   });
 
   function place(key: string, obj: THREE.Object3D | null, alpha: number) {
@@ -225,25 +179,17 @@ export function Scene({ step }: SlideProps) {
     el.style.zIndex = String(Math.round(500 + depth * 40));
   }
 
-  const haloMat = (color: THREE.Color, o = 0.6) => (
-    <spriteMaterial map={halo} color={color} transparent opacity={o} depthWrite={false} blending={THREE.AdditiveBlending} />
-  );
-
   return (
     <>
       <ambientLight intensity={0.5} />
       <pointLight position={[0, 3, 6]} intensity={60} color="#B5BCFF" />
-      <points ref={starsRef} geometry={starGeo}>
-        <pointsMaterial size={0.035} color="#B5BCFF" transparent opacity={0.5} depthWrite={false} sizeAttenuation />
-      </points>
       <group ref={root}>
         {TARGETS.map((t, i) => (
           <group key={t.id} ref={el => { tg.current[i] = el; }}>
             <mesh>
               <sphereGeometry args={[0.3, 32, 32]} />
-              <meshStandardMaterial color="#6355FF" emissive="#4D3DF2" emissiveIntensity={0.9} roughness={0.25} metalness={0.1} transparent />
+              <meshStandardMaterial color="#6355FF" emissive="#4D3DF2" emissiveIntensity={0.55} roughness={0.25} metalness={0.1} transparent />
             </mesh>
-            <sprite scale={1.9}>{haloMat(PURPLE, 0.7)}</sprite>
             {i === CHOSEN && <object3D ref={mayaLabel} position={[0, 0.36, 0]} />}
           </group>
         ))}
@@ -264,7 +210,6 @@ export function Scene({ step }: SlideProps) {
                 <sphereGeometry args={[0.07, 12, 12]} />
                 <meshBasicMaterial color={p.ring === "linked" ? SOFT : PURPLE} transparent opacity={0} />
               </mesh>
-              <sprite scale={0.55}>{haloMat(SOFT, 0)}</sprite>
             </group>
           ))}
         </group>
@@ -274,14 +219,11 @@ export function Scene({ step }: SlideProps) {
             <sphereGeometry args={[0.16, 24, 24]} />
             <meshStandardMaterial color="#FFFFFF" emissive="#B5BCFF" emissiveIntensity={0.6} roughness={0.3} transparent />
           </mesh>
-          <sprite scale={1.1}>{haloMat(SOFT, 0.55)}</sprite>
         </group>
 
-        <Line ref={glow} points={ARC_INIT} frustumCulled={false} color="#30FFB4" lineWidth={14} transparent opacity={0} depthWrite={false} />
-        <Line ref={path} points={ARC_INIT} frustumCulled={false} color="#30FFB4" lineWidth={4.5} transparent opacity={0} depthWrite={false} />
+        <Line ref={path} points={ARC_INIT} frustumCulled={false} color="#B5BCFF" lineWidth={3.5} transparent opacity={0} depthWrite={false} />
         <object3D ref={hop1} />
         <object3D ref={hop2} />
-        <sprite ref={pulse} scale={0.5}>{haloMat(MINT, 0)}</sprite>
       </group>
     </>
   );

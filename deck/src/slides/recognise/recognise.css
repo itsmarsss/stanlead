@@ -1,101 +1,77 @@
-/* Slide 3 (recognise). Night background; the orbit is 3D behind, labels are DOM above it. */
+/* Slide 3 (recognise), to deck/DESIGN.md: night canvas, one purple accent, mint once (the moment
+   she recognises Jordan), one card, no chips or glows. The orbit is 3D behind; names are DOM. */
 .rc { font-family: var(--sans); }
-.rc-kicker { position: absolute; left: 144px; top: 92px; }
-.rc-h { position: absolute; left: 144px; top: 140px; width: 1320px; font-size: 76px; font-weight: 800;
-  line-height: 1.06; letter-spacing: -.03em; }
-.rc-h .hl { color: var(--mint); }
-.rc-goal { position: absolute; left: 144px; top: 336px; display: flex; align-items: center; gap: 20px; }
-.rc-goal .pill { background: rgb(99 85 255 / .18); color: #fff; border: 1px solid rgb(181 188 255 / .35); font-size: 28px; }
-.rc-goal .pill b { color: var(--purple-soft); font-weight: 600; }
-.rc-goal .url { position: relative; font-family: var(--mono); font-size: 24px; color: var(--purple-soft); }
-.rc-goal .scan { position: absolute; left: 0; right: 0; bottom: -6px; height: 3px; border-radius: 3px; background: var(--mint);
-  transform-origin: 0 50%; box-shadow: 0 0 12px rgb(48 255 180 / .6); }
-.rc-read { position: absolute; left: 144px; top: 418px; display: flex; align-items: baseline; gap: 12px; font-size: 26px; color: var(--purple-soft); }
-.rc-read .rd-lbl { position: relative; display: inline-block; font-family: var(--mono); font-size: 22px; color: var(--mint); }
-.rc-read .rd-now { position: absolute; left: 0; top: 0; white-space: nowrap; }
-.rc-read .nm { color: #fff; font-weight: 700; }
+.rc-h { position: absolute; left: 144px; top: 150px; width: 1632px; font-size: 96px; font-weight: 700;
+  line-height: .98; letter-spacing: -.035em; color: #fff; }
+.rc .rc-h .hl { color: var(--purple-soft); }
 
-.rc-tags { position: absolute; left: 144px; top: 492px; width: 490px; display: grid; gap: 16px; }
-.rc-tag { display: grid; grid-template-columns: 56px 1fr; column-gap: 18px; align-items: start; opacity: .34; }
-.rc-tag .num { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; font-weight: 800;
-  font-size: 28px; border: 2px solid rgb(181 188 255 / .5); color: var(--purple-soft); }
-.rc-tag .txt { font-size: 31px; font-weight: 700; line-height: 1.15; padding-top: 9px; }
-.rc-tag .sub { grid-column: 2; font-size: 22px; line-height: 1.3; color: var(--purple-soft); margin-top: 6px; opacity: 0; }
+.rc-goal { position: absolute; left: 144px; top: 392px; font-size: 32px; font-weight: 500; color: #fff; }
+.rc-goal .lbl { color: rgb(255 255 255 / .55); margin-right: 14px; }
+.rc-goal .url { margin-left: 18px; font-family: var(--mono); font-size: 26px; color: var(--purple-soft); }
+.rc-read { position: absolute; left: 144px; top: 446px; font-size: 24px; font-weight: 500; color: rgb(255 255 255 / .55); }
 
-.rc-count { position: absolute; left: 144px; top: 842px; }
-.rc-count .row { display: flex; align-items: center; gap: 22px; }
-.rc-count .key { display: flex; gap: 28px; margin-top: 10px; font-size: 22px; color: var(--purple-soft); }
-.rc-count .key span { display: inline-flex; align-items: center; gap: 10px; }
-.rc-count .key i { width: 34px; height: 20px; border-radius: 999px; background: rgb(181 188 255 / .35); border: 2px solid var(--purple-soft); }
-.rc-count .key i.out { background: rgb(99 85 255 / .35); border-style: dashed; border-color: var(--purple); }
-.rc-count .n { font-size: 88px; font-weight: 800; letter-spacing: -.04em; color: var(--mint); font-variant-numeric: tabular-nums; min-width: 64px; line-height: 1; }
-.rc-count .l { font-size: 26px; line-height: 1.25; color: var(--purple-soft); max-width: 360px; }
+/* The brief's three parts: an editorial numbered list. Only the current item carries its note. */
+.rc-list { position: absolute; left: 144px; top: 516px; width: 540px; list-style: none; display: grid; gap: 22px; }
+.rc-item { display: grid; grid-template-columns: 64px 1fr; align-items: baseline; opacity: .32; }
+.rc-item .n { font-size: 28px; font-weight: 600; color: var(--purple-soft); font-variant-numeric: tabular-nums; }
+.rc-item .t { font-size: 32px; font-weight: 600; line-height: 1.2; color: #fff; }
+.rc-item .sub { font-size: 24px; font-weight: 500; line-height: 1.35; color: rgb(255 255 255 / .55); margin-top: 8px; opacity: 0; min-height: 65px; }
+.rc-item .cnt { font-variant-numeric: tabular-nums; }
 
-/* Labels positioned by the scene: the outer div is an anchor of zero size at the projection. */
+/* Names placed by the scene: the outer div is a zero-size anchor at the projection. */
 .rc-labels { position: absolute; inset: 0; pointer-events: none; }
 .rc-lbl { position: absolute; left: 0; top: 0; transform-origin: 0 0; visibility: hidden; opacity: 0; will-change: transform, opacity; }
 .rc-lbl > div { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; }
+.rc-lbl > .pl { transform: translate(24px, -50%); }
+.rc-lbl > .pr { transform: translate(calc(-100% - 24px), -50%); }
 
 .rc-tcard { transform: translate(-50%, 44px) !important; text-align: center; }
-.rc-tcard .nm { font-size: 34px; font-weight: 800; }
-.rc-tcard .org { font-size: 22px; color: var(--purple-soft); margin-top: 2px; }
-.rc-tcard .fit { color: var(--night); background: var(--mint); display: inline-block; margin-top: 10px; font-size: 22px; font-weight: 700; padding: 4px 14px;
-  border-radius: 999px; }
+.rc-tcard .nm { font-size: 34px; font-weight: 700; color: #fff; }
+.rc-tcard .org { font-size: 24px; font-weight: 500; color: rgb(255 255 255 / .55); margin-top: 2px; }
+.rc-tcard .fit { font-size: 24px; font-weight: 500; color: var(--purple-soft); margin-top: 6px; }
 
-.rc-maya { transform: translate(-50%, -100%) !important; text-align: center; padding-bottom: 6px; }
-.rc-maya .nm { font-size: 38px; font-weight: 800; letter-spacing: -.01em; text-shadow: 0 2px 18px rgb(16 9 47 / .9); }
-.rc-maya .org { font-size: 22px; color: var(--purple-soft); }
-.rc-maya .fit { color: var(--mint); font-weight: 700; }
+.rc-maya { transform: translate(-50%, calc(-100% - 6px)) !important; text-align: center; }
+.rc-maya .nm { font-size: 36px; font-weight: 700; color: #fff; letter-spacing: -.01em; }
+.rc-maya .org { font-size: 24px; font-weight: 500; color: rgb(255 255 255 / .55); }
 
-.rc-chip { display: flex; align-items: center; gap: 12px; padding: 9px 20px 9px 14px; border-radius: 999px;
-  background: rgb(22 14 62 / .9); border: 1.5px solid rgb(181 188 255 / .38);
-  font-size: 25px; font-weight: 700; color: #fff;
-  transition: background .3s var(--ease), border-color .3s var(--ease), color .3s var(--ease), box-shadow .3s var(--ease); }
-.rc-chip .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--purple-soft); transition: background .3s; flex: none; }
-.rc-chip.org { border-style: dashed; border-color: rgb(99 85 255 / .7); font-weight: 600; color: #DCDFFF; }
-.rc-chip.org .dot { background: var(--purple); }
-.rc-chip .at { font-size: 18px; font-weight: 500; color: var(--muted); }
+.rc-p { font-size: 26px; font-weight: 600; color: #fff; }
+.rc-p.org { color: rgb(255 255 255 / .55); font-weight: 500; }
 
-/* Jordan: suggested (s3) → known (mint) after a tap. Entering "known" waits for the tap. */
-.rc-j { position: relative; }
-.rc-j .badge { position: absolute; left: 50%; bottom: calc(100% + 14px); transform: translate(-50%, 8px); opacity: 0;
-  font-size: 22px; font-weight: 700; padding: 7px 16px; border-radius: 999px; background: var(--purple); color: #fff;
-  white-space: nowrap; transition: opacity .25s, transform .25s var(--ease); box-shadow: 0 6px 24px rgb(99 85 255 / .5); }
-.rc-j .badge::after { content: ""; position: absolute; left: 50%; top: 100%; margin-left: -7px; border: 7px solid transparent; border-top-color: var(--purple); }
-.rc-j.ask .badge { opacity: 1; transform: translate(-50%, 0); transition: opacity .35s .1s, transform .45s .1s cubic-bezier(.34, 1.56, .64, 1); }
-.rc-j.ask .rc-chip { animation: rc-pulse 1.1s ease-in-out infinite; border-color: var(--purple-soft); }
-.rc-j .ripple { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%;
-  border: 3px solid var(--mint); opacity: 0; pointer-events: none; }
-.rc-j.ask .ripple { animation: rc-tap .9s .75s cubic-bezier(.22, 1, .36, 1) both; }
-.rc-j.ask .ripple.r2 { animation-delay: .9s; }
-.rc-j.known .rc-chip { background: var(--mint); border-color: var(--mint); color: var(--night); animation: none;
-  box-shadow: 0 0 0 6px rgb(48 255 180 / .18), 0 0 40px rgb(48 255 180 / .45); }
-.rc-j.known .rc-chip .dot { background: var(--night); }
-.rc-j.known.ask .rc-chip { transition-delay: .9s; }
-.rc-j .check { display: none; font-size: 22px; }
-.rc-j.known .check { display: inline; }
-@keyframes rc-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgb(181 188 255 / 0); } 50% { box-shadow: 0 0 0 10px rgb(181 188 255 / .18), 0 0 30px rgb(99 85 255 / .6); } }
-@keyframes rc-tap { 0% { opacity: .95; transform: scale(.4); } 100% { opacity: 0; transform: scale(6); } }
+/* Jordan: a static ring and her own words at s3, then mint once she taps. */
+.rc-j { font-size: 28px; font-weight: 600; color: #fff; }
+.rc-j .who { transition: color .3s var(--ease); }
+.rc-j .check { opacity: 0; transition: opacity .3s; }
+.rc-j .ring { position: absolute; left: -41px; top: 50%; width: 34px; height: 34px; margin-top: -17px; border-radius: 50%;
+  border: 2px solid var(--purple-soft); opacity: 0; transition: opacity .3s; }
+.rc-j .badge { position: absolute; right: calc(100% + 44px); top: 50%; margin-top: -19px; font-size: 22px; font-weight: 600; padding: 6px 16px;
+  border-radius: 999px; background: var(--purple); color: #fff; opacity: 0; transform: translateX(8px);
+  transition: opacity .3s, transform .5s var(--ease); }
+.rc-j.ask .ring { opacity: 1; }
+.rc-j.ask .badge { opacity: 1; transform: none; }
+.rc-j.known .who { color: var(--mint); }
+.rc-j.known .check { opacity: 1; }
+.rc-j.known.ask .who, .rc-j.known.ask .check { transition-delay: .7s; }
 
-.rc-you { text-align: center; transform: translate(-50%, 34px) !important; }
-.rc-you .nm { font-size: 30px; font-weight: 800; }
-.rc-you .sm { font-size: 22px; color: var(--purple-soft); }
+.rc-you { text-align: center; transform: translate(-50%, 30px) !important; }
+.rc-you .nm { font-size: 30px; font-weight: 700; color: #fff; }
+.rc-you .sm { font-size: 24px; font-weight: 500; color: rgb(255 255 255 / .55); }
 
-/* s4: the talking-point card. */
-.rc-card { position: absolute; left: 700px; right: 144px; top: 790px; height: 222px; border-radius: var(--r);
-  background: linear-gradient(180deg, #231B5C, #181144); border: 1.5px solid rgb(48 255 180 / .35);
-  box-shadow: 0 20px 60px rgb(0 0 0 / .4), 0 0 60px rgb(48 255 180 / .08);
-  display: grid; grid-template-columns: 1fr 1fr; gap: 36px; padding: 28px 36px; color: #fff; }
-.rc-card .k { font-family: var(--mono); font-size: 22px; font-weight: 600; letter-spacing: .02em; color: var(--mint); }
-.rc-card .pt { font-size: 32px; font-weight: 800; line-height: 1.18; margin-top: 12px; letter-spacing: -.01em; }
-.rc-card .route { margin-top: 14px; font-size: 22px; color: var(--purple-soft); font-weight: 600; }
-.rc-card .route b { color: var(--mint); }
-.rc-card .q { border-left: 4px solid var(--mint); padding-left: 22px; font-size: 24px; line-height: 1.35; font-style: italic; color: #E6E4FF; margin-top: 12px; }
-.rc-card .src { font-family: var(--mono); font-size: 22px; color: var(--muted); margin-top: 12px; padding-left: 26px; }
-.rc-card .src .ok { color: var(--mint); }
+.rc-hop { font-size: 22px; font-weight: 500; color: #fff; }
+.rc-hop.up { transform: translate(calc(-100% + 24px), calc(-100% - 18px)) !important; }
+.rc-hop.dn { transform: translate(-50%, 30px) !important; color: rgb(255 255 255 / .55); }
 
-/* s4: names on the two hops of the lit path, just under the line. */
-.rc-hop { transform: translate(-50%, 22px) !important; font-size: 22px; font-weight: 700; color: var(--mint);
-  padding: 5px 14px; border-radius: 999px; background: rgb(16 9 47 / .85); border: 1.5px solid rgb(48 255 180 / .5); }
-.rc-hop.up { transform: translate(-50%, calc(-100% - 16px)) !important; }
-.rc-hop.src { font-weight: 600; font-size: 22px; color: #E6E4FF; border-style: dashed; transform: translate(-50%, 38px) !important; }
+/* s4: the one card. White product surface, one shadow, no borders. */
+.rc-card { position: absolute; left: 696px; right: 144px; top: 788px; height: 228px; border-radius: 24px;
+  background: var(--paper); box-shadow: var(--ui-shadow); clip-path: inset(100% 0 0 0);
+  display: grid; grid-template-columns: 1fr 1fr; gap: 48px; padding: 28px 40px; color: var(--navy); }
+.rc-card .cap { font-size: 22px; font-weight: 500; color: var(--muted); }
+.rc-card .pt { font-size: 32px; font-weight: 700; line-height: 1.15; letter-spacing: -.01em; margin-top: 10px; }
+.rc-card .route { margin-top: 14px; font-size: 30px; font-weight: 500; color: var(--navy); }
+.rc-card .rj { color: var(--purple); font-weight: 600; }
+.rc-card .q { font-size: 24px; line-height: 1.35; margin-top: 10px; color: var(--navy); }
+.rc-card .src { font-size: 22px; font-weight: 500; color: var(--muted); margin-top: 10px; }
+.rc-card .src .url { font-family: var(--mono); font-size: 22px; }
+
+/* Jordan's name in flight from the orbit to the card's route line. */
+.rc-ghost { position: absolute; left: 0; top: 0; transform-origin: 0 0; visibility: hidden; z-index: 20;
+  font-size: 28px; font-weight: 600; white-space: nowrap; color: var(--mint); }
