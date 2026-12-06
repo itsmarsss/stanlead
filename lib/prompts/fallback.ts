@@ -11,6 +11,8 @@ export type FallbackInput = {
   aName: string; aboutA?: string; d: { name: string; headline?: string; org?: string; why?: string }; intent: string; hooks: Hook[];
   sources?: { url: string; quote: string; date?: string }[];
   today?: string;
+  offers?: { title: string; kind: string }[];   // A's Stan Store offers (D44); at most 3 are used
+  audience?: string;
 };
 
 export const schema = z.object({
@@ -50,7 +52,21 @@ Each step:
 - has a "why" of one short clause;
 - is short: action and why together under 30 words.
 Dates: a source marked [PAST] already happened. Mention it only in the past tense ("the seminar she ran in October") and never suggest attending, joining or registering for it. Suggest attending only something marked [UPCOMING]. Assume an [undated] event may be over.
-Never write "engage with their content", "add value", "get on their radar", "as a fan", or anything a fan rather than a peer would say. No generic advice that would fit anyone.`;
+Never write "engage with their content", "add value", "get on their radar", "as a fan", or anything a fan rather than a peer would say. No generic advice that would fit anyone.${offerRule(i)}`;
+
+// What A sells (D44): the most concrete thing a creator can show, used in at most one step.
+function offerLines(i: FallbackInput): string {
+  const offers = (i.offers ?? []).slice(0, 3);
+  if (!offers.length) return "";
+  const list = offers.map(o => `"${o.title}" (${o.kind})`).join("; ");
+  return `\nWhat ${i.aName} sells (Stan Store, titles as written): ${list}${i.audience?.trim() ? `. For: ${i.audience.trim()}` : ""}`;
+}
+
+function offerRule(i: FallbackInput): string {
+  if (!i.offers?.length) return "";
+  return `
+${i.aName}'s offers: one step may use ONE of them, by its title or a shorter piece of it, when it fits ${i.d.name}'s work (e.g. "Send her your routine course's outline" rather than "share your expertise"). Never more than one offer in a step or a plan, never an offer not listed, never a price, never a sales pitch.`;
+}
 
 export function build(i: FallbackInput): string {
   const t = today(i);
@@ -59,7 +75,7 @@ export function build(i: FallbackInput): string {
   // target's previous employer and tag the current one. Every step stays on the current org.
   const org = i.d.org ? `
 ${i.d.name} works at ${i.d.org} now. Keep every step about ${i.d.name} and ${i.d.org}: a hook from an earlier job may be the topic of a comment, but never suggest promoting, reviewing or tagging another company's product.` : "";
-  const about = i.aboutA?.trim() ? `\nWho's asking: ${i.aboutA.trim()}` : "";
+  const about = (i.aboutA?.trim() ? `\nWho's asking: ${i.aboutA.trim()}` : "") + offerLines(i);
   const head = `${i.aName} wants to reach ${i.d.name} (${i.d.headline || "no headline"}) for this goal: ${i.intent}.${about}
 There is no warm path yet.${org}`;
   if (!i.hooks.length) return noHooks(i, head, t);
