@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { TABLES, db, dbOk, events, findLatestCompleted, findPinned, insertEvent, loadSnapshot, pinRun, saveSnapshot } from "./db";
+import { TABLES, db, dbOk, events, findLatestCompleted, findPinned, insertEvent, loadConversation, loadSnapshot, pinRun, saveConversation, saveSnapshot } from "./db";
 import { RunHandle, setEventSink } from "./registry";
 import { emptySnapshot } from "./testing/ctx";
 import type { RunSnapshot } from "./types";
@@ -10,10 +10,22 @@ const snap = (id: string, over: Partial<RunSnapshot> = {}): RunSnapshot =>
   ({ ...emptySnapshot({ name: "Kay Brooks", about: "beauty creator", links: ["https://stan.store/kay"] }, "a skincare brand deal"), id, runKey: "k1", ...over });
 
 describe("db", () => {
-  it("creates all 5 tables and answers SELECT 1", () => {
+  it("creates every table and answers SELECT 1", () => {
     const names = (db().prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map(r => r.name);
     for (const t of TABLES) expect(names).toContain(t);
     expect(dbOk()).toBe(true);
+  });
+
+  it("round-trips a Text Bridge conversation and updates it in place", () => {
+    expect(loadConversation("+15550001")).toBeUndefined();
+    saveConversation({ handle: "+15550001", state: "profile", goal: "a brand deal", updatedAt: 1 });
+    expect(loadConversation("+15550001")).toEqual({ handle: "+15550001", state: "profile", goal: "a brand deal", updatedAt: 1 });
+    const full = { handle: "+15550001", state: "numbers" as const, runId: "r1", goal: "a brand deal",
+      profile: { name: "Kay Brooks", about: "creator", links: [] }, picks: ["jordan", "sam"], updatedAt: 2 };
+    saveConversation(full);
+    expect(loadConversation("+15550001")).toEqual(full);
+    expect(db().prepare("SELECT COUNT(*) AS n FROM conversations").get()).toEqual({ n: 1 });
+    db().exec("DELETE FROM conversations;");
   });
 
   it("round-trips a snapshot and updates it in place", () => {
