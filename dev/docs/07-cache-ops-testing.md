@@ -115,28 +115,42 @@ If Find my path is pressed mid-replay, stop re-emitting phase 1 and copy the sou
 
 ### Pinning demo runs
 
-- `POST /api/run/:id/pin { label }` on a completed run sets `pinned_label`.
+- `POST /api/run/:id/pin { label }` on a completed run sets `pinned_label`. In production it needs the team: header `x-bridge-team: $TEAM_SECRET` (or an IP in `RATE_LIMIT_ALLOW_IPS`), else 403, so nobody on the public URL can re-point a demo label. `npm run cli -- --pin` writes the database directly and needs neither.
 - `/?demo=<label>` loads the pinned run's profile and goal into the input screen, ready to speak or submit.
 - **Back up the database** after the final demo prep: `sqlite3 bridge.db ".backup bridge-backup.db"` (not `cp`, because of WAL mode). Keep a copy on the demo laptop (for the local fallback), a USB stick and a cloud drive. Back up `audio/` too.
 
 ## Hosting
 
-**One always-on instance with a persistent volume** (D18). Railway is the default; Fly.io works the same way.
+**One always-on instance with a persistent volume** (D18). Railway is the default; Fly.io works the same way. The runbook (every env var and what breaks without it, the Railway shell, rollback, the 4:30 plan) is [DEPLOY.md](DEPLOY.md).
 
 | Setting | Value |
 |---|---|
 | Source | GitHub repo, branch `main`, deploy on push |
-| Build / start | `npm ci && npm run build` / `npm start` (`next start -p $PORT`) |
-| Node | 20 (`"engines": { "node": ">=20" }` in package.json) |
-| Volume | one volume mounted at `/data` |
-| Env | everything in `dev/env.example`, plus `DATA_DIR=/data`, `CACHE_PATH=/data/bridge.db`, `PUBLIC_BASE_URL=https://<app>.up.railway.app` |
-| Health check | `GET /api/health` → `{ ok: true, db: true, version }` |
+| Build / start | `Dockerfile` (multi-stage: `npm ci && npm run build`, then a slim run stage) / its `CMD`: `as-app next start -p $PORT` (fixes `/data` ownership, drops to the `node` user). `railway.json` has no `startCommand` so the `CMD` runs |
+| Node | 22 in the image (better-sqlite3 13 needs 22; package.json `engines` says `>=20`) |
+| Volume | one volume mounted at `/data`; `DATA_DIR` must be that path (the image defaults to `DATA_DIR=/data`, `CACHE_PATH=/data/bridge.db`) |
+| Env | everything in `dev/env.example`, plus `PUBLIC_BASE_URL=https://<app>.up.railway.app` (table in [DEPLOY.md](DEPLOY.md#environment-variables)) |
+| Health check | `GET /api/health` → `{ ok, db, version, uptime }`, 503 when the database won't open; `railway.json` `healthcheckPath`, timeout 120 s; restart policy `ALWAYS` |
 | Instances | **exactly 1** (the registry and SQLite are per process) |
+| After deploy | `npm run smoke -- https://<app>.up.railway.app` (health, `/`, 5 s of the mock stream; exit 1 on failure) |
 
 - **HTTPS matters:** phones only allow microphone access on secure origins, so the vouch recorder works on the hosted URL. In local dev, `localhost` is fine. For testing on a phone against a laptop, use `cloudflared tunnel --url http://localhost:3000`.
 - `PUBLIC_BASE_URL` builds the bridge and target links in `POST /api/cards`. It must be the hosted URL, even when a card is created from a local run.
 - **Search breaker (#81):** after 2 consecutive failed primary searches (402/429/5xx or a timeout, each after its 2 retries) the breaker opens and searches go to `SEARCH_FALLBACK` for 60 s (`BREAKER_TRIP`, `BREAKER_COOLDOWN_MS` in `lib/search.ts`). Then it's half-open: the next search probes the primary once (no retries; other searches keep using the fallback meanwhile). A success closes it, a failure opens it for another 60 s. Each change is a `debug` search event (`breaker:open:exa->tavily`, `breaker:half-open:exa`, `breaker:closed:exa`) and a server log line; a call that fell back still logs `fallback:<primary>-><fallback>` (what `npm run doctor` looks for). A primary cache hit always answers first, so a warmed run stays warm while the breaker is open. Per process; a restart closes it.
 - **Local fallback:** the demo laptop runs `npm run build && npm start` with a fresh copy of the hosted `bridge.db`. It can replay pinned runs offline, but voice input, live runs and other people's phones need the internet.
+
+### Security on the public URL
+
+The hosted app is open to anyone with the link. What guards it (security review, Dec 6):
+
+- **SSRF:** every page Bridge reads (the user's links, search results, links found on pages) goes through `publicUrlBlockReason` in `lib/http.ts` before each request and again on every redirect hop (`lib/fetchPage.ts` follows redirects by hand). Refused: non-http(s) schemes, credentials in the URL, `localhost`, single-label hosts, `*.internal` / `.local` / `.localhost`, and any host that is or resolves to a loopback, private, link-local, CGNAT, multicast, reserved or metadata address (127/8, 10/8, 172.16/12, 192.168/16, 169.254/16, 100.64/10, 0/8, ::1, fc00::/7, fe80::/10, IPv4-mapped forms). A refused page is just "no page". Known gap: DNS rebinding between the check and the fetch (#120).
+- **Rate limits:** an in-memory token bucket per client IP (Railway's `X-Real-IP`, else the last `X-Forwarded-For` hop) and route group. `RATE_LIMIT_PER_MIN` (default 10) is the budget for `POST /api/run` and `/paths`; `/messages`, `/know-name`, `/mutuals` get 2×, card create / vouch / accept and `/api/sms/sim` 3×, taps and connections 12×. Over it: 429 "Too many requests from your network. Wait a minute and try again." with `Retry-After: 60`. `SSE_MAX_PER_IP` (default 20) caps open streams per IP. `0` turns either off. Bodies over a route's cap are a 413 (64 KB JSON, 2 MB + framing for a vouch, 6 MB mutuals, 8 MB connections, 256 KB webhook).
+- **The demo team:** a venue's Wi-Fi puts the whole room behind one IP. Put the team's IP in `RATE_LIMIT_ALLOW_IPS` (comma-separated) or, for scripts and curl, send `x-bridge-team: $TEAM_SECRET`; both skip the limits and the stream cap. Allowlisting a shared venue IP lifts the limit for everyone on it: prefer a phone hotspot for the demo laptop and allowlist that.
+- **Cards:** the bridge token `k` is 128 random bits, compared in constant time; card ids are 60 random bits. Vouch audio is checked against the 4 MIME types and 2 MB, saved as `audio/<card id>.<ext>` (never a name from the request), and served with its stored type and `nosniff`. The card page sends no `Referer`, so `?k=` never leaks to the links on it.
+- **Headers** (`next.config.ts`): `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` (`no-referrer` on `/c/*`), `X-Frame-Options: SAMEORIGIN` + `frame-ancestors 'self'`, `Permissions-Policy: microphone=(self)`, no `X-Powered-By`.
+- **Webhook:** `/api/sms/inbound` is a 404 unless `MESSAGING=bluebubbles`, compares `?secret=` in constant time (403), caps the body at 256 KB (413), answers bad JSON with 400 and dedupes on the message guid. The secret sits in the URL, so rotate it after the event.
+- **`ALLOW_MOCK`:** neither `railway.json` nor the `Dockerfile` sets it; it comes from the Railway variables. With it unset (or 0) `/api/mock-*`, the `demo` card, `/dev/*` and `/api/sms/sim` are 404. Setting it to 1 for the `/?mock=1` fallback is a fair trade on demo day: the mock routes only stream the recorded fixtures (`speed` ≤ 10) and the demo card is read-only, but with `MESSAGING=sim` it also opens `/dev/phone` and `/api/sms/sim`, which start real (rate-limited) runs on our keys. Prefer `ALLOW_MOCK=0` and replaying a pinned run; turn it on only if live search is down.
+- **Still open:** the run id is the only owner credential, and it is in the page URL (`?run=`): don't show the address bar on the projector (#118). Web memory is keyed by a claimed link or name, so set `MEMORY=0` on the public host unless the demo needs a remembered glow (#119).
 
 ### Real iMessage (BlueBubbles, #59)
 
@@ -209,7 +223,7 @@ About **280k tokens** per live run (~60 fast calls × 4k + ~6 strong × 6k). Rep
 
 ## Configuration
 
-`.env.local` at the repo root (never committed). `lib/env.ts` validates with zod **lazily** (on first use), so the mock routes and the UI work without any keys.
+`.env.local` at the repo root (never committed). `lib/env.ts` validates with zod **lazily** (on first use), so the mock routes and the UI work without any keys. The full list with defaults is `dev/env.example`; the hosted values and what breaks without each are in [DEPLOY.md](DEPLOY.md#environment-variables).
 
 ```bash
 OPENROUTER_API_KEY=...          # from /credits in the team Discord channel
@@ -231,7 +245,11 @@ MAX_PAGES_ASIDE=8
 BLOCK_DOMAINS=pinterest.com,quora.com
 SNIPPET_ONLY_DOMAINS=linkedin.com
 JINA_DOMAINS=x.com,twitter.com,instagram.com,tiktok.com,youtube.com
-ALLOW_MOCK=1                    # serves /api/mock-run and the "demo" card; set 0 in production if you like
+ALLOW_MOCK=1                    # serves /api/mock-run and the "demo" card; 0 in production (§ Security on the public URL)
+RATE_LIMIT_PER_MIN=10           # runs per minute per IP; other routes scale from it; 0 = off
+SSE_MAX_PER_IP=20               # open SSE streams per IP; 0 = off
+RATE_LIMIT_ALLOW_IPS=           # the demo team's IPs, comma-separated: no limits
+TEAM_SECRET=                    # x-bridge-team header: no limits, and pinning in production
 MEMORY=1                        # D40: remember who each user taps (per owner, max 500); 0 = off (reads and writes)
 LOG_LEVEL=info
 ```
@@ -321,6 +339,7 @@ Work is tracked in GitHub issues, grouped into four milestones. The tracker issu
 Three commands, in this order (details and timings in [demo-day-checklist.md](../demo/demo-day-checklist.md)):
 
 - `npm run doctor` (2 h before, again 15 min before): about 30 s. A PASS/WARN/FAIL table for Node, env names, the database and its migrations, disk, the pinned runs (`--label` to check others), `ALLOW_MOCK`, `MESSAGING`, `PUBLIC_BASE_URL` (and a WARN when `PORT` is set and a localhost `PUBLIC_BASE_URL` names another port), and one tiny live call each to search, the fast and strong models (model ids and latency), a page fetch and Jina. Exits 1 on any critical FAIL. Prints names, never values.
+- `/dev/lab` (ALLOW_MOCK=1 only): a plain backend lab. Start a run (goal, links, name, about, known names, Live), watch the raw events, targets and orbits, tap people, Find my path, flip Your voice / Generic, create a Path Card, read the snapshot; `?mock=1&go=1` plays the recorded fixture, `?run=<id>&go=1` loads a run. Same API calls as the real client.
 - `npm run warm -- --goal "…" --about "…" [--name …] [--link …]` (right before going on): phase 1 once, live, through the normal runner, so its searches, pages and model answers are cached. Prints the run id and how many cache entries it wrote. Phase 1 alone never completes a run, so the stage run is still live (nothing replays); it's just mostly cache hits. Use exactly the profile and goal you'll type. Search entries are cached per provider; warm with the primary up (`npm run doctor` shows Search PASS, not WARN), and those entries still answer if the breaker moves the stage run to the fallback.
 - `npm run eval -- --no-report` (offline): 0 blocking failures.
 

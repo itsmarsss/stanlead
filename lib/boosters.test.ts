@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MAX_CONNECTIONS_PER_TARGET, connectionsRoute, knowNameRoute, knownToOrgRing, mutualsRoute, orgMatches, proveAtOrg } from "./boosters";
+import { MAX_CONNECTIONS_PER_TARGET, cleanTitle, connectionsRoute, currentRoles, declareKnown, garbledTitle, knowNameRoute, knownToOrgRing, matchKnown, mutualsRoute, orgMatches, ownProfile, proveAtOrg } from "./boosters";
 import { countCached } from "./cache";
 import { resetEnvForTests } from "./env";
 import { buildGraph, findPaths } from "./graph";
@@ -30,20 +30,96 @@ describe("knownToOrgRing (D49)", () => {
   it("puts a given name proven to work at the target's org into its org ring, with that evidence", () => {
     const h = handle();
     const url = "https://www.linkedin.com/in/samortiz";
-    const evs = knownToOrgRing(h, MAYA.id, "Sam Ortiz", [li("Sam Ortiz - Brand Manager - Glow Recipe | LinkedIn", url)]);
+    const proof = proveAtOrg("Sam Ortiz", "Glow Recipe", [li("Sam Ortiz - Brand Manager - Glow Recipe | LinkedIn", url)])!;
+    const evs = knownToOrgRing(h, MAYA.id, proof);
     const near = evs.find(e => e.type === "person.near");
     expect(near).toMatchObject({ dId: MAYA.id, ring: "org", person: { name: "Sam Ortiz", org: "Glow Recipe" }, orgEvidence: { url } });
     expect(h.snap.near[MAYA.id].map(n => n.personId)).toContain(near!.type === "person.near" ? near!.person.id : "");
     expect(h.snap.knows).toEqual({});                       // the runner taps; this only adds the person
   });
 
-  it("adds nobody without proof, or for a target with no org", () => {
-    const h = handle();
-    expect(knownToOrgRing(h, MAYA.id, "Sam Ortiz", [web("https://x.example", "Sam Ortiz spoke at a Glow Recipe launch party in May.")])).toEqual([]);
-    expect(h.snap.near[MAYA.id]).toBeUndefined();
+  it("adds nobody for a target with no org", () => {
     const noOrg = handle();
     delete noOrg.snap.people[MAYA.id].org;
-    expect(knownToOrgRing(noOrg, MAYA.id, "Sam Ortiz", [li("Sam Ortiz - Brand Manager - Glow Recipe | LinkedIn", "https://www.linkedin.com/in/samortiz")])).toEqual([]);
+    expect(knownToOrgRing(noOrg, MAYA.id, { name: "Sam Ortiz", url: "https://www.linkedin.com/in/samortiz", quote: "Sam Ortiz - Brand Manager - Glow Recipe | LinkedIn" })).toEqual([]);
+  });
+});
+
+// Live round six (goal c, --know "Arina Hemati:3"): Exa ran several pages' titles together into
+// her profile's title. The org in it is not hers: her own profile says Founder of Barclay Media.
+describe("names the user said they know, on search results (D49 follow-up)", () => {
+  const ARINA = "https://ca.linkedin.com/in/arina-hemati";
+  const GARBLED = "Arina Hemati - Creative Director & Conten…Province Apothecary | Organic Canadian …All Products — Province ApothecaryHome | Arina HematiAmazon.com: Province Apothecary: Sho…Amazon.com: Province ApothecaryArina Hemati - Creative Director & Conten…";
+  const SNIPPET = "# Arina Hemati\n\nCreative Director & Content Strategist | Videographer & Photographer\n\nVancouver, British Columbia, Canada (CA)\n\n## Experience\n\n### Founder & Creative Director - [Barclay Media](https://www.linkedin.com/company/barclay-media) (Current)\n\nNov 2018 - Present\n\n### Videographer and Photographer - [Blanka](https://www.linkedin.com/company/blankabrand)\n\nJun 2024 - Feb 2025";
+  const profile = li(GARBLED, ARINA, SNIPPET);
+  const company = li("Province Apothecary - LinkedIn", "https://www.linkedin.com/company/province-apothecary", "Key Executives: Deena DelZotto: Creative Director and Partner");
+  const theorg = web("https://theorg.com/org/province-apothecary/offices/hq", "People (4) Natalie Sischy Chief Executive Officer Dina Lipton Brand Manager");
+  const post = li("It was truly a DREAM TEAM! | Arina Hemati", "https://www.linkedin.com/posts/arina-hemati_dream-team", "**Arina Hemati**: Founder & Creative Director at Barclay Media");
+  const plain = li("arina hemati", "https://linkedin.com/in/arina-hemati", SNIPPET);
+  const TARGETS = [{ id: "megan-houde", org: "Chinook Skincare" }, { id: "deena-delzotto", org: "Province Apothecary" }, { id: "dina-lipton", org: "Province Apothecary" }];
+  // Each target's two name queries, as the cache held them.
+  const SLOTS = [[[], [post]], [[profile, company, theorg], [post, plain]], [[profile, theorg, company], [post, plain]]];
+
+  it("tells a garbled title from a normal one", () => {
+    expect(garbledTitle(GARBLED, "Arina Hemati")).toBe(true);
+    expect(garbledTitle("Sam Ortiz - Brand Manager - Glow Recipe | LinkedIn", "Sam Ortiz")).toBe(false);
+    expect(garbledTitle("Sam Ortiz - Founder | Speaker | Coach | LinkedIn", "Sam Ortiz")).toBe(false);
+    expect(garbledTitle("Manager at ...", "Sam Ortiz")).toBe(false);
+    expect(garbledTitle("Sam Ortiz - Founder, Ortiz Studio | LinkedIn", "Sam Ortiz")).toBe(false);
+    expect(garbledTitle("Glow Recipe | Shop | Sam Ortiz", "Sam Ortiz")).toBe(true);
+    expect(cleanTitle(GARBLED)).toBe("Arina Hemati - Creative Director & Conten…");
+  });
+
+  it("reads current roles and the person's own profile from snippets", () => {
+    expect(currentRoles(SNIPPET)).toEqual([{ role: "Founder & Creative Director", org: "Barclay Media", line: "Founder & Creative Director - Barclay Media (Current)" }]);
+    const { profile: p, urls } = ownProfile("Arina Hemati", [company, profile, post, plain]);
+    expect(p).toMatchObject({ name: "Arina Hemati", org: "Barclay Media", headline: "Founder & Creative Director", url: ARINA, orgs: ["Barclay Media"] });
+    expect(urls).toEqual([ARINA, "https://linkedin.com/in/arina-hemati"]);
+  });
+
+  it("finds no link to a target from a garbled title or a profile at another org, in any arrival order", () => {
+    expect(proveAtOrg("Arina Hemati", "Province Apothecary", [profile])).toBeNull();
+    const want = matchKnown("Arina Hemati", TARGETS, SLOTS);
+    expect(want).toMatchObject({ atOrg: [], profile: { org: "Barclay Media" }, checked: 3 });
+    // Slots are filled by position, so arrival order never reorders them; even reordered results
+    // give the same answer (the profile's url may be the other copy of it).
+    const rev = <T,>(x: T[]) => [...x].reverse();
+    for (const slots of [SLOTS.map(t => t.map(rev)), SLOTS.map(rev), rev(SLOTS)]) {
+      const m = matchKnown("Arina Hemati", TARGETS, slots);
+      expect(m.atOrg).toEqual([]);
+      expect(m.profile).toMatchObject({ org: "Barclay Media", headline: "Founder & Creative Director" });
+    }
+  });
+
+  it("matches every target at the org from a clean title, whatever the order, and never one at another org", () => {
+    const clean = li("Arina Hemati - Creative Director, Province Apothecary | LinkedIn", ARINA, "# Arina Hemati\n\nCreative Director at Province Apothecary");
+    const slots = [[[], [post]], [[company, theorg], [post]], [[clean, theorg], [post]]];
+    for (const s of [slots, [...slots].reverse().map(t => [...t].reverse())]) {
+      const targets = s === slots ? TARGETS : [...TARGETS].reverse();
+      const m = matchKnown("Arina Hemati", targets, s);
+      expect(m.atOrg.map(a => a.dId).sort()).toEqual(["deena-delzotto", "dina-lipton"]);
+      expect(m.atOrg.every(a => a.proof.url === ARINA && a.proof.quote === clean.title)).toBe(true);
+    }
+    // Her own profile names another current org: a snippet sentence about the target's org doesn't count.
+    const press = web("https://news.example/pa", "Arina Hemati joined Province Apothecary as creative director in 2024.");
+    expect(proveAtOrg("Arina Hemati", "Province Apothecary", [press])).not.toBeNull();
+    expect(proveAtOrg("Arina Hemati", "Province Apothecary", [press, plain])).toBeNull();
+  });
+
+  it("taps a declared name with no public link as A's own word: their own org, no ring, no edge", () => {
+    const h = handle();
+    const m = matchKnown("Arina Hemati", [{ id: MAYA.id, org: "Glow Recipe" }], [[[profile, plain]]]);
+    const p = declareKnown(h, { name: "Arina Hemati", closeness: 3 }, m.profile)!;
+    expect(p).toMatchObject({ name: "Arina Hemati", org: "Barclay Media", headline: "Founder & Creative Director",
+      orgEvidence: { url: ARINA, quote: "Founder & Creative Director - Barclay Media (Current)" } });
+    expect(h.snap.knows[p.id]).toMatchObject({ closeness: 3 });
+    expect(h.snap.near).toEqual({});
+    expect(h.snap.edges).toEqual([]);
+    expect(findPaths(buildGraph(h.snap.people, h.snap.edges), "a", [MAYA.id], h.snap.knows)).toEqual([]);
+    const bare = declareKnown(h, { name: "Zed Quill" })!;
+    expect(bare).toMatchObject({ name: "Zed Quill" });
+    expect(bare.org).toBeUndefined();
+    expect(h.snap.knows[bare.id]).toMatchObject({ closeness: 2 });
   });
 });
 

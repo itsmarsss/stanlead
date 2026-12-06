@@ -11,7 +11,8 @@ import { sleep } from "../http";
 import { isFatal, llm } from "../llm";
 import { leadsPrompt } from "../prompts/leads";
 import { createQueue, orbitRegistrars, type OrbitWork } from "../queue";
-import { search, type SearchResult } from "../search";
+import { canonicalUrl, search, type SearchResult } from "../search";
+import type { KnownMatch } from "../boosters";
 import type { KnownName, Person, RunSnapshot } from "../types";
 import { norm, pageNamesOrg, tok } from "../verify";
 import { normName, normOrg } from "../people";
@@ -94,6 +95,11 @@ async function run(ctx: StepCtx) {
   if (!targets.length) return;
   const env = getEnv();
   const given = (ctx.snap.knowsGiven ?? []).filter(k => normName(k.name).split(" ").length >= 2);
+  // Imported late: boosters imports the runner.
+  const boosters = given.length ? await import("../boosters") : undefined;
+  const known = new Map<string, KnownMatch>();
+  // A given person's own LinkedIn profile is checked by matchKnown, never read for a target.
+  const isGivenProfile = (r: SearchResult) => !!boosters && given.some(k => boosters.ownProfile(k.name, [r]).urls.length > 0);
   const caps: Record<string, number> = { aside: env.MAX_PAGES_ASIDE };
   for (const t of targets) {
     caps[t.person.id] = env.MAX_PAGES_PER_TARGET;
@@ -124,6 +130,7 @@ async function run(ctx: StepCtx) {
     waveQueries(t.person, ctx.snap.spec?.ties?.length ? ctx.snap.spec.ties : DEFAULT_TIES).forEach((query, k) => q.push(wave(t.person.id, priority, async () => {
       const results = await soft(() => search(query, TOP_N, ctx.signal, ctx.run, orbitObjective(t.person)), []);
       for (const r of results) {
+        if (isGivenProfile(r)) continue;
         q.push(wave(t.person.id, priority, async () => {
           await processResult(ctx, st, focal(ctx, t.person.id), r, {
             capKey: t.person.id, reserve: LEAD_RESERVE, allowOrgRing: true, foundVia: [`D${i + 1}:wave${k + 1}`],
@@ -133,25 +140,40 @@ async function run(ctx: StepCtx) {
     })));
   });
 
-  // Names the user said they know (D49), first. Each page goes through the normal extraction for
-  // the target, so a link is stored only if it passes acceptEdge; the runner taps a match as its
-  // person.near arrives. The org query's results also go to the "Know anyone at {org}?" check.
+  // Names the user said they know (D49), first. Every name's searches run before anything else;
+  // when the last one returns, matchKnown checks every target against every result's title and
+  // snippet (search order, then rank), so cold and warm runs agree whatever returned first, and
+  // only then are the pages read, in that same order, under the page cap. The person's own
+  // LinkedIn results were already checked and are never read as pages: a garbled title would
+  // pass the colleague check for an org that isn't theirs (live round six).
+  const slots = given.map(k => targets.map(t => knownQueries(k.name, t.person).map(() => [] as SearchResult[])));
+  let searchesLeft = slots.flat(2).length;
+  let settled = false;
   const announced = new Set<string>();
-  for (const k of given) {
-    targets.forEach((t, i) => knownQueries(k.name, t.person).forEach((query, j) => q.push({
-      priority: KNOWN_PRIORITY, kind: "wave",
-      run: async () => {
-        if (!announced.has(k.name)) { announced.add(k.name); ctx.progress(`Checking ${k.name.trim()}, who you said you know`); }
-        const results = await soft(() => search(query, TOP_N, ctx.signal, ctx.run, orbitObjective(t.person)), []);
-        if (j === 0 && t.person.org) await knownAtOrg(ctx, t.person.id, k.name, results);
-        for (const r of results) {
-          q.push({ priority: KNOWN_PRIORITY, kind: "wave", run: async () => {
-            await processResult(ctx, st, focal(ctx, t.person.id), r, { capKey: `knows:${t.person.id}`, allowOrgRing: true, foundVia: [`D${i + 1}:know${j + 1}`] });
-          } });
-        }
-      },
-    })));
-  }
+  const settle = () => {
+    if (settled || !boosters) return;
+    settled = true;
+    given.forEach((k, n) => {
+      const m = boosters.matchKnown(k.name, targets.map(t => ({ id: t.person.id, org: ctx.snap.people[t.person.id]?.org ?? t.person.org })), slots[n]);
+      known.set(k.name, m);
+      for (const { dId, proof } of m.atOrg) for (const e of boosters.knownToOrgRing(ctx.run, dId, proof)) ctx.run.emit(e);
+      const own = new Set(m.own);
+      targets.forEach((t, i) => slots[n][i].forEach((results, j) => results.forEach(r => {
+        if (own.has(canonicalUrl(r.url))) return;
+        q.push({ priority: KNOWN_PRIORITY, kind: "wave", run: async () => {
+          await processResult(ctx, st, focal(ctx, t.person.id), r, { capKey: `knows:${t.person.id}`, allowOrgRing: true, foundVia: [`D${i + 1}:know${j + 1}`] });
+        } });
+      })));
+    });
+  };
+  given.forEach((k, n) => targets.forEach((t, i) => knownQueries(k.name, t.person).forEach((query, j) => q.push({
+    priority: KNOWN_PRIORITY, kind: "wave",
+    run: async () => {
+      if (!announced.has(k.name)) { announced.add(k.name); ctx.progress(`Checking ${k.name.trim()}, who you said you know`); }
+      slots[n][i][j] = await soft(() => search(query, TOP_N, ctx.signal, ctx.run, orbitObjective(t.person)), []);
+      if (--searchesLeft === 0) settle();
+    },
+  }))));
 
   function scheduleLead(dId: string) {
     if (leadsQueued.has(dId) || q.stopped()) return;
@@ -174,25 +196,32 @@ async function run(ctx: StepCtx) {
     ctx.signal.removeEventListener("abort", stopNow);
     q.stop();
   }
-  if (given.length) reportUnmatched(ctx);
+  if (given.length) {
+    settle();
+    await reportUnmatched(ctx, given, known);
+  }
   const fatal = q.fatal();
   if (fatal) throw fatal;
 }
 
-// The "Know anyone at {org}?" booster's proof (lib/boosters.ts proveAtOrg), on results already
-// fetched: a LinkedIn title or a snippet sentence that says this person works at the target's org
-// puts them in the org ring with that evidence. Imported late: boosters imports the runner.
-async function knownAtOrg(ctx: StepCtx, dId: string, name: string, results: SearchResult[]) {
-  if (!results.length || ctx.signal.aborted) return;
-  const { knownToOrgRing } = await import("../boosters");
-  for (const e of knownToOrgRing(ctx.run, dId, name, results)) ctx.run.emit(e);
-}
-
-// D49: a given name found near no target is recorded, with one feed line each.
-function reportUnmatched(ctx: StepCtx) {
+// D49: a given name found near no target is recorded, with one feed line saying what was checked.
+// The user said they know them, so they are still tapped, as A's own declaration: no ring, no
+// edge, so no path goes through them (rules 1 and 2), with their own org and headline when their
+// profile was found, never the target's.
+async function reportUnmatched(ctx: StepCtx, given: KnownName[], known: Map<string, KnownMatch>) {
   const missing = unmatchedKnows(ctx.snap);
   ctx.snap.knowsUnmatched = missing;
-  for (const name of missing) ctx.progress(`Couldn't find ${name} near any target (yet)`);
+  const { declareKnown } = await import("../boosters");
+  const n = ctx.snap.targets.length;
+  for (const name of missing) {
+    ctx.progress(`Checked ${name} against ${n} target${n === 1 ? "" : "s"}: no public link found`);
+    const k = given.find(g => normName(g.name) === normName(name));
+    const m = k && known.get(k.name);
+    const p = k && declareKnown(ctx.run, k, m?.profile);
+    if (!p) continue;
+    const at = [p.headline, p.org].filter(Boolean).join(" at ");
+    ctx.progress(`Tapped ${p.name}: you said you know them${at ? ` (${at})` : ""}, no public link to a target`);
+  }
 }
 
 // The target as it is now: merges and later mentions may have added aliases or handles.

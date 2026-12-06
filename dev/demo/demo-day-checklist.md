@@ -36,7 +36,9 @@ Fallback order for the Text Bridge beat, best to worst: **real iMessage (BlueBub
 ## 2 hours before (~2:30 PM)
 
 - [ ] **`npm run doctor`** on the demo laptop (1.5 s on the dev laptop, DEVLOG) and in the hosted service's shell: every row PASS or an understood WARN, exit code 0. It checks Node, env names, the database and migrations, disk, the pinned `demo` / `backup-creator` / `backup-job` runs, `ALLOW_MOCK`, `MESSAGING`, `PUBLIC_BASE_URL`, and one tiny live call each to search, both models, a page fetch and Jina. Paste the table in the team chat (it never prints key values).
-- [ ] Hosted app is on the latest `main`; `GET /api/health` returns `{"ok":true,"db":true,…}`.
+- [ ] Hosted app is on the latest `main`; `GET /api/health` returns `{"ok":true,"db":true,…}` with `version` = the latest commit.
+- [ ] **After every deploy:** `npm run smoke -- https://[HOST]` from the laptop: health, `/`, and 5 s of the mock stream through Railway's proxy, exit 0. A failure → roll back (Deployments → last good → Redeploy) and smoke again; don't fix forward before the demo. Runbook: [DEPLOY.md](../docs/DEPLOY.md).
+- [ ] In the Railway shell (`railway ssh`), prefix every command with `as-app` (`as-app npm run doctor`, `as-app npm run warm …`, `as-app npm run cli … --pin demo`), so files on the volume stay owned by the app user.
 - [ ] `npm run eval` (offline) passes with 0 blocking failures.
 - [ ] **Env keys present** in the host's settings and in the laptop's `.env.local` (names only, never paste values anywhere):
   `OPENROUTER_API_KEY`, `MODEL_FAST`, `MODEL_STRONG`, `MODEL_VISION`, `SEARCH_PROVIDER` + `SEARCH_API_KEY` (or `EXA_API_KEY`), `SEARCH_FALLBACK` + `SEARCH_FALLBACK_KEY`, `PUBLIC_BASE_URL` (the HTTPS host, so card links work on phones), `DATA_DIR`, `CACHE_PATH`, `ALLOW_MOCK=1`, `MEMORY=1` (or unset). For real iMessage also `MESSAGING=bluebubbles`, `BLUEBUBBLES_URL`, `BLUEBUBBLES_PASSWORD`, `SMS_WEBHOOK_SECRET`.
