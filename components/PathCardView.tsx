@@ -26,6 +26,8 @@ const LEVELS: { id: VouchLevel; label: string; sub: string; voice: boolean }[] =
 
 const MAX_OFFERS = 3;
 
+const isStanStore = (url: string) => domainOf(url) === "stan.store";
+
 const shortDate = (ms: number) => new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
 // The cast of a card: A, the bridge (absent on a 2-node path) and D.
@@ -331,6 +333,8 @@ function TargetView({ card, onCard }: { card: PublicCard; onCard: (c: PublicCard
   };
 
   const aFirst = firstName(a.name), bFirst = b ? firstName(b.name) : undefined;
+  // Accepting records the tap and opens A's page; nothing is booked until D books there.
+  const bookLabel = bookingUrl && isStanStore(bookingUrl) ? `Book on ${aFirst}'s Stan page` : `Book a call with ${aFirst}`;
   const vouchLine = card.vouch && b && (card.vouch.level === "intro" || card.vouch.level === "mention");
   return (
     <>
@@ -393,14 +397,14 @@ function TargetView({ card, onCard }: { card: PublicCard; onCard: (c: PublicCard
           ) : bookingUrl ? (
             <a href={bookingUrl} target="_blank" rel="noopener noreferrer" onClick={onBook}
               className={`btn btn-lg w-full ${accepted ? "btn-outline" : "btn-primary"}`}>
-              {accepted ? "Booked ✓ · Open booking page" : `Book a call with ${aFirst}`}
+              {accepted ? `Opened ✓ · Open ${aFirst}'s page again` : bookLabel}
             </a>
           ) : (
             <button type="button" onClick={onBook} className="btn btn-primary btn-lg w-full">
               Book a call with {aFirst}
             </button>
           )}
-          {booked === "done" && bookingUrl && <p className="text-center text-[13px] text-muted">{aFirst} knows. Booking opened in a new tab.</p>}
+          {booked === "done" && bookingUrl && <p className="text-center text-[13px] text-muted">{aFirst} knows. Their page opened in a new tab.</p>}
         </div>
       </div>
     </>
