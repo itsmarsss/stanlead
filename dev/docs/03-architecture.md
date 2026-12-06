@@ -50,7 +50,7 @@ Phones (Path Card)          Browser (Chrome, demo laptop)
 │                                         ▼ through cache.ts     │
 │  /data (volume): bridge.db (cache, runs, events, cards), audio/│
 └──────────────────────────────────────────────────────────────┘
-          A local copy (npm start + a copy of bridge.db) = offline replay fallback
+          A local copy (pnpm start + a copy of bridge.db) = offline replay fallback
 ```
 
 - **One process, one instance.** No queues, no workers, no separate services. A run starts inside the request that kicked it off, but **its work isn't tied to the response**: the runner writes events to the run registry, and the HTTP response is just one subscriber. If the browser disconnects, the run keeps going.

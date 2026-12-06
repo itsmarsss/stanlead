@@ -36,7 +36,7 @@ export function parseArgs(argv: string[]): Args {
 export function liveGoals(args: Args, env: Record<string, string | undefined>) {
   const missing = LIVE_KEYS.filter(k => !env[k]?.trim());
   if (missing.length) {
-    throw new Refused(`Live eval refused: ${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} not set (.env.local, see dev/env.example). Nothing was run.\nRun "npm run eval" without --live for the offline (synthetic) check.`);
+    throw new Refused(`Live eval refused: ${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} not set (.env.local, see dev/env.example). Nothing was run.\nRun "pnpm eval" without --live for the offline (synthetic) check.`);
   }
   if (!existsSync(args.goals)) throw new Refused(`Live eval refused: ${args.goals} doesn't exist. Copy eval/goals.example.json and fill it from spike/results. Nothing was run.`);
   const raw = readFileSync(args.goals, "utf8");

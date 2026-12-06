@@ -1,4 +1,4 @@
-// npm run warm -- --goal "…" --about "…" [--name "…"] [--link url]… [--quiet]
+// pnpm warm --goal "…" --about "…" [--name "…"] [--link url]… [--quiet]
 // Runs phase 1 once, live, through the normal runner, so its searches, pages and model answers
 // are in the cache. The on-stage run with the same profile and goal is then still a live run
 // (phase 1 alone never completes a run, so nothing is replayed) but most calls are cache hits.

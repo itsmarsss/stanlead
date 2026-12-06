@@ -7,7 +7,7 @@ The code is done (`MESSAGING=bluebubbles`). This is everything a person does at 
 - [ ] Generate the webhook secret: `openssl rand -hex 24`. Keep it in the team password manager as `SMS_WEBHOOK_SECRET`.
 - [ ] Have the dedicated Bridge Apple ID's login ready (never a personal account).
 - [ ] Know the hosted app URL: `https://<app>.up.railway.app` (below: `$APP`).
-- [ ] `npm run doctor` (with the server's `PORT` exported, if it isn't 3000) passes `PUBLIC_BASE_URL` and shows no `PUBLIC_BASE_URL port` warning.
+- [ ] `pnpm run doctor` (with the server's `PORT` exported, if it isn't 3000) passes `PUBLIC_BASE_URL` and shows no `PUBLIC_BASE_URL port` warning.
 
 ## At the Mac (about 15 minutes)
 
@@ -49,7 +49,7 @@ If replies never arrive: set `LOG_LEVEL=debug` on Railway and send a text; the l
 
 ## On stage
 
-- **Local server on another port** (`PORT=3161 npm start`): set `PUBLIC_BASE_URL=http://localhost:3161` too (or leave it unset), else every Text Bridge and card link points at :3000. `PORT=3161 npm run doctor` warns when they disagree.
+- **Local server on another port** (`PORT=3161 pnpm start`): set `PUBLIC_BASE_URL=http://localhost:3161` too (or leave it unset), else every Text Bridge and card link points at :3000. `PORT=3161 pnpm run doctor` warns when they disagree.
 - Keep the fake phone open in a browser tab as the fallback: set `MESSAGING=sim` and `ALLOW_MOCK=1` on a second deploy or the local demo laptop, and open `/dev/phone`. Same conversation, no Mac.
 - Keep the volume demo-sized: Apple may flag a new Apple ID that sends lots of texts quickly.
 - The Mac stays plugged in with `caffeinate` running until judging ends.

@@ -1,4 +1,4 @@
-// npx tsx scripts/orbit-fixtures.ts — runs the orbit extractor (live fast model) plus the quote
+// pnpm exec tsx scripts/orbit-fixtures.ts — runs the orbit extractor (live fast model) plus the quote
 // checks on the hand-labelled pages in eval/fixtures/pages/, then prints precision and recall.
 // Targets (#13): 0 accepted links a person marked false, and recall >= 0.6. Exit code 1 on any
 // false accept. Needs OPENROUTER_API_KEY and MODEL_FAST; results are cached like any llm() call.
