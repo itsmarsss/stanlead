@@ -48,7 +48,7 @@ async function start(msg: Start) {
       owner: msg.owner, personKey: item.personKey,
       // The saved url when the page stayed on its site (a redirect to www. or https), else where it landed.
       url: bareHost(page.url) === bareHost(item.url) ? item.url : page.url,
-      title: page.title, text: page.text, links: page.links,
+      title: page.title, text: page.text, links: page.links, ...(page.photo ? { photo: page.photo } : {}),
     }),
     sleep,
     emit: broadcast,

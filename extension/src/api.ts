@@ -4,11 +4,11 @@
 export type Closeness = 1 | 2 | 3 | null;
 
 /** A mutual: a name from a profile's mutuals line, or a card from LinkedIn's mutual-connections list. */
-export type MutualOut = string | { name: string; headline?: string; url?: string };
+export type MutualOut = string | { name: string; headline?: string; url?: string; photo?: string };
 
 export interface SaveBody {
   owner: string;
-  person: { name: string; headline?: string; org?: string; url: string; handles?: string[]; mutuals?: MutualOut[] };
+  person: { name: string; headline?: string; org?: string; url: string; handles?: string[]; mutuals?: MutualOut[]; photo?: string };
   closeness?: Closeness;
   wantToMeet?: boolean;
   note?: string;
@@ -20,7 +20,7 @@ export interface SaveResult { ok: boolean; personKey: string; merged: boolean }
 export interface CrmPerson {
   personKey: string; name: string; org?: string; headline?: string; closeness?: number | null;
   wantToMeet: boolean; note?: string; tags: string[]; source: string; urls: string[]; handles: string[];
-  lastSeen: number; evidence: unknown[]; nudges: unknown[];
+  lastSeen: number; photoUrl?: string; evidence: unknown[]; nudges: unknown[];
 }
 
 export type ScoutEvent = { event: string; data: unknown };
@@ -100,7 +100,7 @@ export async function runScout(base: string, owner: string, onEvent: (e: ScoutEv
   feed("\n\n");
 }
 
-export interface IngestBody { owner: string; personKey: string; url: string; title: string; text: string; links?: string[] }
+export interface IngestBody { owner: string; personKey: string; url: string; title: string; text: string; links?: string[]; photo?: string }
 export interface IngestReply { updated: boolean; changes: string[]; nudges: { kind: string; text: string; url: string }[]; skipped?: string }
 
 /** Browser Scout: one page's visible text, for StanLead's per-page Scout step (D52). */
@@ -114,12 +114,16 @@ export async function ingestPage(base: string, body: IngestBody, signal?: AbortS
 
 // ---- LinkedIn Scout (D54): her own LinkedIn, read in her own browser ----
 
-export interface LiPersonOut { name: string; headline?: string; url: string }
+export interface LiPersonOut { name: string; headline?: string; url: string; photo?: string }
+
+/** Exactly the fields the import and mutuals routes take (a search card's location isn't one). */
+export const liPersonOut = (p: LiPersonOut): LiPersonOut =>
+  ({ name: p.name, url: p.url, ...(p.headline ? { headline: p.headline } : {}), ...(p.photo ? { photo: p.photo } : {}) });
 
 /** POST /api/crm/import: one batch (≤ 200) of her LinkedIn connections. */
 export async function importConnections(base: string, owner: string, people: LiPersonOut[]): Promise<{ saved: number; added: number; merged: number }> {
   const res = await fetch(`${base}/api/crm/import`, {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ owner, people, source: "linkedin" }),
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ owner, people: people.map(liPersonOut), source: "linkedin" }),
   });
   if (!res.ok) throw new HttpError(await errorText(res), res.status);
   return res.json();

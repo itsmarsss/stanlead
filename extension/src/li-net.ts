@@ -67,6 +67,8 @@ export interface NetworkCard {
   /** Her 1st-degree connections the insight line names (never results). */
   mutuals: Mutual[];
   mutualCount?: number;
+  /** The card's own photo (D62), never an insight-line avatar. */
+  photo?: string;
 }
 
 const linesOf = (el: Element) => visibleText(el).split(/\n+/).map(l => clean(l)).filter(Boolean);
@@ -126,7 +128,7 @@ export function readNetworkCards(doc: Document, href: string): NetworkCard[] {
     out.push({
       name: c.name, url, mutuals, ...(degree ? { degree } : {}), ...(c.headline ? { headline: c.headline } : {}),
       ...(c.location ? { location: c.location } : {}), ...(org ? { org } : {}),
-      ...(parsed.count !== undefined ? { mutualCount: parsed.count } : {}),
+      ...(parsed.count !== undefined ? { mutualCount: parsed.count } : {}), ...(c.photo ? { photo: c.photo } : {}),
     });
   }
   return out;

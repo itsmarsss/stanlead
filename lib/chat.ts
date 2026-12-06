@@ -50,6 +50,8 @@ export type PersonCard = {
   kind: "person"; id: string; name: string; role?: string; org?: string; why?: string; quote?: string;
   sourceUrl?: string; sourceLabel?: string; runId?: string; personId?: string; personKey?: string;
   status?: "lead" | "target" | "near" | "known" | "saved"; actions: PersonAction[];
+  /** Their photo (a LinkedIn photo her browser read, D62, or a page's): loaded by her browser, initials when it fails. */
+  photoUrl?: string;
 };
 export type PathCard = { kind: "path"; id: string; runId: string; pathId: string; nodes: string[]; receipt: string; receiptUrl?: string; why?: string; own?: boolean };
 export type MessagesCard = { kind: "messages"; id: string; runId: string; pathId: string; items: { label: string; text: string }[] };
