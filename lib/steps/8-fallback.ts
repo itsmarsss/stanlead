@@ -5,17 +5,29 @@
 // the model is dropped. Only a target with neither hooks nor sources gets steps: [].
 // A target marked stale in step 6 (D47) is passed over for the best one that still fits; when
 // it's the only one, the plan is told the fit may no longer hold and the note says so.
+// Hooks often first arrive here, after step 6's refit ran (live round 5, b1: hooks at 65.7 s,
+// rank done in 1 ms, no refit), so the chosen target is re-checked here first (lateRefit).
 // With no target at all, the plan says how to find who can say yes, from the spec and the pages
 // step 3 read (snap.searchSources); with none of those either, one honest sentence (`note`).
+import { createHash } from "node:crypto";
 import { hooksFor } from "../hooks";
+import { anySignal, timeoutSignal } from "../http";
 import { llm } from "../llm";
 import { fallbackPrompt } from "../prompts/fallback";
+import { refitPrompt } from "../prompts/refit";
+import type { RunHandle } from "../registry";
 import { canonicalUrl, domainOf } from "../search";
-import type { Fallback, RunSnapshot } from "../types";
+import type { Fallback, RunSnapshot, Target, TargetStale } from "../types";
+import { refitInput, staleFrom } from "./6-rank";
+import { soft } from "./shared";
 import type { Step, StepCtx } from "./types";
 
 const MAX_STEPS = 3;
 const MAX_SOURCES = 5;
+// The late refit's budget, out of the step's 20 s: on timeout nothing changes and the plan still has time.
+export const LATE_REFIT_MS = 3_000;
+// Targets re-checked here at most: a second stale one leaves the pick to earnTarget as it is.
+const MAX_REFITS = 2;
 
 export const fallback: Step = {
   id: "fallback",
@@ -27,10 +39,9 @@ export const fallback: Step = {
 async function run(ctx: StepCtx) {
   const snap = ctx.snap;
   if (snap.paths?.length) return;
-  const dId = earnTarget(snap);
+  const dId = await pickTarget(ctx);
   if (!dId) return noTarget(ctx);
   const d = snap.people[dId];
-  ctx.progress(`Looking for ways to get on ${d?.name ?? "their"}'s radar`);
   const hooks = await hooksFor(ctx.run, dId, ctx.signal);
   if (!d) return emit(ctx, { dId, steps: [] });
   const sources = hooks.length ? [] : targetSources(snap, dId);
@@ -63,6 +74,50 @@ export function earnTarget(snap: Pick<RunSnapshot, "focusD" | "people" | "target
   const stale = new Set(snap.targets.filter(t => t.stale).map(t => t.person.id));
   if (focus && !stale.has(focus)) return focus;
   return snap.targets.find(t => !stale.has(t.person.id))?.person.id ?? focus ?? snap.targets[0]?.person.id;
+}
+
+/**
+ * earnTarget, after re-checking its pick against hooks gathered now (D47 follow-up): when the
+ * pick has hooks and no verdict, the same refit as step 6 runs for it; a stale verdict marks
+ * `Target.stale` the same way and the next target that still fits is picked (and checked).
+ */
+async function pickTarget(ctx: StepCtx): Promise<string | undefined> {
+  for (let i = 0; i < MAX_REFITS; i++) {
+    const dId = earnTarget(ctx.snap);
+    if (!dId) return dId;
+    const t = ctx.snap.targets.find(x => x.person.id === dId);
+    ctx.progress(`Looking for ways to get on ${ctx.snap.people[dId]?.name ?? "their"}'s radar`);
+    if (!t || t.stale) return dId;
+    await hooksFor(ctx.run, dId, ctx.signal);
+    if (!(await lateRefit(ctx, t))) return dId;
+  }
+  return earnTarget(ctx.snap);
+}
+
+// Verdicts per run, keyed by the target's refit input (its hooks included), like step 6's.
+const verdicts = new WeakMap<RunHandle, Map<string, TargetStale | null>>();
+
+/** The step 6 refit for one target with hooks; true when it marked the target stale. */
+export async function lateRefit(ctx: StepCtx, t: Target): Promise<boolean> {
+  const input = refitInput(t, ctx.snap);
+  if (!input) return false;
+  let memo = verdicts.get(ctx.run);
+  if (!memo) { memo = new Map(); verdicts.set(ctx.run, memo); }
+  const key = createHash("sha1").update(JSON.stringify(input)).digest("hex");
+  if (!memo.has(key)) {
+    const out = await soft(() => llm({
+      tier: "fast", tag: "refit", temperature: 0, signal: anySignal(ctx.signal, timeoutSignal(LATE_REFIT_MS)), schema: refitPrompt.schema,
+      prompt: refitPrompt.build({ intent: ctx.snap.normalized?.goal.intent ?? ctx.snap.goal, mustHave: ctx.snap.spec?.mustHave ?? [], targets: [input] }),
+    }, ctx.run), null);
+    const c = out?.checks.find(x => x.id === input.id);
+    if (!c) return false;         // failed or out of time: nothing changes
+    memo.set(key, staleFrom(c, input));
+  }
+  const stale = memo.get(key);
+  if (!stale) return false;
+  t.stale = stale;
+  ctx.progress(`Checked ${t.person.name} against their latest posts: may no longer fit (${stale.reason})`);
+  return true;
 }
 
 type Step8 = Fallback["steps"][number];
