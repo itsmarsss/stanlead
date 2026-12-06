@@ -1,4 +1,4 @@
-// npm run doctor [-- --label demo]
+// pnpm run doctor [--label demo]
 // A 30-second preflight before a demo: env, database, disk, the pinned run, and one tiny live
 // call to each provider. Prints a table and exits 1 if anything critical failed. Prints variable
 // names and model ids only, never a key's value.
@@ -102,7 +102,7 @@ function database(env: Env, labels: string[]) {
   labels.forEach((label, i) => {
     const run = findPinned(label);
     const name = `Pinned "${label}"`;
-    if (!run) return fail(name, `none: pin one with npm run cli -- … --live --pin ${label}`, i === 0);
+    if (!run) return fail(name, `none: pin one with pnpm cli … --live --pin ${label}`, i === 0);
     const detail = `${run.id} (${run.status}): "${run.goal.slice(0, 50)}"`;
     if (run.status !== "completed") return fail(name, `${detail}; only a completed run replays phase 2`, i === 0);
     ok(name, detail, i === 0);

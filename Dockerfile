@@ -1,5 +1,5 @@
 # Bridge on Railway (or Fly): one instance, a volume at /data (dev/docs/07 § Hosting, D18).
-# Node 22, because better-sqlite3 13 needs Node >= 22 (package.json says >=20; the image wins).
+# Node 22, because better-sqlite3 13 needs Node >= 22 (package.json engines says so too).
 
 # ---- build: compilers for better-sqlite3's node-gyp step, then next build ----
 FROM node:22-bookworm-slim AS build
@@ -7,26 +7,35 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends python3 make g++ \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-ENV NEXT_TELEMETRY_DISABLED=1
-COPY package.json package-lock.json ./
-RUN npm ci
+ENV NEXT_TELEMETRY_DISABLED=1 \
+    COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+# pnpm at the exact version package.json's packageManager pins; onlyBuiltDependencies there
+# lets better-sqlite3 (node-gyp) and esbuild run their install scripts.
+RUN corepack enable
+COPY package.json pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile
 COPY . .
 # The volume isn't mounted during the build, so nothing here may touch /data.
-RUN npm run build
+RUN pnpm build
 
-# ---- run: no compilers. node_modules keeps dev deps on purpose: tsx runs npm run doctor,
+# ---- run: no compilers. node_modules keeps dev deps on purpose: tsx runs pnpm doctor,
 # warm and cli in the Railway shell against the volume database. ----
 FROM node:22-bookworm-slim AS run
 WORKDIR /app
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
+    COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
     HOSTNAME=0.0.0.0 \
     PORT=3000 \
     DATA_DIR=/data \
     CACHE_PATH=/data/bridge.db
 COPY --from=build /app /app
+# The pnpm the build stage used, cached under the node user's HOME, so `as-app pnpm doctor`
+# in the Railway shell works offline.
+COPY --from=build /root/.cache/node/corepack /home/node/.cache/node/corepack
 # Next writes .next/cache at runtime; the app user owns that and nothing else in /app.
-RUN chown -R node:node /app/.next \
+RUN corepack enable \
+ && chown -R node:node /app/.next /home/node/.cache \
  && mkdir -p /data && chown node:node /data \
  && printf '%s\n' '#!/bin/sh' 'set -e' \
       '# Railway mounts the volume root-owned and starts the container as root. Fix ownership' \

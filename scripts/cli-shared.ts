@@ -1,4 +1,4 @@
-// What `npm run cli` and `npm run warm` share: argument parsing, the one-line event printer and
+// What `pnpm cli` and `pnpm warm` share: argument parsing, the one-line event printer and
 // the run request. Both drive the normal runner (lib/runner.ts); nothing here runs steps.
 import type { RunEvent } from "../lib/events";
 import type { KnownName } from "../lib/types";
@@ -8,6 +8,8 @@ export type Args = { goal?: string; about?: string; name?: string; links: string
 
 export function parseArgs(argv: string[], allowed?: string[]): Args {
   const a: Args = { links: [], know: [], live: false, quiet: false };
+  // `pnpm cli -- --goal …` passes the `--` through; `pnpm cli --goal …` doesn't.
+  if (argv[0] === "--") argv = argv.slice(1);
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i];
     if (allowed && !allowed.includes(flag)) throw new Error(`Unknown argument: ${flag}`);

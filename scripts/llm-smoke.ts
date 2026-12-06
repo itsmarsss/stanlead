@@ -1,4 +1,4 @@
-// npx tsx scripts/llm-smoke.ts — calls both tiers with a tiny schema and prints the JSON,
+// pnpm exec tsx scripts/llm-smoke.ts — calls both tiers with a tiny schema and prints the JSON,
 // tokens and time. Run it twice: the second run must be all cache hits (no network).
 import { z } from "zod";
 import { loadDotEnv } from "./load-env";

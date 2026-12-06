@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- **Node 20+** (needs `AbortSignal.any`, `TextDecoderStream`) and npm
+- **Node 22+** (better-sqlite3 13; the app needs `AbortSignal.any`, `TextDecoderStream`) and pnpm (`corepack enable` once; the version is pinned in package.json)
 - **Chrome** (voice input uses `webkitSpeechRecognition`)
 - Build tools for `better-sqlite3` (macOS: `xcode-select --install`)
 - `sqlite3` CLI for backing up the database (preinstalled on macOS)
@@ -13,10 +13,10 @@
 ```bash
 git clone https://github.com/itsmarsss/hackaistan3.0.git
 cd hackaistan3.0
-npm install
+pnpm install
 cp dev/env.example .env.local      # then fill in the keys
 mkdir -p data/audio
-npm run dev                        # http://localhost:3000
+pnpm dev                           # http://localhost:3000
 ```
 
 No keys yet? Frontend work only needs the mock streams: open **http://localhost:3000/?mock=1**.
@@ -36,12 +36,12 @@ No keys yet? Frontend work only needs the mock streams: open **http://localhost:
 
 | Command | What it does |
 |---|---|
-| `npm run dev` | Dev server |
-| `npm run build && npm start` | Production build — **use this for the demo** |
-| `npm test` | Unit tests |
-| `npm run typecheck` | `tsc --noEmit` |
-| `npm run cli -- --goal "…" --about "…" --know "Name"` | A headless run in the terminal |
-| `npm run eval` | Offline eval on the fake world (free, synthetic). `-- --live` runs `eval/goals.json` (~280k tokens per goal; ask before running) |
+| `pnpm dev` | Dev server |
+| `pnpm build && pnpm start` | Production build — **use this for the demo** |
+| `pnpm test` | Unit tests |
+| `pnpm typecheck` | `tsc --noEmit` |
+| `pnpm cli --goal "…" --about "…" --know "Name"` | A headless run in the terminal |
+| `pnpm eval` | Offline eval on the fake world (free, synthetic). `--live` runs `eval/goals.json` (~280k tokens per goal; ask before running) |
 
 ## Useful URLs
 
@@ -49,7 +49,7 @@ No keys yet? Frontend work only needs the mock streams: open **http://localhost:
 |---|---|
 | `/` | The app |
 | `/?mock=1` | The app against recorded event streams (no keys) |
-| `/?demo=<label>` | Pre-fills a pinned demo run's profile and goal; submitting it replays that run (`npx tsx scripts/record-demo.ts` pins a synthetic `demo` offline; `npm run cli -- --goal … --live --know "Name:3" --pin demo` pins a real one) |
+| `/?demo=<label>` | Pre-fills a pinned demo run's profile and goal; submitting it replays that run (`pnpm exec tsx scripts/record-demo.ts` pins a synthetic `demo` offline; `pnpm cli --goal … --live --know "Name:3" --pin demo` pins a real one) |
 | `/?run=<id>` | Reopens a run (also what the page uses after a reload) |
 | `/?live=1` | Forces a live run even if the goal is cached |
 | `/c/<id>` · `/c/<id>?k=<token>` | A Path Card: target view · bridge view |
@@ -62,9 +62,9 @@ No keys yet? Frontend work only needs the mock streams: open **http://localhost:
 Details and the reasons are in [docs/07 § Hosting](docs/07-cache-ops-testing.md#hosting). The repo side is done in #9: `Dockerfile`, `railway.json` and `.dockerignore` at the root. **The Railway project itself still has to be created by a person** (the steps below); nobody has deployed it yet, so there's no hosted URL to note here yet.
 
 **What the repo already sets**
-- `railway.json`: build with the `Dockerfile`, start with `npm start`, health check `GET /api/health`, **1 replica**, no sleeping, restart on failure.
-- `Dockerfile`: `node:22-bookworm-slim` (better-sqlite3 13 needs Node ≥ 22, not 20), with `python3 make g++` so `npm ci` can build better-sqlite3. `next build` runs at image build time and never touches `/data`; `DATA_DIR=/data` and `CACHE_PATH=/data/bridge.db` are set only for the running container.
-- `npm start` runs `next start -p ${PORT:-3000}`, so it binds Railway's `$PORT`.
+- `railway.json`: build with the `Dockerfile` (its `CMD` starts `next start` through `as-app`), health check `GET /api/health`, **1 replica**, no sleeping, restart on failure.
+- `Dockerfile`: `node:22-bookworm-slim` (better-sqlite3 13 needs Node ≥ 22, not 20), with `python3 make g++` so `pnpm install --frozen-lockfile` can build better-sqlite3. `next build` runs at image build time and never touches `/data`; `DATA_DIR=/data` and `CACHE_PATH=/data/bridge.db` are set only for the running container.
+- `pnpm start` runs `next start -p ${PORT:-3000}`, so it binds Railway's `$PORT`.
 
 **Steps (once, by a person with the team's Railway account)**
 1. Railway → **New project** → **Deploy from GitHub repo** → this repo. In the service's **Settings → Source**, set the branch to `main` and keep "deploy on push" on. Railway picks up `railway.json` and builds with the Dockerfile.
@@ -101,7 +101,7 @@ Details and the reasons are in [docs/07 § Hosting](docs/07-cache-ops-testing.md
 
 | Problem | Fix |
 |---|---|
-| `better-sqlite3` fails to build | `xcode-select --install`, then `npm rebuild better-sqlite3` |
+| `better-sqlite3` fails to build | `xcode-select --install`, then `pnpm rebuild better-sqlite3` |
 | "Module not found: fs" or SQLite errors in a route | The route is missing `export const runtime = "nodejs"` |
 | Mic button missing | Not Chrome, or mic permission denied: chrome://settings/content/microphone → allow the site |
 | Voice works locally but not on the venue Wi-Fi | Chrome's speech service needs internet; switch to the phone hotspot |

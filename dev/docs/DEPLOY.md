@@ -6,7 +6,7 @@ How the hosted Bridge is built, configured, checked and rolled back. The design 
 
 | Piece | Value | Where it's set |
 |---|---|---|
-| Build | `Dockerfile`, two stages: `build` (Node 22 + python3/make/g++ for better-sqlite3, `npm ci`, `npm run build`) and `run` (Node 22 slim, no compilers) | `railway.json` → `build.builder: DOCKERFILE` |
+| Build | `Dockerfile`, two stages: `build` (Node 22 + python3/make/g++ for better-sqlite3, `pnpm install --frozen-lockfile`, `pnpm build`) and `run` (Node 22 slim, no compilers) | `railway.json` → `build.builder: DOCKERFILE` |
 | Start | the image's `CMD`: `as-app next start -p $PORT`. `railway.json` sets **no** `startCommand` on purpose: one would replace the `CMD` and skip `as-app` | `Dockerfile` |
 | User | Railway starts the container as root with the volume root-owned. `as-app` (in the image) runs `chown -R node:node $DATA_DIR`, then drops to the `node` user. No `RAILWAY_RUN_UID` needed | `Dockerfile` |
 | Port | Railway sets `PORT`; the server binds `0.0.0.0:$PORT` (3000 if unset) | `Dockerfile` |
@@ -25,7 +25,7 @@ How the hosted Bridge is built, configured, checked and rolled back. The design 
 
 ## Environment variables
 
-Set them in the service's **Variables**. `lib/env.ts` validates lazily: the app boots with none of them, and a missing key fails only the feature that needs it. `npm run doctor` (below) checks them. Never prefix one with `NEXT_PUBLIC_`.
+Set them in the service's **Variables**. `lib/env.ts` validates lazily: the app boots with none of them, and a missing key fails only the feature that needs it. `pnpm run doctor` (below) checks them. Never prefix one with `NEXT_PUBLIC_`.
 
 | Variable | Required | Hosted value / default | Without it |
 |---|---|---|---|
@@ -42,7 +42,7 @@ Set them in the service's **Variables**. `lib/env.ts` validates lazily: the app 
 | `PUBLIC_BASE_URL` | **yes** | `https://<app>.up.railway.app` (the HTTPS deploy URL, no trailing slash) | Card and Text Bridge links fall back to the request origin or `http://localhost:$PORT`; texted links don't open. Must be HTTPS or the vouch mic won't work on phones. The doctor fails when unset and warns on localhost or http |
 | `DATA_DIR` | set by the image | `/data` (the volume) | Image default is right; a wrong value loses vouch audio on every redeploy |
 | `CACHE_PATH` | set by the image | `/data/bridge.db` | Image default is right; a wrong value loses the database on every redeploy |
-| `ALLOW_MOCK` | demo: **1** | `1` today | `0` (the default) turns off `/api/mock-run`, `/?mock=1`, the `demo` card, `/dev/phone`, `/api/sms/sim`, and `npm run smoke`'s stream check fails. See the trade-off below |
+| `ALLOW_MOCK` | demo: **1** | `1` today | `0` (the default) turns off `/api/mock-run`, `/?mock=1`, the `demo` card, `/dev/phone`, `/api/sms/sim`, and `pnpm smoke`'s stream check fails. See the trade-off below |
 | `MESSAGING` | optional | `sim` (default) or `bluebubbles` | `sim`: Text Bridge is the `/dev/phone` fake phone (needs `ALLOW_MOCK=1`), `/api/sms/inbound` is 404 |
 | `BLUEBUBBLES_URL` | with `bluebubbles` | the BlueBubbles Cloudflare/ngrok URL | Sends throw "BLUEBUBBLES_URL is not set": no replies. Changes when BlueBubbles restarts |
 | `BLUEBUBBLES_PASSWORD` | with `bluebubbles` | the BlueBubbles server password | Sends fail: no replies |
@@ -66,15 +66,15 @@ Keep `ALLOW_MOCK=1` on the demo deploy. It's the in-place fallback: `/?mock=1` (
 `railway ssh` (or the service's shell in the dashboard) opens a shell in the running container as root, with the service's variables, in `/app`. **Prefix every command with `as-app`**, so files it creates on the volume belong to the app user (a root-owned `bridge.db-wal` makes the server's writes fail until the next restart, which re-fixes ownership).
 
 ```sh
-as-app npm run doctor                         # every row PASS or an understood WARN, exit 0
-as-app npm run doctor -- --label demo         # just the pinned demo run
+as-app pnpm run doctor                         # every row PASS or an understood WARN, exit 0
+as-app pnpm run doctor --label demo         # just the pinned demo run
 
 # Pin the demo run (from a live run; a replay can't be pinned). Writes /data/bridge.db.
-as-app npm run cli -- --goal "[DEMO GOAL]" --link https://stan.store/[HANDLE] \
+as-app pnpm cli --goal "[DEMO GOAL]" --link https://stan.store/[HANDLE] \
   --know "[BRIDGE NAME]:3" --live --pin demo
 
 # Warm the cache right before going on stage: exactly the goal and link you'll type.
-as-app npm run warm -- --goal "[DEMO GOAL]" --link https://stan.store/[HANDLE]
+as-app pnpm warm --goal "[DEMO GOAL]" --link https://stan.store/[HANDLE]
 ```
 
 These run beside the server against the same WAL database, which is safe. `tsx` is in the image for this (dev dependencies are kept in the run stage).
@@ -83,32 +83,32 @@ To take a copy of the hosted database down for the laptop fallback (`sqlite3` is
 
 ```sh
 as-app node -e "require('better-sqlite3')('/data/bridge.db').backup('/data/bridge-backup.db').then(()=>console.log('ok'))"
-railway ssh "base64 -w0 /data/bridge-backup.db" | base64 -d > data/bridge.db   # untested: check with npm run doctor locally
+railway ssh "base64 -w0 /data/bridge-backup.db" | base64 -d > data/bridge.db   # untested: check with pnpm run doctor locally
 ```
 
-If that fails, pin the backups on the laptop's own database with the same `npm run cli … --pin` commands.
+If that fails, pin the backups on the laptop's own database with the same `pnpm cli … --pin` commands.
 
 ## After every deploy
 
 ```sh
-npm run smoke -- https://<app>.up.railway.app
+pnpm smoke https://<app>.up.railway.app
 ```
 
-Checks `/api/health` (ok, db), `/` (200) and reads `/api/mock-run` for 5 s (needs `ALLOW_MOCK=1`; proves SSE streams through Railway's proxy). Builds nothing, needs no keys, exits 1 on any failure. Then `as-app npm run doctor` in the shell for the keys and the pinned runs.
+Checks `/api/health` (ok, db), `/` (200) and reads `/api/mock-run` for 5 s (needs `ALLOW_MOCK=1`; proves SSE streams through Railway's proxy). Builds nothing, needs no keys, exits 1 on any failure. Then `as-app pnpm run doctor` in the shell for the keys and the pinned runs.
 
 ## Roll back
 
-Service → **Deployments** → the last good deployment → **⋮ → Redeploy**. That rebuilds nothing: it reruns that image against the same volume. Migrations in `lib/db.ts` are `CREATE … IF NOT EXISTS` only, so an older build reads a newer database fine. Then `npm run smoke` against the URL. A bad variable is undone in **Variables** (Railway redeploys on save). Don't delete the volume to "start clean": that deletes the pinned runs, cards and vouches.
+Service → **Deployments** → the last good deployment → **⋮ → Redeploy**. That rebuilds nothing: it reruns that image against the same volume. Migrations in `lib/db.ts` are `CREATE … IF NOT EXISTS` only, so an older build reads a newer database fine. Then `pnpm smoke` against the URL. A bad variable is undone in **Variables** (Railway redeploys on save). Don't delete the volume to "start clean": that deletes the pinned runs, cards and vouches.
 
 ## If the deploy is down at 4:30
 
 1. Don't debug on stage. Hotspot first (the venue Wi-Fi may be the problem): reload the hosted tab once.
 2. Still down: switch to the laptop tab `localhost:3000/?demo=demo` (the local production build with the copied `bridge.db` and `audio/`, started in the 2-hours-before step).
-3. Not started? `npm run build && npm start` takes ~1 min on the laptop; narrate the problem slide meanwhile.
+3. Not started? `pnpm build && pnpm start` takes ~1 min on the laptop; narrate the problem slide meanwhile.
 4. Phones need the card link: `cloudflared tunnel --url http://localhost:3000`, then the `https://….trycloudflare.com` URL works for the card and the mic (texted links still say the Railway host).
 5. Live runs need the internet and keys in `.env.local`; on a dead network, replay only (`/?demo=demo`), type instead of speaking.
-6. Local build broken too: `localhost:3000/?mock=1` (or `npm run dev`, then `/?mock=1`). Say it's recorded data.
+6. Local build broken too: `localhost:3000/?mock=1` (or `pnpm dev`, then `/?mock=1`). Say it's recorded data.
 7. Nothing runs: play the 60-second recording and narrate over it.
 8. Text Bridge without the deploy: say "the same flow, on the web" and show the replay.
-9. After the slot: Deployments → Redeploy the last good build, `npm run smoke`, then fix forward.
+9. After the slot: Deployments → Redeploy the last good build, `pnpm smoke`, then fix forward.
 10. Write what broke in DEVLOG.
