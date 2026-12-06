@@ -1,14 +1,14 @@
 import { useRef } from "react";
 import type { SlideDef, SlideProps } from "../deck/types";
 import { gsap, useStepTimeline } from "../deck/timeline";
-import { clipWipe, lineRise, rise } from "../deck/motion";
+import { clipWipe, focus, lineRise, rise } from "../deck/motion";
 import { Phone } from "../ui/Phone";
 import { A, B, D } from "./card/data";
 import { JordanScreen, MayaScreen, Traveller } from "./card/Screens";
 import "./card/card.css";
 
 // Slide 8, the Path Card (example world). Left: the headline, a hairline stepper Found → Confirmed
-// → Vouched → Accepted, and one caption per step. Right: the shared flat phone. Signature: the
+// → Vouched → Accepted, and one key phrase per step. Right: the shared flat phone. Signature: the
 // Intro Jordan taps becomes a voice-note message that travels into Maya's view.
 const RUNGS = ["Found", "Confirmed", "Vouched", "Accepted"];
 const RX = [0, 260, 520, 780];
@@ -20,11 +20,11 @@ function box(el: HTMLElement, anc: HTMLElement) {
   return { x, y, w: el.offsetWidth, h: el.offsetHeight, cx: x + el.offsetWidth / 2, cy: y + el.offsetHeight / 2 };
 }
 
-const CAPS: { l: string; t: string }[] = [
-  { l: `${A.first} → ${B.first} → ${D.first}: her tap, then a public source to ${D.first}.`,
-    t: `${B.first} chooses: intro, mention, advice only, or not now. Nothing goes out without them.` },
-  { l: `${B.first}'s voice note · 0:08, on ${D.first}'s phone`, t: `${D.first} hears ${B.first} vouch, next to the path and ${A.first}'s note.` },
-  { l: `${D.first} opens ${A.first}'s Stan page`, t: "Her audience turns into income through someone she already knows." },
+// One glanceable phrase per step; the presenter says the rest (see notes).
+const CAPS = [
+  `Nothing goes out without ${B.first}.`,
+  `${B.first}'s voice travels with it.`,
+  "Her audience turns into income through someone she already knows.",
 ];
 
 function Slide({ step }: SlideProps) {
@@ -89,12 +89,15 @@ function Slide({ step }: SlideProps) {
       .to(".pc-bub", { left: mSlot.x, top: mSlot.y, duration: 1.0, ease: "inout" }, t + 0.7)
       .set(".pc-j", { autoAlpha: 0 }, t + 1.7)
       .to(".pc-wave i", { opacity: 1, duration: 0.08, stagger: 0.03, ease: "none" }, t + 1.3);
+    focus(tl, ".pc-m .pc-title, .pc-m .pc-route, .pc-m .pc-note, .pc-m .pc-lab, .pc-dock", t + 1.5, { opacity: 0.35, blur: 0 });
     rung(2, t + 0.6);
     tl.addLabel("s1");
 
     // ---- s2: Maya taps "Book on Kay's Stan page" → it opens → Accepted ----
     t = tl.duration();
     caption(2, t);
+    tl.to(".pc-dock", { opacity: 1, filter: "blur(0px)", duration: 0.5, ease: "inout" }, t)
+      .to(".pc-bub", { opacity: 0.35, duration: 0.5, ease: "inout" }, t);
     tap(book.cx, book.cy, t);
     tl.to(".pc-book .todo", { opacity: 0, y: -12, duration: 0.3, ease: "power2.in" }, t + 0.8)
       .fromTo(".pc-book .done", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.5, ease: "out", immediateRender: false }, t + 0.95);
@@ -120,8 +123,7 @@ function Slide({ step }: SlideProps) {
       <div className="pc-caps">
         {CAPS.map((c, i) => (
           <div key={i} className={`pc-cap pc-cap${i}`}>
-            <div className="pc-cap-l">{c.l}</div>
-            <div className="pc-cap-t">{c.t}</div>
+            <div className="pc-cap-t">{c}</div>
           </div>
         ))}
       </div>
@@ -146,9 +148,10 @@ const def: SlideDef = {
   section: "Path Card",
   steps: 3,
   notes: [
-    "You just saw a real vouch. Here's what travels: the Path Card. On Jordan's phone, Jordan chooses intro, mention, advice only, or not now; nothing goes out without them. Jordan taps Intro.",
-    "Jordan's voice note goes with it, straight into Maya's view at Glow Recipe, next to the path and Kay's note.",
-    "One button opens Kay's Stan page, where Maya books. Her audience turns into income through someone she already knows.",
+    "[s0] Here's what she actually sends: a Path Card. Her friend Jordan opens it and picks how to help: intro, mention, advice only, or not now. Nothing goes out without them, and Jordan taps Intro.",
+    "[s1] Jordan records an eight-second voice note, and the card lands with Maya at Glow Recipe: the path, the public sources behind it, and Jordan's voice right on top. That's the part a cold pitch never has.",
+    "[s2] One button: Book on Kay's Stan page. StanLead just opens her Stan page; Maya books there, and StanLead never sends anything itself. Her audience turns into income through someone she already knows.",
+    "[→ next] And Kay doesn't need to open an app for any of this. No app: she texts it a goal and gets a path back.",
   ].join("\n\n"),
   Slide,
 };

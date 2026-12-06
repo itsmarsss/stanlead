@@ -31,12 +31,12 @@ export const thread: Msg[] = [
   { who: "lead", step: 1, mark: 4, text: "Path Card (send it to Jordan to vouch for you):" },
 ];
 
-// The left-hand timeline: one row per measured reply.
+// The left-hand time axis: one mark per measured reply (what each reply says is in the script).
 const T = live.textTimeline.map(x => x.t);   // 0, 3, 23.5, 30, 43.3
 export const marks = [
-  { t: T[0], time: `${T[0]} s`, label: "Asks who you are" },
-  { t: T[1], time: `${T[1]} s`, label: "Looking for who can say yes" },
-  { t: T[2], time: `${T[2]} s`, label: "The people around Maya" },
-  { t: T[3], time: `~${Math.round(T[3])} s`, label: "Finding your best path" },
-  { t: T[4], time: `${T[4]} s`, label: "Path Card link" },
+  { t: T[0], time: `${T[0]} s` },
+  { t: T[1], time: `${T[1]} s` },
+  { t: T[2], time: `${T[2]} s` },
+  { t: T[3], time: `~${Math.round(T[3])} s` },
+  { t: T[4], time: `${T[4]} s` },
 ];

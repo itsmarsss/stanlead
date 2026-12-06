@@ -53,7 +53,7 @@ function Slide({ step }: SlideProps) {
       </h2>
 
       <div className="p-cap" style={{ ...cap, position: "absolute", left: 144, top: 284 }}>
-        Each square is one link the AI proposed · four live runs on real pages, Dec 6 · {live.pagesRead} pages read
+        Four live runs, Dec 6 · {live.pagesRead} pages read
       </div>
 
       <div style={{ position: "absolute", left: BAR.left, top: BAR.top }}>
@@ -85,8 +85,9 @@ const def: SlideDef = {
   steps: 2,
   dark: true,
   notes: [
-    `Here's the gate across four live runs on Dec 6, one per goal, on real pages. Each square is one link the AI proposed: ${live.rejected} rejected, ${live.verified} verified, after reading ${live.pagesRead} pages.`,
-    `Only the ${live.verified} verified links are drawn. A rejected link is never drawn as a connection; she sees the count and the list with reasons, so she can trust every line that is drawn.`,
+    `[s0] Across four live runs on real pages on Dec 6, one per goal, the AI read ${live.pagesRead} pages and proposed ${live.rejected + live.verified} links. Each square is one of them. The gate rejected ${live.rejected}. ${live.verified} were verified.`,
+    `[s1] Only those ${live.verified} verified links get drawn. A rejected link is never drawn as a connection: she sees the count and the list with reasons, so she can trust every line that is drawn.`,
+    "[→ next] Enough slides. A real run.",
   ].join("\n\n"),
   Slide,
 };

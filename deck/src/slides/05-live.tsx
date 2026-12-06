@@ -61,9 +61,19 @@ function Slide({ step }: SlideProps) {
 
 const def: SlideDef = {
   id: "live", title: "A real run", section: "A real run", steps: 2, dark: true,
-  notes: "Step 0: \"This is a real run from last night, replayed from its saved pages. Real web, real pages, and every link has a source.\" Switch to the laptop now; this slide can sit. " +
-    "Step 1: \"One goal, three answers, the brief's three parts: who to reach, who can introduce you, and what to talk about.\" " +
-    "If anything breaks: the saved real run (?demo=demo), then the example replay (?mock=1, say the names are illustrative).",
+  notes: `[s0] Enough of the example. This is a real run from last night, replayed from its saved pages. Real web, real pages, and every link has a source you can open.
+
+[s1] One goal, three answers. They're the brief's three parts: who you want to reach, who can introduce you, and what to talk about. Let's see them on the real run. (Switch to Tab 1, the saved real run.)
+
+[demo] 1. Our teammate's run: his GitHub link and one goal, a chat with a product manager at Shopify. Answer one: three Shopify product people who can say yes, each with a source. Then the orbit: the people around them drift into rings. (Never comment on a target's job history.)
+2. Click any source chip: the page opens at the exact sentence. Come back.
+3. The counter: 58 pages read, 7 links verified, 1 rejected. Click rejected: a podcast misspelled one target's name, so the link was thrown out. We don't guess.
+4. Answer two: he looked at the orbit and recognised a friend on the product side. Tap him, Know a bit, then Find my path. Only the people you tap make a path.
+5. Answer three: the path runs through his friend to a product manager, with a receipt: a post from the target's team names the friend. Open Things to talk about, then the ask. He sends it himself.
+6. Create the Path Card and hold up the second phone: the friend opened it, chose Intro, and recorded this. Play the vouch (about 8 s). Back to the deck by 2:55.
+If it breaks: reload the saved run; if the host is down, use the example replay (?mock=1) and say the names are illustrative.
+
+[→ next] You just heard a real vouch. Here's what travels with it: a friend vouches, and the brand comes to her.`,
   Slide,
 };
 export default def;

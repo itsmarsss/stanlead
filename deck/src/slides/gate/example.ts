@@ -25,7 +25,7 @@ export const PAGE_BAD = { url: "beautynightly.example/launch-recap", site: "Beau
 // full names are within 600 characters of it (MAX_DISTANCE; a bare surname never counts, D35).
 export const PAGE_CHECK = (name: string, org: string) => ({ q: `Is this page about this ${name}?`, a: `It names ${org}` });
 export const LINK_CHECKS = [
-  "The quote is really on the page",
-  "Both full names within 600 characters of it",
+  "The quote is on the page",
+  "Full names within 600 characters",
 ];
 export const REASON_BAD = "full name not near the quote";
