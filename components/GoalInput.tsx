@@ -199,16 +199,22 @@ export function GoalInput({ onSubmit, initial, busy }: {
           </label>
         )}
 
-        <div className="flex flex-col-reverse items-stretch gap-3 border-t border-line p-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <button type="button" onClick={() => setShowLinks(v => !v)} aria-expanded={showLinks} aria-controls="profile-links"
-            className="btn btn-ghost btn-sm self-start sm:-ml-3">
-            {showLinks ? "Hide links" : "Add your links (optional)"}
-          </button>
-          <button type="submit" disabled={busy} className="btn btn-primary btn-lg">Find who can say yes</button>
+        <div className="border-t border-line px-4 py-3 sm:px-6">
+          <div className="-ml-3 flex min-w-0 flex-col items-start">
+            <button type="button" onClick={() => setShowLinks(v => !v)} aria-expanded={showLinks} aria-controls="profile-links"
+              aria-describedby="links-why" className="btn btn-ghost btn-sm">
+              {showLinks ? "Hide links" : "Add your links (optional)"}
+            </button>
+            {/* What the links feed (step 1): handles and orgs, voice samples, people you may know, and your own colleagues kept out of the targets. */}
+            <p id="links-why" className="px-3 text-[13px] leading-snug text-muted">So we can write in your voice and spot people you've worked with</p>
+          </div>
         </div>
       </div>
 
       {error && <p role="alert" className="-mt-4 rounded-ctl bg-warn-soft px-4 py-3 text-[15px] font-medium text-warn">{error}</p>}
+
+      {/* The one action sits on its own, centred under the form. */}
+      <button type="submit" disabled={busy} className="btn btn-primary btn-lg -mt-2 w-full self-center sm:w-auto sm:min-w-[320px]">Find who can say yes</button>
 
       <ExampleCards onPick={typeGoal} />
     </form>
