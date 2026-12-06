@@ -8,11 +8,11 @@ export const OFFERS = pathCard.creator.offers.length;          // offers on her 
 
 // World layout (camera z 10, fov 35: 1 unit ≈ 171 px, screen ≈ (960 + x·171, 540 − y·171)).
 export const CENTRE: [number, number, number] = [2.1, -0.35, 0];   // the chosen target, ≈ (1320, 600) px
-export const YOU: [number, number, number] = [-1.5, -0.35, 0];     // ≈ (703, 600) px
-export const R = { linked: 2.0, org: 2.7 } as const;                 // ring radii (world)
+export const YOU: [number, number, number] = [-1.4, -0.58, 0];    // ≈ (720, 640) px
+export const R = { linked: 2.0, org: 2.45 } as const;                 // ring radii (world)
 export const TILT = Math.PI / 6;                                    // rings seen from 30° above
 
-// The three people Bridge found who can say yes, in the order the run found them.
+// The three people StanLead found who can say yes, in the order the run found them.
 export const TARGETS = targets.map(t => ({ id: t.person.id, name: t.person.name, org: t.person.org ?? "",
   role: t.person.headline ?? "", fit: t.fit }));
 export const CHOSEN = TARGETS.findIndex(t => t.id === "maya-lee@glow-recipe");
@@ -36,7 +36,7 @@ const list = [...seen.values()];
 // chip, or on the You node; the outer ring keeps off the left, where You sits. People take
 // slots in the product's golden-angle fill order (Jordan, the first arrival, lands at 335).
 const slots = (angles: number[]): Slot[] => angles.map(angle => ({ x: 0, y: 0, angle }));
-const ANGLES = { linked: [0, 35, 145, 225, 335], org: [110, 192, 270] };
+const ANGLES = { linked: [0, 35, 145, 205, 335], org: [110, 168, 270] };
 const order = { linked: fillOrder(slots(ANGLES.linked)), org: fillOrder(slots(ANGLES.org)) };
 const used = { linked: 0, org: 0 };
 
