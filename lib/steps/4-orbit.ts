@@ -1,7 +1,9 @@
 // Step 4 · Orbit research (dev/docs/05-pipeline.md § Step 4, #13, D14, D23, D24). The people
 // around each target, each linked by a checked quote, streamed as person.near. One priority
 // queue runs each target's first wave, one lead-following round per target, and whatever other
-// issues register (A side #14 at 90, hooks #16 at 10). Pages are capped per target.
+// issues register (A side #14 at 90, hooks #16 at 10). Pages are capped per target. Leads run
+// in lead-affinity order (D39): code scores each proposed lead toward A's world.
+import { affinityNote, footprintOf, leadDomain, pagesByDomain, rankLeads } from "../affinity";
 import { getEnv } from "../env";
 import { HOOK_PAGES } from "../hooks";
 import { sleep } from "../http";
@@ -16,7 +18,7 @@ import { DEFAULT_TIES, MAX_TIES } from "./ties";
 import { focalOf, headlineOrgs, processResult, startOrbitState, type OrbitState } from "./extract";
 import { soft } from "./shared";
 import type { Step, StepCtx } from "./types";
-import "./aside";
+import { aOrgs } from "./aside";
 import "./hooks-prefetch";
 import { leadObjective, orbitObjective } from "../objectives";
 
@@ -165,6 +167,22 @@ export function leadOnTarget(q: string, a: LeadAnchors): boolean {
   return a.titles.some(t => titleWords(t).filter(w => qw.has(w)).length >= 2);
 }
 
+/**
+ * The leads in the order they run (D39): highest affinity to A's world first, ties in the
+ * model's order, each with the feed line that explains it. Deterministic: code ranks, the
+ * model only proposed. `read` is every page the run has read so far.
+ */
+export function orderLeads(snap: StepCtx["snap"], leads: { q: string; lead: string }[], read: { url: string; title: string }[]) {
+  const fp = footprintOf(snap, aOrgs(snap));
+  const byDomain = pagesByDomain(read.map(r => r.url));
+  const withDomain = leads.map(l => ({ ...l, domain: leadDomain(l, read) }));
+  return rankLeads(withDomain, fp, byDomain).map(l => {
+    const label = l.lead.trim() || l.q.trim();
+    const note = affinityNote(l.affinity);
+    return { ...l, label, feed: `Following lead: ${label}${note ? ` — ${note}` : ""}` };
+  });
+}
+
 /** One lead-following round for a target (05 § Step 4 → Lead-following round, D24). */
 async function followLeads(ctx: StepCtx, st: OrbitState, dId: string, i: number) {
   const d = ctx.snap.people[dId];
@@ -180,16 +198,20 @@ async function followLeads(ctx: StepCtx, st: OrbitState, dId: string, i: number)
     tier: "fast", tag: "leads", signal: ctx.signal, schema: leadsPrompt.schema,
     prompt: leadsPrompt.build({ name: d.name, headline: d.headline, org: d.org, found, titles: titles.filter(t => t.title), read: titles.map(t => t.url) }),
   }, ctx.run);
-  const priority = LEAD_PRIORITY - Math.max(0, i);
+  const base = LEAD_PRIORITY - Math.max(0, i);
   const anchors = leadAnchors(ctx, d, titleOf);
-  const leads = (out?.queries ?? []).filter(l => leadOnTarget(l.q, anchors));
-  for (const [k, lead] of leads.slice(0, MAX_LEADS).entries()) {
-    if (!lead.q.trim() || ctx.signal.aborted || st.q.stopped()) break;
-    ctx.progress(`Following lead: ${lead.lead.trim() || lead.q.trim()}`);
+  const proposed = (out?.queries ?? []).filter(l => l.q.trim() && leadOnTarget(l.q, anchors));
+  // Each page once, whichever target or side read it.
+  const read = [...new Map([...st.titles.values()].flat().map(t => [t.url, t])).values()];
+  for (const [k, lead] of orderLeads(ctx.snap, proposed, read).slice(0, MAX_LEADS).entries()) {
+    if (ctx.signal.aborted || st.q.stopped()) break;
+    // Queue priority = base + affinity: the lead closest to A's world is read first.
+    const priority = base + lead.affinity.score;
+    ctx.progress(lead.feed);
     st.q.push({
       priority, kind: "lead", dId,
       run: async () => {
-        const results = await soft(() => search(lead.q, TOP_N, ctx.signal, ctx.run, leadObjective(d, lead.lead.trim() || lead.q.trim())), []);
+        const results = await soft(() => search(lead.q, TOP_N, ctx.signal, ctx.run, leadObjective(d, lead.label)), []);
         for (const r of results) {
           st.q.push({
             priority, kind: "lead", dId,

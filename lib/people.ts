@@ -259,6 +259,11 @@ export function applyMerge(snap: RunSnapshot, into: string, from: string[]): voi
   snap.parsedNotes = remapKeys(snap.parsedNotes, re, kept => kept);
   snap.hooks = remapKeys(snap.hooks, re, (kept, extra) => [...kept, ...extra]);
   snap.dismissed = [...new Set(snap.dismissed.map(re))];
+  if (snap.places) {
+    const found = remapKeys(snap.places.found, re, (kept, extra) => [...kept, ...extra]);
+    const shared = snap.places.shared.map(s => ({ ...s, personId: re(s.personId) }));
+    snap.places = { found, shared: shared.filter((s, i) => shared.findIndex(x => x.personId === s.personId && x.urls.join() === s.urls.join() && x.place.name === s.place.name) === i) };
+  }
 
   const seenTargets = new Set<string>();
   snap.targets = snap.targets

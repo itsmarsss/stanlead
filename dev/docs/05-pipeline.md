@@ -379,13 +379,20 @@ Return JSON:
   "aliases": ["other names they go by on these pages: channel names, short names"],
   "orgs": ["organisations they belong or belonged to"],
   "isCreator": true|false,
-  "styleSamples": ["up to 5 passages THEY wrote, copied verbatim, each <= 400 chars"]
+  "styleSamples": ["up to 5 passages THEY wrote, copied verbatim, each <= 400 chars"],
+  "schools": ["schools or universities they attend or attended"],
+  "locations": ["cities or regions they are based in, e.g. Toronto"],
+  "platforms": ["platforms they publish on, e.g. YouTube, TikTok, Instagram, podcast, newsletter"],
+  "topics": ["up to 5 short topics of their work or niche, e.g. oily skin, skincare reviews"]
 }
 Use only what the pages and the user's words say. Leave unknown fields empty.
 ```
 
+The four world fields (D39) are optional in the schema, so an older reply still parses. They feed lead affinity (Step 4 → Lead affinity).
+
 6. Run `verifyQuote` on each style sample against its page; drop the ones that fail. Only A's real writing is used as a style example.
-7. Write `snap.normalized = { aboutA, goal, aliases, handles, orgs, isCreator, styleSamples, bookingUrl }`. Seed the people index with A (name, aliases, handles).
+7. Write `snap.normalized = { aboutA, goal, aliases, handles, orgs, isCreator, styleSamples, bookingUrl, schools?, locations?, platforms?, topics? }`. Seed the people index with A (name, aliases, handles).
+   - **World fields (D39, optional, additive):** `schools`, `locations` and `topics` (at most 5) from the model; `platforms` is the model's list merged with the platforms read in code from the hosts of A's own links (`platformsFromUrls`: youtube.com / youtu.be → YouTube, tiktok.com, instagram.com, twitch.tv, substack.com, x.com / twitter.com → X, github.com, medium.com). Each field is written only when non-empty.
 
 - **Events:** `step.progress` "Reading {domain}" per page.
 - **If links can't be fetched:** continue with the name, the one-line about, and the goal. `aboutA` = the about line.
@@ -544,7 +551,9 @@ Return JSON:
   "relation": "cofounded|worked_with|same_team|hosted|guest_of|coauthored|
                sponsored|collaborated|invested_in|mentored|other",
   "quote": "the exact sentence from the page that proves it, copied verbatim"
-}]}
+}],
+"places":[{ "name": "Creator Week 2025", "type": "event|org|school|show|campaign",
+  "quote": "the exact sentence from the page naming this place and {focal.name}, copied verbatim" }]}
 
 - "linked": the page states a direct relationship between this person and
   {focal.name}: worked together, co-founded, hired or was hired by, client or
@@ -554,7 +563,10 @@ Return JSON:
   {orgRingRule}
 - Full names only. A first name plus a handle is fine for creators.
 - Never infer a relationship from two names appearing on the same page.
-- Return {"people": []} if nothing qualifies.
+- "places": named events (with the year when the page gives one), organisations, schools,
+  shows or podcasts, and campaigns the page says {focal.name} took part in. The quote must
+  name both the place and {focal.name}. Never a generic word alone ("a panel", "the podcast").
+- Return {"people": [], "places": []} if nothing qualifies.
 PAGE ({url}, published {date or "unknown"}):
 {text}
 ```
@@ -592,7 +604,33 @@ Return JSON {"queries":[{"q":"...","lead":"<= 10 words: what this follows up"}]}
 Return {"queries":[]} if there's nothing specific to follow.
 ```
 
-- Emit `step.progress` "Following lead: {lead}" for each query, then run it at priority 60 with the same extraction.
+- Each query must pass the D30 lead check (`leadOnTarget`), then **code orders them** (lead affinity, below). Emit `step.progress` "Following lead: {lead}" for each query in that order, with the reason appended when affinity > 0 ("Following lead: Creator Week 2025 panel — mentions Toronto, like you"), then run it at priority **60 − target index + affinity** with the same extraction.
+
+### Lead affinity (D39)
+
+The model only proposes the follow-up searches; deterministic code (`lib/affinity.ts`) decides which runs first, leaning toward A's world. Same leads and snapshot → same order, same feed line.
+
+| Signal | Weight | How it's matched |
+|---|---|---|
+| Names someone in A's footprint | +4 | an `aLinked` person's name or handle, as a whole phrase in `q + lead` |
+| Names one of A's orgs | +3 | `pageNamesOrg` (every `normOrg` token) against A's orgs (`aOrgs`: profile orgs, A's org, headline orgs) |
+| Names A's school or city | +2 | `normalized.schools` / `normalized.locations`, whole phrase |
+| On a platform A is active on | +1.5 | `normalized.platforms`: the platform word (YouTube, TikTok, podcast/episode, newsletter/substack, …) in the lead or its domain |
+| Topic overlap with A's niche | 0 to +2 | 2 × keyword Jaccard between the lead's words and `normalized.topics` words |
+| Pages already read from the same domain | −1 each | the lead's domain is its `site:` operator, else the read page whose title shares the most words (≥ 2) with it; counted over every page read so far |
+
+- Each signal counts once. The weights are one const table (`AFFINITY`); they are starting guesses, to be tuned on the spike's goals.
+- `priority = base + affinity`; ties keep the model's order. The feed line names the strongest positive reason; a lead with affinity ≤ 0 shows the plain line.
+
+### Shared places (D39)
+
+A shared event, org, school, show or campaign is common ground even with no shared person ("you both spoke at Creator Week 2025"). The orbit prompt (targets and the A side) also returns `places: [{ name, type, quote }]`.
+
+- **Checked in code** (`lib/places.ts` `placeOnPage`): the type is one of the five words, the name isn't one generic word, the quote passes `verifyQuote` (unchanged) and names the place itself. A place that fails is dropped and reported as a `debug` event (`kind: "page"`, tag `place:dropped`); nothing else about it is stored.
+- **Whose place:** the focal person's, and on a target's page also each person linked to the target from that page, if they are named within 600 characters of the quote (`findName`, as `acceptEdge`). On the A side only A. Pages that fail the D30 / `pageAboutA` checks give no places.
+- **Matching** (code only, never the model): orgs and schools by `normOrg`; events, shows and campaigns as lowercase words (camel case split) keeping the year. Same family only (an org never matches an event); if both name a year it must be the same; then the same words ignoring spaces ("CreatorWeek 2025" = "Creator Week 2025") or token Jaccard ≥ 0.8. "Creator Week 2023" never matches "Creator Week 2025".
+- **Stored** in `snap.places = { found: { [personId]: Place[] }, shared: SharedPlace[] }` (additive). Each new match emits `place.shared { personId, place: { name, type }, aQuote, theirQuote, urls: [A's page, their page] }` once per (person, place), for the cue chip "You and Maya: Creator Week 2025". Merges remap both.
+- **Talking points:** `hooksWithPlaces` (`lib/hooks.ts`) appends the places A shares with D to D's hooks when the messages input is built ("You and Maya Lee both took part in Creator Week 2025 (event)", url = their page), so a talking point may cite it. `snap.hooks` itself is unchanged.
 
 ### A-side suggestions ("We think you know them")
 
