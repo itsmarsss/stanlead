@@ -2,6 +2,7 @@
 // (incl. a client_tool round trip through the routes), the LinkedIn guards, and start_run / tap /
 // find_paths / messages wired to the runner on a fake world. No real network, no linkedin.com.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { authForClaim } from "./testing/session";
 import { applyLinkedInMutuals } from "./boosters";
 import { awaitClient, chatTurn, compactResult, MAX_TOOL_CALLS, parseToolCall, pendingClientCalls, settleClient, toolSpecs, type ChatCtx, type ChatDeps, type ChatEvent, type ClientResult } from "./chat";
 import { act, hello, nearCards, pathCard, progressLine, runBodyFor, TOOLS } from "./chat-tools";
@@ -21,8 +22,9 @@ import type { Edge, RunSnapshot, Target } from "./types";
 const OWNER = "web:github.com/itsmarsss";
 const CLAIM = "https://github.com/itsmarsss";
 const EXT = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
+// Signed in (D67) as the owner the request's old `owner` claim names; none: signed out.
 const call = (url: string, init: RequestInit & { origin?: string } = {}) =>
-  new Request(`http://localhost:3000${url}`, { ...init, headers: { "content-type": "application/json", "x-real-ip": "7.7.7.7", ...(init.origin ? { origin: init.origin } : {}) } });
+  new Request(`http://localhost:3000${url}`, { ...init, headers: { "content-type": "application/json", "x-real-ip": "7.7.7.7", ...(init.origin ? { origin: init.origin } : {}), ...authForClaim(url, init.body) } });
 
 beforeEach(() => { vi.stubEnv("MEMORY", "1"); resetEnvForTests(); stubKeys(); });
 afterEach(() => {
@@ -43,7 +45,7 @@ function ctxFor(over: Partial<ChatCtx> = {}): { ctx: ChatCtx; events: ChatEvent[
   const events: ChatEvent[] = [];
   const ctl = new AbortController();
   const ctx: ChatCtx = {
-    ownerKey: OWNER, owner: CLAIM, name: "Kenny Mars", linkedin: false, signal: ctl.signal, emit: e => events.push(e),
+    ownerKey: OWNER, links: [CLAIM], name: "Kenny Mars", linkedin: false, signal: ctl.signal, emit: e => events.push(e),
     client: async () => ({ ok: false, error: "no browser in this test" }), deps: { startRun: async () => null, now: () => Date.UTC(2026, 11, 6) }, ...over,
   };
   return { ctx, events };
@@ -200,7 +202,9 @@ describe("client tools round trip through the routes", () => {
   it("rejects bad bodies and owners", async () => {
     const { POST } = await import("../app/api/chat/route");
     expect((await POST(call("/api/chat", { method: "POST", body: JSON.stringify({ owner: CLAIM, chatId: "c", message: "" }) }))).status).toBe(400);
-    expect((await POST(call("/api/chat", { method: "POST", body: JSON.stringify({ owner: "nobody", chatId: "c", message: "hi" }) }))).status).toBe(400);
+    const anon = await POST(call("/api/chat", { method: "POST", body: JSON.stringify({ owner: "nobody", chatId: "c", message: "hi" }) }));
+    expect(anon.status).toBe(401);   // signed out (D67)
+    expect(await anon.json()).toEqual({ error: "sign_in" });
     expect((await POST(call("/api/chat", { method: "POST", body: JSON.stringify({ owner: CLAIM, chatId: "c", message: "hi", extra: 1 }) }))).status).toBe(400);
   });
 });
@@ -312,7 +316,7 @@ describe("start_run, tap, find_paths and messages on a fake world", () => {
     const snap: RunSnapshot = { ...emptySnapshot({ name: "Kenny Wu", about: "Waterloo", links: [CLAIM] }, "Get a 20-minute chat with a product manager at Shopify about breaking into PM"),
       id: "r_old", status: "completed", ownerKey: OWNER, createdAt: 5 };
     saveSnapshot(snap);
-    const c = { owner: CLAIM, name: "Kenny", ownerKey: OWNER };
+    const c = { links: [CLAIM], name: "Kenny", ownerKey: OWNER };
     expect(runBodyFor(c, { goal: "get a 20-minute chat with a product manager at Shopify about breaking into PM." }))
       .toEqual({ profile: { name: "Kenny Wu", about: "Waterloo", links: [CLAIM] }, goal: snap.goal });
     expect(runBodyFor(c, { goal: "Get a brand deal with Glow Recipe" })).toEqual({ profile: { name: "Kenny", links: [CLAIM] }, goal: "Get a brand deal with Glow Recipe" });

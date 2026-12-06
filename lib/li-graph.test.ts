@@ -19,6 +19,7 @@ import { createRun } from "./runner";
 import type { Step } from "./steps/types";
 import { rankPaths } from "./steps/6-rank";
 import { emptySnapshot } from "./testing/ctx";
+import { authForClaim } from "./testing/session";
 import { resetNet, stubKeys } from "./testing/fakeNet";
 import type { RunSnapshot, Target } from "./types";
 
@@ -26,8 +27,9 @@ const OWNER = "web:github.com/itsmarsss";
 const CLAIM = "https://github.com/itsmarsss";
 const OTHER = "https://github.com/someone-else";
 const EXT = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
+// Signed in (D67) as the owner the request's old `owner` claim names; none: signed out.
 const call = (url: string, init: RequestInit & { origin?: string } = {}) =>
-  new Request(`http://localhost:3000${url}`, { ...init, headers: { "content-type": "application/json", "x-real-ip": "7.7.7.7", ...(init.origin ? { origin: init.origin } : {}) } });
+  new Request(`http://localhost:3000${url}`, { ...init, headers: { "content-type": "application/json", "x-real-ip": "7.7.7.7", ...(init.origin ? { origin: init.origin } : {}), ...authForClaim(url, init.body) } });
 const li = (slug: string) => `https://www.linkedin.com/in/${slug}/`;
 
 beforeEach(() => { vi.stubEnv("MEMORY", "1"); resetEnvForTests(); stubKeys(); });
@@ -79,7 +81,7 @@ describe("POST /api/li/ingest", () => {
     expect((await post({ owner: CLAIM, people: [{ url: "https://maya.example/", name: "Maya Lee", degree: 2 }] })).status).toBe(400);
     expect((await post({ owner: CLAIM, people: [{ url: MAYA_LI, name: "Maya Lee", degree: 4 }] })).status).toBe(400);
     expect((await post({ owner: CLAIM, people: [], links: [{ a: MAYA_LI, via: "shared" }] })).status).toBe(400);
-    expect((await post({ owner: "nobody", people: [] })).status).toBe(400);
+    expect((await post({ owner: "nobody", people: [] })).status).toBe(401);   // signed out
     expect((await post({ owner: CLAIM, people: [{ ...SECOND, email: "a@b.c" }] })).status).toBe(400);
   });
 
@@ -102,7 +104,7 @@ describe("GET /api/li/graph and /api/li/status", () => {
     expect((await get("q=cole")).people.map(p => p.name)).toEqual(["Cole Atkinson"]);
     expect((await GET(call(`/api/li/graph?owner=${encodeURIComponent(OTHER)}&q=maya`)).then(r => r.json())).people).toEqual([]);
     expect((await GET(call(`/api/li/graph?owner=${encodeURIComponent(CLAIM)}`))).status).toBe(400);
-    expect((await GET(call("/api/li/graph?owner=nobody&q=maya"))).status).toBe(400);
+    expect((await GET(call("/api/li/graph?owner=nobody&q=maya"))).status).toBe(401);
   });
 
   it("counts by degree, the last sync and her jobs", async () => {
@@ -276,7 +278,7 @@ describe("the graph as a run's search net", () => {
 describe("chat tools on fakes", () => {
   function ctx(linkedin: boolean): { c: ChatCtx; events: ChatEvent[] } {
     const events: ChatEvent[] = [];
-    return { events, c: { ownerKey: OWNER, owner: CLAIM, linkedin, signal: new AbortController().signal, emit: e => events.push(e),
+    return { events, c: { ownerKey: OWNER, links: [CLAIM], linkedin, signal: new AbortController().signal, emit: e => events.push(e),
       client: async () => ({ ok: false, error: "no browser" }), deps: { startRun: async () => null, now: () => 0 } } };
   }
   const tool = (n: string) => NETWORK_TOOLS.find(t => t.name === n)! as unknown as { run(c: ChatCtx, a: unknown): Promise<Record<string, unknown>> };

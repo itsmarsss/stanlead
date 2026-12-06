@@ -8,7 +8,7 @@ import { normName } from "./people";
 import { A_PLACEHOLDER, isPlaceholderName } from "./handles";
 import { watchGraph } from "./li-graph";
 import { isFatal } from "./llm";
-import { ownerKeyFor, rememberTap, watchMemory } from "./memory";
+import { rememberTap, watchMemory } from "./memory";
 import { onVoiceNote } from "./notes";
 import { RunHandle, registry, setRunLoader } from "./registry";
 import { findSource, phase2Source, replayPhase1, replayPhase2 } from "./replay";
@@ -109,10 +109,11 @@ function adoptReplayedName(snap: RunSnapshot) {
 
 // ---- Network memory hook (D40; lib/memory.ts) ----
 
-// Sets the run's owner and glows remembered people as they arrive. Before phase 1 starts.
+// Sets the run's owner and glows remembered people as they arrive. Before phase 1 starts. The
+// owner is the signed-in person's (or the texter's) and nobody else's (D67): a run started signed
+// out has none, so it reads and writes no one's network, whatever link its profile names.
 function withMemory(h: RunHandle, ownerKey?: string) {
-  const key = ownerKey ?? ownerKeyFor(h.snap.profile);
-  if (key) h.snap.ownerKey = key;
+  if (ownerKey) h.snap.ownerKey = ownerKey;
   watchMemory(h);
   watchGraph(h);   // D56: her LinkedIn graph turns a 1st/2nd-degree target into a path as it's found
 }
@@ -469,7 +470,9 @@ export function tapsOpen(h: RunHandle): boolean {
 export const tapsClosedReason = (h: RunHandle) => `Taps are closed while the run is ${ranking.has(h) ? "ranking" : h.snap.status}`;
 
 // Tap, untap or dismiss (05 § Know taps and voice notes). Saved to the snapshot every time.
-export function applyKnow(h: RunHandle, body: KnowBody): KnowResult {
+// `remember: false` (D67): the tap came from someone who isn't the run's signed-in owner, so it
+// changes this run only, never her network memory.
+export function applyKnow(h: RunHandle, body: KnowBody, opts: { remember?: boolean } = {}): KnowResult {
   const pid = body.personId;
   if (!h.snap.people[pid]) return { ok: false, status: 404, error: `Unknown personId: ${pid}` };
   if (!tapsOpen(h)) return { ok: false, status: 409, error: tapsClosedReason(h) };
@@ -477,7 +480,7 @@ export function applyKnow(h: RunHandle, body: KnowBody): KnowResult {
   else if ("dismiss" in body) { if (!h.snap.dismissed.includes(pid)) h.snap.dismissed.push(pid); }
   else h.snap.knows[pid] = { personId: pid, closeness: body.closeness, ...(body.level ? { level: body.level } : {}), ...(body.voiceNote ? { voiceNote: body.voiceNote } : {}), at: Date.now() };
   store.saveSnapshot(h.snap);
-  rememberTap(h, pid, "closeness" in body);          // D40: memory hook
+  if (opts.remember !== false) rememberTap(h, pid, "closeness" in body);   // D40: memory hook
   if ("closeness" in body && body.voiceNote) onVoiceNote(h, pid);
   return { ok: true };
 }

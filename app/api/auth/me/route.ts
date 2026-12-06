@@ -1,16 +1,16 @@
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-import { maskPhone } from "@/lib/auth/phone";
-import { sessionFrom } from "@/lib/auth/session";
-import { identities } from "@/lib/owners";
+import { meBody, sessionFrom, signIn } from "@/lib/auth/session";
+import { preflight, withCors } from "@/lib/crm-http";
 
-// GET → { signedIn: false } or { signedIn: true, phone, masked, ownerKey, aliases } (D65). `phone`
-// (E.164) is what the page sends as its `owner`; the server reads the cookie either way.
+// GET → { signedIn: true, owner, phone (masked), name?, links, … } or 401 { error: "sign_in" }
+// (D65, D67): who the cookie or the extension's bearer token is. `links` are the links on her phone
+// identity (a run's `links`), `name` her own name (a run's `name`).
 export async function GET(req: Request) {
   const s = sessionFrom(req);
-  const headers = { "Cache-Control": "no-store" };
-  if (!s) return Response.json({ signedIn: false }, { headers });
-  const ids = identities(s.ownerKey);
-  return Response.json({ signedIn: true, phone: s.phone, masked: maskPhone(s.phone), ownerKey: ids.canonical, aliases: ids.aliases }, { headers });
+  if (!s) return withCors(req, signIn());
+  return withCors(req, Response.json(meBody(s), { headers: { "Cache-Control": "no-store" } }));
 }
+
+export const OPTIONS = preflight;
