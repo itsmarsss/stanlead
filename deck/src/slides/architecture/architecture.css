@@ -1,0 +1,85 @@
+/* Slide 9, "How it's built": the architecture diagram. Night background. */
+.arch { padding: 0; }
+.arch .a-abs { position: absolute; }
+.arch .a-bg { position: absolute; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(900px 520px at 50% 62%, color-mix(in srgb, var(--purple) 22%, transparent), transparent 70%),
+    radial-gradient(circle, color-mix(in srgb, var(--purple-soft) 16%, transparent) 1.4px, transparent 1.6px) 0 0 / 40px 40px;
+  -webkit-mask-image: radial-gradient(1100px 700px at 50% 60%, #000 30%, transparent 80%);
+          mask-image: radial-gradient(1100px 700px at 50% 60%, #000 30%, transparent 80%); }
+
+.arch .a-diagram { position: absolute; inset: 0; transform-style: preserve-3d; }
+.arch svg { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+
+/* Nodes */
+.arch .a-node { position: absolute; border-radius: 24px; display: grid; place-items: center; text-align: center;
+  background: color-mix(in srgb, var(--navy) 70%, var(--night));
+  border: 2px solid color-mix(in srgb, var(--purple-soft) 34%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--night) 60%, transparent), 0 24px 60px color-mix(in srgb, var(--night) 80%, transparent); }
+.arch .a-node-t { font-size: 36px; font-weight: 800; letter-spacing: -.02em; color: var(--paper); line-height: 1.08; }
+.arch .a-node-s { font-size: 26px; font-weight: 600; color: var(--purple-soft); margin-top: 8px; }
+
+.arch .a-src { display: flex; gap: 10px; justify-content: center; margin-top: 18px; }
+.arch .a-src span { font-size: 26px; font-weight: 700; padding: 6px 16px; border-radius: 999px;
+  color: var(--paper); background: color-mix(in srgb, var(--purple) 34%, transparent); }
+
+.arch .a-srv { place-items: start stretch; display: block; border-radius: 30px;
+  background: color-mix(in srgb, var(--purple) 12%, color-mix(in srgb, var(--navy) 55%, var(--night)));
+  border-color: color-mix(in srgb, var(--purple-soft) 46%, transparent); }
+.arch .a-srv-big { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+.arch .a-srv-big .a-node-t { font-size: 56px; }
+.arch .a-srv-big .a-node-s { font-size: 32px; margin-top: 14px; }
+.arch .a-srv-head { position: absolute; left: 28px; right: 28px; top: 22px; display: flex; justify-content: space-between; align-items: center; }
+.arch .a-srv-head b { font-size: 32px; font-weight: 800; color: var(--paper); letter-spacing: -.01em; }
+.arch .a-legend { display: flex; gap: 22px; font-size: 26px; font-weight: 600; color: var(--purple-soft); }
+.arch .a-legend span { display: inline-flex; align-items: center; gap: 8px; }
+.arch .a-phase { position: absolute; left: 28px; font-size: 26px; font-weight: 600; color: var(--muted); }
+.arch .a-phase em { font-style: normal; font-family: var(--mono); color: var(--purple-soft); margin-right: 10px; }
+
+.arch .a-chip { position: absolute; border-radius: 18px; display: grid; place-items: center;
+  font-size: 29px; font-weight: 700; color: var(--paper);
+  background: color-mix(in srgb, var(--purple-soft) 9%, transparent);
+  border: 1.5px solid color-mix(in srgb, var(--purple-soft) 26%, transparent); }
+.arch .a-chip.code { border-color: color-mix(in srgb, var(--mint) 45%, transparent); }
+.arch .a-glow { position: absolute; inset: -2px; border-radius: 18px; opacity: 0; pointer-events: none;
+  background: color-mix(in srgb, var(--purple) 34%, transparent);
+  box-shadow: 0 0 0 2px var(--purple-soft), 0 0 36px color-mix(in srgb, var(--purple) 80%, transparent); }
+.arch .a-chip.code .a-glow { background: color-mix(in srgb, var(--mint) 18%, transparent);
+  box-shadow: 0 0 0 2px var(--mint), 0 0 36px color-mix(in srgb, var(--mint) 50%, transparent); }
+.arch .a-chip .a-name { position: relative; font-weight: 700; }
+.arch .a-mark { position: absolute; top: -14px; right: -12px; width: 34px; height: 34px; border-radius: 99px;
+  display: grid; place-items: center; background: var(--night); }
+.arch .a-mark.ai { border: 2px solid var(--purple); box-shadow: 0 0 16px color-mix(in srgb, var(--purple) 70%, transparent); }
+.arch .a-mark.code { border: 2px solid var(--mint); color: var(--mint); font: 800 17px/1 var(--mono); }
+.arch .a-legend .a-mark { position: static; width: 30px; height: 30px; }
+
+/* Results / outputs */
+.arch .a-res-flash, .arch .a-out-flash { position: absolute; inset: -2px; border-radius: 24px; opacity: 0; pointer-events: none;
+  box-shadow: 0 0 0 2px var(--mint), 0 0 44px color-mix(in srgb, var(--mint) 45%, transparent); }
+.arch .a-out { place-items: center start; padding-left: 28px; text-align: left; }
+.arch .a-out .a-node-t { font-size: 34px; }
+.arch .a-out .a-node-s { margin-top: 2px; font-family: var(--mono); font-size: 26px; }
+
+/* Gate */
+.arch .a-gate-lab { font-family: var(--mono); font-size: 30px; font-weight: 700; color: var(--mint); text-align: center; width: 240px; }
+.arch .a-cap { font-size: 34px; font-weight: 700; line-height: 1.2; color: var(--paper); text-align: right; width: 520px; }
+.arch .a-cap .hl { color: var(--mint); }
+
+/* Cache */
+.arch .a-cache { position: absolute; border-radius: 18px; display: flex; align-items: center; justify-content: center; gap: 16px;
+  font-size: 30px; font-weight: 700; color: var(--paper);
+  background: color-mix(in srgb, var(--purple) 26%, var(--night));
+  border: 2px solid color-mix(in srgb, var(--purple-soft) 50%, transparent); }
+.arch .a-cache i { font-style: normal; font-weight: 600; color: var(--purple-soft); }
+.arch .a-prov { position: absolute; border-radius: 999px; display: grid; place-items: center;
+  font-size: 26px; font-weight: 700; color: var(--purple-soft);
+  border: 1.5px solid color-mix(in srgb, var(--purple-soft) 30%, transparent);
+  background: color-mix(in srgb, var(--navy) 50%, var(--night)); }
+
+.arch .a-loop-lab { font-size: 28px; font-weight: 700; color: var(--paper); white-space: nowrap; }
+.arch .a-loop-lab .mono { color: var(--purple-soft); font-size: 26px; margin-left: 12px; }
+
+/* Idle flow on the edges: a dashed overlay drifting along each connector. */
+.arch .a-flow { stroke-dasharray: 3 16; animation: a-flow 1.4s linear infinite; }
+@keyframes a-flow { to { stroke-dashoffset: -38; } }
+@media (prefers-reduced-motion: reduce) { .arch .a-flow { animation: none; } }
