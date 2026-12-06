@@ -129,10 +129,11 @@ describe("PathFlow", () => {
     expect(flowSteps("Ricky", "John").map(st => st.title)).toEqual(["Ask Ricky", "Ricky forwards it", "What John sees"]);
     expect(flowSteps(undefined, "John").map(st => st.title)).toEqual(["Your opener for John"]);
     const html = renderToStaticMarkup(h(PathFlow, { bName: "Jordan", dName: "Maya", style: "mine", ranking: false,
-      onStyle: () => {}, onRegenerate: () => {}, onEdit: () => {}, onCreateCard: async () => {} }));
+      onRegenerate: () => {}, onEdit: () => {}, onCreateCard: async () => {} }));
     expect(html).toContain("Ask Jordan");
     expect(html).toContain("Create Lead");
     expect(html).toContain("Next: Jordan forwards");
     expect(html).not.toContain("What Maya sees</h3>");
+    expect(html).not.toContain("Generic");
   });
 });

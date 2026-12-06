@@ -75,7 +75,7 @@ export function ResultsScreen({ s, h, regen, cardError }: {
                   {path && p.id === path.id && (
                     <div className="path-open">
                       <PathFlow key={path.id} messages={msgs} bName={bName} dName={dName} style={s.style} regen={regen[key]} ranking={s.ranking} mock={s.mock}
-                        onStyle={h.onStyle} onRegenerate={tone => h.onRegenerate(path.id, tone)} onEdit={(f, v) => h.onEdit(path.id, f, v)}
+                        onRegenerate={tone => h.onRegenerate(path.id, tone)} onEdit={(f, v) => h.onEdit(path.id, f, v)}
                         card={s.cards[path.id]} cardError={cardError} onCreateCard={() => h.onCreateCard(path.id)} />
                     </div>
                   )}
