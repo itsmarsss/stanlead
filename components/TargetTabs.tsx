@@ -1,9 +1,10 @@
 "use client";
-// The targets (06 § Components → TargetTabs): name · org · fit %, a "named" badge, and a dot
-// when you've tapped someone near that target. Arrow keys move between tabs.
+// The targets (06 § Components → TargetTabs): name · org · match % (the fit score), a "named"
+// badge, and a dot when you've tapped someone near that target. Arrow keys move between tabs.
 import { useRef } from "react";
 import type { Target } from "@/lib/types";
 import { pct } from "@/lib/client/labels";
+import { Avatar } from "./Avatar";
 
 export function TargetTabs({ targets, focusD, knowsByD, onFocus }: {
   targets: Target[]; focusD?: string; knowsByD: Record<string, number>; onFocus: (dId: string) => void;
@@ -15,7 +16,7 @@ export function TargetTabs({ targets, focusD, knowsByD, onFocus }: {
     onFocus(targets[n].person.id);
   };
   return (
-    <div role="tablist" aria-label="People who can say yes" className="flex min-w-0 gap-2 overflow-x-auto pb-1">
+    <div role="tablist" aria-label="People who can say yes" className="-mx-1 flex min-w-0 gap-4 overflow-x-auto px-1 pb-2 pt-1 lg:grid lg:auto-cols-fr lg:grid-flow-col lg:overflow-visible">
       {targets.map((t, i) => {
         const id = t.person.id;
         const on = id === focusD;
@@ -28,16 +29,20 @@ export function TargetTabs({ targets, focusD, knowsByD, onFocus }: {
               if (e.key === "ArrowRight") { e.preventDefault(); move(i + 1); }
               if (e.key === "ArrowLeft") { e.preventDefault(); move(i - 1); }
             }}
-            className={`rise relative flex min-w-[200px] max-w-[300px] shrink-0 flex-col rounded-card border px-3.5 py-2 text-left transition-colors ${on
-              ? "border-ink bg-surface shadow-[0_2px_10px_rgb(0_0_0/.08)]" : "border-line bg-surface/60 hover:border-ink/40"}`}>
-            <span className="flex items-center gap-2">
-              <span className="truncate text-[17px] font-semibold">{t.person.name}</span>
-              {t.named && <span className="rounded-full border border-line px-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted">named</span>}
-              {taps > 0 && <span className="ml-auto h-2.5 w-2.5 shrink-0 rounded-full bg-accent" aria-label={`${taps} tapped near ${t.person.name}`} />}
+            className={`rise relative flex w-[260px] shrink-0 items-center lg:w-auto gap-3 rounded-card border bg-surface p-3 text-left transition duration-200 ${on
+              ? "border-ink shadow-[0_0_0_1px_var(--ink)]" : "border-line hover:shadow-lift"}`}>
+            <Avatar name={t.person.name} photoUrl={t.person.photoUrl}
+              className="h-11 w-11 rounded-full bg-soft text-[15px] font-semibold text-ink" />
+            <span className="flex min-w-0 flex-1 flex-col leading-tight">
+              <span className="flex items-center gap-1.5">
+                <span className="truncate text-[16px] font-semibold">{t.person.name}</span>
+                {t.named && <span className="rounded px-1.5 text-[12px] font-medium text-muted ring-1 ring-line">named</span>}
+              </span>
+              <span className="truncate text-[14px] text-muted">
+                {t.person.org ?? t.person.headline ?? ""}{(t.person.org ?? t.person.headline) ? " · " : ""}<span className="text-ink">{pct(t.fit)} match</span>
+              </span>
             </span>
-            <span className="truncate text-sm text-muted">
-              {t.person.org ?? t.person.headline ?? ""} · <span className="font-semibold text-ink">fit {pct(t.fit)}</span>
-            </span>
+            {taps > 0 && <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-accent" role="img" aria-label={`${taps} tapped near ${t.person.name}`} />}
           </button>
         );
       })}

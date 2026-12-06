@@ -42,7 +42,7 @@ export function AudioPlayer({ src, label }: { src: string; label: string }) {
           : <svg viewBox="0 0 20 20" className="ml-0.5 h-5 w-5" fill="currentColor" aria-hidden><path d="M6 4.2v11.6a.8.8 0 0 0 1.2.7l9.3-5.8a.8.8 0 0 0 0-1.4L7.2 3.5A.8.8 0 0 0 6 4.2z" /></svg>}
       </button>
       <div className="min-w-0 flex-1">
-        <div className="h-1.5 overflow-hidden rounded-full bg-[#ECECE8]" role="progressbar" aria-label={`${label} progress`}
+        <div className="h-1.5 overflow-hidden rounded-full bg-soft" role="progressbar" aria-label={`${label} progress`}
           aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}>
           <div className="h-full rounded-full bg-accent transition-[width] duration-200" style={{ width: `${progress * 100}%` }} />
         </div>
