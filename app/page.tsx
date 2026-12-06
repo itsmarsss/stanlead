@@ -332,11 +332,22 @@ export default function Home() {
     // Re-run only when the card, the screen or "accepted" changes, not on every status.
   }, [s.screen, api, selCard?.id, cardDone]);
 
+  // The question screen's Mock data switch: on puts ?mock=1 in the URL (kept for later runs
+  // until switched off), off takes it out, so real searches never run on recorded data by accident.
+  const setMockMode = (on: boolean) => {
+    const q = new URLSearchParams(window.location.search);
+    if (on) q.set("mock", "1"); else q.delete("mock");
+    const qs = q.toString();
+    window.history.replaceState(null, "", qs ? `/?${qs}` : "/");
+    setOpts(o => o && { ...o, mock: on });
+    dispatch({ type: "setMock", mock: on });
+  };
+
   const useDemo = () => { window.location.href = opts?.mock ? "/?mock=1" : `/?demo=${DEMO_LABEL}`; };
 
   let screen: React.ReactNode = null;
   if (!opts || loading) screen = <Loading text={loading ? "Opening your run…" : undefined} />;
-  else if (s.screen === "input") screen = <InputScreen onSubmit={submit} initial={prefill} mock={opts.mock} />;
+  else if (s.screen === "input") screen = <InputScreen onSubmit={submit} initial={prefill} mock={opts.mock} onMock={setMockMode} />;
   else if (s.screen === "orbit") screen = (
     <OrbitScreen s={s} h={{ onKnow, onUnknow, onDismiss, onFocus: dId => dispatch({ type: "focusTarget", dId }), onFindPaths: findPaths, onRetry: retry, onLoadRejected: loadRejected, onNewGoal: newGoal, onChangeGoal: changeGoal, onKnowName, onConnections, onMutuals }} />
   );
