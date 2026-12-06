@@ -15,6 +15,11 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: a shared university is not a shared team (D46)
+**Did:** the company link is now a function of the org (`companyLink` in `lib/score.ts`): 0.35 for a normal company or when B was found on D's own team page, 0.12 for a university, hospital, government or very large org, 0.06 when their headlines name different departments or labs. A verified edge is never added to the org link (it is the edge, with the org link as a floor). Discounted paths read "both at {org}" and the why input carries `weakOrg: true`.
+**Numbers:** d2 replayed in a fake world: Marinella → Röst (same university) 0.28 → 0.10; Marinella → Morris (his team page) stays 0.21 and is now first; with a lab edge it scores 0.45. 720 → 728 tests (6 score, 2 rank); offline eval PASS.
+**Broke / learned:** in d2 there was no Marinella–Morris edge at all, only the org ring from Morris's `/team` page, so a discount alone would have sunk both paths equally; the "same page as D's source" rule is what puts Morris first.
+
 ## Sun Dec 6 — Mars + Claude: the Path Card is a media kit (D45)
 **Did:** the card API now serves a `creator` block on both views: name, handle, Stan Store and booking links, up to 3 offers, audience, platforms, and `proof` (only the path's verified edges and the places shared with D). Frozen with the card from the run snapshot, no new column. Text Bridge asks creator-first ("a brand deal, a podcast slot, a collab?", then "Send your Stan Store or link-in-bio") and, when the run read offers, says the card shows what you sell. The demo card fixture carries a filled-in block for the frontend; `eval/goals.example.json` has brand deal / podcast / collab / sponsor templates. The engine is untouched (D34).
 **Numbers:** 702 → 708 tests; offline eval PASS. No live calls.

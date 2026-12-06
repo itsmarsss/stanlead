@@ -9,7 +9,7 @@ import { makeTestCtx } from "../testing/ctx";
 import type { RunEvent } from "../events";
 import type { RunSnapshot } from "../types";
 import { notes } from "./5-notes";
-import { rank, templateWhy } from "./6-rank";
+import { rank, templateWhy, whyInput } from "./6-rank";
 
 const fixture = () => {
   const { _comment, ...snap } = JSON.parse(readFileSync("eval/fixtures/rank-snapshot.json", "utf8")) as RunSnapshot & { _comment: string };
@@ -89,6 +89,28 @@ describe("rank on the worked example", () => {
     const why = ranked(events).paths.map(p => p.why);
     expect(why[0]).toBe("You know Jordan well, and Jordan and Maya: collaborated (creatorweek.example).");
     expect(why[1]).toBe("Fine.");
+  });
+
+  it("a company path through a university is discounted and marked weakOrg for the why prompt (D46)", async () => {
+    const snap = fixture();
+    for (const id of [PRIYA, MAYA]) snap.people[id] = { ...snap.people[id], org: "University of Toronto" };
+    const net = fakeNet({ llm: reply });
+    const { events } = await runPhase2Steps(snap);
+    const company = ranked(events).paths.find(p => p.kind === "company")!;
+    expect(company.linkStrengths[1]).toBe(.12);
+    expect(company.weakest.label).toBe("Priya and Maya are both at University of Toronto, a large organisation");
+    expect(whyInput(company, snap).weakOrg).toBe(true);
+    expect(net.llm.find(x => x.prompt.startsWith("For each path"))!.prompt).toContain('"weakOrg":true');
+    expect(templateWhy(company, snap)).toBe("You know Priya well, and Priya and Maya are both at University of Toronto, though maybe not on the same team.");
+    for (const p of ranked(events).paths.filter(p => p.kind !== "company")) expect(whyInput(p, snap)).not.toHaveProperty("weakOrg");
+  });
+
+  it("a company path at a normal company is not marked weakOrg", async () => {
+    fakeNet({ llm: reply });
+    const snap = fixture();
+    const { events } = await runPhase2Steps(snap);
+    const company = ranked(events).paths.find(p => p.kind === "company")!;
+    expect(whyInput(company, snap)).not.toHaveProperty("weakOrg");
   });
 
   it('"two collabs but haven\'t talked in years": closeness kept, dormant badge, score unchanged', async () => {
