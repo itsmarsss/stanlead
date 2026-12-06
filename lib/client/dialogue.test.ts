@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { dialogueReducer, firstInvalid, INPUT_STEPS, parseCloseness, parseVouch, restAnswered, startDialogue, transcript } from "./dialogue";
+import { dialogueReducer, firstInvalid, INPUT_STEPS, joinName, parseCloseness, parseVouch, restAnswered, splitName, startDialogue, transcript } from "./dialogue";
 import type { DialogueAction, DialogueState, DialogueStep } from "./dialogue";
 import { LIMITS } from "./limit";
 
 const run = (steps: DialogueStep[], actions: DialogueAction[], s = startDialogue(steps)) =>
   actions.reduce<DialogueState>(dialogueReducer(steps), s);
 
-// The order: name, about you, the goal, links.
+// The order: first name, last name, about you, the goal, links.
 const answerAll: DialogueAction[] = [
-  { type: "set", value: "Kay Brooks" }, { type: "next" },
+  { type: "set", value: "Kay" }, { type: "next" },
+  { type: "set", value: "Brooks" }, { type: "next" },
   { type: "set", value: "Beauty creator" }, { type: "next" },
   { type: "set", value: "Meet a seed investor who backs consumer apps" }, { type: "next" },
 ];
@@ -16,39 +17,48 @@ const answerAll: DialogueAction[] = [
 describe("dialogue: forward", () => {
   it("validates and commits each step, then moves on", () => {
     const s = run(INPUT_STEPS, answerAll);
-    expect(s.index).toBe(3);
-    expect(s.furthest).toBe(3);
-    expect(s.committed).toMatchObject({ goal: "Meet a seed investor who backs consumer apps", name: "Kay Brooks", about: "Beauty creator" });
-    expect(transcript(INPUT_STEPS, s).map(t => t.id)).toEqual(["name", "about", "goal"]);
+    expect(s.index).toBe(4);
+    expect(s.furthest).toBe(4);
+    expect(s.committed).toMatchObject({ goal: "Meet a seed investor who backs consumer apps", first: "Kay", last: "Brooks", about: "Beauty creator" });
+    expect(transcript(INPUT_STEPS, s).map(t => t.id)).toEqual(["first", "last", "about", "goal"]);
   });
 
   it("stays put with an error on an invalid answer, and the error clears on typing", () => {
-    const s = run(INPUT_STEPS, [{ type: "set", value: "hey" }, { type: "next" }], { ...startDialogue(INPUT_STEPS), index: 2 });
-    expect(s.index).toBe(2);
+    const s = run(INPUT_STEPS, [{ type: "set", value: "hey" }, { type: "next" }], { ...startDialogue(INPUT_STEPS), index: 3 });
+    expect(s.index).toBe(3);
     expect(s.error).toBe("Add a goal (5+ characters).");
     expect(run(INPUT_STEPS, [{ type: "set", value: "hey there" }], s).error).toBeUndefined();
   });
 
-  it("asks the name first, requires it, and lets about be skipped", () => {
-    expect(INPUT_STEPS.map(st => st.id)).toEqual(["name", "about", "goal", "links"]);
+  it("asks the first and last name first, requires both, and lets about be skipped", () => {
+    expect(INPUT_STEPS.map(st => st.id)).toEqual(["first", "last", "about", "goal", "links"]);
     const s = run(INPUT_STEPS, [{ type: "skip" }]);
     expect(s.index).toBe(0);                              // skip does nothing on a required step
-    const t = run(INPUT_STEPS, [{ type: "set", value: "Kay" }, { type: "next" }, { type: "skip" }], s);
-    expect(t.index).toBe(2);
+    const noLast = run(INPUT_STEPS, [{ type: "set", value: "Kay" }, { type: "next" }, { type: "next" }], s);
+    expect(noLast.index).toBe(1);
+    expect(noLast.error).toBe("Add your last name to go on.");
+    expect(run(INPUT_STEPS, [{ type: "skip" }], noLast).index).toBe(1);
+    const t = run(INPUT_STEPS, [{ type: "set", value: "Brooks" }, { type: "next" }, { type: "skip" }], noLast);
+    expect(t.index).toBe(3);
     expect(t.committed.about).toBe("");
-    expect(run(INPUT_STEPS, [{ type: "skip" }], t).index).toBe(2);   // nor on the goal
+    expect(run(INPUT_STEPS, [{ type: "skip" }], t).index).toBe(3);   // nor on the goal
   });
 
   it("enforces the API limits", () => {
     const long = run(INPUT_STEPS, [{ type: "set", value: "x".repeat(LIMITS.goal + 1) }, { type: "next" }],
-      { ...startDialogue(INPUT_STEPS), index: 2 });
+      { ...startDialogue(INPUT_STEPS), index: 3 });
     expect(long.error).toBe(`Keep the goal under ${LIMITS.goal} characters.`);
     const name = run(INPUT_STEPS, [{ type: "set", value: "x".repeat(LIMITS.name + 1) }, { type: "next" }]);
     expect(name.error).toBe(`Keep your name under ${LIMITS.name} characters.`);
+    // First and last together must fit the API's name limit.
+    const half = "x".repeat(LIMITS.name / 2);
+    const both = run(INPUT_STEPS, [{ type: "set", value: half }, { type: "next" }, { type: "set", value: half }, { type: "next" }]);
+    expect(both.index).toBe(1);
+    expect(both.error).toBe(`Keep your name under ${LIMITS.name} characters.`);
     const about = run(INPUT_STEPS, [{ type: "set", value: "x".repeat(LIMITS.about + 1) }, { type: "next" }],
-      { ...startDialogue(INPUT_STEPS), index: 1 });
+      { ...startDialogue(INPUT_STEPS), index: 2 });
     expect(about.error).toBe(`Keep this under ${LIMITS.about} characters.`);
-    const links = run(INPUT_STEPS, [{ type: "set", value: "not-a-url" }, { type: "next" }], { ...startDialogue(INPUT_STEPS), index: 3 });
+    const links = run(INPUT_STEPS, [{ type: "set", value: "not-a-url" }, { type: "next" }], { ...startDialogue(INPUT_STEPS), index: 4 });
     expect(links.error).toMatch(/https:\/\//);
   });
 });
@@ -56,20 +66,20 @@ describe("dialogue: forward", () => {
 describe("dialogue: back and edit", () => {
   it("going back keeps every answer, including the one in progress", () => {
     const s = run(INPUT_STEPS, [...answerAll, { type: "set", value: "https://kay.example" }, { type: "back" }, { type: "back" }]);
-    expect(s.index).toBe(1);
+    expect(s.index).toBe(2);
     expect(s.dir).toBe(-1);
     expect(s.values).toMatchObject({ about: "Beauty creator", goal: "Meet a seed investor who backs consumer apps", links: "https://kay.example" });
     const fwd = run(INPUT_STEPS, [{ type: "next" }, { type: "next" }], s);
-    expect(fwd.index).toBe(3);
+    expect(fwd.index).toBe(4);
     expect(fwd.values.links).toBe("https://kay.example");
   });
 
   it("after going back to fix an answer, Next returns to where you were", () => {
-    const s = run(INPUT_STEPS, [...answerAll, { type: "back" }, { type: "back" }, { type: "back" }]);
+    const s = run(INPUT_STEPS, [...answerAll, { type: "back" }, { type: "back" }, { type: "back" }, { type: "back" }]);
     expect(s.index).toBe(0);
-    const fixed = run(INPUT_STEPS, [{ type: "set", value: "Kay R. Brooks" }, { type: "next" }], s);
-    expect(fixed.index).toBe(3);
-    expect(fixed.committed.name).toBe("Kay R. Brooks");
+    const fixed = run(INPUT_STEPS, [{ type: "set", value: "Kai" }, { type: "next" }], s);
+    expect(fixed.index).toBe(4);
+    expect(fixed.committed.first).toBe("Kai");
   });
   it("back on the first step does nothing", () => {
     const s = startDialogue(INPUT_STEPS);
@@ -79,24 +89,29 @@ describe("dialogue: back and edit", () => {
   it("clicking an earlier answer jumps there, and Next after the edit returns to where you were", () => {
     const s = run(INPUT_STEPS, [...answerAll, { type: "jump", index: 0 }]);
     expect(s.index).toBe(0);
-    expect(s.returnTo).toBe(3);
-    const edited = run(INPUT_STEPS, [{ type: "set", value: "Kay R. Brooks" }, { type: "next" }], s);
-    expect(edited.index).toBe(3);
-    expect(edited.committed).toMatchObject({ name: "Kay R. Brooks", about: "Beauty creator", goal: "Meet a seed investor who backs consumer apps" });
+    expect(s.returnTo).toBe(4);
+    const edited = run(INPUT_STEPS, [{ type: "set", value: "Kai" }, { type: "next" }], s);
+    expect(edited.index).toBe(4);
+    expect(edited.committed).toMatchObject({ first: "Kai", last: "Brooks", about: "Beauty creator", goal: "Meet a seed investor who backs consumer apps" });
   });
 
   it("can't jump past the furthest step reached", () => {
     const s = run(INPUT_STEPS, [answerAll[0], answerAll[1]]);
-    expect(run(INPUT_STEPS, [{ type: "jump", index: 3 }], s).index).toBe(1);
+    expect(run(INPUT_STEPS, [{ type: "jump", index: 4 }], s).index).toBe(1);
   });
 
   it("a remembered profile lets a returning user jump straight to the goal", () => {
-    const s = run(INPUT_STEPS, [{ type: "fill", values: { name: "Kay", about: "", links: "" }, commit: true }, { type: "jump", index: 2 }]);
-    expect(s.index).toBe(2);
-    expect(s.furthest).toBe(2);
+    const s = run(INPUT_STEPS, [{ type: "fill", values: { first: "Kay", last: "Brooks", about: "", links: "" }, commit: true }, { type: "jump", index: 3 }]);
+    expect(s.index).toBe(3);
+    expect(s.furthest).toBe(3);
     expect(restAnswered(INPUT_STEPS, s)).toBe(true);        // so Enter on the goal submits
     // Without the profile, the same jump is refused.
-    expect(run(INPUT_STEPS, [{ type: "jump", index: 2 }]).index).toBe(0);
+    expect(run(INPUT_STEPS, [{ type: "jump", index: 3 }]).index).toBe(0);
+    // A profile saved with a one-word name has no last name: the jump to the goal is refused,
+    // and the one to the last name goes through.
+    const old = run(INPUT_STEPS, [{ type: "fill", values: { ...splitName("Kay"), about: "", links: "" }, commit: true }]);
+    expect(run(INPUT_STEPS, [{ type: "jump", index: 3 }], old).index).toBe(0);
+    expect(run(INPUT_STEPS, [{ type: "jump", index: 1 }], old).index).toBe(1);
   });
 
   it("an edit clears only the steps that depend on it, and only when the value changed", () => {
@@ -118,18 +133,28 @@ describe("dialogue: back and edit", () => {
 
 describe("dialogue: prefill and submit", () => {
   it("a remembered profile is committed, so the goal step can submit straight away", () => {
-    const s = run(INPUT_STEPS, [{ type: "fill", values: { name: "Kay", about: "", links: "" }, commit: true }]);
-    const atGoal = run(INPUT_STEPS, [{ type: "jump", index: 2 }], s);
+    const s = run(INPUT_STEPS, [{ type: "fill", values: { first: "Kay", last: "Brooks", about: "", links: "" }, commit: true }]);
+    const atGoal = run(INPUT_STEPS, [{ type: "jump", index: 3 }], s);
     expect(restAnswered(INPUT_STEPS, atGoal)).toBe(true);
-    expect(firstInvalid(INPUT_STEPS, s.values)).toBe(2);
+    expect(firstInvalid(INPUT_STEPS, s.values)).toBe(3);
     const ready = run(INPUT_STEPS, [{ type: "set", value: "Hire a contractor to renovate my kitchen" }], atGoal);
     expect(firstInvalid(INPUT_STEPS, ready.values)).toBe(-1);
   });
 
   it("an invalid prefill isn't committed", () => {
-    const s = run(INPUT_STEPS, [{ type: "fill", values: { name: "", links: "nope" }, commit: true }]);
-    expect(s.committed.name).toBeUndefined();
+    const s = run(INPUT_STEPS, [{ type: "fill", values: { first: "", links: "nope" }, commit: true }]);
+    expect(s.committed.first).toBeUndefined();
     expect(s.committed.links).toBeUndefined();
+  });
+});
+
+describe("names", () => {
+  it("split a remembered name into first and last, and join them back", () => {
+    expect(splitName("Kay R. Brooks")).toEqual({ first: "Kay", last: "R. Brooks" });
+    expect(splitName("  Kay  ")).toEqual({ first: "Kay", last: "" });
+    expect(splitName("")).toEqual({ first: "", last: "" });
+    expect(joinName(" Kay ", " Brooks ")).toBe("Kay Brooks");
+    expect(joinName("Kay", "")).toBe("Kay");
   });
 });
 

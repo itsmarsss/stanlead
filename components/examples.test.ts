@@ -26,7 +26,7 @@ describe("Example goals (D33)", () => {
 
   it("keeps the goal field's placeholder for screen readers while the suggestion plays", () => {
     const html = renderToStaticMarkup(h(GoalInput, { onSubmit: () => {} }));
-    expect(html).toContain('placeholder="First and last name"');   // the first step is the name
+    expect(html).toContain('placeholder="First name"');   // the first step is the first name
   });
 });
 

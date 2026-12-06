@@ -1,6 +1,6 @@
 "use client";
 // The input screen's form (06 § Screens → Input, D34) as a dialogue: Bridge's guide asks for
-// the goal, then the name, a line about you and your links, one at a time. Each answer becomes
+// your first and last name, a line about you, the goal and your links, one at a time. Each answer becomes
 // a reply bubble in the transcript; clicking one goes back to edit it, and nothing typed is lost
 // going back and forth. The goal keeps its typing suggestion, autocomplete and character limit.
 // The profile is remembered in localStorage (every access wrapped: it throws in some private
@@ -11,7 +11,7 @@ import { useTypingSuggestion } from "./Examples";
 import { useCharLimit } from "./CharLimit";
 import { suggestGoal } from "@/lib/client/suggest";
 import { LIMITS } from "@/lib/client/limit";
-import { dialogueReducer, firstInvalid, INPUT_STEPS, linkList, restAnswered, startDialogue } from "@/lib/client/dialogue";
+import { dialogueReducer, firstInvalid, INPUT_STEPS, joinName, linkList, restAnswered, splitName, startDialogue } from "@/lib/client/dialogue";
 import { useDialogueKeys } from "./Dialogue";
 import { MiniBackdrop } from "./MiniBackdrop";
 
@@ -35,6 +35,11 @@ export function saveProfile(p: Profile) {
 const reduce = dialogueReducer(INPUT_STEPS);
 const GOAL_STEP = INPUT_STEPS.findIndex(st => st.id === "goal");
 const MAX_LINKS = 5;
+// Where a known profile lands: the goal, or the first step before it that still needs an answer.
+const knownUpTo = (values: Record<string, string>) => {
+  const bad = firstInvalid(INPUT_STEPS.slice(0, GOAL_STEP), values);
+  return bad >= 0 ? bad : GOAL_STEP;
+};
 const isLink = (u: string) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) && x.hostname.includes("."); } catch { return false; } };
 // "https://www.kay.example/work/" → { host: "kay.example", path: "/work" }
 function linkParts(u: string) {
@@ -45,13 +50,20 @@ function linkParts(u: string) {
 // The question at each step, the short label for the transcript and step dots, and the word
 // that sits behind it in dots (`x` moves it sideways from step to step).
 const COPY: Record<string, { line: string; short: string; hint: string; shout: string; x: number }> = {
-  name: { line: "What's your name?", short: "Your name", hint: "It signs your messages.", shout: "YOU", x: 0.7 },
+  first: { line: "What's your first name?", short: "Your first name", hint: "It signs your messages.", shout: "YOU", x: 0.7 },
+  last: { line: "And your last name?", short: "Your last name", hint: "So people know who's asking.", shout: "YOU", x: 0.6 },
   about: { line: "What are you interested in?", short: "Your interests", hint: "Optional. It helps us write like you.", shout: "WHY", x: 0.32 },
   goal: { line: "What are you looking for?", short: "What you're looking for",
     hint: "An investor, a mentor, a first customer, a hire.", shout: "WHO?", x: 0.3 },
   links: { line: "Any additional links?", short: "Your links",
     hint: "Optional. So we can write in your voice and spot people you've worked with.", shout: "LINKS", x: 0.68 },
 };
+
+// The question for a step; the interests step greets you by your first name.
+function questionFor(id: string, first: string) {
+  const f = first.trim();
+  return id === "about" && f ? `Hi ${f}, what are you interested in?` : COPY[id].line;
+}
 
 // The question, swapped in place: the outgoing line lifts and fades while the new one rises in
 // (reversed going back). Both sit in one grid cell, bottom-aligned, so the field never moves.
@@ -84,10 +96,11 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
 }) {
   const [s, dispatch] = useReducer(reduce, undefined, () => startDialogue(INPUT_STEPS, {
     goal: initial?.goal ?? "",
-    name: initial?.profile?.name ?? "", about: initial?.profile?.about ?? "", links: (initial?.profile?.links ?? []).join("\n"),
+    ...splitName(initial?.profile?.name ?? ""), about: initial?.profile?.about ?? "", links: (initial?.profile?.links ?? []).join("\n"),
   }));
   const step = INPUT_STEPS[s.index];
-  const goal = s.values.goal, name = s.values.name, about = s.values.about, links = s.values.links;
+  const goal = s.values.goal, first = s.values.first, lastName = s.values.last, about = s.values.about, links = s.values.links;
+  const name = joinName(first, lastName);
   const set = (id: string) => (value: string) => dispatch({ type: "set", id, value });
   const setGoal = set("goal");
 
@@ -121,7 +134,8 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
   };
 
   const goalLimit = useCharLimit(LIMITS.goal, goal, v => { stopTyping(); setGoal(v); });
-  const nameLimit = useCharLimit(LIMITS.name, name, set("name"));
+  const firstLimit = useCharLimit(LIMITS.name, first, set("first"));
+  const lastLimit = useCharLimit(LIMITS.name, lastName, set("last"));
   const aboutLimit = useCharLimit(LIMITS.about, about, set("about"));
 
   // The remembered profile fills in once on mount and counts as answered; a ?demo= prefill
@@ -130,16 +144,19 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
     if (initial?.profile) return;
     const p = loadProfile();
     if (!p) return;
-    dispatch({ type: "fill", values: { name: p.name, about: p.about ?? "", links: p.links.join("\n") }, commit: true });
-    // You're known: go straight to the goal (the step bar still lets you go back and edit).
-    dispatch({ type: "jump", index: GOAL_STEP });
+    const values = { ...splitName(p.name), about: p.about ?? "", links: p.links.join("\n") };
+    dispatch({ type: "fill", values, commit: true });
+    // You're known: go straight to the goal (the step bar still lets you go back and edit), or
+    // to the first thing we still need, like the last name of a profile saved before we asked.
+    dispatch({ type: "jump", index: knownUpTo(values) });
   }, [initial?.profile]);
 
   useEffect(() => {
     if (initial?.goal) dispatch({ type: "fill", values: { goal: initial.goal } });
     if (initial?.profile) {
-      dispatch({ type: "fill", values: { name: initial.profile.name, about: initial.profile.about ?? "", links: initial.profile.links.join("\n") }, commit: true });
-      dispatch({ type: "jump", index: GOAL_STEP });
+      const values = { ...splitName(initial.profile.name), about: initial.profile.about ?? "", links: initial.profile.links.join("\n") };
+      dispatch({ type: "fill", values, commit: true });
+      dispatch({ type: "jump", index: knownUpTo(values) });
     }
   }, [initial?.goal, initial?.profile]);
 
@@ -186,7 +203,7 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
 
   // Minimal: the question, a step counter and one field. Enter goes on (an empty optional
   // step is skipped), Alt+← goes back, and the counter's earlier numbers jump back too.
-  const plain = COPY[step.id].line.replace(/\*\*/g, "");
+  const plain = questionFor(step.id, first).replace(/\*\*/g, "");
   const value = s.values[step.id] ?? "";
   // Links are added one at a time (Enter or the button) into a list under the field; Enter on
   // an empty field goes on. A link without a scheme gets https:// in front.
@@ -247,10 +264,10 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
               aria-label={plain} aria-describedby={lineId} placeholder={list.length ? "Add another" : "Optional · your site, portfolio, socials"} className="mini-input" />
           ) : (
             <input key={step.id} data-answer name={step.id} value={value} autoFocus
-              {...(step.id === "name" ? nameLimit.inputProps : aboutLimit.inputProps)}
+              {...(step.id === "first" ? firstLimit.inputProps : step.id === "last" ? lastLimit.inputProps : aboutLimit.inputProps)}
               onChange={e => set(step.id)(e.target.value)} onKeyDown={enter} aria-label={plain} aria-describedby={lineId}
-              autoComplete={step.id === "name" ? "name" : "off"}
-              placeholder={step.id === "name" ? "First and last name" : "Optional · skincare, startups, design…"} className="mini-input" />
+              autoComplete={step.id === "first" ? "given-name" : step.id === "last" ? "family-name" : "off"}
+              placeholder={step.id === "first" ? "First name" : step.id === "last" ? "Last name" : "Optional · skincare, startups, design…"} className="mini-input" />
           )}
           {step.id === "links" && draft.trim()
             ? <button type="submit" className="mini-go final add" aria-label="Add this link"><span>Add</span></button>
