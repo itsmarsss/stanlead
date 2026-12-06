@@ -55,3 +55,25 @@ describe("hooks", () => {
     expect(ctx.snap.hooks.m).toBeUndefined();
   });
 });
+
+import { dateLabel, parseDates } from "./hooks";
+
+describe("event dates in hook text", () => {
+  it("parses Month D, YYYY · D Month YYYY · YYYY-MM-DD, abbreviated or not", () => {
+    expect(parseDates("hosting a free live workshop on November 25, 2026")).toEqual(["2026-11-25"]);
+    expect(parseDates("Nov. 3rd 2026 and Sept 9, 2025")).toEqual(["2025-09-09", "2026-11-03"]);
+    expect(parseDates("the rising stars seminar, 9 October 2026")).toEqual(["2026-10-09"]);
+    expect(parseDates("seminar held on 2026-10-09 (posted 2026-10-01)")).toEqual(["2026-10-01", "2026-10-09"]);
+  });
+  it("ignores impossible and partial dates", () => {
+    expect(parseDates("February 30, 2026, 2026-13-01, in March 2026, on Nov 25")).toEqual([]);
+    expect(parseDates("Mayday 5, 2026")).toEqual([]);
+  });
+  it("labels past, upcoming (today counts) and undated", () => {
+    expect(dateLabel("workshop on November 25, 2026", "2026-12-06")).toEqual({ label: "past", date: "2026-11-25" });
+    expect(dateLabel("panel on 2027-01-15", "2026-12-06")).toEqual({ label: "upcoming", date: "2027-01-15" });
+    expect(dateLabel("talk on December 6, 2026", "2026-12-06T09:00:00Z")).toEqual({ label: "upcoming", date: "2026-12-06" });
+    expect(dateLabel("ran it Oct 9, 2026; next one Feb 2, 2027", "2026-12-06")).toEqual({ label: "upcoming", date: "2027-02-02" });
+    expect(dateLabel("launched a creator fund", "2026-12-06")).toEqual({ label: "undated" });
+  });
+});
