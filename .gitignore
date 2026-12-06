@@ -8,3 +8,4 @@ spike/.cache/
 
 # Spike: real teammate goals stay local
 spike/goals.json
+.DS_Store
