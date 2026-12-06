@@ -4,6 +4,7 @@
 import { useState } from "react";
 import type { Person, RejectedEdge, RunStats } from "@/lib/types";
 import { domainOf } from "@/lib/client/labels";
+import { useCountUp } from "./motion";
 
 const REASON: Record<RejectedEdge["reason"], string> = {
   quote_not_found: "quote not on the page",
@@ -33,14 +34,18 @@ export function HonestyCounter({ stats, people, loadRejected }: {
 
   return (
     <section aria-label="Honesty counter" className="text-[14px] text-muted">
-      <p aria-live="polite" className="flex flex-wrap items-center gap-x-2">
-        <span><b className="font-semibold tabular-nums text-ink">{n.pagesRead}</b> pages read</span>
+      {/* The count-up is visual only; screen readers get the final numbers once, here. */}
+      <p aria-live="polite" className="sr-only">
+        {n.pagesRead} pages read, {n.edgesVerified} links verified, {n.edgesRejected} rejected
+      </p>
+      <p className="flex flex-wrap items-center gap-x-2">
+        <span aria-hidden><b className="font-semibold tabular-nums text-ink"><Count n={n.pagesRead} /></b> pages read</span>
         <span aria-hidden>·</span>
-        <span><b className="font-semibold tabular-nums text-ink">{n.edgesVerified}</b> links verified</span>
+        <span aria-hidden><b className="font-semibold tabular-nums text-ink"><Count n={n.edgesVerified} /></b> links verified</span>
         <span aria-hidden>·</span>
-        <button type="button" onClick={toggle} aria-expanded={open}
+        <button type="button" onClick={toggle} aria-expanded={open} aria-label={`${n.edgesRejected} rejected`}
           className="inline-flex min-h-6 items-center gap-1 rounded underline decoration-dotted underline-offset-4 transition hover:text-ink">
-          <b className="font-semibold tabular-nums text-ink">{n.edgesRejected}</b> rejected
+          <b className="font-semibold tabular-nums text-ink"><Count n={n.edgesRejected} /></b> rejected
         </button>
       </p>
       {open && (
@@ -63,4 +68,8 @@ export function HonestyCounter({ stats, people, loadRejected }: {
       )}
     </section>
   );
+}
+
+function Count({ n }: { n: number }) {
+  return <>{useCountUp(n)}</>;
 }

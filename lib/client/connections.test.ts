@@ -34,6 +34,20 @@ describe("parseConnections (#31)", () => {
     expect(JSON.stringify(connections)).not.toMatch(/@mail\.example|email/i);
   });
 
+  it("reads the export without Company / Position columns (from Dec 20, 2026)", () => {
+    const csv = ["Notes:", '"Some note"', "", "First Name,Last Name,URL,Email Address,Connected On",
+      "Sam,Ortiz,https://www.linkedin.com/in/sam-ortiz-example,sam@mail.example,15 Mar 2023",
+      "Priya,Shah,,,02 Jan 2021"].join("\r\n");
+    const { connections, skipped } = parseConnections(csv);
+    expect(skipped).toBe(0);
+    expect(connections).toEqual([
+      { name: "Sam Ortiz", connectedOn: "15 Mar 2023", url: "https://www.linkedin.com/in/sam-ortiz-example" },
+      { name: "Priya Shah", connectedOn: "02 Jan 2021" },
+    ]);
+    expect(ConnectionsBody.safeParse({ connections }).success).toBe(true);
+    expect(JSON.stringify(connections)).not.toMatch(/@mail\.example/);
+  });
+
   it("rejects a file that isn't a connections export", () => {
     expect(() => parseConnections("Name,Phone\nSam,123")).toThrow(/Connections\.csv/);
   });

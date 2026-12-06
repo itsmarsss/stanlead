@@ -17,7 +17,7 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ## Sun Dec 6 — Claude: review follow-ups for any-goal research (D34)
 **Did:** `headlineOrgs` read job titles as orgs ("Head of Partnerships at Glow Recipe" gave "Partnerships", "Head of Growth @ Stripe" gave "Growth" and missed Stripe), so orbit ran a name-only `"{name}" "Partnerships"` query and a page that just said "partnerships" counted as about the target (the D30 namesake hole). Now only the employer part counts: the last "at X" / "@ X" of each headline part, and "of X" only after founder, owner, CEO, president or partner. Step 3 stops round-1 extraction once 12 people with an org are in and sizes the retry's fit reserve from round 1's measured fit call (it was the 2 s floor, so the retry's fit call was cut off). Org-less candidates the goal doesn't name are recorded as rejected (`target_no_org`) and no longer sent to the fit call. Spec org names lose bracketed notes ("Fuze (Toronto)"); "(not Canadian, skip)" orgs are dropped. Ties capped at 2, matching the two wave queries.
-**Numbers:** 431 tests; offline eval PASS.
+**Numbers:** 453 tests with main merged in (+6 on this branch); offline eval PASS.
 
 ---
 
@@ -26,6 +26,24 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 **Numbers (live, through the app, no mock):** podcast goal: 3 targets, 3 verified links, path + messages in ~20 s after a tap. Agency goal ("Find a small web design agency to rebuild our company website", HVAC owner in Austin), 3 runs: the spec's ties were `"case study" OR client OR portfolio` and `testimonial OR review OR "website by"`. Run 1 lost its fit scores to a timed-out retry and picked a 0.3-scored person; run 3 (all fixes): Isaac Simon, Founder/Owner of Austin Web and Design (0.9), and Austin Miedema (0.6) with his co-founder found on harborviewwebdesign.com. 425 tests; offline eval PASS.
 **Broke / learned:** a LinkedIn title's last part can be an old or side employer ("Logos") while the headline names the person's own company. Tavily returns few LinkedIn profiles below founders, so org rings stay thin.
 **Next:** junk LinkedIn "names" that are company pages ("Logos Travel Support Logos") still reach the org ring.
+
+---
+
+## Sun Dec 6 — Mars + Claude: connections CSV without a company column
+**Did:** LinkedIn's Connections.csv loses its Company and Position columns on Dec 20, 2026. The parser already read columns by name, so the new header parses; the #31 booster now glows an orbit person from a company-less row only on an exact normalised full-name match (two or more tokens, never surname-only), labelled "your LinkedIn connection (no company in export)", and never adds such a row to an org ring. Rows with a company work as before.
+**Numbers:** 423 tests (+3).
+
+---
+
+## Sun Dec 6 — Tim + Claude: motion, typing suggestion, skeletons (D33)
+**Did:** GSAP motion across the app: screen fades, people staggering into the orbit as they arrive, path cards rising in, the research progress bar easing per step, count-ups on the honesty counter and the tap count, a press squeeze on buttons. The empty goal field types out example goals behind an iMessage-style typing bubble (Tab or click takes one); the example cards rotate through eight goals for any purpose, tilt toward the pointer and type the goal in. Skeletons for target tabs, orbit chips, the path cards while ranking, messages and the Path Card ladder.
+**Numbers:** 420 tests; offline eval PASS. Headless Chrome on a production build at 1440 × 900 and 375 × 812 (mock, pinned demo, stored no-path run): all scenes pass, no console errors beyond the expected 404s, layout shift 0 at rest. Under reduced motion the suggestion is a static example and everything is visible at once.
+**Broke / learned:** A transform on the screen wrapper would make the phone's fixed bottom bar position against the wrapper mid-fade, so screens fade with opacity only. Fading the server-rendered Path Card in would hide content already on screen, so it only gets press feedback.
+📸 `dev/docs/images/motion/typing.gif`
+**Then:** Inline goal autocomplete (ghost text; Tab, → or Esc) from curated templates, and character limits with a counter near the limit that shakes and turns red on a blocked insert or an over-long paste. 433 tests; offline eval PASS; both sizes checked in headless Chrome. Learned: the global `:focus-visible` outline is unlayered, so it beats Tailwind utilities and drew a box inside the card around the goal field. Text fields now show focus with a soft background instead.
+📸 `dev/docs/images/motion/after-desktop-autocomplete.jpg`, `after-desktop-limit.jpg`
+**Then:** Person-first examples and suggestions (no customers or leads); the submit button moved out of the card to sit centred under it; a why-line under the links; springy hover states and a faint dot grid behind the hero. 435 tests; offline eval PASS; all scenes pass at both sizes. Broke / learned: an earlier edit had pasted the typing-dot rules into the reduced-motion block, so under reduced motion chips and skeletons got dot styling. Fixed, and the typing dots and caret now stop too.
+📸 `dev/docs/images/motion/after-desktop-input-v2.jpg`, `after-mobile-input-v2.jpg`
 
 ---
 
