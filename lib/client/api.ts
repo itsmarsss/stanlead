@@ -2,7 +2,7 @@
 // Mock mode (`/?mock=1`) is a single switch: it streams the recorded fixtures instead.
 import type { RunEvent } from "../events";
 import type { BoostEvent } from "../boosters";
-import type { Connection, Know, Messages, Near, Person, Profile, PublicCard, RunSnapshot, VouchLevel } from "../types";
+import type { Connection, Know, KnownName, Messages, Near, Person, Profile, PublicCard, RunSnapshot, VouchLevel } from "../types";
 import { streamEvents } from "./sse";
 
 export type RunMode = "auto" | "live" | "replay";
@@ -54,10 +54,10 @@ export function makeApi(opts: ApiOptions) {
   return {
     mock: opts.mock,
 
-    startRun(profile: Profile, goal: string, mode: RunMode, onEvent: OnEvent, signal: AbortSignal) {
+    startRun(profile: Profile, goal: string, mode: RunMode, onEvent: OnEvent, signal: AbortSignal, knows?: KnownName[]) {
       return opts.mock
         ? streamEvents(mockRun(1), null, onEvent, signal)
-        : streamEvents(`${b}/api/run`, { profile, goal, mode }, onEvent, signal);
+        : streamEvents(`${b}/api/run`, { profile, goal, mode, ...(knows?.length ? { knows } : {}) }, onEvent, signal);
     },
 
     async know(runId: string, body: KnowBody): Promise<{ ok: true }> {

@@ -154,13 +154,17 @@ export default function Home() {
     }
   }
 
-  const submit = (profile: Profile, goal: string) => {
+  // Names the user said they already know (D49), kept so an edited goal searches with them too.
+  const saidKnown = useRef<string[]>([]);
+  const submit = (profile: Profile, goal: string, knows?: string[]) => {
     if (!api || !opts) return;
+    if (knows) saidKnown.current = knows;
     const signal = newStream();
     seq.current = -1;
     runId.current = undefined;
     dispatch({ type: "submit", profile, goal });
-    void follow(api, (on, sg) => api.startRun(profile, goal, opts.live ? "live" : "auto", on, sg), signal);
+    const names = saidKnown.current.map(name => ({ name }));
+    void follow(api, (on, sg) => api.startRun(profile, goal, opts.live ? "live" : "auto", on, sg, names), signal);
   };
 
   // An edited goal from the top bar: a new search for it, with the same profile.

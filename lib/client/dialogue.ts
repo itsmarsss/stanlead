@@ -137,7 +137,7 @@ export function transcript(steps: DialogueStep[], s: DialogueState) {
 export const restAnswered = (steps: DialogueStep[], s: DialogueState, index = s.index) =>
   steps.slice(index + 1).every(st => isAnswered(s, st.id) && validateStep(st, s.values) === null);
 
-// ---- The input screen's steps: who you are first (first and last name, about), then the goal, then links ----
+// ---- The input screen's steps: who you are first (first and last name, about), then the goal, links, and people you know ----
 
 const isUrl = (s: string) => { try { return /^https?:$/.test(new URL(s).protocol); } catch { return false; } };
 // "Kay R. Brooks" ↔ { first: "Kay", last: "R. Brooks" }: a remembered one-word name has no last.
@@ -147,6 +147,9 @@ export function splitName(name: string) {
   return { first, last: rest.join(" ") };
 }
 export const linkList = (links: string) => links.split(/\s+/).map(l => l.trim()).filter(Boolean);
+// The names the user already knows (D49), one per line.
+export const MAX_KNOWS = 10;
+export const nameList = (names: string) => names.split("\n").map(n => n.trim().replace(/\s+/g, " ")).filter(Boolean);
 
 export const INPUT_STEPS: DialogueStep[] = [
   // First and last name, asked apart so we know who you are; together they make Profile.name.
@@ -170,6 +173,13 @@ export const INPUT_STEPS: DialogueStep[] = [
   { id: "links", optional: true, validate: v => {
     const list = linkList(v);
     return list.length > 5 || !list.every(isUrl) ? "Up to 5 links, each starting with https://" : null;
+  } },
+  // "Anyone you already know in this world?" (D49): full names, searched against each target's world.
+  { id: "knows", optional: true, validate: v => {
+    const list = nameList(v);
+    if (list.length > MAX_KNOWS) return `Up to ${MAX_KNOWS} names.`;
+    if (list.some(n => n.length < 3 || n.length > LIMITS.knowName)) return `Each name between 3 and ${LIMITS.knowName} characters.`;
+    return null;
   } },
 ];
 
