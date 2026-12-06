@@ -15,6 +15,13 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: the Path Card is a media kit (D45)
+**Did:** the card API now serves a `creator` block on both views: name, handle, Stan Store and booking links, up to 3 offers, audience, platforms, and `proof` (only the path's verified edges and the places shared with D). Frozen with the card from the run snapshot, no new column. Text Bridge asks creator-first ("a brand deal, a podcast slot, a collab?", then "Send your Stan Store or link-in-bio") and, when the run read offers, says the card shows what you sell. The demo card fixture carries a filled-in block for the frontend; `eval/goals.example.json` has brand deal / podcast / collab / sponsor templates. The engine is untouched (D34).
+**Numbers:** 702 → 708 tests; offline eval PASS. No live calls.
+📸 the target view with Kay's course, call and audience above the path receipts
+
+---
+
 ## Sun Dec 6 — Mars + Claude: the outreach says what the creator sells (D44 follow-up)
 **Did:** the messages prompt now gets A's Stan Store offers (at most 3) and audience: the opener and the forward may introduce the creator with one offer and who it's for when it fits D's work; never a pitch, a link or a price; the ask to B skips it when B knows A well (closeness 3). The linter checks it in code (`offer_unknown`, `offer_count`, `offer_price`, `offer_to_b`) inside the same one-regeneration flow. The earn-a-link prompt gets the offers too. New blocking eval check `Offers named are A's offers`.
 **Numbers:** 6 live strong calls on Kay's fixture (routine course $49, routine call $35, "people with acne-prone skin"). Before: Kay is "I review skincare for oily skin on YouTube" everywhere. After: the opener and forward add "run a 4-week oily-skin routine course for people with acne-prone skin", no price, no second offer; Jordan's ask (closeness 3) leaves it out; Sam's ask (closeness 2) mentions it once; one earn-a-link step ties the course to Maya's creator fund. 0 offer lint issues on all three live drafts. 688 → 702 tests; offline eval PASS.
