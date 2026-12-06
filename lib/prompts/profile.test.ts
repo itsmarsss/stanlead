@@ -15,7 +15,8 @@ describe("profile prompt", () => {
     const p = build({ ...base, store: { offers: [{ title: "Oily Skin Routine Course", kind: "course", price: "$49" }, { title: "Free Guide", kind: "freebie" }] } });
     expect(p).toContain("OFFERS ALREADY READ FROM THEIR STAN STORE:\n- Oily Skin Routine Course (course, $49)\n- Free Guide (freebie)\n\nReturn JSON:");
     expect(p).toContain(`"offers": [up to 5 products or services on their store that are NOT listed above`);
-    expect(p).toContain('"audience": "one line');
+    expect(p).toContain('"audience": "REQUIRED, always a string: one line');
+    expect(p.indexOf('"audience"')).toBeLessThan(p.indexOf('"offers"'));   // order matters (D44)
     expect(build({ ...base, store: { offers: [] } })).toContain("OFFERS ALREADY READ FROM THEIR STAN STORE:\nnone\n");
   });
 

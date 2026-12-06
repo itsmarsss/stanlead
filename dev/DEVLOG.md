@@ -15,6 +15,13 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: whose store it is, audience fallback, Text Bridge keeps the profile
+**Did:** step 1 checks a Stan Store is A's before using it (`storeOwner`: title name, or the handle in A's about or other links, or spelled from A's name); someone else's store gives nothing, with a `profile:not-own` debug event and a feed line. The profile prompt asks for `audience` as required, and code derives one from the offer titles when it is empty (`audienceSource`). Text Bridge: a goal texted after a result starts the next run on the saved profile ("New goal: … Using your saved profile. Reply 'profile' to change it."), "new" keeps the profile, "profile" changes it; the list says "hosted Oyéta" / "was hosted by Oyéta" from the edge's direction. Doctor warns when `PORT` and a localhost `PUBLIC_BASE_URL` disagree. D44 follow-up.
+**Numbers:** live, `stan.store/erintreloar`: as Erin Treloar 3 offers, `@erintreloar`, 4 samples, model audience "Founders ready to step into more visibility, voice, and impact."; as Kay Brooks 0 handles, 0 offers, 0 samples, no model call. 1 llm call, 1 page.
+**Broke / learned:** the Path Card's `storeUrl` still comes from `snap.profile.links` (`lib/cards.ts`, not touched here), so a wrong store link the user typed can still be the store button.
+
+---
+
 ## Sun Dec 6 — Mars + Claude: targets re-checked against their latest posts (D47)
 **Did:** step 6 now asks one fast call whether each target's own hooks contradict their fit (left the org, stopped serving the segment, changed role). A "no" marks `Target.stale` (kept, shown as "may no longer fit"), caps fit at 0.3 for ranking, puts its paths below every path to a target that still fits, and step 8 earns a link to the next target instead. The fit prompt also caps an outdated source (over 3 years, or "left the org") at 0.5 in code.
 **Numbers:** 802 tests pass (refit prompt 2, fit 3, rank 2, fallback 3, eval check); offline eval PASS. Live spot check, 1 call: Rhami (stopped SaaS) → stale `stopped_segment`, Claire (moved on from Province Apothecary) → stale `left_org`, neutral hook → still fits.
