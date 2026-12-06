@@ -1,0 +1,11 @@
+Freaking Cool Indies podcast
+
+This is a hand-written smoke-test page modelled on a live LinkedIn result (Dec 6), not a real page.
+
+Freaking Cool Indies is a weekly show about small game studios and the people who ship their games.
+
+It is an honour and pleasure to welcome my good friend Ruwan Fernando on the podcast this week, to talk about building a studio in Colombo and shipping on Steam.
+
+Next week we look back at the indie games of the year with listener picks and a few surprises.
+
+Thanks to everyone who left a review, it really helps the show reach more developers.
