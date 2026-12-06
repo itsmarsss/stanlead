@@ -22,16 +22,14 @@ function Slide({ step }: SlideProps) {
 
     tl.to([".close-h", ".close-next"], { opacity: 0, y: -12, duration: 0.45, ease: "inout" }, "s1")
       .set(".close-end", { visibility: "visible" }, "s1+=0.45");
-    drawMark(tl, root.current!.querySelector(".close-mark")!, "s1+=0.55");
-    lineRise(tl, ".close-word", "s1+=0.55", { duration: 1.1 });
-    rise(tl, [".close-promise", ".close-thanks", ".close-foot"], "s1+=0.55", { duration: 0.9 });
+    drawMark(tl, root.current!.querySelector(".close-mark")!, "s1+=0.45");
+    lineRise(tl, ".close-word", "s1+=0.45", { duration: 1.1 });
+    rise(tl, [".close-promise", ".close-thanks", ".close-foot"], "s1+=0.45", { duration: 0.9 });
     tl.addLabel("s2");
   });
 
   return (
     <div ref={root} className="slide dark" style={{ padding: 0 }}>
-      {/* the shared mark's dots are navy for light slides; on night they turn white */}
-      <style>{".close-mark .mk-you, .close-mark .mk-target { fill: #fff !important; }"}</style>
 
       <h2 className="close-h" style={{ position: "absolute", left: 144, top: 150, margin: 0, fontSize: 104, fontWeight: 700,
         letterSpacing: "-.035em", lineHeight: 0.98, color: "#fff" }}>
