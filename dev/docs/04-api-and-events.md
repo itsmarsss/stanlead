@@ -20,8 +20,8 @@ Every event carries `seq` (global across phases) and `t` (milliseconds since the
 | `GET /api/run/:id/events?after=N` | — | SSE | Re-attach after a dropped connection |
 | `GET /api/run/:id` | — | `RunSnapshot` JSON | Reload, debugging |
 | `POST /api/messages` | `{ runId, pathId, tone?: "casual" \| "formal", style?: "mine" \| "generic" }` | `Messages` JSON | Regenerate, or write paths 4–5 on first open |
-| `POST /api/run/:id/pin` | `{ label }` | `{ ok: true }` | Pins a completed run as a demo |
-| `GET /api/demo/:label` | — | `{ profile, goal, runId }` | Used by `/?demo=<label>` |
+| `POST /api/run/:id/pin` | `{ label }` | `{ ok: true }` | Pins a completed run as a demo. In production: 403 without `x-bridge-team: $TEAM_SECRET` (or an allowlisted IP) |
+| `GET /api/demo/:label` | — | `{ profile, goal }` | Used by `/?demo=<label>`. The run id is not returned (it would hand out the run) |
 | `POST /api/cards` | `{ runId, pathId }` | `{ id, bridgeUrl, targetUrl }` | Returns the existing card if one exists for this path on this run **or its source run** (D25) |
 | `GET /api/cards?runId=…&pathId=…` | — | `{ id, bridgeUrl, targetUrl } \| 404` | Owner lookup |
 | `GET /api/cards/:id` | — (`?k=<token>` for the bridge view) | `PublicCard` JSON | Never includes the token. Both views carry the `creator` media kit (D45) when the card has one |
@@ -65,6 +65,10 @@ The result ends "Text me your next goal anytime." The numbered list labels a one
 ```
 
 `personId` must exist in the run's `people`, otherwise 404. Taps on D itself are allowed ("I know them already").
+
+### Abuse limits (public host)
+
+Every cost-bearing route answers 429 (`Retry-After: 60`) when the client IP's bucket is empty and 413 when `Content-Length` is over the route's cap; the SSE routes 429 past `SSE_MAX_PER_IP` open streams. Budgets and the team bypass: 07 § Security on the public URL.
 
 ### Input validation (zod, on every body)
 
