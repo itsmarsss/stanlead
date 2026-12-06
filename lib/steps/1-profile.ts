@@ -2,14 +2,20 @@
 // Reads A's links (and the socials behind a link-in-bio page), takes handles and the booking
 // link from URLs in code, asks the fast model who A is, and keeps only style samples that are
 // really on A's pages. Writes snap.normalized first from the user's own words, so a timeout
-// or a failed fetch still leaves a usable profile.
+// or a failed fetch still leaves a usable profile. A's Stan Store (D43) also says what A sells
+// and for whom: offers are read from the store page in code, the model adds missed ones and the
+// audience, and every offer is checked against the page text before it is stored.
 import { fetchPage } from "../fetchPage";
-import { handlesFromUrls, isLinkInBio, pickBookingUrl } from "../handles";
+import { anySignal, timeoutSignal } from "../http";
+import {
+  handlesFromUrls, isLinkInBio, isStorefront, OFFER_KINDS, offerKind, offersOnPages, parseStorefront, pickBookingUrl,
+  productUrlFor, storefrontUrl,
+} from "../handles";
 import { llm } from "../llm";
 import { indexFor } from "../people";
-import { profilePrompt } from "../prompts/profile";
+import { profilePrompt, type ProfileOut } from "../prompts/profile";
 import { domainOf } from "../search";
-import type { Page, RunSnapshot } from "../types";
+import type { Offer, OfferKind, Page, RunSnapshot } from "../types";
 import { verifyQuote } from "../verify";
 import type { Step, StepCtx } from "./types";
 
@@ -31,9 +37,19 @@ async function run(ctx: StepCtx) {
 
   const pages = await readLinks(ctx, links);
   // Only A's own links and the links on A's link-in-bio pages count as A's.
-  const own = [...links, ...pages.filter(p => isLinkInBio(p.requested)).flatMap(p => p.page.links)];
+  const ownOf = (ps: Read[]) => [...links, ...ps.filter(p => isLinkInBio(p.requested)).flatMap(p => p.page.links)];
+  const store = await readStore(ctx, pages, ownOf(pages));
+  if (store && !pages.includes(store)) pages.push(store);
+  const own = ownOf(pages);
   const platforms = platformsFromUrls(own);
-  const base = { ...snap.normalized!, handles: handlesFromUrls(own), bookingUrl: pickBookingUrl(own), ...(platforms.length ? { platforms } : {}) };
+  const fromStore = store ? parseStorefront(store.page, store.requested) : null;
+  const pageTexts = () => pages.filter(p => p.page.text.trim()).map(p => p.page.text);
+  const offers = fromStore ? offersOnPages(fromStore.offers, pageTexts()) : [];
+  const storeName = fromStore?.name && fromStore.name.toLowerCase() !== snap.profile.name.trim().toLowerCase() ? [fromStore.name] : [];
+  const base = {
+    ...snap.normalized!, aliases: storeName, handles: handlesFromUrls(own), bookingUrl: pickBookingUrl(own),
+    ...(platforms.length ? { platforms } : {}), ...(offers.length ? { offers } : {}),
+  };
   writeNormalized(ctx, base);
 
   const readable = pages.filter(p => p.page.text.trim().length > 0);
@@ -43,6 +59,7 @@ async function run(ctx: StepCtx) {
     prompt: profilePrompt.build({
       name: snap.profile.name, about: snap.profile.about, goal: snap.goal,
       pages: readable.map(p => ({ url: p.page.url, text: p.page.text })),
+      ...(store ? { store: { offers } } : {}),
     }),
   }, ctx.run);
   if (!out) return;
@@ -59,13 +76,46 @@ async function run(ctx: StepCtx) {
       domain: out.goal.domain.trim(),
       constraints: out.goal.constraints.filter(Boolean),
     },
-    aliases: unique(out.aliases.filter(a => a.trim() && a.trim().toLowerCase() !== snap.profile.name.trim().toLowerCase())),
+    aliases: unique([...storeName, ...out.aliases].filter(a => a.trim() && a.trim().toLowerCase() !== snap.profile.name.trim().toLowerCase())),
     orgs: unique(out.orgs.filter(Boolean)),
     isCreator: out.isCreator,
     styleSamples,
     ...world(out, platforms),
+    ...(store ? storeFields(out, offers, store, pageTexts) : {}),
   });
 }
+
+const STORE_MS = 3_000;
+
+// A's Stan Store page: one of A's links, or (behind a link-in-bio page) fetched now with a short
+// budget, so the profile call still has time to answer inside the step's 8 s.
+async function readStore(ctx: StepCtx, pages: Read[], own: string[]): Promise<Read | null> {
+  const read = pages.find(p => isStorefront(p.requested) || isStorefront(p.page.url));
+  if (read) return read;
+  const url = storefrontUrl(own);
+  if (!url || ctx.signal.aborted) return null;
+  ctx.progress(`Reading ${domainOf(url) || url}`, url);
+  const page = await fetchPage(url, undefined, { signal: anySignal(ctx.signal, timeoutSignal(STORE_MS)), focal: [ctx.snap.profile.name], h: ctx.run }).catch(() => null);
+  if (!page) return null;
+  ctx.bumpStats({ pagesRead: 1 });
+  return { requested: url, page };
+}
+
+// The store's offers (code's first, then the model's, each checked on the page) and the audience line.
+function storeFields(out: ProfileOut, fromCode: Offer[], store: Read, texts: () => string[]): { offers?: Offer[]; audience?: string } {
+  const fromModel: Offer[] = (out.offers ?? []).map(o => {
+    const url = productUrlFor(o.title, store.page.links, store.requested);
+    return { title: o.title, kind: kindOf(o.kind, o.title), ...(o.price ? { price: o.price } : {}), ...(url ? { url } : {}) };
+  });
+  const offers = offersOnPages([...fromCode, ...fromModel], texts());
+  const audience = (out.audience ?? "").split("\n")[0].trim().slice(0, 200);
+  return { ...(offers.length ? { offers } : {}), ...(audience ? { audience } : {}) };
+}
+
+const kindOf = (k: string | null | undefined, title: string): OfferKind => {
+  const kind = (k ?? "").trim().toLowerCase();
+  return (OFFER_KINDS as string[]).includes(kind) ? kind as OfferKind : offerKind(title);
+};
 
 const MAX_TOPICS = 5;
 

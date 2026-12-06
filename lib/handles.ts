@@ -1,5 +1,6 @@
-// A's handles and booking link from URLs (dev/docs/05-pipeline.md § Step 1). Pure: code, not
-// the LLM, decides which handles are A's, so A can be recognised on pages later.
+// A's handles, booking link and Stan Store offers from URLs and page text (dev/docs/05-pipeline.md
+// § Step 1). Pure: code, not the LLM, decides which handles are A's, so A can be recognised later.
+import type { Offer, OfferKind, Page } from "./types";
 
 export const LINK_IN_BIO_DOMAINS = ["stan.store", "linktr.ee", "beacons.ai", "bio.link", "lnk.bio", "solo.to", "hoo.be"];
 
@@ -84,4 +85,180 @@ export function pickBookingUrl(ownUrls: string[]): string | undefined {
     }
   }
   return undefined;
+}
+
+// ---- A's Stan Store (D43) ----
+// fetchPage keeps a page's text and links, not its HTML. On a Stan Store page the text runs the
+// product cards together ("Title" "Description" "$17" "$27" with no breaks), but each card links
+// to stan.store/<h>/p/<slug>, and the slug is the title as first written (lower case, letters and
+// digits, "-" for spaces, sometimes a random suffix). So code finds each title in the text by its
+// slug, takes the exact text span as the title, and the first price after it.
+
+const isStan = (u: URL) => bareHost(u) === "stan.store";
+
+/** A's storefront page, https://stan.store/<h>, from A's own URLs (the same rule as the booking link), else undefined. */
+export function storefrontUrl(ownUrls: string[]): string | undefined {
+  for (const url of ownUrls) {
+    const u = parse(url);
+    const h = u && isStan(u) ? handleFromUrl(url) : null;
+    if (h) return `https://stan.store/${h.slice(1)}`;
+  }
+  return undefined;
+}
+
+/** True for a store's own page (stan.store/<h>), not a product page or the Stan home page. */
+export function isStorefront(url: string): boolean {
+  const u = parse(url);
+  return !!u && isStan(u) && u.pathname.split("/").filter(Boolean).length === 1 && !!handleFromUrl(url);
+}
+
+const KINDS: [OfferKind, RegExp][] = [
+  ["community", /\b(community|circle|club|discord|skool|mastermind)\b/i],
+  ["membership", /\b(membership|subscription|vip)\b/i],
+  ["course", /\b(course|program|programme|academy|curriculum|masterclass)\b/i],
+  ["coaching", /\b(coaching|coach|1:1|1-on-1|one[- ]on[- ]one|session|call|consult\w*|mentorship|mentoring|audit)\b/i],
+  ["event", /\b(webinar|workshop|live|summit|retreat|bootcamp|challenge|event|class)\b/i],
+];
+
+export const OFFER_KINDS: OfferKind[] = ["digital product", "coaching", "course", "community", "membership", "event", "freebie"];
+
+/** The kind of an offer from its title (then its description); "digital product" when nothing says otherwise. */
+export function offerKind(title: string, description = "", price?: string): OfferKind {
+  if (/\bfree\b/i.test(title) || /^\D*0(\.00)?$/.test(price ?? "")) return "freebie";
+  for (const text of [title, description]) {
+    const hit = KINDS.find(([, re]) => re.test(text));
+    if (hit) return hit[0];
+  }
+  return "digital product";
+}
+
+const PRICE = /[$€£]\d{1,3}(?:,\d{3})*(?:\.\d{2})?/g;   // "$1,000" or "$9.99"; Stan writes thousands with commas
+const MAX_OFFERS = 8;
+
+type Card = { title: string; start: number; end: number; url: string };
+
+/**
+ * The creator's display name (from the page title, "Name (@h) | Stan") and the offers on a Stan
+ * Store page as fetchPage read it. Offers are in page order, at most 8; template cards a creator
+ * never filled in ("Get My [Template/eBook/Course] Now!") are skipped.
+ */
+export function parseStorefront(page: Pick<Page, "title" | "text" | "links">, store: string): { name?: string; offers: Offer[] } {
+  const name = page.title.match(/^(.+?)\s*\(@[^)]*\)\s*\|\s*Stan\s*$/)?.[1].replace(/\s+/g, " ").trim();
+  const handle = handleFromUrl(store);
+  if (!handle) return { ...(name ? { name } : {}), offers: [] };
+
+  const { keyed, at } = keyText(page.text);
+  const cards: Card[] = [];
+  let cursor = 0;
+  for (const url of productUrls(page.links, handle)) {
+    const slug = url.split("/").pop()!;
+    const hit = findSlug(keyed, slug, cursor) ?? findSlug(keyed, slug, 0);
+    if (!hit) continue;
+    const start = at[hit[0]];
+    let end = at[hit[1]] + 1;
+    while (end < page.text.length && /[)\]!?]/.test(page.text[end])) end++;   // the slug drops a closing bracket or "!"
+    const title = page.text.slice(start, end).replace(/\s+/g, " ").trim();
+    if (/\[.*\]/.test(title) || cards.some(c => c.title.toLowerCase() === title.toLowerCase())) continue;
+    cards.push({ title, start, end, url });
+    cursor = hit[1] + 1;
+  }
+
+  const sorted = [...cards].sort((a, b) => a.start - b.start);
+  const offers = sorted.map((c, i) => {
+    const next = sorted.slice(i + 1).find(n => n.start >= c.end)?.start ?? Infinity;
+    const after = page.text.slice(c.end, Math.min(next, c.end + CARD_CHARS));
+    const { price, description } = cardPrice(after);
+    return { title: c.title, kind: offerKind(c.title, description, price), ...(price ? { price } : {}), url: c.url };
+  });
+  return { ...(name ? { name } : {}), offers: pickOffers(offers) };
+}
+
+const CARD_CHARS = 300;   // a card's description and prices; Stan descriptions are a line or two
+
+// A card ends with its prices run together ("$17$27": sale, then regular) and the next card's text
+// follows with no space, so the price is the first of the first run that isn't followed by a space;
+// a "$20,000 PER MONTH" inside the description is not the price.
+function cardPrice(after: string): { price?: string; description: string } {
+  const runs: RegExpExecArray[][] = [];
+  for (const m of after.matchAll(PRICE)) {
+    const last = runs.at(-1)?.at(-1);
+    if (last && last.index + last[0].length === m.index) runs.at(-1)!.push(m);
+    else runs.push([m]);
+  }
+  const run = runs.find(r => { const end = r.at(-1)!.index + r.at(-1)![0].length; return end === after.length || /\S/.test(after[end]); });
+  return run ? { price: run[0][0], description: after.slice(0, run[0].index) } : { description: after };
+}
+
+// At most 8, in page order, but the first offer of each kind always makes it: a store of twenty
+// guides and three coaching tiers still shows the coaching.
+function pickOffers(offers: Offer[]): Offer[] {
+  const keep = new Set<Offer>();
+  for (const o of offers) if (![...keep].some(k => k.kind === o.kind)) keep.add(o);
+  for (const o of offers) if (keep.size < MAX_OFFERS) keep.add(o);
+  return offers.filter(o => keep.has(o)).slice(0, MAX_OFFERS);
+}
+
+// stan.store/<h>/p/<slug> links on the page, in page order, without query strings.
+function productUrls(links: string[], handle: string): string[] {
+  const out: string[] = [];
+  for (const link of links) {
+    const u = parse(link);
+    if (!u || !isStan(u)) continue;
+    const [h, p, slug, ...rest] = u.pathname.split("/").filter(Boolean);
+    if (p !== "p" || !slug || rest.length || "@" + h.toLowerCase() !== handle) continue;
+    const url = `https://stan.store/${h}/p/${slug}`;
+    if (!out.includes(url)) out.push(url);
+  }
+  return out;
+}
+
+// The text's letters and digits in lower case, with each one's index in the original text.
+function keyText(text: string): { keyed: string; at: number[] } {
+  let keyed = "";
+  const at: number[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i].toLowerCase();
+    if (/[a-z0-9]/.test(c)) { keyed += c; at.push(i); }
+  }
+  return { keyed, at };
+}
+
+const slugKey = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+const MIN_KEY = 6;
+
+// [first, last] keyed index of the slug's title, trying the slug without a random suffix ("-fx59873h") second.
+function findSlug(keyed: string, slug: string, from: number): [number, number] | null {
+  for (const k of [slugKey(slug), slugKey(slug.replace(/-[a-z0-9]{4,8}$/i, ""))]) {
+    if (k.length < MIN_KEY) continue;
+    const i = keyed.indexOf(k, from);
+    if (i >= 0) return [i, i + k.length - 1];
+  }
+  return null;
+}
+
+const squash = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
+
+/**
+ * Nothing invented: an offer is kept only when its title is in the text of one of A's pages
+ * (case and spacing aside), and its price only when that page shows it too. Duplicates by title
+ * are dropped; at most 8.
+ */
+export function offersOnPages(offers: Offer[], texts: string[]): Offer[] {
+  const pages = texts.map(squash);
+  const out: Offer[] = [];
+  for (const o of offers) {
+    const title = o.title.replace(/\s+/g, " ").trim();
+    const page = title.length >= 3 ? pages.find(t => t.includes(title.toLowerCase())) : undefined;
+    if (!page || out.some(x => x.title.toLowerCase() === title.toLowerCase())) continue;
+    const price = o.price?.trim();
+    out.push({ title, kind: o.kind, ...(price && page.includes(price.toLowerCase()) ? { price } : {}), ...(o.url ? { url: o.url } : {}) });
+  }
+  return out.slice(0, MAX_OFFERS);
+}
+
+/** The store's product page for a title, when one of the links has that title's slug. */
+export function productUrlFor(title: string, links: string[], store: string): string | undefined {
+  const handle = handleFromUrl(store);
+  const k = slugKey(title);
+  return handle && k.length >= MIN_KEY ? productUrls(links, handle).find(u => slugKey(u.split("/").pop()!).startsWith(k)) : undefined;
 }
