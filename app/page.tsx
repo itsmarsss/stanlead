@@ -127,7 +127,7 @@ export default function Home() {
       // A recorded run has no snapshot: replay the phase-1 fixture instantly instead.
       dispatch({ type: "submit", profile: { name: "", links: [] }, goal: "" });
       setLoading(false);
-      const fast = makeApi({ mock: true, speed: 0 });
+      const fast = makeApi({ mock: true, speed: o.speed ?? 0 });   // ?speed= replays it paced
       return follow(fast, (on, sg) => fast.startRun({ name: "", links: [] }, "", "auto", on, sg), signal, false);
     }
     const a = makeApi({ mock: false });
