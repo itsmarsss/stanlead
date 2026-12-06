@@ -3,6 +3,8 @@
 // With no hooks, the steps are built from the pages that found the target (its source quote,
 // org evidence and verified edges) instead; a step whose url isn't one of the urls given to
 // the model is dropped. Only a target with neither hooks nor sources gets steps: [].
+// A target marked stale in step 6 (D47) is passed over for the best one that still fits; when
+// it's the only one, the plan is told the fit may no longer hold and the note says so.
 // With no target at all, the plan says how to find who can say yes, from the spec and the pages
 // step 3 read (snap.searchSources); with none of those either, one honest sentence (`note`).
 import { hooksFor } from "../hooks";
@@ -25,30 +27,42 @@ export const fallback: Step = {
 async function run(ctx: StepCtx) {
   const snap = ctx.snap;
   if (snap.paths?.length) return;
-  const focus = snap.focusD && snap.people[snap.focusD] ? snap.focusD : undefined;
-  const dId = focus ?? snap.targets[0]?.person.id;
+  const dId = earnTarget(snap);
   if (!dId) return noTarget(ctx);
   const d = snap.people[dId];
   ctx.progress(`Looking for ways to get on ${d?.name ?? "their"}'s radar`);
   const hooks = await hooksFor(ctx.run, dId, ctx.signal);
   if (!d) return emit(ctx, { dId, steps: [] });
   const sources = hooks.length ? [] : targetSources(snap, dId);
-  if (!hooks.length && !sources.length) return emit(ctx, { dId, steps: [] });
 
   const target = snap.targets.find(t => t.person.id === dId);
+  const stale = target?.stale;
+  const note = stale ? `${d.name} may no longer fit: ${stale.reason}.` : undefined;
+  if (!hooks.length && !sources.length) return emit(ctx, { dId, steps: [], ...(note ? { note } : {}) });
+  const why = stale
+    ? `${target.fitReason ? `${target.fitReason}. ` : ""}But their own latest post says they may no longer fit: ${stale.reason}. Do not plan as if they do; plan only what still makes sense.`
+    : target?.fitReason;
   const out = await llm({
     tier: "strong", tag: "fallback", signal: ctx.signal, schema: fallbackPrompt.schema,
     prompt: fallbackPrompt.build({
       aName: snap.people.a?.name ?? snap.profile.name,
       aboutA: snap.normalized?.aboutA || snap.profile.about || "",
-      d: { name: d.name, headline: d.headline, org: d.org, ...(target?.fitReason ? { why: target.fitReason } : {}) },
+      d: { name: d.name, headline: d.headline, org: d.org, ...(why ? { why } : {}) },
       intent: snap.normalized?.goal.intent ?? snap.goal,
       hooks,
       ...(sources.length ? { sources } : {}),
       ...(snap.normalized?.offers?.length ? { offers: snap.normalized.offers, audience: snap.normalized.audience } : {}),
     }),
   }, ctx.run);
-  emit(ctx, { dId, steps: keepSourced(out?.steps, hooks.length ? hooks.map(h => h.url) : sources.map(s => s.url)) });
+  emit(ctx, { dId, steps: keepSourced(out?.steps, hooks.length ? hooks.map(h => h.url) : sources.map(s => s.url)), ...(note ? { note } : {}) });
+}
+
+/** The focused target, else the first target; a stale one (D47) only when no other target still fits. */
+export function earnTarget(snap: Pick<RunSnapshot, "focusD" | "people" | "targets">): string | undefined {
+  const focus = snap.focusD && snap.people[snap.focusD] ? snap.focusD : undefined;
+  const stale = new Set(snap.targets.filter(t => t.stale).map(t => t.person.id));
+  if (focus && !stale.has(focus)) return focus;
+  return snap.targets.find(t => !stale.has(t.person.id))?.person.id ?? focus ?? snap.targets[0]?.person.id;
 }
 
 type Step8 = Fallback["steps"][number];

@@ -15,6 +15,15 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: targets re-checked against their latest posts (D47)
+**Did:** step 6 now asks one fast call whether each target's own hooks contradict their fit (left the org, stopped serving the segment, changed role). A "no" marks `Target.stale` (kept, shown as "may no longer fit"), caps fit at 0.3 for ranking, puts its paths below every path to a target that still fits, and step 8 earns a link to the next target instead. The fit prompt also caps an outdated source (over 3 years, or "left the org") at 0.5 in code.
+**Numbers:** 802 tests pass (refit prompt 2, fit 3, rank 2, fallback 3, eval check); offline eval PASS. Live spot check, 1 call: Rhami (stopped SaaS) → stale `stopped_segment`, Claire (moved on from Province Apothecary) → stale `left_org`, neutral hook → still fits.
+**Broke / learned:** the refit runs only on targets whose hooks are already in `snap.hooks` (prefetched in phase 1); a target with no hooks yet is never marked stale.
+
+---
+
+---
+
 ## Sun Dec 6 — Mars + Claude: target orgs from LinkedIn titles and known orgs
 **Did:** `parseLinkedInTitle` reads "Role, Org" (not a credential, place or job area after the comma) and "Org Role" when the leading words are a spec org (`knownOrgs`). Step 3 passes the spec's orgs, and a mention still without an org takes a known org named in its headline, snippet headline, role or quote (`targets:org-from-text` debug).
 **Numbers:** goal c live, cold then warm: `target_no_org` 6 → 2 rejections per run (round 4 had 34/78 across goals). Maggie Rummel (cocokind) is now target 1, fit 0.82; Karren Nguyen (Naturium) is a scored candidate. Targets: Rummel @ cocokind, Desiree Verdejo @ Hyper Skin, Jessica Lafleur @ Stark Skincare (was: Claire Davidson, an ex-employee, at Province Apothecary). 790 → 798 tests.
