@@ -12,58 +12,66 @@ const CARD = { left: 144, top: 272, w: 660, h: 206 };
 const TRAY_TOP = 800;
 const MINI = 0.55;
 const TRAY_L = 144, TRAY_R = 990, TRAY_W = 786;
+// s0: the first card, big and centred.
+const BIG = 1.6, BIG_X = (1920 - CARD.w * BIG) / 2 - CARD.left, BIG_Y = 455 - CARD.top;
+// s3: trays risen to the centre; cards sit full size inside them, a note under each.
+const T3 = 290, T3_H = 450, IN_X = (TRAY_W - CARD.w) / 2, IN_Y = 92;
+const NOTE_TOP = T3 + IN_Y + CARD.h + 34;
 
 function Slide({ step }: SlideProps) {
   const root = useRef<HTMLDivElement>(null);
   useStepTimeline(root, step, tl => {
-    // s0: headline, the first proposal.
+    const pop = { duration: 0.22, ease: "back.out(2.5)" };
+    // s0: headline, the first proposal, big and centred.
     tl.from(".g-kicker, .g-mock", { y: 14, opacity: 0, duration: 0.5 })
       .from(".g-h > span", { yPercent: 60, opacity: 0, filter: "blur(10px)", stagger: 0.12, duration: 0.8, ease: "power4.out" }, "<0.05")
-      .from(".g-card1", { y: 40, opacity: 0, duration: 0.7, ease: "power3.out" }, "-=0.35")
-      .from(".g-card1 .g-arrow", { scaleX: 0, transformOrigin: "0% 50%", duration: 0.6 }, "-=0.3")
+      .fromTo(".g-card1", { x: BIG_X, y: BIG_Y + 50, scale: BIG, opacity: 0 }, { x: BIG_X, y: BIG_Y, scale: BIG, opacity: 1, duration: 0.7 }, "-=0.35")
+      .from(".g-card1 .g-arrow", { scaleX: 0, transformOrigin: "0% 50%", duration: 0.5 }, "-=0.3")
       .addLabel("s0");
 
-    // s1: the page opens, the quote is found, three checks tick, VERIFIED.
-    tl.from(".g-browser", { x: 60, opacity: 0, scale: 0.97, duration: 0.6 })
-      .from(".g-p1 .g-line", { opacity: 0, y: 8, stagger: 0.04, duration: 0.3 }, "-=0.25")
-      .from(".g-checks1 .g-row", { opacity: 0, x: -16, stagger: 0.06, duration: 0.35 }, "<")
-      .from(".g-p1 .g-mark", { backgroundSize: "0% 100%", duration: 0.55, ease: "power2.inOut" })
-      .from(".g-checks1 .g-ok1", { scale: 0, duration: 0.35, ease: "back.out(2.5)" }, "-=0.1")
-      .from(".g-p1 .g-name", { scaleX: 0, transformOrigin: "0% 50%", stagger: 0.08, duration: 0.3 })
-      .from(".g-checks1 .g-ok2", { scale: 0, duration: 0.35, ease: "back.out(2.5)" }, "-=0.05")
-      .from(".g-p1 .g-org", { scaleX: 0, transformOrigin: "0% 50%", duration: 0.3 })
-      .from(".g-checks1 .g-ok3", { scale: 0, duration: 0.35, ease: "back.out(2.5)" }, "-=0.05")
-      .to(".g-card1", { backgroundColor: "#6355FF", borderColor: "#6355FF", color: "#FFFFFF", duration: 0.4 }, "+=0.05")
-      .to(".g-card1 .g-tag, .g-card1 .g-src, .g-card1 .g-rel", { color: "rgb(255 255 255 / .8)", duration: 0.4 }, "<")
-      .to(".g-card1 .g-arrow", { backgroundColor: "#FFFFFF", duration: 0.4 }, "<")
-      .from(".g-card1 .g-stamp", { scale: 2.2, opacity: 0, rotate: -24, duration: 0.45, ease: "back.out(1.6)" }, "<0.1")
+    // s1: the card moves to its column as the page opens; quote found, three ticks, VERIFIED.
+    tl.to(".g-card1", { x: 0, y: 0, scale: 1, duration: 0.6, ease: "power3.inOut" })
+      .from(".g-browser", { x: 60, opacity: 0, duration: 0.45 }, "<0.15")
+      .from(".g-p1 .g-line", { opacity: 0, y: 8, stagger: 0.02, duration: 0.25 }, "-=0.2")
+      .from(".g-checks1 .g-row", { opacity: 0, x: -16, stagger: 0.04, duration: 0.25 }, "<")
+      .from(".g-p1 .g-mark", { backgroundSize: "0% 100%", duration: 0.35, ease: "power2.inOut" }, "-=0.05")
+      .from(".g-checks1 .g-ok1", { scale: 0, ...pop }, "-=0.05")
+      .from(".g-p1 .g-name", { scaleX: 0, transformOrigin: "0% 50%", stagger: 0.05, duration: 0.18 })
+      .from(".g-checks1 .g-ok2", { scale: 0, ...pop }, "<0.08")
+      .from(".g-p1 .g-org", { scaleX: 0, transformOrigin: "0% 50%", duration: 0.18 })
+      .from(".g-checks1 .g-ok3", { scale: 0, ...pop }, "<0.06")
+      .to(".g-card1", { backgroundColor: "#6355FF", borderColor: "#6355FF", color: "#FFFFFF", duration: 0.3 })
+      .to(".g-card1 .g-tag, .g-card1 .g-src, .g-card1 .g-rel", { color: "rgb(255 255 255 / .8)", duration: 0.3 }, "<")
+      .to(".g-card1 .g-arrow", { backgroundColor: "#FFFFFF", duration: 0.3 }, "<")
+      .from(".g-card1 .g-stamp", { scale: 2.2, opacity: 0, rotate: -24, duration: 0.35, ease: "back.out(1.6)" }, "<0.05")
       .addLabel("s1");
 
     // s2: the verified card goes to its tray; a second proposal fails check 2.
-    tl.from(".g-tray", { opacity: 0, y: 30, stagger: 0.08, duration: 0.5 })
-      .to(".g-card1", { x: TRAY_L + 24 - CARD.left, y: TRAY_TOP + 70 - CARD.top, scale: MINI, duration: 0.7, ease: "power3.inOut" }, "<")
-      .to(".g-checks1", { opacity: 0, duration: 0.3 }, "<")
-      .to(".g-p1, .g-url1", { opacity: 0, duration: 0.3 }, "<0.2")
-      .from(".g-p2, .g-url2", { opacity: 0, duration: 0.35 }, ">-0.05")
-      .from(".g-card2", { y: 40, opacity: 0, duration: 0.55 }, "<")
-      .from(".g-checks2 .g-row", { opacity: 0, x: -16, stagger: 0.06, duration: 0.3 }, "<0.15")
-      .from(".g-p2 .g-mark", { backgroundSize: "0% 100%", duration: 0.5, ease: "power2.inOut" })
-      .from(".g-checks2 .g-ok1", { scale: 0, duration: 0.3, ease: "back.out(2.5)" }, "-=0.1")
-      .from(".g-p2 .g-chen", { scale: 0.4, opacity: 0, duration: 0.4, ease: "back.out(2)" })
-      .from(".g-checks2 .g-no2", { scale: 0, duration: 0.35, ease: "back.out(2.5)" }, "<0.1")
-      .from(".g-checks2 .g-why", { opacity: 0, y: -8, duration: 0.35 }, "<0.1")
-      .to(".g-checks2 .g-row3", { opacity: 0.35, duration: 0.3 }, "<")
-      .to(".g-card2", { backgroundColor: "#FFF1F1", borderColor: "#FF5050", duration: 0.35 })
-      .to(".g-card2 .g-arrow", { backgroundColor: "#FF5050", duration: 0.35 }, "<")
-      .from(".g-card2 .g-strike", { scaleX: 0, transformOrigin: "0% 50%", duration: 0.35 }, "<")
-      .from(".g-card2 .g-stamp", { scale: 2.2, opacity: 0, rotate: 20, duration: 0.45, ease: "back.out(1.6)" }, "<0.1")
+    tl.from(".g-tray", { opacity: 0, y: 30, stagger: 0.06, duration: 0.4 })
+      .to(".g-card1", { x: TRAY_L + 24 - CARD.left, y: TRAY_TOP + 70 - CARD.top, scale: MINI, duration: 0.55, ease: "power3.inOut" }, "<")
+      .to(".g-checks1, .g-p1, .g-url1", { opacity: 0, duration: 0.25 }, "<")
+      .from(".g-p2, .g-url2", { opacity: 0, duration: 0.3 }, ">-0.05")
+      .from(".g-card2", { y: 40, opacity: 0, duration: 0.45 }, "<")
+      .from(".g-checks2 .g-row", { opacity: 0, x: -16, stagger: 0.04, duration: 0.25 }, "<0.1")
+      .from(".g-p2 .g-mark", { backgroundSize: "0% 100%", duration: 0.35, ease: "power2.inOut" }, "-=0.1")
+      .from(".g-checks2 .g-ok1", { scale: 0, ...pop }, "-=0.05")
+      .from(".g-p2 .g-chen", { scale: 0.4, opacity: 0, duration: 0.3, ease: "back.out(2)" })
+      .from(".g-checks2 .g-no2", { scale: 0, ...pop }, "<0.05")
+      .from(".g-checks2 .g-why", { opacity: 0, y: -8, duration: 0.25 }, "<0.05")
+      .to(".g-checks2 .g-row3", { opacity: 0.35, duration: 0.25 }, "<")
+      .to(".g-card2", { backgroundColor: "#FFF1F1", borderColor: "#FF5050", duration: 0.25 })
+      .to(".g-card2 .g-arrow", { backgroundColor: "#FF5050", duration: 0.25 }, "<")
+      .from(".g-card2 .g-strike", { scaleX: 0, transformOrigin: "0% 50%", duration: 0.25 }, "<")
+      .from(".g-card2 .g-stamp", { scale: 2.2, opacity: 0, rotate: 20, duration: 0.35, ease: "back.out(1.6)" }, "<0.05")
       .addLabel("s2");
 
-    // s3: the reject goes to its tray, listed with its reason, never drawn as a connection.
-    tl.to(".g-card2", { x: TRAY_R + 24 - CARD.left, y: TRAY_TOP + 70 - CARD.top, scale: MINI, duration: 0.75, ease: "power3.inOut" })
-      .to(".g-checks2, .g-browser", { opacity: 0.25, duration: 0.4 }, "<")
-      .from(".g-reason", { opacity: 0, x: -16, duration: 0.45 }, "-=0.2")
-      .from(".g-close", { opacity: 0, y: 24, duration: 0.6 }, "<0.1")
+    // s3: page and checks clear; both trays rise to the centre, side by side, with the cards full size.
+    tl.to(".g-checks2, .g-browser", { opacity: 0, duration: 0.35 })
+      .to(".g-tray", { top: T3, height: T3_H, duration: 0.7, ease: "power3.inOut" }, "<0.1")
+      .to(".g-card1", { x: TRAY_L + IN_X - CARD.left, y: T3 + IN_Y - CARD.top, scale: 1, duration: 0.7, ease: "power3.inOut" }, "<")
+      .to(".g-card2", { x: TRAY_R + IN_X - CARD.left, y: T3 + IN_Y - CARD.top, scale: 1, duration: 0.7, ease: "power3.inOut" }, "<")
+      .from(".g-note", { opacity: 0, y: 12, stagger: 0.08, duration: 0.4 }, "-=0.2")
+      .from(".g-close", { opacity: 0, y: 24, duration: 0.5 }, "<0.1")
       .addLabel("s3");
   });
 
@@ -87,16 +95,20 @@ function Slide({ step }: SlideProps) {
         title="Verified" sub="shown as a connection" />
       <Tray cls="g-tray" left={TRAY_R} color="var(--no)" bg="#FFF5F5" icon="✕"
         title="Rejected" sub="listed on screen, never shown as a connection" />
-      <div className="g-reason" style={{ position: "absolute", left: TRAY_R + 24 + CARD.w * MINI + 24, top: TRAY_TOP + 84, width: 370 }}>
-        <div className="mono" style={{ fontSize: 18, color: "var(--muted)", letterSpacing: ".08em", textTransform: "uppercase" }}>Reason shown</div>
-        <div style={{ fontSize: 26, fontWeight: 700, color: "#D93636", marginTop: 6, lineHeight: 1.2, whiteSpace: "nowrap" }}>✕ {REASON_BAD}</div>
+      <div className="g-note" style={{ position: "absolute", left: TRAY_L + IN_X, top: NOTE_TOP, width: CARD.w }}>
+        <div className="mono" style={{ fontSize: 20, color: "var(--muted)", letterSpacing: ".1em", textTransform: "uppercase" }}>On her map</div>
+        <div style={{ fontSize: 32, fontWeight: 700, color: "var(--purple)", marginTop: 6 }}>✓ All three checks passed</div>
+      </div>
+      <div className="g-note" style={{ position: "absolute", left: TRAY_R + IN_X, top: NOTE_TOP, width: CARD.w }}>
+        <div className="mono" style={{ fontSize: 20, color: "var(--muted)", letterSpacing: ".1em", textTransform: "uppercase" }}>Reason shown</div>
+        <div style={{ fontSize: 32, fontWeight: 700, color: "#D93636", marginTop: 6 }}>✕ {REASON_BAD}</div>
       </div>
 
       <Card cls="g-card1" p={PROPOSAL_OK} stamp="Verified" stampColor="#FFFFFF" />
       <Card cls="g-card2" p={PROPOSAL_BAD} stamp="Rejected" stampColor="var(--no)" />
 
-      <div className="g-close" style={{ position: "absolute", left: 144, right: 144, top: 1002, fontSize: 30, fontWeight: 700, color: "var(--navy)" }}>
-        Every link is checked like this, in code. <span style={{ color: "var(--purple)" }}>Rejects are counted and listed on screen.</span>
+      <div className="g-close" style={{ position: "absolute", left: 144, right: 144, top: 806, fontSize: 44, fontWeight: 800, letterSpacing: "-.015em", lineHeight: 1.25, textAlign: "center", color: "var(--navy)" }}>
+        Every link is checked like this, in code.<br /><span style={{ color: "var(--purple)" }}>Rejects are counted and listed on screen.</span>
       </div>
     </div>
   );
@@ -142,10 +154,10 @@ function Checks({ cls, fail }: { cls: string; fail: boolean }) {
               {(!fail || i === 0) && <Icon cls={`g-ok${i + 1}`} bg="var(--purple)">✓</Icon>}
               {bad && <Icon cls="g-no2" bg="var(--no)">✕</Icon>}
             </span>
-            <div style={{ fontSize: 30, fontWeight: 650, lineHeight: 1.25, color: "var(--navy)", paddingTop: 3 }}>
+            <div style={{ fontSize: 32, fontWeight: 650, lineHeight: 1.25, color: "var(--navy)", paddingTop: 2 }}>
               {c}
-              {bad && <div className="g-why" style={{ fontSize: 23, fontWeight: 700, color: "#D93636", marginTop: 4 }}>
-                Page says only “Chen”: a bare surname never counts.</div>}
+              {bad && <div className="g-why" style={{ fontSize: 26, fontWeight: 700, color: "#D93636", marginTop: 4 }}>
+                Only “Chen”. A surname alone never counts.</div>}
               {fail && i === 2 && <div className="mono" style={{ fontSize: 18, color: "var(--muted)", marginTop: 2 }}>not reached: one failed check is enough</div>}
             </div>
           </div>
@@ -206,10 +218,10 @@ function Page({ cls, page, children }: { cls: string; page: typeof PAGE_OK; chil
   const bar = (w: number) => <div className="g-line" style={{ height: 14, width: w, borderRadius: 7, background: "var(--mist)" }} />;
   return (
     <div className={cls} style={{ position: "absolute", left: 0, right: 0, top: 58, padding: "34px 48px", display: "grid", gap: 16 }}>
-      <div className="mono g-line" style={{ fontSize: 18, fontWeight: 700, letterSpacing: ".14em", color: "var(--purple)", textTransform: "uppercase" }}>{page.site}</div>
+      <div className="mono g-line" style={{ fontSize: 20, fontWeight: 700, letterSpacing: ".14em", color: "var(--purple)", textTransform: "uppercase" }}>{page.site}</div>
       <div className="g-line" style={{ fontSize: 36, fontWeight: 800, color: "var(--navy)", letterSpacing: "-.02em" }}>{page.title}</div>
-      <div className="g-line" style={{ fontSize: 22, color: "var(--muted)" }}>{page.before}</div>
-      <div className="g-line" style={{ fontSize: 29, lineHeight: 1.45, color: "var(--navy)" }}>{children}</div>
+      <div className="g-line" style={{ fontSize: 28, color: "var(--muted)" }}>{page.before}</div>
+      <div className="g-line" style={{ fontSize: 31, lineHeight: 1.45, color: "var(--navy)" }}>{children}</div>
       {bar(720)}{bar(640)}{bar(500)}
     </div>
   );
@@ -217,11 +229,11 @@ function Page({ cls, page, children }: { cls: string; page: typeof PAGE_OK; chil
 
 function Tray({ cls, left, color, bg, icon, title, sub }: { cls: string; left: number; color: string; bg: string; icon: string; title: string; sub: string }) {
   return (
-    <div className={cls} style={{ position: "absolute", left, top: TRAY_TOP, width: TRAY_W, height: 196, borderRadius: 24, background: bg,
+    <div className={cls} style={{ position: "absolute", left, top: TRAY_TOP, width: TRAY_W, height: 196, overflow: "hidden", borderRadius: 24, background: bg,
       border: `2px solid ${color}`, borderColor: `color-mix(in srgb, ${color} 35%, transparent)` }}>
-      <div style={{ position: "absolute", left: 24, top: 14, display: "flex", alignItems: "baseline", gap: 12 }}>
-        <span style={{ fontSize: 24, fontWeight: 800, color }}>{icon} {title}</span>
-        <span style={{ fontSize: 22, fontWeight: 600, color: "var(--muted)" }}>{sub}</span>
+      <div style={{ position: "absolute", left: 28, top: 18, display: "flex", alignItems: "baseline", gap: 12 }}>
+        <span style={{ fontSize: 28, fontWeight: 800, color }}>{icon} {title}</span>
+        <span style={{ fontSize: 24, fontWeight: 600, color: "var(--muted)" }}>{sub}</span>
       </div>
     </div>
   );
