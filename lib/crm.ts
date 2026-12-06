@@ -57,6 +57,8 @@ export type CrmPerson = {
   personKey: string; name: string; org?: string; headline?: string; closeness?: 1 | 2 | 3; wantToMeet: boolean;
   note?: string; tags: string[]; source: string; urls: string[]; handles: string[]; firstSeen: number; lastSeen: number;
   evidence: CrmEvidence[]; nudges: CrmNudge[];
+  /** Found by Smart Scout (a lead or a public connection), not yet saved by her (D53). */
+  suggested?: boolean;
 };
 
 // ---- Merge (pure) ----
@@ -126,7 +128,7 @@ export function mergeSave(ownerKey: string, rows: CrmRow[], s: CrmSave, now: num
     const mUrls = union(had?.urls, m.url ? [m.url] : [], canonicalUrl);
     const mHeadline = had?.headline ?? m.headline;
     const mutual: CrmRow = had
-      ? { ...had, closeness: 1, note: had.note ?? mutualNote(p.name), lastSeen: now, ...(mUrls.length ? { urls: mUrls } : {}), ...(mHeadline ? { headline: mHeadline } : {}) }
+      ? { ...had, suggested: undefined, closeness: 1, note: had.note ?? mutualNote(p.name), lastSeen: now, ...(mUrls.length ? { urls: mUrls } : {}), ...(mHeadline ? { headline: mHeadline } : {}) }
       : { ownerKey, personKey: freshKey(all, m.name, undefined, m.url ?? p.url), name: m.name.trim(), closeness: 1, note: mutualNote(p.name), source: "save", firstSeen: now, lastSeen: now,
           ...(mUrls.length ? { urls: mUrls } : {}), ...(m.headline ? { headline: m.headline } : {}) };
     out.push(mutual);
@@ -155,7 +157,7 @@ export function listPeople(ownerKey: string): CrmPerson[] {
     personKey: r.personKey, name: r.name, wantToMeet: !!r.wantToMeet, tags: r.tags ?? [], source: r.source,
     urls: r.urls ?? [], handles: r.handles ?? [], firstSeen: r.firstSeen, lastSeen: r.lastSeen,
     ...(r.org ? { org: r.org } : {}), ...(r.headline ? { headline: r.headline } : {}),
-    ...(r.closeness ? { closeness: r.closeness } : {}), ...(r.note ? { note: r.note } : {}),
+    ...(r.closeness ? { closeness: r.closeness } : {}), ...(r.note ? { note: r.note } : {}), ...(r.suggested ? { suggested: true } : {}),
     evidence: (ev.get(r.personKey) ?? []).map(e => ({ url: e.url, quote: e.quote, at: e.at, via: e.via })),
     nudges: (nu.get(r.personKey) ?? []).map(n => ({ kind: n.kind, text: n.text, url: n.url, at: n.at })),
   }));
@@ -195,7 +197,7 @@ export function savedTargets(ownerKey: string | undefined, goalText: string[]): 
 export function savedTargetsFrom(rows: CrmRow[], goalText: string[]): { name: string; org?: string; why: string }[] {
   const goal = tokens(goalText.join(" "));
   return rows
-    .filter(r => r.wantToMeet && fullName(r.name))
+    .filter(r => r.wantToMeet && !r.suggested && fullName(r.name))   // an agent's lead waits for her Save (D53)
     .map(r => ({ r, n: [...tokens([r.org ?? "", r.headline ?? "", ...(r.tags ?? [])].join(" "))].filter(w => goal.has(w)).length }))
     .filter(x => x.n > 0)
     .sort((a, b) => b.n - a.n || b.r.lastSeen - a.r.lastSeen || a.r.personKey.localeCompare(b.r.personKey))
