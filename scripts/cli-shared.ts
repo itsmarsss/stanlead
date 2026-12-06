@@ -4,10 +4,10 @@ import type { RunEvent } from "../lib/events";
 import type { KnownName } from "../lib/types";
 import { DemoLabel, KnownNameSchema, ProfileSchema, type RunRequest } from "../lib/schemas";
 
-export type Args = { goal?: string; about?: string; name?: string; links: string[]; know: string[]; live: boolean; pin?: string; quiet: boolean };
+export type Args = { goal?: string; about?: string; name?: string; links: string[]; know: string[]; live: boolean; pin?: string; quiet: boolean; deeper: boolean };
 
 export function parseArgs(argv: string[], allowed?: string[]): Args {
-  const a: Args = { links: [], know: [], live: false, quiet: false };
+  const a: Args = { links: [], know: [], live: false, quiet: false, deeper: false };
   // `pnpm cli -- --goal …` passes the `--` through; `pnpm cli --goal …` doesn't.
   if (argv[0] === "--") argv = argv.slice(1);
   for (let i = 0; i < argv.length; i++) {
@@ -26,6 +26,7 @@ export function parseArgs(argv: string[], allowed?: string[]): Args {
     else if (flag === "--live") a.live = true;
     else if (flag === "--pin") a.pin = DemoLabel.parse(val());
     else if (flag === "--quiet") a.quiet = true;
+    else if (flag === "--deeper") a.deeper = true;
     else throw new Error(`Unknown argument: ${flag}`);
   }
   return a;
@@ -64,13 +65,17 @@ export function line(e: RunEvent): string {
     case "step.completed": return `${head} ${e.step}: ${e.summary} (${e.ms} ms${e.partial ? ", partial" : ""})`;
     case "spec.ready": return `${head} roles: ${e.spec.roles.join(", ")}; orgs: ${e.spec.exampleOrgs.join(", ")}`;
     case "target.found": return `${head} ${e.target.person.name} @ ${e.target.person.org ?? "?"} fit ${e.target.fit} <${e.target.sourceUrl}>`;
-    case "person.near": return `${head} ${e.ring} ${e.person.name} (${e.person.id}) near ${e.dId}${e.edge ? `: "${e.edge.evidenceQuote}"` : ""}`;
+    case "person.near": return `${head} ${e.via ? `ring 2 via ${e.via}` : e.ring} ${e.person.name} (${e.person.id}) near ${e.dId}${e.edge ? `: "${e.edge.evidenceQuote}" <${e.edge.evidenceUrl}>` : ""}`;
+    case "edge.added": return `${head} ${e.personId} near ${e.dId}${e.via ? ` (via ${e.via})` : ""}: ${e.edge.relation} "${e.edge.evidenceQuote}" <${e.edge.evidenceUrl}>`;
+    case "deeper.started": return `${head} around ${e.around.join(", ") || "nobody"} for ${e.dIds.join(", ")} (${e.queries} searches)`;
+    case "deeper.done": return `${head} ${e.added} ring-2 people, ${e.paths} paths (${e.ms} ms${e.partial ? ", partial" : ""})`;
     case "person.suggested": return `${head} we think you know ${e.personId} (near ${e.dId})`;
     case "people.merged": return `${head} ${e.from.join(", ")} -> ${e.into}`;
     case "stats":
     case "research.done": return `${head} pages ${e.stats.pagesRead}, verified ${e.stats.edgesVerified}, rejected ${e.stats.edgesRejected}, people ${e.stats.people}`;
     case "path.ranked": return `${head} ${e.paths.length} paths` + e.paths.map(p => `\n    ${p.score.toFixed(2)} ${p.kind} ${p.nodes.join(" -> ")}: ${p.why}`).join("");
-    case "messages.ready": return `${head} ${e.pathId}\n    to B: ${e.messages.toB ?? "-"}\n    to D: ${e.messages.toD}`;
+    case "messages.ready": return `${head} ${e.pathId}\n    to B: ${e.messages.toB ?? "-"}`
+      + `${e.messages.forwardable ? `\n    forward: ${e.messages.forwardable}` : ""}${e.messages.forwardableToD ? `\n    forward to D: ${e.messages.forwardableToD}` : ""}\n    to D: ${e.messages.toD}`;
     case "fallback.ready": return `${head} ${e.fallback.steps.map(s => s.action).join("; ")}`;
     case "debug": return `${head} ${e.kind} ${e.detail.tag} cache=${e.detail.cache}`;
     case "error": return `${head} ${e.recoverable ? "recoverable" : "FATAL"} ${e.step ?? ""}: ${e.message}`;

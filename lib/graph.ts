@@ -1,6 +1,7 @@
 // Paths from taps (dev/docs/05-pipeline.md § Graph, D21, D26). Pure: no network or database.
-// The graph is undirected; paths only go through people the user tapped, and are at most
-// one hop (A → B → D) or a known target (A → D).
+// The graph is undirected; paths only go through people the user tapped, and are a known target
+// (A → D), one hop (A → B → D) or, since D50, a chain (A → B → C → D) whose B–C and C–D links are
+// each a verified edge or a checked shared org, at least one of them an edge.
 import { normName, normOrg } from "./people";
 import type { Edge, Know, Path, Person, Relation, RunSnapshot, RunStats } from "./types";
 
@@ -32,23 +33,62 @@ const sameOrg = (b?: Person, d?: Person) => !!b?.org && !!d?.org && normOrg(b.or
 export function findPaths(g: Graph, A: string, Ds: string[], knows: Record<string, Know>): Path[] {
   const paths: Path[] = [];
   const tapped = Object.keys(knows);
-  for (const D of new Set(Ds)) {
+  const targets = new Set(Ds);
+  for (const D of targets) {
     if (!g.people[D]) continue;
     if (knows[D]) paths.push(makePath(g, "known", [A, D]));          // A knows D already
     for (const B of tapped) {
       if (B === D || B === A || !g.people[B]) continue;
       if (edgesBetween(g, B, D).length) paths.push(makePath(g, "direct", [A, B, D]));
-      else if (sameOrg(g.people[B], g.people[D]) && g.people[B].orgEvidence)
-        paths.push(makePath(g, "company", [A, B, D]));                 // B–D link = shared org
+      else {
+        if (sameOrg(g.people[B], g.people[D]) && g.people[B].orgEvidence)
+          paths.push(makePath(g, "company", [A, B, D]));               // B–D link = shared org
+        paths.push(...chains(g, A, B, D, knows, targets));
+      }
     }
   }
   return dedupe(paths);
 }
 
+// An org link between two people: both orgs match and both are backed by checked org evidence.
+const orgTie = (x?: Person, y?: Person) => sameOrg(x, y) && !!x?.orgEvidence && !!y?.orgEvidence;
+
+/**
+ * A → B → C → D (D50): B tapped (rule 2), C not A, B, D, another target or someone A tapped (then
+ * A → C → D is the honest path), and B–C, C–D each a verified edge or a checked shared org, at
+ * least one an edge (two org hops would mean all three share D's org: B's company path already).
+ * Not built when B and D are linked directly: the one-hop path is always shorter and stronger.
+ */
+export function chains(g: Graph, A: string, B: string, D: string, knows: Record<string, Know>, targets: Set<string>): Path[] {
+  const out: Path[] = [];
+  const pb = g.people[B], pd = g.people[D];
+  const cs = new Set([...(g.adj.get(B)?.keys() ?? []), ...(g.adj.get(D)?.keys() ?? [])]);
+  for (const C of cs) {
+    if (C === A || C === B || C === D || targets.has(C) || knows[C] || !g.people[C]) continue;
+    const pc = g.people[C];
+    const bc = edgesBetween(g, B, C).length > 0, cd = edgesBetween(g, C, D).length > 0;
+    const bcOrg = !bc && orgTie(pb, pc), cdOrg = !cd && sameOrg(pc, pd) && !!pc.orgEvidence;
+    if (!(bc || bcOrg) || !(cd || cdOrg) || (bcOrg && cdOrg)) continue;
+    out.push(makePath(g, "chain", [A, B, C, D], bcOrg ? 1 : cdOrg ? 2 : undefined));
+  }
+  return out;
+}
+
 export const pathId = (nodes: string[]) => `p_${nodes.slice(1).join("_")}`;
 
 // The scoring fields are left empty here; lib/score.ts ratePath() fills them.
-export function makePath(g: Graph, kind: PathKind, nodes: string[]): Path {
+export function makePath(g: Graph, kind: PathKind, nodes: string[], orgLink?: 1 | 2): Path {
+  if (kind === "chain") {
+    const [A, B, C, D] = nodes;
+    const ev = orgLink ? g.people[nodes[orgLink]]?.orgEvidence : undefined;
+    return {
+      id: pathId(nodes), kind, nodes: [...nodes],
+      edges: [...edgesBetween(g, B, C), ...edgesBetween(g, C, D), ...edgesBetween(g, A, B)],
+      ...(ev ? { orgEvidence: ev, orgLink } : {}),
+      fit: 0, linkStrengths: [], score: 0,
+      weakest: { index: 0, label: "" }, flags: [], why: "",
+    };
+  }
   const [A, B, D] = nodes.length === 2 ? [nodes[0], undefined, nodes[1]] : nodes;
   const main = kind === "known" ? edgesBetween(g, A, D) : kind === "direct" ? edgesBetween(g, B!, D) : [];
   const receipts = B ? edgesBetween(g, A, B) : [];     // public A–B edges back up the first link
@@ -61,9 +101,9 @@ export function makePath(g: Graph, kind: PathKind, nodes: string[]): Path {
   };
 }
 
-const KIND_RANK: Record<PathKind, number> = { known: 0, direct: 1, company: 2 };
+const KIND_RANK: Record<PathKind, number> = { known: 0, direct: 1, company: 2, chain: 3 };
 
-// Same nodes = same path; keep the better kind (known > direct > company).
+// Same nodes = same path; keep the better kind (known > direct > company > chain).
 export function dedupe(paths: Path[]): Path[] {
   const best = new Map<string, Path>();
   for (const p of paths) {

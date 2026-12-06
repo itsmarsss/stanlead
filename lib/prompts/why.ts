@@ -8,7 +8,7 @@ import { BIG_ORG } from "../messages.lint";
 
 export type WhyNode = { name: string; role: string | null; org: string | null };
 export type WhyPath = {
-  pathId: string; kind: "known" | "direct" | "company";
+  pathId: string; kind: "known" | "direct" | "company" | "chain";
   nodes: WhyNode[];
   edges: { between: [string, string]; relation: string; verb?: string; quote: string }[];
   orgEvidence: string | null;
@@ -115,6 +115,10 @@ from its quote ("Jordan Park collaborated with Maya Lee on a Creator Week panel"
 connects exactly those two people; never say the user worked or collaborated with anyone unless
 an edge between "You" and them says so. State each edge once.
 For a company path, say both work at the org; never call it a personal link.
+A "chain" path has four people: you know the second; the second is linked to the third by an edge
+(or a shared org); the third is linked to the last. Tell each link in order, each with its own
+"says" and both names ("You know Nikolai; Nikolai co-authored with Priya; Priya worked with
+Lorinda"). Never say the second person knows, met or worked with the last one: only the third does.
 A path with "stale" ends at someone whose own latest post says they may have moved on ("reason"):
 tell that person's role in the past tense with the reason ("Dina Lipton was Brand Manager at
 Province Apothecary until November 2025"); never say they work there now, "also works at" or
