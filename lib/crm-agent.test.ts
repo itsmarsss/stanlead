@@ -6,6 +6,7 @@ import { db, listCrmRows, listKnown } from "./db";
 import { resetEnvForTests } from "./env";
 import { resetLimitsForTests } from "./http";
 import { fakeNet, resetNet, stubKeys } from "./testing/fakeNet";
+import { authForClaim } from "./testing/session";
 
 const OWNER = "web:github.com/itsmarsss";
 const CLAIM = "https://github.com/itsmarsss";
@@ -18,9 +19,10 @@ const TEXT = [
   "Some other people were also in the room.",
 ].join("\n");
 
+// Signed in (D67) as the owner the body's old `owner` claim names; none: signed out.
 const call = (body: unknown, origin?: string) => new Request("http://localhost:3000/api/crm/agent-step", {
   method: "POST", body: JSON.stringify(body),
-  headers: { "content-type": "application/json", "x-real-ip": "7.7.7.7", ...(origin ? { origin } : {}) },
+  headers: { "content-type": "application/json", "x-real-ip": "7.7.7.7", ...(origin ? { origin } : {}), ...authForClaim("/", JSON.stringify(body)) },
 });
 const step = (over: Record<string, unknown> = {}) => ({
   owner: CLAIM, mission: "leads", task: { goal: "casting producers at MrBeast" },
@@ -174,7 +176,7 @@ describe("POST /api/crm/agent-step", () => {
     expect((await POST(call(step({ observation: { url: "file:///etc/passwd", title: "", text: "x", links: [] } })))).status).toBe(400);
     expect((await POST(call(step({ mission: "leads", task: {} })))).status).toBe(400);
     expect((await POST(call(step({ mission: "connections", task: { personKey: "nobody" } })))).status).toBe(404);
-    expect((await POST(call(step({ owner: "nobody" })))).status).toBe(400);
+    expect((await POST(call(step({ owner: "nobody" })))).status).toBe(401);   // signed out
     expect((await POST(call(step({ mission: "buy" })))).status).toBe(400);
     expect((await POST(call(step({ search: "both at once" })))).status).toBe(400);              // observation or search, not both
     expect((await POST(call(step({ observation: undefined })))).status).toBe(400);
