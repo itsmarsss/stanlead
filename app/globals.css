@@ -11,7 +11,7 @@
   --soft: #FBEFC8;
   --accent: #D61F69;  --accent-strong: #B5145A;  --accent-soft: #FDE7F0;
   --butter: #FFD86B;
-  --ok: #13733A;  --ok-soft: #EAF5EC;  --warn: #A14A07;  --warn-soft: #FDF2E2;
+  --err: #D92D20;  --ok: #13733A;  --ok-soft: #EAF5EC;  --warn: #A14A07;  --warn-soft: #FDF2E2;
   --radius: 20px;  --radius-sm: 14px;  --bubble: 22px;
   /* Halftone: dot colour, dot radius and grid. --dot is ink at low alpha, so it reads as texture. */
   --dot: rgb(29 26 43 / .38);  --dot-soft: rgb(29 26 43 / .12);  --dot-accent: rgb(214 31 105 / .55);
@@ -181,6 +181,12 @@ textarea:focus-visible, input:not([type=checkbox], [type=radio], [type=file]):fo
   .composer { position: relative; background: var(--cream); border: 3.5px solid var(--ink); border-radius: var(--bubble) var(--bubble) 8px var(--bubble);
     box-shadow: 4px 5px 0 var(--ink); transition: box-shadow .2s, transform .2s; }
   .composer:focus-within { box-shadow: 5px 6px 0 var(--accent); }
+  /* A field with an error: red outline and shadow, the message in place of its label. Each
+     failed Next shakes it once and flashes it once (err-go); the red stays until it's fixed. */
+  .composer.err, .composer.err:focus-within { border-color: var(--err); box-shadow: 5px 6px 0 var(--err); }
+  .composer.err-go { animation: field-shake .36s cubic-bezier(.36, .07, .19, .97), field-flash .7s ease-out; }
+  .field-err { display: inline-flex; align-items: center; gap: 6px; color: var(--err); font-weight: 800; animation: rise .25s var(--ease-out) both; }
+  .field-err i { display: inline-grid; width: 16px; height: 16px; flex: none; place-items: center; border-radius: 50%; background: var(--err); color: #fff; font: 900 11px/1 var(--font-sans, system-ui); font-style: normal; }
   /* Quick replies: the NPC choice pills, each with a keycap number. */
   .qr { display: inline-flex; min-height: 46px; align-items: center; gap: .6rem; padding: 7px 20px 5px 8px; border-radius: 999px;
     background: var(--cream); color: var(--ink); border: 3.5px solid var(--ink); box-shadow: 4px 5px 0 var(--ink);
@@ -212,6 +218,8 @@ textarea:focus-visible, input:not([type=checkbox], [type=radio], [type=file]):fo
 @keyframes sheet-up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes typing-dot { 0%, 60%, 100% { transform: translateY(0); opacity: .45; } 30% { transform: translateY(-4px); opacity: 1; } }
 @keyframes caret { 50% { opacity: 0; } }
+@keyframes field-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-7px); } 40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(2px); } }
+@keyframes field-flash { from { background-color: #ffd9d4; } to { background-color: var(--cream); } }
 @keyframes ht-sheen { from { mask-position: 150% 0; -webkit-mask-position: 150% 0; } to { mask-position: -50% 0; -webkit-mask-position: -50% 0; } }
 @keyframes ch-pop { from { opacity: 0; transform: scale(0) translateY(.3em); } }
 @keyframes npc-bob { 50% { transform: translateY(-5px) scaleY(1.012); } }
@@ -284,7 +292,7 @@ textarea:focus-visible, input:not([type=checkbox], [type=radio], [type=file]):fo
 
 @media (prefers-reduced-motion: reduce) {
   .talk-text .ch, .npc .npc-body, .npc .npc-eyes, .npc .npc-arm, .npc.talking .npc-mouth, .talk-bubble.typed .talk-next { animation: none !important; }
-  .chip-in, .chip-out, .draw, .rise, .shimmer, .sheet-up, .skeleton, .skeleton::after, .indeterminate, .typing-dot, .caret { animation: none !important; }
+  .chip-in, .chip-out, .draw, .rise, .shimmer, .sheet-up, .skeleton, .skeleton::after, .indeterminate, .typing-dot, .caret, .composer.err-go, .field-err { animation: none !important; }
   .chip-out { opacity: 0; }
   .slot, .btn, .progress-bar, .hover-lift, .lift, .pop, .reveal, .nudge, .qr, button.reply, .step-dot, .composer { transition: none !important; }
   .qr:hover:not(:disabled), button.reply:hover { transform: none; }

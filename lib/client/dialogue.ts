@@ -146,7 +146,7 @@ export const INPUT_STEPS: DialogueStep[] = [
     return null;
   } },
   { id: "name", validate: v => {
-    if (!v.trim()) return "Add your name. It signs your messages.";
+    if (!v.trim()) return "Add your name to go on.";
     if (v.trim().length > LIMITS.name) return `Keep your name under ${LIMITS.name} characters.`;
     return null;
   } },
