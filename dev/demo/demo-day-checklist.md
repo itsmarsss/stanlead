@@ -73,7 +73,7 @@ Fallback order for the Text Bridge beat, best to worst: **real iMessage (BlueBub
 | 0:00 | Hook (the reply, or the ask + vouch) | [SPEAKER 1] | |
 | 0:15 | Problem, for a creator | [SPEAKER 1] | |
 | 0:30 | Input: her Stan link, the brand-deal goal, **Find who can say yes** | [SPEAKER 2] drives | Hosted slow to load → local tab |
-| 0:45 | Orbit: target tabs, source chip, **rejected** list; "189 pages, 11 verified, 39 rejected" | [SPEAKER 1] talks | |
+| 0:45 | Orbit: target tabs, source chip, **rejected** list; "215 pages, 9 verified, 29 rejected" | [SPEAKER 1] talks | |
 | 1:10 | Tap [BRIDGE], **Know well**, voice note, **Find my path** | | Tap the same person as the recording so phase 2 replays |
 | 1:25 | Results: receipts, shared place in Things to talk about | | No shared place in the pinned run → point at a sourced talking point |
 | 1:40 | Your voice / Generic, opener length | | |
