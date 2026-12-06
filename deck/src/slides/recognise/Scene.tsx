@@ -199,7 +199,7 @@ export function Scene({ step }: SlideProps) {
       pulse.current.position.set(pts[j * 3], pts[j * 3 + 1], pts[j * 3 + 2]);
       (pulse.current.material as THREE.SpriteMaterial).opacity = v.path > 0.95 ? Math.sin(u * Math.PI) : 0;
       // Name each hop, at its midpoint, once the line has drawn past it.
-      hop1.current.position.fromArray(pts, 28 * 3);
+      hop1.current.position.fromArray(pts, 14 * 3);
       hop2.current.position.fromArray(pts, (57 + 8) * 3);
     }
     place("hop1", hop1.current, s >= 4 ? THREE.MathUtils.clamp((v.path - 0.35) * 4, 0, 1) : 0);

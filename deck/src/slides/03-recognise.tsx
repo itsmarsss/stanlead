@@ -9,7 +9,7 @@ import "./recognise/recognise.css";
 // s0 headline + goal · s1 pick who to reach (3 targets, Maya chosen) · s2 who can introduce you
 // (the orbit fills) · s3 recognition (tap Jordan) · s4 the path lights + a thing to talk about.
 const TAGS = [
-  ["Pick who you want to reach", "Bridge finds 3 people who can say yes"],
+  ["Pick who you want to reach", "StanLead finds 3 people who can say yes"],
   ["See who can introduce you", "From public pages and search results. You tap who you know."],
   ["Get things to talk about", "Each one quoted from a source page"],
 ];
@@ -24,7 +24,7 @@ function Slide({ step }: SlideProps) {
     tl.from(".rc-kicker", { y: 16, opacity: 0, duration: 0.5 })
       .from(words, { yPercent: 115, duration: 0.8, stagger: 0.045, ease: "power4.out" }, "<0.05")
       .from(".rc-goal > *", { y: 18, opacity: 0, stagger: 0.1, duration: 0.55 }, "-=0.45")
-      // Bridge reads her Stan Store: a scan under the link, then what it found.
+      // StanLead reads her Stan Store: a scan under the link, then what it found.
       .from(".rc-goal .scan", { scaleX: 0, duration: 0.7, ease: "power2.inOut" }, "-=0.2")
       .from(".rc-read .rd-now", { opacity: 0, duration: 0.25 }, "<")
       .from(".rc-read .f", { y: 12, autoAlpha: 0, stagger: 0.14, duration: 0.4 }, "-=0.2")
@@ -144,10 +144,10 @@ function Slide({ step }: SlideProps) {
 const def: SlideDef = {
   id: "recognise", title: "Recognise, don't recall", steps: 5, dark: true, Slide, Scene,
   notes: [
-    "Ask anyone who in their network knows someone at a brand: they go blank. Show them a face and they know at once. Kay types one goal and her Stan link, and Bridge reads her store: who she is and what she sells.",
-    "Part one, pick who to reach: Bridge finds three people who can actually say yes. Kay picks Maya Lee at Glow Recipe.",
-    "Part two, who can introduce you: Bridge maps the people around Maya from public pages and search results. Inner ring is linked to Maya on a page, outer ring works at Glow Recipe.",
-    "Kay mentioned Jordan when she set her goal, so Bridge checked Jordan first and found him next to Maya. She recognises him and taps: yes, I know Jordan.",
+    "Ask anyone who in their network knows someone at a brand: they go blank. Show them a face and they know at once. Kay types one goal and her Stan link, and StanLead reads her store: who she is and what she sells.",
+    "Part one, pick who to reach: StanLead finds three people who can actually say yes. Kay picks Maya Lee at Glow Recipe.",
+    "Part two, who can introduce you: StanLead maps the people around Maya from public pages and search results. Inner ring is linked to Maya on a page, outer ring works at Glow Recipe.",
+    "Kay mentioned Jordan when she set her goal, so StanLead checked Jordan first and found him next to Maya. She recognises him and taps: yes, I know Jordan.",
     "Part three, things to talk about: the path lights, You, Jordan, Maya, with a talking point quoted from the page that proves Jordan and Maya know each other.",
   ].join("\n\n"),
 };
