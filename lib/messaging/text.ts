@@ -11,6 +11,7 @@ export const MAX_TEXT = 600;
 // creator thinks about it, and a Stan Store link is the best profile StanLead can get.
 export const ASK_GOAL = "What do you want to land: a brand deal, a podcast slot, a collab? Tell me the goal in one line.";
 export const ASK_PROFILE = "On it. Send your Stan Store or link-in-bio, or tell me who you are in one line.";
+// True because the Path Card's target view shows "What {A} sells" (PathCardView Sells).
 export const KIT_LINE = "Your Path Card shows what you sell and who it's for.";
 export const NEXT_GOAL = "Text me your next goal anytime.";
 export const ASK_PROFILE_AGAIN = "Send your Stan Store or link-in-bio, or tell me who you are in one line.";
