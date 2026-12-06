@@ -44,7 +44,7 @@ export function FallbackPlan({ fallback, targets, people, ranking, onTryTarget, 
               <p className="mt-3 text-[16px] font-medium leading-snug"><span className="sr-only">Step {i + 1}: </span>{st.action}</p>
               <div className="mt-auto pt-5">
                 <a href={st.url} target="_blank" rel="noopener noreferrer" data-source title={st.where}
-                  className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-ok-soft px-3 py-1 text-[13px] font-medium text-[#14532D] ring-1 ring-ok/15 hover:ring-ok/50">
+                  className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-ok-soft px-3 py-1 text-[13px] font-medium text-ok ring-1 ring-ok/15 hover:ring-ok/50">
                   <span aria-hidden>✓</span>{domainOf(st.url) ?? "source"}
                 </a>
               </div>

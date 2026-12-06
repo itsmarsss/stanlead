@@ -381,7 +381,7 @@ export default function Home() {
       <ScreenFade key={!opts || loading ? "loading" : s.screen}>{screen}</ScreenFade>
       <DebugOverlay state={s} />
       {toast && (
-        <div role="status" className="rise fixed inset-x-4 bottom-24 z-50 mx-auto max-w-md rounded-ctl bg-ink px-5 py-3 text-center text-[15px] font-medium text-white shadow-lift lg:bottom-6">
+        <div role="status" className="rise fixed inset-x-4 bottom-24 z-50 mx-auto max-w-md rounded-ctl bg-ink px-5 py-3 text-center text-[15px] font-medium text-bg shadow-lift lg:bottom-6">
           {toast}
         </div>
       )}

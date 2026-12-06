@@ -45,10 +45,10 @@ export function TargetTabs({ targets, focusD, knowsByD, direct = {}, onFocus }: 
               if (e.key === "ArrowRight") { e.preventDefault(); move(i + 1); }
               if (e.key === "ArrowLeft") { e.preventDefault(); move(i - 1); }
             }}
-            className={`relative flex w-[260px] shrink-0 items-center lg:w-auto gap-3 rounded-card border-[2.5px] border-ink p-3 text-left transition duration-200 ${on
-              ? "bg-cream shadow-[4px_5px_0_var(--ink)] -translate-y-0.5" : "bg-cream/70 hover:-translate-y-0.5 hover:bg-cream"}`}>
+            className={`relative flex w-[260px] shrink-0 items-center lg:w-auto gap-3 rounded-card border-[1.5px] p-3 text-left transition duration-200 ${on
+              ? "border-accent bg-cream shadow-lift -translate-y-0.5" : "border-line bg-cream/70 hover:-translate-y-0.5 hover:bg-cream"}`}>
             <Avatar name={t.person.name} photoUrl={t.person.photoUrl}
-              className={`h-11 w-11 rounded-full border-2 border-ink text-[15px] font-bold ${on ? "bg-accent text-white" : "bg-paper text-ink"}`} />
+              className={`h-11 w-11 rounded-full border border-line text-[15px] font-bold ${on ? "bg-accent text-on-accent" : "bg-soft text-ink"}`} />
             <span className="flex min-w-0 flex-1 flex-col leading-tight">
               <span className="flex items-center gap-1.5">
                 <span className="truncate font-display text-[17px] font-extrabold">{t.person.name}</span>
