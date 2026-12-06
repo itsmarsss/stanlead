@@ -35,6 +35,28 @@ describe("orbit queue", () => {
     expect(q.takePage("unknown")).toBe(false);
   });
 
+  it("grant adds pages to one key's budget (the orbit top-up, D58)", () => {
+    const q = createQueue({ concurrency: 1, caps: { d1: 2 } });
+    while (q.takePage("d1")) { /* use the cap */ }
+    expect(q.pagesLeft("d1")).toBe(0);
+    q.grant("d1", 6);
+    expect(q.pagesLeft("d1")).toBe(6);
+    expect(q.takePage("d1", 3)).toBe(true);
+    expect(q.pagesLeft("d2")).toBe(0);
+  });
+
+  it("keepOnly drops waiting work that fails the test and refuses it from then on", async () => {
+    const q = createQueue({ concurrency: 1, caps: {} });
+    const ran: string[] = [];
+    const w = (name: string, dId?: string): OrbitWork => ({ priority: 1, kind: "wave", dId, run: async () => { ran.push(name); await tick(); } });
+    q.push(w("first", "d1")); q.push(w("d2-a", "d2")); q.push(w("d1-a", "d1"));
+    await Promise.resolve();
+    q.keepOnly(x => x.dId === "d1");
+    q.push(w("d2-b", "d2")); q.push(w("d1-b", "d1"));
+    await q.idle();
+    expect(ran).toEqual(["first", "d1-a", "d1-b"]);
+  });
+
   it("stop drops waiting work; a fatal error stops the queue and is reported", async () => {
     const q = createQueue({ concurrency: 1, caps: {}, isFatal: e => (e as { fatal?: boolean }).fatal === true });
     const ran: string[] = [];
