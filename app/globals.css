@@ -381,3 +381,53 @@ button.reply:hover { transform: none; box-shadow: none; background: #C6F51F; }
 .qr { border-color: #CFCFCA; }
 .qr-plain { min-height: 38px; padding: 4px 14px; font-size: 14px; background: var(--soft); }
 .qr-plain:hover:not(:disabled) { background: #fff; }
+/* ---- Minimal sample: one question, a step counter, one field, on speckled graphite ----
+   Colours: a graphite tinted towards indigo, an electric indigo accent and a mint signal. */
+:root { --g-base: #111222; --g-ink: #F2F4F8; --g-dim: rgb(242 244 248 / .5); --g-faint: rgb(242 244 248 / .26);
+  --g-indigo: #6B5CFF; --g-mint: #30FFB4; --g-err: #FF6B6B; }
+.mini { position: relative; min-height: 100dvh; display: grid; justify-items: center; align-content: start; padding: 30vh 24px 24px; color: var(--g-ink);
+  background: var(--g-base); font-family: var(--font-body), system-ui, sans-serif; overflow: hidden; }
+.mini-bg { position: fixed; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(55% 45% at 50% 40%, rgb(107 92 255 / .11), transparent 72%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='1' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 24.0 0 0 0 -17.6'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.7' numOctaves='1' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.42 0 0 0 0 0.36 0 0 0 0 1 20.0 0 0 0 -14.2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='340' height='340'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='1' seed='23' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.19 0 0 0 0 1 0 0 0 0 0.71 24.0 0 0 0 -18.2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='1' seed='5' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.55 0 0 0 0 0.57 0 0 0 0 0.68 0.5 0 0 0 -0.2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+    linear-gradient(180deg, #1A1B27, #0F1018); }
+.mini-col { position: relative; width: min(620px, 100%); animation: mini-in .5s cubic-bezier(.22,1,.36,1) both; }
+.mini-col[data-dir="-1"] { animation-name: mini-in-back; }
+@keyframes mini-in { from { opacity: 0; transform: translateY(14px); } }
+@keyframes mini-in-back { from { opacity: 0; transform: translateY(-14px); } }
+.mini-count { display: flex; gap: 14px; margin: 0 0 22px; font: 500 13px/1 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .08em; }
+.mini-count button { color: var(--g-faint); padding: 2px 0; border-bottom: 1px solid transparent; transition: color .2s; }
+.mini-count button.done { color: var(--g-dim); cursor: pointer; }
+.mini-count button.done:hover { color: var(--g-ink); }
+.mini-count button.on { color: var(--g-mint); border-bottom-color: var(--g-mint); }
+.mini-count button:disabled { cursor: default; }
+.mini-q { margin: 0 0 28px; font-size: clamp(28px, 4.4vw, 44px); line-height: 1.12; font-weight: 500; letter-spacing: -.025em; }
+.mini-field { display: flex; align-items: flex-end; gap: 10px; padding: 6px 6px 6px 18px; border-radius: 14px;
+  background: rgb(255 255 255 / .04); border: 1px solid rgb(242 244 248 / .12); backdrop-filter: blur(6px);
+  transition: border-color .2s, box-shadow .2s; }
+.mini-field:focus-within { border-color: rgb(107 92 255 / .7); box-shadow: 0 0 0 4px rgb(107 92 255 / .18); }
+.mini-field.err { border-color: var(--g-err); box-shadow: 0 0 0 4px rgb(255 107 107 / .14); }
+.mini-field.err-go { animation: field-shake .36s cubic-bezier(.36,.07,.19,.97); }
+.mini-input, .mini-mirror, .mini-ghost { flex: 1; min-width: 0; padding: 11px 0; font: 400 18px/1.45 var(--font-body), system-ui, sans-serif;
+  color: var(--g-ink); background: transparent; border: 0; outline: none; }
+.mini-input::placeholder { color: rgb(242 244 248 / .32); }
+.mini-area { resize: none; overflow: hidden; height: 100%; }
+.mini-mirror { white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: none; }
+.mini-ghost { position: absolute; inset: 0; color: rgb(242 244 248 / .32); pointer-events: none; }
+.mini .sugg { margin-left: 1px; padding: 0 5px; border-radius: 5px; background: rgb(107 92 255 / .22); color: rgb(242 244 248 / .6); font-weight: 400; }
+.mini-go { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; color: var(--g-base);
+  background: var(--g-ink); transition: background .2s, transform .15s; }
+.mini-go:hover { background: var(--g-mint); }
+.mini-go:active { transform: scale(.94); }
+.mini-go:disabled { opacity: .4; }
+.mini-err { min-height: 20px; margin: 10px 2px 0; font-size: 13px; color: var(--g-err); }
+.mini-mock { position: fixed; top: 16px; right: 18px; font: 500 11px/1 ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--g-dim); }
+@media (prefers-reduced-motion: reduce) { .mini-col, .mini-field.err-go { animation: none; } }
+/* When Enter will start the search (last step, or a remembered profile), the button says so. */
+.mini-go.final { width: auto; gap: 6px; padding: 0 12px 0 14px; display: flex; align-items: center; font-size: 14px; font-weight: 500; background: var(--g-mint); }
+.mini-go.final:hover { background: var(--g-ink); }
+.mini-input.ph-hide::placeholder { color: transparent; }
