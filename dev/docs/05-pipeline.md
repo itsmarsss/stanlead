@@ -373,6 +373,9 @@ Every rejection is pushed to `snap.rejected` and counted in `stats.edgesRejected
 2. **Link-in-bio pivot:** if a link is on a link-in-bio domain (`stan.store`, `linktr.ee`, `beacons.ai`, `bio.link`, `lnk.bio`, `solo.to`, `hoo.be`), also read its `links` and treat the social profiles it points to as A's.
 3. **Handles from URLs** (code, not the LLM): `instagram.com/<h>`, `tiktok.com/@<h>`, `youtube.com/@<h>`, `x.com/<h>`, `twitter.com/<h>`, `threads.net/@<h>`, `twitch.tv/<h>`, `github.com/<h>`, `<h>.substack.com`, `stan.store/<h>`, `linktr.ee/<h>`. Skip reserved paths (`p`, `reel`, `reels`, `explore`, `watch`, `channel`, `c`, `user`, `home`, `share`, `intent`, `hashtag`). Store as `@h`.
 4. **Booking URL:** A's first `stan.store/<h>` link, else the first `calendly.com` or `cal.com` link, else none. This is the "Book a call" button on the Path Card.
+4b. **Stan Store offers (D44):** when one of A's links, or a link on A's link-in-bio page, is a `stan.store/<h>` storefront, read that page too (if it isn't one of A's links, it is fetched after the link-in-bio page with a 3 s budget, so the profile call still answers inside 8 s). `parseStorefront` (`lib/handles.ts`, pure) reads it in code. fetchPage keeps text and links, not HTML, so the parse works on those: every product card links to `stan.store/<h>/p/<slug>`, and the slug is the title as first written (lower case, letters and digits, `-` for spaces, sometimes a random suffix like `-fx59873h`). Code finds each slug's letters in the page text and takes the exact text span (the whole line, when fetchPage kept the card on its own line) as the title. A card whose slug was renamed is found by layout instead: a line of prices with its title one line up, or two lines up when the line between (the description) is longer. The price is the first of the run of prices that ends the card (`$17$27`: sale, then regular; a "$20,000 PER MONTH" in the description is not it). The kind (`digital product | coaching | course | community | membership | event | freebie`) comes from keywords in the title, then the description. The display name comes from the page title (`Name (@h) | Stan`) and becomes an alias when it differs from A's name. Template cards ("Get My [Template/eBook/Course] Now!") are skipped. At most 8 offers, in page order, but the first of each kind always makes it.
+   - **Nothing invented:** before anything is stored, `offersOnPages` keeps an offer only if its title is in one of A's page texts (case and spacing aside), and its price only if that page shows it. Offers code read are written to `normalized.offers` right away, before the model call.
+   - The profile prompt (below) gets the store's offers and asks for **missed offers** (up to 5, copied verbatim) and **`audience`**, one line on who the offers are for. These lines are added only when there is a Stan Store; otherwise the prompt is byte-for-byte what it was. The model's offers go through the same substring check and are merged after code's (duplicates by title dropped).
 5. One fast-model call (`prompts/profile.ts`):
 
 ```
@@ -403,10 +406,13 @@ Use only what the pages and the user's words say. Leave unknown fields empty.
 The four world fields (D39) are optional in the schema, so an older reply still parses. They feed lead affinity (Step 4 → Lead affinity).
 
 6. Run `verifyQuote` on each style sample against its page; drop the ones that fail. Only A's real writing is used as a style example.
-7. Write `snap.normalized = { aboutA, goal, aliases, handles, orgs, isCreator, styleSamples, bookingUrl, schools?, locations?, platforms?, topics? }`. Seed the people index with A (name, aliases, handles).
+When there is a Stan Store, the prompt also lists `OFFERS ALREADY READ FROM THEIR STAN STORE:` (one `- title (kind, price)` per line) after the pages, and the JSON ends with `"audience": "one line, <= 20 words: who their offers are for"` and `"offers": [up to 5 products or services on their store that are NOT listed above, paid ones first: {"title","kind","price"}]`. `kind` is a plain string in the schema (code maps an unknown one by keywords), so an odd kind can't fail the whole reply.
+
+7. Write `snap.normalized = { aboutA, goal, aliases, handles, orgs, isCreator, styleSamples, bookingUrl, schools?, locations?, platforms?, topics?, offers?, audience? }`. Seed the people index with A (name, aliases, handles).
+   - **Store fields (D44, optional, additive):** `offers: { title, kind, price?, url? }[]` (url is the product page when its slug matches) and `audience` (first line of the model's answer, at most 200 characters). Written only when there is a Stan Store and they're non-empty.
    - **World fields (D39, optional, additive):** `schools`, `locations` and `topics` (at most 5) from the model; `platforms` is the model's list merged with the platforms read in code from the hosts of A's own links (`platformsFromUrls`: youtube.com / youtu.be → YouTube, tiktok.com, instagram.com, twitch.tv, substack.com, x.com / twitter.com → X, github.com, medium.com). Each field is written only when non-empty.
 
-- **Events:** `step.progress` "Reading {domain}" per page.
+- **Events:** `step.progress` "Reading {domain}" per page (the Stan Store behind a link-in-bio page too).
 - **If links can't be fetched:** continue with the name, the one-line about, and the goal. `aboutA` = the about line.
 
 ---
@@ -451,6 +457,7 @@ Rules:
   locations or comments in brackets. Leave out an org rather than annotate it.
 ```
 
+- **What A sells (D44):** when `normalized.offers` or `normalized.audience` exist, two lines follow the Goal line: `What they sell (their Stan Store): {title (kind, price); …}` and `Who it is for: {audience}`, and one rule is added: "Use what they sell and who it is for to shape the plan: for a brand deal, brands whose customers match that audience and price point; for a podcast, shows whose listeners match; for a collab, creators with the same audience. Add at most one mustHave naming that audience, e.g. "customers include women over 40"." Without them the prompt is unchanged. Live (Philip Blackett's store, a wellness-podcast sponsor goal): orgTypes became "midlife and healthy aging supplement brands", "sleep and recovery wellness product companies"; mustHave included "Brand's customers include adults over 40".
 - **Clean-up in code:** remove duplicate queries, keep at most 10, keep at most 2 `site:linkedin.com` queries, and make sure at least 3 queries name a specific org from `exampleOrgs`. Org names (`exampleOrgs`, `namedTargets[].org`) lose a trailing bracketed note ("Fuze (Toronto)" → "Fuze"); an org whose note says "skip" or "not" ("Cleveroad (not Canadian, skip)") is dropped. Ties are cut to 2, one wave query each.
 - Emit `spec.ready`. The UI shows roles and orgs as read-only chips (editing them is cut, D21).
 - **If the call fails:** retry once with the fast model. If that also fails, build a template spec from the goal (`roles = ["partnerships manager", "head of " + domain]`, `queries = [goal.intent + " partnerships manager", goal.intent + " team"]`).
@@ -956,6 +963,8 @@ PAGES: ...
 - **Date labels:** `parseDates(text)` reads explicit dates only (`Month D, YYYY`, `D Month YYYY`, `YYYY-MM-DD`, abbreviated months and ordinals allowed; impossible dates and dates without a year are ignored). `dateLabel(text, today)` labels a hook `past` (every date in it is before today), `upcoming` (one is today or later) or `undated`. The earn-a-link prompt shows the label after each hook and source; `hook.date` stays the page's date, not the event's. Live run, Dec 5: a plan said to attend a seminar held on 2026-10-09.
 
 ### Writing prompt (`prompts/messages.ts`, strong, temperature 0.4)
+
+`normalized.offers` and `normalized.audience` (A's Stan Store, D44) are in the snapshot for this prompt to cite ("you teach a 4-week oily-skin routine course"); the prompt doesn't use them yet.
 
 The prompt states the rubric below; `lib/messages.lint.ts` checks the same rules in code. Inputs: A's name, `goal.intent` and `goal.domain`, `aboutA`, **TODAY** (YYYY-MM-DD), the path with headlines, A's note on how they know B (verbatim, with closeness), the B–D evidence (strongest first; the org evidence on a company path), the hooks, and, for style `mine`, the style card and 2–3 writing samples.
 

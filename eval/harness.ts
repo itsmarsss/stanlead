@@ -43,7 +43,8 @@ export type Report = {
 
 // D39 in the fake world: Kay and Jordan (ring 1 around Maya) both spoke at Creator Week 2025,
 // and the lead naming Toronto (Kay's city) runs before the two the model listed first.
-const PLACE_EXPECT = { sharedPlace: { person: "Jordan Park", place: "Creator Week 2025" }, firstLead: "Creator Week 2025 panel — mentions Toronto, like you" };
+// D43: her Linktree points to her Stan Store, whose two offers land in normalized.offers.
+const PLACE_EXPECT = { sharedPlace: { person: "Jordan Park", place: "Creator Week 2025" }, firstLead: "Creator Week 2025 panel — mentions Toronto, like you", offers: 2 };
 
 /** The offline goals: the fake world knowing the people its demo taps, and knowing nobody (the earn-a-link plan). */
 export const OFFLINE_GOALS: EvalGoal[] = [

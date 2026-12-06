@@ -2,6 +2,7 @@
 // model replies for one goal, phase 1 and phase 2. scripts/record-demo.ts also records the
 // synthetic cached demo from it. Names and URLs are placeholders, like the mock streams in
 // eval/fixtures/*.jsonl; nothing here is a real person or a recorded live run. Used only by tests.
+import { readFileSync } from "node:fs";
 import { htmlPage, orbitKey, peopleUrl, type ExaResult, type FakeWorld } from "../../../lib/testing/fakeFetch";
 
 export const PROFILE = { name: "Kay Brooks", about: "beauty creator, 40k on YouTube", links: ["https://linktr.ee/kaybeauty"] };
@@ -9,6 +10,7 @@ export const GOAL = "get a skincare brand deal";
 
 export const URL = {
   linktree: "https://linktr.ee/kaybeauty",
+  stan: "https://stan.store/kaybeauty",
   team: "https://glowrecipe.example/team",
   panels: "https://creatorweek.example/2025/panels",
   speakers: "https://creatorweek.example/2025/speakers",
@@ -31,7 +33,18 @@ export const DEMO_TAPS: Record<string, { closeness: 1 | 2 | 3; voiceNote?: strin
 export const SAMPLE_REAL = "Every Sunday I test one new serum on my oily skin and tell you the truth, even when the brand sent it for free.";
 export const SAMPLE_FAKE = "I once flew to Paris for a launch party with the whole Dior executive team.";
 
+// Kay's Stan Store (D43), behind her Linktree: a page built in the real storefront's shape with two
+// offers and one template card she never filled in.
+export const STAN_HTML = readFileSync(new globalThis.URL("../pages/stan-store.html", import.meta.url), "utf8");
+export const OFFERS = [
+  { title: "Oily Skin Routine Course", kind: "course", price: "$49", url: "https://stan.store/kaybeauty/p/oily-skin-routine-course" },
+  { title: "1:1 Routine Call", kind: "coaching", price: "$35", url: "https://stan.store/kaybeauty/p/11-routine-call" },
+] as const;
+export const AUDIENCE = "people with oily, acne-prone skin who want a simple routine they can keep";
+export const OFFER_FAKE = "Glass Skin Masterclass in Seoul";
+
 export const PAGES: Record<string, string> = {
+  [URL.stan]: STAN_HTML,
   [URL.linktree]: htmlPage("Kay Brooks | Linktree", [
     "Kay Brooks makes honest skincare reviews for oily and acne-prone skin from a tiny Toronto bathroom.",
     SAMPLE_REAL,
@@ -258,6 +271,9 @@ export function llmReply(prompt: string): unknown {
       aliases: ["Kay Beauty"], orgs: [], isCreator: true,
       styleSamples: [SAMPLE_REAL, SAMPLE_FAKE],
       locations: ["Toronto"], platforms: ["YouTube"], topics: ["oily skin", "skincare reviews"],
+      // D43: one offer code already read (a duplicate) and one the store doesn't have (dropped).
+      offers: [{ title: "1:1 Routine Call", kind: "coaching", price: "$35" }, { title: OFFER_FAKE, kind: "event", price: "$299" }],
+      audience: AUDIENCE,
     };
   }
   if (prompt.startsWith("About the user:")) return SPEC_REPLY;
