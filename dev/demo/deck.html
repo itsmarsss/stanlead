@@ -59,8 +59,9 @@ sup{font-size:.45em;vertical-align:super;font-weight:600;color:var(--magenta-dee
 #s1.on{display:flex;flex-direction:column;justify-content:center;padding:0 160px}
 #s1 .big{font-weight:800;font-size:300px;line-height:.9;letter-spacing:-.04em;display:flex;align-items:center;gap:48px}
 #s1 .big svg{width:250px;height:250px;flex:none}
-#s1 .line{font-size:68px;font-weight:600;line-height:1.15;max-width:1300px;margin-top:44px}
-#s1 .meta{margin-top:56px;font-family:var(--mono);font-size:30px;color:var(--ink)}
+#s1 .line{font-size:68px;font-weight:600;line-height:1.15;max-width:1600px;margin-top:44px}
+#s1 .sub{margin-top:28px;font-size:40px;font-weight:600;color:var(--muted)}
+#s1 .meta{margin-top:48px;font-family:var(--mono);font-size:30px;color:var(--ink)}
 
 /* 2. Problem */
 .gap{display:grid;grid-template-columns:1fr 560px 1fr;align-items:center;margin-top:60px;height:520px}
@@ -170,7 +171,8 @@ sup{font-size:.45em;vertical-align:super;font-weight:600;color:var(--magenta-dee
   <svg class="halftone tr" style="width:1300px;height:900px" viewBox="0 0 1300 900" preserveAspectRatio="none"><rect width="1300" height="900" fill="url(#dots)"/></svg>
   <svg class="halftone bl" style="width:900px;height:600px" viewBox="0 0 900 600" preserveAspectRatio="none"><rect width="900" height="600" fill="url(#dotsM)" opacity=".55"/></svg>
   <div class="big"><svg aria-hidden="true"><use href="#logo"/></svg>Bridge</div>
-  <p class="line">Your first brand deal, through <span class="m u">someone you already know.</span></p>
+  <p class="line">Reach anyone through <span class="m u">people you already know.</span></p>
+  <p class="sub">Built for creators. First used by a student.</p>
   <p class="meta">HackAI 3.0 · Toronto · Dec 6 2026</p>
 </section>
 
@@ -179,7 +181,7 @@ sup{font-size:.45em;vertical-align:super;font-weight:600;color:var(--magenta-dee
   <svg class="halftone tr" viewBox="0 0 900 620" preserveAspectRatio="none"><rect width="900" height="620" fill="url(#dots)"/></svg>
   <div class="pageno">2 / 8</div>
   <p class="kicker">The problem</p>
-  <h2>She can't reach the person <span class="m">who can say yes.</span></h2>
+  <h2>You can't reach the person <span class="m">who can say yes.</span></h2>
   <div class="gap">
     <div class="who">
       <svg class="face" viewBox="0 0 200 200" aria-hidden="true">
@@ -187,7 +189,7 @@ sup{font-size:.45em;vertical-align:super;font-weight:600;color:var(--magenta-dee
         <circle cx="100" cy="82" r="34" fill="#F6C9A0" stroke="#1D1A2B" stroke-width="6"/>
         <path d="M42 170 C50 128, 150 128, 158 170" fill="#D61F69" stroke="#1D1A2B" stroke-width="6"/>
       </svg>
-      <b>A creator</b><span>40k followers<sup>1</sup>, no brand contacts</span>
+      <b>Kenny<sup>1</sup></b><span>Waterloo CS/BBA, no Shopify contacts</span>
     </div>
     <div class="routes">
       <svg viewBox="0 0 560 520" preserveAspectRatio="none" aria-hidden="true">
@@ -202,7 +204,7 @@ sup{font-size:.45em;vertical-align:super;font-weight:600;color:var(--magenta-dee
         <path d="M262 458 C266 446, 294 446, 298 458" fill="#1D1A2B"/>
       </svg>
       <div class="route-label" style="top:150px">Cold DM<small>ignored</small></div>
-      <div class="route-label" style="top:255px;color:var(--magenta-deep)">Warm intro<small>through someone she knows</small></div>
+      <div class="route-label" style="top:255px;color:var(--magenta-deep)">Warm intro<small>through someone he knows</small></div>
     </div>
     <div class="who">
       <svg class="face" viewBox="0 0 200 200" aria-hidden="true">
@@ -211,11 +213,11 @@ sup{font-size:.45em;vertical-align:super;font-weight:600;color:var(--magenta-dee
         <path d="M42 170 C50 128, 150 128, 158 170" fill="#1D1A2B" stroke="#1D1A2B" stroke-width="6"/>
         <rect x="88" y="128" width="24" height="10" rx="3" fill="#FFD23F"/>
       </svg>
-      <b>Partnerships lead</b><span>at the brand</span>
+      <b>A Shopify PM</b><span>who can say yes</span>
     </div>
   </div>
-  <p class="problem-line">She almost certainly knows someone who knows them. She just can't remember who.</p>
-  <p class="foot"><sup>1</sup> Illustrative: the synthetic fixture's "Beauty creator, 40k on YouTube" (pitch.md, 0:15). On stage, [CREATOR]'s real line.</p>
+  <p class="problem-line">Someone you know probably knows them. You just can't remember who.</p>
+  <p class="foot"><sup>1</sup> Our teammate Kenny Wu's real run, Dec 6: goal "Get a 20-minute chat with a product manager at Shopify about breaking into PM", one GitHub link (run r_dbbaeb5f713f). For creators, the same engine runs a brand deal.</p>
 </section>
 
 <!-- 3. How it works -->
@@ -224,35 +226,35 @@ sup{font-size:.45em;vertical-align:super;font-weight:600;color:var(--magenta-dee
   <div class="pageno">3 / 8</div>
   <p class="kicker">How it works · the prompt's three parts</p>
   <div class="three">
-    <div class="card"><div class="num">01</div><h3>Target</h3><p>Paste your Stan link, say the goal. Bridge finds who at the brand can say yes.</p></div>
-    <div class="card"><div class="num">02</div><h3>Path</h3><p>The people around them, on screen. You tap the ones you know.</p></div>
-    <div class="card"><div class="num">03</div><h3 class="m">Talk about</h3><p>Shared places and checked hooks, and the ask written for you.</p></div>
+    <div class="card"><div class="num">01</div><h3>Target</h3><p>A goal and one link. Bridge finds who can say yes, and flags who has moved on.</p></div>
+    <div class="card"><div class="num">02</div><h3>Path</h3><p>The people around them, each with a source. You tap the ones you know.</p></div>
+    <div class="card"><div class="num">03</div><h3 class="m">Talk about</h3><p>Hooks from their own posts, the ask, and a note your friend can forward.</p></div>
   </div>
-  <div class="strip"><span>every link quote-checked</span><span>rejects counted</span><span>you tap who you know</span><span>it writes the ask in your voice</span></div>
+  <div class="strip"><span>every link quote-checked</span><span>rejects counted</span><span>you tap who you know</span><span>your friend vouches by voice</span></div>
 </section>
 
 <!-- 4. Live -->
 <section class="slide" id="s4" aria-label="Live demo">
   <div class="live"><i aria-hidden="true"></i>Live</div>
-  <p class="cue">Fallback, in order: pinned run Tab 1 (?demo=demo) · Tab 3 already at results · ?mock=1 and say "mock data" · Text Bridge on /dev/phone (demo-day-checklist.md, If things break)</p>
+  <p class="cue">Fallback, in order: pinned run (?demo=demo, press 2 on Nicolas) · local build localhost:3000/?demo=demo · ?mock=1 and say "mock data" · Text Bridge on /dev/phone (demo-day-checklist.md, If things break)</p>
 </section>
 
 <!-- 5. Proof -->
 <section class="slide" id="s5" aria-label="Proof">
   <svg class="halftone tr" viewBox="0 0 900 620" preserveAspectRatio="none"><rect width="900" height="620" fill="url(#dotsM)" opacity=".5"/></svg>
   <div class="pageno">5 / 8</div>
-  <p class="kicker">Proof, not plausibility</p>
+  <p class="kicker">Proof, not plausibility · one real run<sup>1</sup></p>
   <div class="counter">
-    <div class="card"><div class="n">215<sup>1</sup></div><div class="l">pages read</div></div>
-    <div class="card"><div class="n">9<sup>1</sup></div><div class="l">links verified</div></div>
-    <div class="card rej"><div class="n">29<sup>1</sup></div><div class="l">rejected</div></div>
+    <div class="card"><div class="n">58</div><div class="l">pages read</div></div>
+    <div class="card"><div class="n">7</div><div class="l">links kept</div></div>
+    <div class="card rej"><div class="n">1</div><div class="l">thrown out</div></div>
   </div>
-  <p class="proof-line">About <span class="m">3 of every 4</span> proposed links thrown out, and we show you which.</p>
+  <p class="proof-line">The podcast spelled him <span class="m">&ldquo;Paul Nushka.&rdquo;</span> We don't guess.</p>
   <div class="proof-more">
-    <span class="pill">Same inputs, same targets on a warm cache<sup>2</sup></span>
-    <span class="pill">Five live rounds overnight<sup>3</sup></span>
+    <span class="pill">Cole left Shopify: caught from his own post<sup>2</sup></span>
+    <span class="pill">Across four cold runs: 29 of 38 thrown out<sup>3</sup></span>
   </div>
-  <p class="foot"><sup>1</sup> Four cold first runs, one per goal, Dec 6 (live round four, after all fixes): /tmp/live4-report.md "Pitch numbers"; 9 distinct pairs; 29 / (29 + 9) = 76%. pitch.md, Numbers we can say. <sup>2</sup> Agency goal, warm runs 2 and 3: identical targets and reasons (DEVLOG D41). <sup>3</sup> PRODUCT-NOTES.md §3, §8.</p>
+  <p class="foot"><sup>1</sup> Kenny's real run, Dec 6 (r_dbbaeb5f713f): snapshot stats; the one rejection is a transcript reading "Paul Nushka" (name_missing). [RE-CHECK after the re-pin.] <sup>2</sup> targets[0].stale, left_org, farewell post Apr 27 2026. <sup>3</sup> Four cold first runs, one per goal: /tmp/live4-report.md "Pitch numbers" (215 pages, 9 verified, 29 rejected). pitch.md, Numbers we can say.</p>
 </section>
 
 <!-- 6. Why we win -->
@@ -265,8 +267,8 @@ sup{font-size:.45em;vertical-align:super;font-weight:600;color:var(--magenta-dee
     <li><span><b>Proof, not plausibility.</b> Every link quote-checked; the rejected count is on screen.</span></li>
     <li><span><b>It works live.</b> Live rounds, a preflight doctor, a fallback chain.</span></li>
     <li><span><b>The judge participates.</b> Text Bridge from your own phone.</span></li>
-    <li><span><b>Built on Stan.</b> Her Stan Store is the input; the Path Card is her media kit.</span></li>
-    <li><span><b>Recognition, not import.</b> We never ask for contacts; she recognises people.</span></li>
+    <li><span><b>Built for creators.</b> The same engine runs a brand deal from her Stan link.</span></li>
+    <li><span><b>Recognition, not import.</b> We never ask for contacts; you recognise people.</span></li>
   </ol>
   <p class="tablestakes">Voice input and written-for-you messages? <span class="m">Voice is table stakes.</span></p>
 </section>
@@ -278,7 +280,7 @@ sup{font-size:.45em;vertical-align:super;font-weight:600;color:var(--magenta-dee
   <div class="textit">
     <div class="phone" aria-label="Text Bridge conversation mock">
       <div class="bar">Bridge · [BRIDGE NUMBER]</div>
-      <div class="bubble me">Brand deal with an indie skincare brand. stan.store/[handle]. skip<span class="t">0 s</span></div>
+      <div class="bubble me">20-minute chat with a PM at Shopify. github.com/[handle]. skip<span class="t">0 s</span></div>
       <div class="bubble bot">People near [TARGET]: 1. [NAME] 2. [NAME] 3. [NAME]. Reply with the numbers of anyone you know.<span class="t">23.5 s<sup>1</sup></span></div>
       <div class="bubble me">1<span class="t">~30 s</span></div>
       <p class="after">43.3 s<sup>1</sup>: the path, things to talk about, the ask, the Path Card link</p>
@@ -286,12 +288,12 @@ sup{font-size:.45em;vertical-align:super;font-weight:600;color:var(--magenta-dee
     <div>
       <p class="kicker">Your turn</p>
       <h2>Text it.</h2>
-      <p class="lead" style="margin-top:20px">No app, no login. Send a goal and your link.</p>
+      <p class="lead" style="margin-top:20px">No app, no login. Send a goal and your link. On our simulated phone, under a minute.</p>
       <div class="number">[BRIDGE NUMBER]</div>
       <div class="qr">scan to text<br>[QR]</div>
     </div>
   </div>
-  <p class="foot" style="left:820px"><sup>1</sup> Simulated messaging, warm cache, run r_9fb6b0dfbcc0 (/tmp/live2-report.md "Text Bridge"); cold about +10 s. Measured before the "who do you know" question. Real iMessage: [TIME], not measured.</p>
+  <p class="foot" style="left:820px"><sup>1</sup> Our simulated phone (/dev/phone), warm cache, run r_9fb6b0dfbcc0 (/tmp/live2-report.md "Text Bridge"); cold about +10 s. Measured before the "who do you know" question. Real iMessage: [TIME], only if the BlueBubbles smoke test passed.</p>
 </section>
 
 <!-- 8. Next and ask -->
