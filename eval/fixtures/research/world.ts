@@ -80,10 +80,10 @@ const SEARCH: { match: (q: string, domains: string[]) => boolean; results: ExaRe
     { url: URL.devLi, title: "Dev Rao - Influencer Marketing Lead - Topicals | LinkedIn", text: "Dev Rao. Influencer Marketing Lead at Topicals. New York." },
   ] },
   { match: q => /glow recipe creator partnerships team/i.test(q), results: [{ url: URL.team, title: "Our team | Glow Recipe" }] },
-  { match: q => /"Maya Lee"( "Glow Recipe")? podcast OR interview OR panel/i.test(q), results: [{ url: URL.panels, title: "Creator Week 2025 panels", publishedDate: "2025-06-02" }] },
+  { match: q => /"Maya Lee"(?: "[^"]+")? podcast OR interview OR panel/i.test(q), results: [{ url: URL.panels, title: "Creator Week 2025 panels", publishedDate: "2025-06-02" }] },
   { match: q => /"Glow Recipe" team OR about/i.test(q), results: [{ url: URL.team, title: "Our team | Glow Recipe" }] },
   { match: q => /creator week 2025 panel speakers/i.test(q), results: [{ url: URL.speakers, title: "Creator Week 2025 speakers" }] },
-  { match: q => /"Dev Rao"( "Topicals")? podcast OR interview OR panel/i.test(q), results: [{ url: URL.podcast, title: "Glow Talk episode 12" }] },
+  { match: q => /"Dev Rao"(?: "[^"]+")? podcast OR interview OR panel/i.test(q), results: [{ url: URL.podcast, title: "Glow Talk episode 12" }] },
   { match: q => /"Kay Brooks" collab/i.test(q), results: [{ url: URL.collab, title: "Night routine collab" }] },
   // Hooks searches (05 § Step 7 → Hooks).
   { match: q => /"Maya Lee"( "Glow Recipe")? interview OR podcast OR post/i.test(q), results: [

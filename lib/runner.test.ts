@@ -19,7 +19,7 @@ afterEach(() => { registry.clear(); vi.useRealTimers(); });
 
 describe("steps", () => {
   it("cover every step id with the 03 timeouts", () => {
-    expect(PHASE1.map(s => [s.id, s.timeoutMs])).toEqual([["profile", 8000], ["spec", 12000], ["targets", 20000], ["orbit", 40000]]);
+    expect(PHASE1.map(s => [s.id, s.timeoutMs])).toEqual([["profile", 8000], ["spec", 12000], ["targets", 24000], ["orbit", 40000]]);
     expect(PHASE2.map(s => [s.id, s.timeoutMs])).toEqual([["notes", 8000], ["rank", 12000], ["messages", 30000], ["fallback", 20000]]);
   });
 });

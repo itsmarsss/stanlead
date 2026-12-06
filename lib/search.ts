@@ -3,7 +3,7 @@
 // provider, the cache and the search pool.
 import { cacheKey, get, put } from "./cache";
 import { getEnv, requireEnv } from "./env";
-import { anySignal, httpFetch, sleep } from "./http";
+import { anySignal, httpFetch, sleep, timeoutSignal } from "./http";
 import { pools } from "./limits";
 import type { RunHandle } from "./registry";
 
@@ -55,7 +55,7 @@ async function searchWith(provider: Provider, query: string, n: number, signal?:
   let raw: Raw[] | undefined;
   for (let attempt = 0; ; attempt++) {
     try {
-      raw = await pools.search(() => callProvider(provider, provider === "brave" ? query : q, n, site, anySignal(signal, AbortSignal.timeout(TIMEOUT_MS)), objective));
+      raw = await pools.search(() => callProvider(provider, provider === "brave" ? query : q, n, site, anySignal(signal, timeoutSignal(TIMEOUT_MS)), objective));
       break;
     } catch (err) {
       if (signal?.aborted || attempt >= BACKOFF_MS.length || !isRetryable(err)) throw err;
