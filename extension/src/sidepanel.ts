@@ -114,6 +114,8 @@ const errText = (err: unknown) => err instanceof HttpError && err.status === 429
 /** Runs a tool StanLead asked for and sends back what happened, success or not. */
 async function clientTool(callId: string, tool: ClientTool, args: Record<string, unknown>, work: string, signal: AbortSignal): Promise<void> {
   let r: { ok: true; result: unknown } | { ok: false; error: string };
+  const li = tool.startsWith("linkedin_");
+  if (li) liIndex?.postMessage({ type: "hold" });   // D56: background indexing waits while the chat uses LinkedIn
   try {
     const win = await chrome.windows.getCurrent().catch(() => ({ id: undefined }));
     const result = await runTool(tool, args, {
@@ -127,6 +129,7 @@ async function clientTool(callId: string, tool: ClientTool, args: Record<string,
       set([...items, { id: newId("p"), kind: "perm", text: "StanLead needs to open pages in this browser to keep going. It reads them in a StanLead tab group and closes them." }]);
     }
   }
+  if (li) liIndex?.postMessage({ type: "release" });
   if (signal.aborted) return;
   await postToolResult(settings.base, settings.owner, callId, r).catch(() => {});
 }
@@ -327,8 +330,25 @@ $("finish").addEventListener("click", async () => {
   await startChat();
 });
 
+// ---- Her LinkedIn graph (D56): the worker indexes while this panel is open; one quiet status line ----
+
+let liIndex: chrome.runtime.Port | null = null;
+function watchIndexing(): void {
+  if (liIndex) return;
+  const line = $("li-status");
+  try { liIndex = chrome.runtime.connect({ name: "li-index" }); } catch { return; }
+  const ping = setInterval(() => { try { liIndex?.postMessage({ type: "ping" }); } catch { clearInterval(ping); } }, 20_000);
+  liIndex.onMessage.addListener((m: { type?: string; status?: { state?: string; label?: string } }) => {
+    if (m?.type !== "li-index") return;
+    const label = m.status?.state !== "idle" ? m.status?.label ?? "" : "";
+    line.textContent = label; line.title = label; line.hidden = !label;
+  });
+  liIndex.onDisconnect.addListener(() => { clearInterval(ping); liIndex = null; line.hidden = true; setTimeout(watchIndexing, 2_000); });
+}
+
 async function startChat(): Promise<void> {
   setup.hidden = true; chat.hidden = false; $("new-chat").hidden = false;
+  watchIndexing();
   rendered.clear(); list.replaceChildren();
   await loadChat();
   render();

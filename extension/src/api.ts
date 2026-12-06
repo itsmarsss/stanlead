@@ -143,3 +143,28 @@ export async function postMutuals(base: string, owner: string, runId: string, bo
   if (!res.ok) throw new HttpError(await errorText(res), res.status);
   return res.json();
 }
+
+// ---- Her LinkedIn graph (D56): jobs from StanLead, pages read in her browser ----
+
+export interface LiJobOut { id: string; kind: "sync_connections" | "index"; keyword?: string; degree?: 2 | 3; target?: string; maxPages?: number; state?: string }
+
+/** GET /api/li/jobs?claim=n: claims her oldest waiting jobs. */
+export async function claimLiJobs(base: string, owner: string, n: number): Promise<LiJobOut[]> {
+  const res = await fetch(`${base}/api/li/jobs?owner=${encodeURIComponent(owner)}&claim=${n}`);
+  if (!res.ok) throw new HttpError(await errorText(res), res.status);
+  return ((await res.json()).jobs ?? []) as LiJobOut[];
+}
+
+/** POST /api/li/jobs: a new job ({ kind, keyword?, degree?, source }) or a job's progress ({ id, state, pages?, found?, note? }). */
+export async function postLiJob(base: string, owner: string, body: Record<string, unknown>): Promise<unknown> {
+  const res = await fetch(`${base}/api/li/jobs`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ owner, ...body }) });
+  if (!res.ok) throw new HttpError(await errorText(res), res.status);
+  return res.json();
+}
+
+/** POST /api/li/ingest: one page's people and shared links. */
+export async function ingestLi(base: string, owner: string, body: { people: unknown[]; links: unknown[]; jobId?: string }): Promise<unknown> {
+  const res = await fetch(`${base}/api/li/ingest`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ owner, ...body }) });
+  if (!res.ok) throw new HttpError(await errorText(res), res.status);
+  return res.json();
+}
