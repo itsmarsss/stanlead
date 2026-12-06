@@ -84,11 +84,9 @@ function Frame({ children, footer = "Every link backed by a public source." }: {
 // The app's mark (components/Brand.tsx), as an inline SVG next/og can draw.
 function BridgeMark({ size = 44 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 64 64">
-      <rect width="64" height="64" rx="18" fill={C.accent} />
-      <path d="M14 42c4-13 10-19 18-19s14 6 18 19" fill="none" stroke="#fff" strokeWidth="6" strokeLinecap="round" />
-      <circle cx="14" cy="44" r="5.5" fill="#fff" />
-      <circle cx="50" cy="44" r="5.5" fill="#fff" />
+    <svg width={size} height={size} viewBox="0 0 128 128">
+      <rect width="128" height="128" rx="28" fill={C.accent} />
+      <path d="M74 100.66A38 38 0 1 0 54 100.66V66a10 10 0 0 1 20 0Z" fill="#fff" />
     </svg>
   );
 }
