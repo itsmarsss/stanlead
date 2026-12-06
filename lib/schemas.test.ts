@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { KnowBody, MessagesBody, RunRequest, VouchFields } from "./schemas";
+import { KnowBody, MessagesBody, ProfileSchema, RunRequest, VouchFields } from "./schemas";
 
 describe("request schemas", () => {
+  it("a profile is a name or a link, at least one (D48)", () => {
+    expect(ProfileSchema.parse({ links: ["https://stan.store/erintremont"] })).toEqual({ links: ["https://stan.store/erintremont"] });
+    expect(ProfileSchema.parse({ name: "Erin Tremont" })).toEqual({ name: "Erin Tremont", links: [] });
+    const none = ProfileSchema.safeParse({ about: "beauty creator", links: [] });
+    expect(none.success).toBe(false);
+    expect(!none.success && none.error.issues[0]).toMatchObject({ message: "Give a name or a link", path: ["name"] });
+    expect(ProfileSchema.safeParse({ name: "  ", links: [] }).success).toBe(false);
+    expect(ProfileSchema.safeParse({ links: ["https://x.example"], extra: 1 }).success).toBe(false);
+    expect(RunRequest.safeParse({ profile: { links: ["https://linktr.ee/kay"] }, goal: "a brand deal" }).success).toBe(true);
+  });
+
   it("RunRequest trims and enforces the 04 limits", () => {
     const ok = RunRequest.parse({ profile: { name: " Kay ", links: ["https://stan.example/kay"] }, goal: "  a brand deal  " });
     expect(ok.goal).toBe("a brand deal");
