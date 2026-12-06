@@ -164,5 +164,6 @@ export type RunSnapshot = {
   rejected: RejectedEdge[];
   retriedTargets?: boolean;
   connections?: Connection[];                          // A's LinkedIn connections (#31), never emails
+  partial?: { step: StepId; message: string };         // phase 2 stopped early after ranking (#79): paths kept
   places?: Places;                                     // shared places (D39); older runs omit it
 };

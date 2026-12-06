@@ -112,8 +112,13 @@ export async function phase2(h: RunHandle, opts: { focusD?: string } = {}, steps
     const source = phase2Source(h);
     if (source) return await replayPhase2(h, source);
     h.emit({ type: "run.started", runId: h.snap.id, replay: false, phase: 2 });
+    delete h.snap.partial;
     const never = new AbortController().signal;       // phase 2 isn't cancellable from the UI
-    for (const step of steps) { await runStep(h, step, never); save(h); }
+    for (const step of steps) {
+      await runStep(h, step, never);
+      save(h);
+      if (h.snap.partial) break;                      // the model is gone: later steps would fail the same way
+    }
     h.snap.status = "completed";
     h.emit({ type: "run.completed" });
   } catch (err) {
@@ -184,6 +189,7 @@ async function runStep(h: RunHandle, step: Step, phaseSignal: AbortSignal) {
     }
   } catch (err) {
     if (signal.aborted) partial = true;                       // timeout or research stopped: keep what we have
+    else if (isFatal(err) && keepsResults(h)) { keepResults(h, step, err); partial = true; }
     else if (isFatal(err)) {
       flush();
       h.snap.status = "failed";
@@ -199,6 +205,27 @@ async function runStep(h: RunHandle, step: Step, phaseSignal: AbortSignal) {
 }
 
 const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+// A fatal model error in phase 2 after ranking (#79) doesn't fail the run: the paths (or the
+// fallback plan) are already on screen. The client turns a non-recoverable error into the error
+// screen (app/state.ts), so this one is recoverable; the snapshot's `partial` says why.
+function keepsResults(h: RunHandle): boolean {
+  if (h.phase !== 2 || !(h.snap.paths?.length || h.snap.fallback)) return false;
+  // Only results ranked in this phase 2: a re-rank that fails early mustn't keep stale paths.
+  for (let i = h.events.length - 1; i >= 0; i--) {
+    const e = h.events[i];
+    if (e.type === "path.ranked" || e.type === "fallback.ready") return true;
+    if (e.type === "run.started") return false;
+  }
+  return false;
+}
+
+function keepResults(h: RunHandle, step: Step, err: unknown) {
+  const message = `Messages unavailable: model access failed (${errorMessage(err)}). Your paths are kept.`;
+  h.snap.partial = { step: step.id, message };
+  h.emit({ type: "step.progress", step: step.id, message });
+  h.emit({ type: "error", step: step.id, message, recoverable: true });
+}
 
 // ---- Step context ----
 

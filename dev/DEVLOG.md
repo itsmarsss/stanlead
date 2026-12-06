@@ -15,6 +15,12 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: search breaker and phase 2 keeps its paths
+**Did:** #81: the search fallback was sticky for the whole process, so one 429 burst moved every later search (and the stage run) to the fallback, cold for everything `npm run warm` cached on the primary. Now a circuit breaker: 2 failed primary calls in a row open it for 60 s, then one no-retry probe closes or re-opens it; `debug` events `breaker:open|half-open|closed`. Search cache keys stay per provider (results differ), but `search()` checks the primary's entry first in every state, so warmed queries hit even while the breaker is open. #79: a fatal model error (401/402, no credits) in phase 2 after `path.ranked` no longer fails the run; it emits a recoverable `error` + `step.progress` ("Messages unavailable … Your paths are kept."), skips the rest of phase 2, sets `snap.partial`, and ends with `run.completed`, so the Results screen keeps the paths. Recoverable on purpose: `app/state.ts` sends any non-recoverable error to the error screen.
+**Numbers:** 553 tests (+9); offline eval PASS.
+
+---
+
 ## Sun Dec 6 — Mars + Claude: the orbit leans toward the user's world (D39, #54 Ideas 1+2)
 **Did:** lead affinity: the model still proposes the follow-up searches, and `lib/affinity.ts` decides the order from one weight table (aLinked name +4, A's org +3, school or city +2, platform +1.5, topic Jaccard 0–2, −1 per page already read from that domain). The feed says why: "Following lead: Creator Week 2025 panel — mentions Toronto, like you". Shared places: the orbit prompt also returns `places`, each checked with the unchanged `verifyQuote` plus "the quote names the place" and "the person is named within 600 chars"; `lib/places.ts` matches A's places to targets' and ring-1 people's in code (Jaccard ≥ 0.8, same year). New additive `snap.places`, `place.shared` event and profile fields `schools/locations/platforms/topics`; shared places reach the talking points as hooks.
 **Numbers:** 508 → 524 tests; offline eval PASS (10 edges re-verified, 0 blocking failures, 8 bad model outputs caught, +1: the fixture's made-up "Milan Beauty Summit" place). In the fake world the Toronto lead, listed last by the model, runs first, and Kay's "CreatorWeek 2025" matches Maya's and Jordan's "Creator Week 2025" with both quotes re-verified.
