@@ -50,8 +50,10 @@ h1, h2, h3 { letter-spacing: -0.01em; }
 
 /* One visible focus style everywhere (keyboard only). */
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-/* Text fields show focus with their own border or background (and the caret), not a ring. */
-textarea:focus-visible, input:not([type=checkbox], [type=radio], [type=file]):focus-visible { outline: none; }
+/* Fields that show focus their own way drop the ring: .field draws a border, .field-bare sits
+   in a row whose background changes (focus-within). Any other field keeps the ring. Unlayered,
+   so it beats the global ring above (Tailwind's outline-none utility is layered and can't). */
+.field:focus-visible, .field-bare:focus-visible { outline: none; }
 ::selection { background: var(--accent-soft); }
 
 @layer components {
