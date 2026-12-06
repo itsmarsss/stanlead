@@ -39,8 +39,33 @@ describe("LinkedInRunner.mutuals", () => {
     expect(h.posts).toHaveLength(1);
     expect(h.posts[0].mutuals.map(m => m.name)).toEqual(["Paul Nuschke", "Cole Atkinson", "Ana de la Cruz"]);
     expect(h.cmds.filter(c => c.op === "click")).toEqual([{ op: "click", control: "next" }]);
-    expect(h.r.results).toEqual([{ dId: "leonice", name: "Leonice Cheung", found: 3, paths: 1 }]);
+    expect(h.r.results).toEqual([{ dId: "leonice", name: "Leonice Cheung", found: 3, paths: 1, profileUrl: PROFILE,
+      mutuals: [P("Paul Nuschke"), P("Cole Atkinson"), P("Ana de la Cruz")] }]);
     expect(h.r.state).toBe("done");
+  });
+  it("a list longer than the profile's count keeps only the people the profile names", async () => {
+    const h = harness(url => url === PROFILE
+      ? read(url, { profile: { name: "Leonice Cheung", mutualCount: 1, mutualsUrl: MUTUALS, mutualHint: ["Diederik van Liere"] } })
+      : read(url, { results: [P("Diederik van Liere"), P("Osher Ahn-Clifford"), P("Byron Wolfman")] }));
+    await h.r.mutuals([T]);
+    expect(h.posts[0].mutuals.map(m => m.name)).toEqual(["Diederik van Liere"]);
+    expect(h.r.results[0]).toMatchObject({ found: 1, note: expect.stringMatching(/showed 3 people .* says 1/) });
+  });
+  it("never posts the profile's hint names when the list can't be read", async () => {
+    const h = harness(url => url === PROFILE
+      ? read(url, { profile: { name: "Leonice Cheung", mutualCount: 3, mutualsUrl: MUTUALS, mutualHint: ["Diederik van Liere"] } })
+      : read(url, { results: [] }));
+    await h.r.mutuals([T]);
+    expect(h.posts[0].mutuals).toEqual([]);
+    expect(h.r.results[0]).toMatchObject({ found: 0, note: expect.stringMatching(/couldn't read the list/) });
+  });
+  it("posts only name, headline and url (the server's schema), keeping location for the chat", async () => {
+    const h = harness(url => url === PROFILE
+      ? read(url, { profile: { name: "Leonice Cheung", mutualCount: 1, mutualsUrl: MUTUALS } })
+      : read(url, { results: [{ ...P("Diederik van Liere"), headline: "CTO at Wealthsimple", location: "Toronto, Ontario, Canada" }] }));
+    await h.r.mutuals([T]);
+    expect(h.posts[0].mutuals).toEqual([{ ...P("Diederik van Liere"), headline: "CTO at Wealthsimple" }]);
+    expect(h.r.results[0].mutuals?.[0].location).toBe("Toronto, Ontario, Canada");
   });
   it("stops at a LinkedIn wall and sends nothing from it", async () => {
     const h = harness(url => ({ ok: true, url, title: "Security Verification | LinkedIn", text: "Let's do a quick security check", kind: "other", connections: [], results: [], controls: { showMore: false, next: false } }));
