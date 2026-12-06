@@ -15,6 +15,13 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: targets re-checked against their latest posts (D47)
+**Did:** step 6 now asks one fast call whether each target's own hooks contradict their fit (left the org, stopped serving the segment, changed role). A "no" marks `Target.stale` (kept, shown as "may no longer fit"), caps fit at 0.3 for ranking, puts its paths below every path to a target that still fits, and step 8 earns a link to the next target instead. The fit prompt also caps an outdated source (over 3 years, or "left the org") at 0.5 in code.
+**Numbers:** 802 tests pass (refit prompt 2, fit 3, rank 2, fallback 3, eval check); offline eval PASS. Live spot check, 1 call: Rhami (stopped SaaS) → stale `stopped_segment`, Claire (moved on from Province Apothecary) → stale `left_org`, neutral hook → still fits.
+**Broke / learned:** the refit runs only on targets whose hooks are already in `snap.hooks` (prefetched in phase 1); a target with no hooks yet is never marked stale.
+
+---
+
 ## Sun Dec 6 — Mars + Claude: why lint wired in, booster edges deduped
 **Did:** step 6 now runs `jargonIn` and `whyInverted` on every why; a failing path gets one regeneration naming the problem and the right `says` sentence, else the template, with a `why.lint` debug event. Booster edges (connections import, mutuals screenshot) go through `storeBoostEdge` (id or `edgeKey`, update in place, id kept), so a re-upload can't store a link twice.
 **Numbers:** 786 → 790 tests (2 rank, 2 boosters); offline eval PASS. No live runs.
