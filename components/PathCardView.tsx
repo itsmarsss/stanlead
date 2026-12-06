@@ -13,7 +13,6 @@ import { CopyButton, copyText } from "./MessagePanel";
 import { SourceChip } from "./SourceChip";
 import { VouchRecorder } from "./VouchRecorder";
 import { Logo } from "./Brand";
-import { MediaKit } from "./MediaKit";
 import { TalkScene } from "./talk/TalkScene";
 import { DialogueNav, QuickReplies, StepDots, Transcript, useDialogueKeys } from "./Dialogue";
 import { dialogueReducer, parseVouch, startDialogue, transcript, type DialogueStep } from "@/lib/client/dialogue";
@@ -434,7 +433,6 @@ function TargetView({ card, onCard }: { card: PublicCard; onCard: (c: PublicCard
         {card.a.about && <p className="text-[15px] text-muted">{card.a.about}</p>}
       </section>
 
-      <MediaKit creator={card.creator} hideBookingUrl={card.a.bookingUrl} />
 
       <Section title="How you're connected">
         <Panel><Chain card={card} me={d.id} /></Panel>
@@ -487,7 +485,7 @@ function TargetView({ card, onCard }: { card: PublicCard; onCard: (c: PublicCard
           ) : bookingUrl ? (
             <a href={bookingUrl} target="_blank" rel="noopener noreferrer" onClick={onBook}
               className={`btn btn-lg w-full ${accepted ? "btn-outline" : "btn-primary"}`}>
-              {accepted ? "Booked ✓, open booking page" : `Book a call with ${aFirst}`}
+              {accepted ? `Opened ✓, open ${aFirst}'s page again` : bookLabel}
             </a>
           ) : (
             <button type="button" onClick={onBook} className="btn btn-primary btn-lg w-full">

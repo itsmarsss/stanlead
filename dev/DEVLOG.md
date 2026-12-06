@@ -15,6 +15,55 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: "Run Scout in this browser" fixed; extension in Stan's look
+**Did:** fixed browser Scout never starting: the panel asked Chrome for `*://*.site/*` host patterns, which aren't inside the manifest's `optional_host_permissions` (`https://*/*`, `http://*/*`), so `chrome.permissions.request` threw "Only permissions specified in the manifest may be requested" as an uncaught error and the panel did nothing. `originsFor` now asks for `https://*.site/*` and `http://*.site/*`, with a test that every origin sits inside the manifest. Every failure now shows in the panel (refused permissions, the worker restarting mid-run, a run that can't start), and an empty plan says why ("Nothing to scout: your saved people only have LinkedIn links, which Scout skips…"). The panel pings the worker every 20 s while a run is live. Popup, side panel, Options and the LinkedIn button/panel redesigned in Stan's look: open-door mark + wordmark header, violet pill primary, tint backgrounds, white cards, segmented control, switches, a log of rows with site initial, host, result and status dot, a progress bar with icon Pause/Stop; light and dark.
+**Numbers:** reproduced in a fresh Chrome for Testing profile with nothing pre-granted (the D52 smoke pre-granted the permissions, so it never hit the request); after the fix the request opens Chrome's dialog, and with the permissions granted the loop read 2 saved pages and posted both to `/api/crm/ingest`.
+**Broke / learned:** a test build with permissions pre-granted skips the one call that matters; test the real prompt path.
+
+---
+
+## Sun Dec 6 — Mars + Claude: browser Scout, LinkedIn helpers, all mutuals (D52)
+**Did:** Scout now runs in the user's Chrome: a service-worker loop started from the side panel opens each saved person's public pages in a visible "StanLead Scout" tab group, reads the visible text, closes the tab, and posts it to the new `POST /api/crm/ingest`, which runs server Scout's per-page step (`learnFromPages`) on that text and keeps only quotes found in it. Social sites are blocked unless allowed per site in Options (with the ToS warning). Opt-in "Save to StanLead" button on LinkedIn profiles; the popup saves a whole page of LinkedIn's mutual-connections list as mutuals of the person it belongs to (`mutuals` now also takes `{ name, headline, url }`).
+**Numbers:** live smoke, 1 model call: Paul Neuhart's Submarine post → 3 checked receipts. Real Chrome run (local pages): 3 pages in 20.6 s, stopped at a "Just a moment..." page without sending it. 1184 tests (86 files), eval PASS.
+**Broke / learned:** a content script's fetch comes from linkedin.com's origin, which StanLead's CORS refuses, so the LinkedIn button saves through the service worker. Permission prompts need the click's user gesture, so the panel computes the queue before Start and the permission request is the click handler's first await.
+📸 The side panel's live log scrolling while the "StanLead Scout" tab group blinks a tab open and shut.
+
+---
+
+## Sun Dec 6 — Mars + Claude: personal CRM backend (Save, People, Scout; D51)
+**Did:** `/api/crm/save`, `/api/crm/people`, `/api/crm/scout` (SSE), CORS for the extension; `known_people` grows CRM columns by an in-place `ALTER TABLE`, plus `crm_evidence` and `crm_nudges`. Saved profile urls and handles match orbit people first; saved "want to meet" people become up to 2 named targets in step 2. Scout is server-side and open-web only.
+**Numbers:** live smoke, 3 saves + scout limit 2, 5 live calls: Cole Ashworth Shopify → Lightspeed Commerce with a `job_change` nudge from his own profile snippet; Lorinda unchanged plus 2 checked receipts. A rerun was fully cached (0 calls).
+**Broke / learned:** the hooks model cited 3 of Cole's other LinkedIn posts it only saw as links inside a snippet; the page check dropped all 3. His farewell post ("Thank you, Shopify… over the past decade") isn't a `departureIn` phrasing, so the job change came from the profile's "(Current)" role instead.
+
+---
+
+## Sun Dec 6 — Mars + Claude: chain quality, no invented deeds and relations from the quote (D38, D50 follow-ups)
+**Did:** fixed the two quality problems the live go-deeper run showed. (1) `inventedDeeds` joins the BLOCKING `invented_fact`: "Kenny wrote about your Shopify Foundations role" (and "I've commented on your posts", "we met at…", "He's written about…" after A's name in a forward) is flagged unless A's own words use that verb, and `repairMessages` drops the sentence; the writing prompt and the chain's note to D say so. (2) The orbit prompt defines hosted / collaborated / worked_with by what the quote says; `groundRelation` stores a hosted / guest_of quote with no hosting word, or a collaborated / worked_with quote with no making-together word, as `other` at 0.6 × confidence (≤ 0.3). No new `Relation`: `other` already reads "is publicly linked to".
+**Numbers:** 0 live calls. 1121 tests (1 timing test, `replay.test.ts` "Find my path mid-replay", failed once at load average ~60 and passes alone twice); eval PASS.
+**Broke / learned:** the real "Every week, Nathan Bush …" quote wasn't in the local cache, so its test uses the DEVLOG wording. A quote that names "podcast" or "episode" still passes as hosted by design; the prompt is the guard there.
+
+---
+
+## Sun Dec 6 — Mars + Claude: the Save extension (08 §4)
+**Did:** a Manifest V3 extension in `extension/`: Save popup (toolbar or Alt+Shift+S) reads the open tab once with `activeTab`, shows what it found and the exact JSON it will send, and posts one record to `/api/crm/save` on Save; a Scout side panel streams `/api/crm/scout` as a live log; Options for the base URL, the owner link and Forget everything. Built with the repo's own esbuild (`pnpm ext:build`), no new dependencies.
+**Numbers:** 4 permissions (`activeTab`, `storage`, `sidePanel`, `scripting`), host access to the StanLead origin only. 15 extension tests on LinkedIn-, Instagram- and personal-site-shaped fixtures. Bundle ~26 KB.
+**Broke / learned:** a content script injected from a file can't return a value, so it parks the read on a global in the extension's isolated world and a second `executeScript` picks it up.
+📸 Alt+Shift+S on a creator's site → popup filled in → "Saved · N in your network".
+
+---
+
+## Sun Dec 6 — Mars + Claude: People tab in /dev/lab (personal CRM)
+**Did:** `/dev/lab#people` shows the CRM (08 § 9 step 4) against `/api/crm/*`: owner key (the form's first link, #119), summary strip, nudges, people table with closeness, want-to-meet, evidence and in-page Forget, an Add person form, Scout's SSE as a live log with Stop, and Seed from this run (taps keep their closeness, targets become want-to-meet). A 404 shows "CRM API not available yet". Pure helpers in `app/dev/lab/crm.ts`.
+
+---
+
+## Sun Dec 6 — Mars + Claude: up to three hops, on demand (D50)
+**Did:** chains A → B → C → D in `findPaths` (B tapped; B–C and C–D verified edges or checked shared orgs), scored with a 0.6 hop penalty; `POST /api/run/:id/deeper`, a 30 s on-demand pass (beam around each target's strongest ring-1 people, plus `"{B}" "{C}"` searches from A's people) through the unchanged extraction; ring-2 people stream as `person.near` with `via` and `depth: 2`; chain messages (ask B for C, B's note to C, C's note to D, opener) with a blocking `b_knows_d` lint; Text StanLead's "Reply 'deeper'"; CLI `--deeper`.
+**Numbers:** Kenny's goal, cache-warm replay + live pass: 24 searches, 7 ring-2 people (Victoria Beal, Nathan Bush via Gavin Ballard; Melissa Perri, Tom Occhino, Tobi Lütke, Fatima Yusuf, Glen Coates via Vanessa Lee), 30.0 s (partial). The 12 searches from Nikolai (`"Nikolai Garnett" "Shopify"` and 11 `"Nikolai Garnett" "{C}"`) found no checked Nikolai–C link, so the best path stayed 0.10 (company). A simulated tap on Victoria Beal gave You → Victoria → Gavin → Paul at 0.25 (0.6 × min(0.7, 0.95, 0.95) × 0.6), first above both 0.10 / 0.08 company paths. 1115 tests.
+**Broke / learned:** the pass is only as good as the extraction: "Every week, Nathan Bush from E Suite … will share the news" passed as Gavin Ballard hosting Nathan; a Japanese town-hall recap made Fatima Yusuf and Glen Coates "collaborated" with Vanessa Lee. C's note to D said Kenny "wrote about your Shopify Foundations role", which he didn't: the invented-claims lint doesn't cover that phrasing yet.
+
+---
+
 ## Sun Dec 6 — Mars + Claude: short quotes widened to the page's sentence
 **Did:** a model quote under 20 characters is widened in code to the shortest run of whole page sentences that contains it and names both people in full (`widenQuote`, `lib/verify.ts`, ≤ 320 chars), then checked by the unchanged `acceptEdge` / `orgEvidenceOk`. No run, same `quote_too_short` rejection as before. Linked runs never cross a line break, so a roster can't become a link. Accepted edges carry `quoteWidened: true`. The orbit prompt asks for the whole sentence, at least 8 words.
 **Numbers:** run r_c8761d1d3fe9 (MrBeast video goal), 9 of 12 rejections `quote_too_short`. Replayed offline against the cached LinkedIn snippet: 9 of 9 recover as org-ring entries, each widened quote naming Kyle Rohrmann and the person (e.g. "Sinan Deriş Kyle Rohrmann", "Kyle Rohrmann Casey Redmon"). Longest: 117 chars (Mike Williams).

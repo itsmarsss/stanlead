@@ -27,26 +27,28 @@ describe("PathCardView", () => {
     expect(html).not.toContain("Intro</span>");
   });
 
-  it("target view: the media kit (D45) shows offers, prices, store and proof chips; absent creator renders none", async () => {
+  it("target view: what A sells (up to 3 offers with prices) and who it's for, from the card's creator", async () => {
     const card = await loadCard();
-    expect(card.creator).toBeDefined();
     const html = render(card);
-    expect(html).toContain("data-media-kit");
-    expect(html).toContain("@kaybeauty");
+    expect(html).toContain("What Kay sells");
     expect(html).toContain("Oily Skin Routine Course");
     expect(html).toContain("$49");
-    expect(html).toContain(">Course</span>");
-    expect(html).toContain('href="https://stan.example/kaybeauty"');
-    expect(html).toContain("Maya Lee and Jordan Park: collab (creatorweek.example)");
-    expect(html).toContain('href="https://glowrecipe.example/blog/dew-drops-creators" target="_blank" rel="noopener noreferrer"');
-    expect(html).not.toContain(">Booking page</a>");   // same as the Book a call button
-    const kit = html.slice(html.indexOf("data-media-kit"), html.indexOf("</section>", html.indexOf("data-media-kit")));
-    expect(kit).not.toContain("·");
-
+    expect(html).toContain("Who it&#x27;s for: people with oily, acne-prone skin");
+    const many = [1, 2, 3, 4].map(i => ({ title: `Offer ${i}`, kind: "course" as const }));
+    const capped = render({ ...card, creator: { ...card.creator!, offers: many } });
+    expect(capped).toContain("Offer 3");
+    expect(capped).not.toContain("Offer 4");
     const { creator: _c, ...bare } = card;
-    const none = render(bare);
-    expect(none).not.toContain("data-media-kit");
-    expect(none).not.toContain("Oily Skin Routine Course");
+    expect(render(bare)).not.toContain("sells");
+  });
+
+  it("booking: a stan.store link reads 'Book on Kay's Stan page'; accepted never claims a booking", async () => {
+    const card = await loadCard();
+    const stan = { ...card, a: { ...card.a, bookingUrl: "https://stan.store/kaybeauty" } };
+    expect(render(stan)).toContain("Book on Kay&#x27;s Stan page");
+    const html = render({ ...stan, rung: "accepted", acceptedAt: 1 });
+    expect(html).toContain("Opened ✓, open Kay&#x27;s page again");
+    expect(html).not.toContain("Booked");
   });
 
   it("target view never shows toB, even if a card carried it without the bridge flag", async () => {
