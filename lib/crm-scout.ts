@@ -96,7 +96,27 @@ async function scoutPerson(row: CrmRow, signal: AbortSignal, emit: (e: ScoutEven
     emit({ type: "scout.page", personKey: row.personKey, url: page.url });
   }
   if (!reads.length || signal.aborted) return { changed: false, nudges: 0 };
+  const r = await learnFromPages(row, reads.map(x => x.page), lists.flat(), { signal, emit, now });
+  return { changed: r.changed, nudges: r.nudges.length };
+}
 
+export type Learned = { changed: boolean; changes: string[]; nudges: CrmNudge[] };
+
+/**
+ * The per-page step, shared by server Scout (pages it searched and fetched) and browser Scout
+ * (`ingestPage`: text the user's own browser read). From pages already accepted as about this
+ * person: their own LinkedIn profile among `profileResults` (title + snippet) gives the current
+ * org and headline; the hooks prompt gives recent posts. Every stored quote passes verifyQuote on
+ * the text of the page it cites (rule 1). Writes the row, receipts and nudges; emits scout.update
+ * and scout.nudge. `changes` are what changed, for a log line; `nudges` only the new ones.
+ */
+export async function learnFromPages(
+  row: CrmRow, pages: Page[], profileResults: Pick<SearchResult, "url" | "title" | "snippet">[],
+  o: { signal: AbortSignal; emit?: (e: ScoutEvent) => void; now: number; pageChars?: number },
+): Promise<Learned> {
+  const { signal, now } = o;
+  const emit = o.emit ?? (() => {});
+  const keys = identityKeys(row);
   const evidence: EvidenceRow[] = [];
   const nudges: CrmNudge[] = [];
   const changes: string[] = [];
@@ -105,11 +125,11 @@ async function scoutPerson(row: CrmRow, signal: AbortSignal, emit: (e: ScoutEven
 
   // Their own LinkedIn profile among the results (title and snippet only, never requested): the
   // current org and headline, through the same reader as the known-name check (D49, ownProfile).
-  const results = lists.flat();
+  const results = profileResults;
   const prof = ownProfile(row.name, results).profile;
   const res = prof && results.find(r => canonicalUrl(r.url) === canonicalUrl(prof.url));
   if (prof && res) {
-    const text = linkedInEvidenceText(res.title, res.snippet);
+    const text = linkedInEvidenceText(res.title, res.snippet ?? "");
     const theirs = keys.has(profileUrlKey(res.url) ?? "") || (!!row.org && pageNamesOrg({ text, title: res.title, url: res.url }, row.org));
     const stillThere = !!row.org && prof.orgs.some(o => sameOrg(o, row.org));
     if (theirs && verifyQuote(prof.quote, text).ok) {
@@ -129,14 +149,14 @@ async function scoutPerson(row: CrmRow, signal: AbortSignal, emit: (e: ScoutEven
   }
 
   // Hooks: the existing prompt; only quotes found on the page they cite are kept.
-  const out = await llm({
+  const out = pages.length ? await llm({
     tier: "fast", tag: "scout", signal, schema: hooksPrompt.schema,
     prompt: hooksPrompt.build({
       name: row.name, headline: row.headline, org: row.org,
-      pages: reads.map(({ page }) => ({ url: page.url, date: page.date, text: page.text.slice(0, PAGE_CHARS) })),
+      pages: pages.map(page => ({ url: page.url, date: page.date, text: page.text.slice(0, o.pageChars ?? PAGE_CHARS) })),
     }),
-  });
-  const byUrl = new Map(reads.map(x => [canonicalUrl(x.page.url), x.page]));
+  }) : null;
+  const byUrl = new Map(pages.map(p => [canonicalUrl(p.url), p]));
   const today = new Date(now).toISOString().slice(0, 10);
   let departed = nudges.some(n => n.kind === "job_change");
   for (const h of out?.hooks ?? []) {
@@ -154,14 +174,44 @@ async function scoutPerson(row: CrmRow, signal: AbortSignal, emit: (e: ScoutEven
 
   const fresh = evidence.length ? addEvidence(evidence) : 0;
   if (changes.length) putCrmRows([next], MAX_KNOWN);
-  if (changes.length || fresh) emit({ type: "scout.update", personKey: row.personKey, changes: [...changes, ...(fresh ? [`${fresh} new receipt${fresh === 1 ? "" : "s"}`] : [])] });
-  let n = 0;
+  const said = [...changes, ...(fresh ? [`${fresh} new receipt${fresh === 1 ? "" : "s"}`] : [])];
+  if (said.length) emit({ type: "scout.update", personKey: row.personKey, changes: said });
+  const added: CrmNudge[] = [];
   for (const nudge of nudges) {
     if (!addNudge({ ownerKey: row.ownerKey, personKey: row.personKey, ...nudge })) continue;
-    n++;
+    added.push(nudge);
     emit({ type: "scout.nudge", personKey: row.personKey, nudge });
   }
-  return { changed: changes.length > 0 || fresh > 0, nudges: n };
+  return { changed: changes.length > 0 || fresh > 0, changes: said, nudges: added };
+}
+
+// ---- Browser Scout (D52): a page the user's own browser read ----
+
+export type IngestPage = { url: string; title: string; text: string; links?: string[] };
+export type IngestResult = { updated: boolean; changes: string[]; nudges: CrmNudge[]; skipped?: string };
+export const INGEST_PAGE_CHARS = 8_000;
+
+/**
+ * One page read by browser Scout in the user's own Chrome: the same per-page step as server Scout
+ * (`learnFromPages`) on the text the extension sent, never fetched here. The page must name the
+ * person and be theirs or name their org (isAbout); quotes are checked against that text. A
+ * LinkedIn profile page she allowed Scout on is read like their own profile result (title +
+ * the top of its text). Undefined when the person isn't in this owner's CRM.
+ */
+export async function ingestPage(ownerKey: string, personKey: string, p: IngestPage, o: { signal?: AbortSignal; now?: number } = {}): Promise<IngestResult | undefined> {
+  const row = listCrmRows(ownerKey).find(r => r.personKey === personKey);
+  if (!row) return undefined;
+  const title = p.title.replace(/^\(\d+\+?\)\s*/, "").trim();   // LinkedIn's "(3) " unread count
+  const text = p.text.trim();
+  let domain = "";
+  try { domain = new URL(p.url).hostname.replace(/^www\./, ""); } catch { /* zod checked it */ }
+  const page: Page = { url: p.url, title, text, date: "unknown", domain, via: "direct", links: (p.links ?? []).slice(0, 200) };
+  const own = identityKeys(row).has(profileUrlKey(p.url) ?? "") || (row.urls ?? []).some(u => canonicalUrl(u) === canonicalUrl(p.url));
+  if (!isAbout(row, page, own)) return { updated: false, changes: [], nudges: [], skipped: `This page doesn't read as ${row.name}'s` };
+  const profile = profileUrlKey(p.url)?.includes("linkedin.com/in/") ? [{ url: p.url, title, snippet: text.slice(0, 1_500) }] : [];
+  const signal = anySignal(o.signal, timeoutSignal(SCOUT_BUDGET_MS));
+  const r = await learnFromPages(row, [page], profile, { signal, now: o.now ?? Date.now(), pageChars: INGEST_PAGE_CHARS });
+  return { updated: r.changed, changes: r.changes, nudges: r.nudges };
 }
 
 // A page is about this person: it names them, and it is one of their own pages or names their org
