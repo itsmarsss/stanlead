@@ -103,7 +103,8 @@ export function dialogueReducer(steps: DialogueStep[]) {
       }
       case "back":
         if (s.index === 0) return s;
-        return { ...s, index: s.index - 1, dir: -1, error: undefined, returnTo: undefined };
+        // Remember the furthest point you stepped back from, so Next after a fix returns there.
+        return { ...s, index: s.index - 1, dir: -1, error: undefined, returnTo: Math.max(s.returnTo ?? 0, s.index) };
       case "jump": {
         // Ahead of the furthest step only when every step before it (bar this one) is answered:
         // a returning user's remembered profile lets them jump straight to "your name".
