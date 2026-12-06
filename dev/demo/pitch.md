@@ -304,7 +304,7 @@ Tab 1, the saved real run (`?demo=demo`). [SPEAKER 2] drives. One line per beat.
 | Click | What lands on screen | What to say |
 |---|---|---|
 | s0 | "A step fails. The demo doesn't." Live run → Saved run → Offline replay; "Still on screen". | "Every step in a run has its own time limit. Past it, the step keeps what it found and the run moves on. If the live run errors, we switch to a saved real run, and behind that is an offline replay that's labelled as an example." (If asked: limits run from 8 to 40 seconds; every search, page read and model call is cached by hash, so a saved run replays exactly; `pnpm run doctor` checks the env, database, disk and saved run before we go on stage, in about a second and a half.) |
-| s1 | "We break a page on purpose." `pnpm eval --corrupt`; "Every link that cited it fails." | "So how do we know the AI can't slip a fake link through? We test the tester. Our eval re-checks every link a run would show against its saved page. Here we overwrite one saved page on purpose, and both links that cited it fail, so the run fails. These are example names from our synthetic test world." (If asked: it runs offline, with 28 checks per goal, on top of 1,422 tests.) |
+| s1 | "We break a page on purpose." `pnpm eval --corrupt`; "Every link that cited it fails." | "So how do we know the AI can't slip a fake link through? We test the tester. Our eval re-checks every link a run would show against its saved page. Here we overwrite one saved page on purpose, and both links that cited it fail, so the run fails. These are example names from our synthetic test world." (If asked: it runs offline, with 28 checks per goal, on top of 1,533 tests.) |
 | s2 | "Fast enough to run live." From goal to people; from first text to a Path Card. | "And it's fast enough to run live: about a minute from goal to the people who can say yes, and 43.3 seconds from first text to a Path Card, on a cached run." (If asked: the minute is the median of four live runs at once; a fresh run costs three to four cents.) |
 | → transition | | "Anyone could build the pipeline. What's hard to copy is the trust we've built into it." |
 
@@ -314,7 +314,7 @@ Tab 1, the saved real run (`?demo=demo`). [SPEAKER 2] drives. One line per beat.
 |---|---|---|
 | s0 | "Easy to trust." Cards: "A trust layer built from live misses." (namesakes, shared names, team rosters); "Checked before she sees it."; "Private by design." (never logs in as you, never sends for you). | "Last thing: why this is hard to copy, and easy to trust. The AI researches, ranks and writes; code is the referee, with rules that came from live misses: a namesake's page, a doctor who shares a founder's name, a team roster read as friendships. Public links are quote-checked before she ever sees them, and what fails is thrown out; her own LinkedIn data is labelled as hers, never used as proof. And it's private: nothing to import to start, it never logs in as you, and it never sends for you. LinkedIn is opt-in and read-only, in your own browser; our server never touches it. People-data brokers are blocked in code." |
 | s1 | "Built on Stan." Her Stan Store (what she sells, and to whom); her Stan bio (the voice it writes in); her Stan page (where the brand goes next). | "And it's built on Stan, end to end. It reads what she sells and who it's for from her Stan Store, after checking the store is really hers. It writes in her voice, from her Stan bio and product descriptions. And the brand's next step is her own Stan page." |
-| If asked | | "How do you know it works?" "1,422 tests pass, and our eval re-checks every link a run would show against its saved page; corrupt one page on purpose and it fails." |
+| If asked | | "How do you know it works?" "1,533 tests pass, and our eval re-checks every link a run would show against its saved page; corrupt one page on purpose and it fails." |
 | → transition | | "And none of that is specific to brand deals." |
 
 ### 14. Close (50 s) · 14:55
@@ -408,7 +408,7 @@ Only these four are said on stage. They're the ones on the slides or in the demo
 
 Answers only, never recited. Each is measured.
 
-- **Tests:** 1,422 tests, all passing, in 112 files (`numbers.ts`, `live.tests`).
+- **Tests:** 1,533 tests, all passing, in 122 files (`numbers.ts`, `live.tests`).
 - **Eval:** 28 checks per goal, offline on a synthetic world; `--corrupt` makes both links that cited the page fail.
 - **Writing rules and decisions:** 43 writing rules on every message, 46 decisions logged (`deck/src/slides/08-why.tsx`, `COUNTS`).
 - **The four runs behind slide 6:** 215 pages read, 38 links proposed (all 9 verified are distinct pairs).
@@ -439,7 +439,7 @@ Answers only, never recited. Each is measured.
 - "Media kit", unless you say it is next work.
 - 43.3 s without "on our test phone, cached run". Real iMessage timing is unmeasured.
 - 39 rejected, 11 verified, or any across-run count other than 215 / 9 / 29.
-- "[N] tests", "1000+", or any test count other than 1,422, and only if asked.
+- "[N] tests", "1000+", or any test count other than 1,533, and only if asked.
 - Dates ("Dec 6", "December 5th"), recited run statistics (pages read, links proposed, the demo's 58 / 7 / 1), or engineering counts (tests, rules, checks, files) as part of the pitch. They're "If asked" answers.
 - A path recall rate, a reply rate, that anyone accepted, the path scores before the re-pin, or that shared places or memory worked on real data.
 - How many guests D42 recovered, how well lead affinity works (untuned), or anything about boosters' accuracy.
