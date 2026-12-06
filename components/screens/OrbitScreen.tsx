@@ -153,7 +153,7 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
         {/* Everything else folds away: one quiet row each, opened only when wanted. */}
         <div className="flex flex-col gap-2">
           {taps > 0 && (
-            <Fold title={<>You know <TapCount n={taps} /></>} meta={knownIds.map(id => firstName(s.people[id]?.name)).join(", ")}>
+            <Fold title={<>People you know <TapCount n={taps} /></>} meta={knownIds.map(id => firstName(s.people[id]?.name)).join(", ")}>
               {s.ranking ? <PathSkeleton /> : <YouKnow s={s} knownIds={knownIds} open={open} />}
             </Fold>
           )}
@@ -180,8 +180,8 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
         <div className="mx-auto flex max-w-2xl items-center gap-4">
           {taps > 0 && (
             <p className="min-w-0 flex-1 truncate text-[15px]">
-              <span className="font-semibold">You know {taps}</span>
-              <span className="block truncate text-[14px] text-muted">{knownIds.map(id => firstName(s.people[id]?.name)).join(", ")}</span>
+              <span className="font-semibold">{taps} {taps === 1 ? "person" : "people"} you know</span>
+              <span className="block truncate text-[14px] text-muted">{knownIds.map(id => firstName(s.people[id]?.name)).join(", ")}, we&rsquo;ll route through them</span>
             </p>
           )}
           {findButton(taps ? "shrink-0" : "w-full")}

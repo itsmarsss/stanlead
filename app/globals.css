@@ -640,9 +640,10 @@ button.reply:hover { transform: none; box-shadow: none; background: #C6F51F; }
 .seg button.on { background: var(--ink); color: #101118; }
 .seg kbd { font: 500 11px/1 var(--mono); padding: 2px 5px; border-radius: 4px; background: rgb(242 244 248 / .08); color: inherit; opacity: .7; }
 .seg button.on kbd { background: rgb(16 17 24 / .1); }
-.modal-field { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 12px; background: rgb(242 244 248 / .04); border: 1px solid var(--line); }
+.modal-field { display: flex; align-items: flex-start; gap: 8px; padding: 8px; border-radius: 12px; background: rgb(242 244 248 / .04); border: 1px solid var(--line); }
 .modal-field:focus-within { border-color: rgb(107 92 255 / .7); box-shadow: 0 0 0 3px rgb(107 92 255 / .18); }
-.modal-field textarea { flex: 1; min-height: 56px; resize: vertical; padding: 6px 4px; background: transparent; outline: none; font-size: 16px; line-height: 1.45; }
+/* One line, as tall as the mic (44px) with its text centred on it; grows with the note. */
+.modal-field textarea { flex: 1; min-height: 44px; max-height: 160px; field-sizing: content; resize: none; padding: 10px 4px; line-height: 24px; background: transparent; outline: none; font-size: 16px; }
 .modal-sources > summary { cursor: pointer; font-size: 14px; list-style: none; display: inline-flex; gap: 4px; }
 .modal-sources > summary::-webkit-details-marker { display: none; }
 .modal-sources > summary::after { content: "›"; margin-left: 4px; transition: transform .2s; color: var(--muted); }
@@ -690,3 +691,20 @@ button.reply:hover { transform: none; box-shadow: none; background: #C6F51F; }
 .scale-ends { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; margin-top: -4px; font-size: 13px; color: var(--muted); }
 .scale-ends span:last-child { text-align: right; }
 .scale-ends b { font-weight: 500; color: var(--ink); }
+/* Run screens: keyboard focus in the indigo accent, drawn inside rows that sit in a clipped
+   card, so it never shows as stray white bars across the fold. */
+.run :focus-visible { outline-color: var(--g-indigo); }
+.fold-body li > button[aria-expanded]:focus-visible { outline-offset: -2px; border-radius: 10px; }
+.fold-body li > button[aria-expanded]:hover { background: rgb(242 244 248 / .03); }
+/* How-to steps: numbered circles sized in em, so they scale with the text. */
+.steps { counter-reset: step; display: flex; flex-direction: column; gap: .75em; margin: .25em 0 0; font-size: 14px; color: var(--muted); }
+.steps > li { counter-increment: step; display: flex; flex-wrap: wrap; align-items: center; gap: .5em .75em; line-height: 1.5; }
+.steps > li::before { content: counter(step); flex: none; display: grid; place-items: center; width: 1.6em; height: 1.6em;
+  border-radius: 50%; font-size: .85em; font-weight: 600; color: var(--ink); background: rgb(107 92 255 / .25); }
+.steps b { font-weight: 600; color: var(--ink); }
+.steps > li > span { flex: 1 1 14em; min-width: 0; }      /* the text sits beside its number; a button wraps under when narrow */
+.steps .btn { gap: .4em; }
+.steps-note { margin-top: .75em; font-size: 13px; color: var(--muted); opacity: .8; }
+/* Narrow: a button that wraps under its step lines up with the step's text, not the number
+   (number 1.6 × .85em wide, plus the .75em gap). */
+@media (max-width: 520px) { .steps > li > .btn { margin-left: calc(1.6 * .85em + .75em); } }
