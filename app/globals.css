@@ -468,3 +468,57 @@ button.reply:hover { transform: none; box-shadow: none; background: #C6F51F; }
 .mini-links button:hover { color: var(--g-ink); background: rgb(242 244 248 / .08); }
 .mini-go.add { background: var(--g-ink); padding: 0 14px; }
 .mini-go.add:hover { background: var(--g-mint); }
+
+/* ---- Step transitions without a reload ----
+   The column mounts once. The question swaps in place; the field's text fades; the bar fills. */
+.mini-col { animation: mini-in .5s cubic-bezier(.22,1,.36,1) both; }
+.mini-qbox { display: grid; align-items: end; min-height: calc(2lh + 0px); margin-bottom: 28px;
+  font-size: clamp(26px, 4.4vw, 44px); line-height: 1.14; }
+.mini-qbox > .mini-q { grid-area: 1 / 1; margin: 0; font-size: inherit; line-height: inherit; }
+.q-in  { animation: q-in .5s cubic-bezier(.22,1,.36,1) .08s both; }
+.q-out { animation: q-out .32s cubic-bezier(.4,0,1,1) both; pointer-events: none; }
+@keyframes q-in  { from { opacity: 0; transform: translateY(14px); filter: blur(2px); } }
+@keyframes q-out { to   { opacity: 0; transform: translateY(-12px); filter: blur(2px); } }
+.mini-qbox[data-dir="-1"] .q-in  { animation-name: q-in-back; }
+.mini-qbox[data-dir="-1"] .q-out { animation-name: q-out-back; }
+@keyframes q-in-back  { from { opacity: 0; transform: translateY(-14px); filter: blur(2px); } }
+@keyframes q-out-back { to   { opacity: 0; transform: translateY(12px); filter: blur(2px); } }
+.mini-field [data-answer], .mini-ghost { animation: mini-fade .35s ease-out .1s both; }
+@keyframes mini-fade { from { opacity: 0; } }
+
+/* Step bar: a 3 px track per step with a fill that slides in from the left, on a 24 px hit area. */
+.mini-steps { gap: 6px; margin-top: 6px; }
+.mini-steps button { position: relative; flex: 1; height: 24px; background: none !important; border-radius: 0; }
+.mini-steps button::before, .mini-steps button::after { content: ""; position: absolute; left: 0; right: 0; top: 50%;
+  height: 3px; margin-top: -1.5px; border-radius: 2px; }
+.mini-steps button::before { background: rgb(242 244 248 / .14); }
+.mini-steps button::after { background: rgb(242 244 248 / .5); transform: scaleX(0); transform-origin: left;
+  transition: transform .55s cubic-bezier(.65,0,.35,1), background-color .3s; }
+.mini-steps button.done::after, .mini-steps button.seen::after { transform: scaleX(1); }
+.mini-steps button.on::after { transform: scaleX(1); background: var(--g-mint); transition-delay: .12s; }
+.mini-steps button.done:hover::after, .mini-steps button.seen:hover::after { background: var(--g-ink); }
+.mini-err { margin-top: 4px; }
+
+/* ---- Responsive ----
+   Top offset follows the small viewport (so the on-screen keyboard can't push the field out of
+   view) and respects notches. The page scrolls vertically if the links list outgrows it. */
+.mini { overflow: visible; overflow-x: clip; padding: clamp(56px, 26svh, 280px) max(20px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
+@media (max-width: 520px) {
+  .mini-field { padding-left: 14px; border-radius: 12px; }
+  .mini-input, .mini-mirror, .mini-ghost { font-size: 17px; }       /* 16 px+ keeps iOS from zooming */
+  .mini-qbox { margin-bottom: 20px; }
+}
+@media (max-height: 500px) and (orientation: landscape) {           /* phones held sideways */
+  .mini { padding-top: 24px; }
+  .mini-qbox { min-height: 0; font-size: 24px; margin-bottom: 14px; }
+}
+@media (pointer: coarse) {                                          /* fingers: 44 px targets */
+  .mini-go { width: 44px; height: 44px; }
+  .mini-links button { width: 44px; height: 44px; }
+  .mini-steps button { height: 32px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .q-in, .q-out, .mini-field [data-answer], .mini-ghost { animation: none; }
+  .q-out { display: none; }
+  .mini-steps button::after { transition: none; }
+}
