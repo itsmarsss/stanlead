@@ -221,3 +221,15 @@ describe("step 8 re-checks a target whose hooks arrive only now (D47 follow-up)"
     expect(ctx.snap.fallback?.dId).toBe("e");
   });
 });
+
+import { targetSteps } from "./8-fallback";
+describe("targetSteps (never an empty plan with sources; live Dec 6, MrBeast casting)", () => {
+  it("writes one sourced step per item, naming the target, nothing invented", () => {
+    const items = [{ url: "https://www.linkedin.com/posts/rachel-mills_big-mikes-cabin", text: "I'm producing a movie called Big Mike's Cabin with co-writers and co-stars, Rebecca Holopter and Verity Butler." }];
+    const steps = targetSteps("Rachel Mills", items);
+    expect(steps).toHaveLength(1);
+    expect(steps[0].url).toBe(items[0].url);
+    expect(steps[0].action).toContain("Rachel's post");
+    expect(steps[0].action).toContain("Big Mike");
+  });
+});
