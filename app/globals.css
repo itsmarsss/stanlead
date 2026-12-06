@@ -12,6 +12,8 @@
   --ok: #15803D;  --ok-soft: #EDF7F0;  --warn: #B45309;  --warn-soft: #FDF4E7;
   --radius: 16px;  --radius-sm: 12px;
   --shadow: 0 1px 2px rgb(0 0 0 / .04), 0 2px 8px rgb(0 0 0 / .05);
+  --spring: cubic-bezier(.34, 1.56, .64, 1);
+  --ease-out: cubic-bezier(.22, 1, .36, 1);   /* every entrance eases out (no overshoot) */
   --shadow-lift: 0 2px 4px rgb(0 0 0 / .04), 0 8px 24px rgb(0 0 0 / .10);
   --font: var(--font-body), Inter, system-ui, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -48,6 +50,10 @@ h1, h2, h3 { letter-spacing: -0.01em; }
 
 /* One visible focus style everywhere (keyboard only). */
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+/* Fields that show focus their own way drop the ring: .field draws a border, .field-bare sits
+   in a row whose background changes (focus-within). Any other field keeps the ring. Unlayered,
+   so it beats the global ring above (Tailwind's outline-none utility is layered and can't). */
+.field:focus-visible, .field-bare:focus-visible { outline: none; }
 ::selection { background: var(--accent-soft); }
 
 @layer components {
@@ -87,8 +93,20 @@ h1, h2, h3 { letter-spacing: -0.01em; }
   .section-title { font-size: 22px; font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; }
   /* Skeletons: grey blocks that stand in for content while it loads. */
   .skeleton { background: linear-gradient(90deg, var(--soft) 0%, #EFEFEF 50%, var(--soft) 100%); background-size: 200% 100%; animation: sheen 1.4s ease-in-out infinite; border-radius: 8px; }
-  .hover-lift { transition: box-shadow .2s ease, transform .2s ease; }
-  .hover-lift:hover { box-shadow: var(--shadow-lift); }
+  .hover-lift { transition: box-shadow .2s ease, transform .35s var(--spring); }
+  .hover-lift:hover { box-shadow: var(--shadow-lift); transform: translateY(-2px); }
+  /* Playful but quiet hover states (D33): a springy lift, an icon that pops like a sticker, a
+     caption that slides in, an arrow that nudges. Transform and opacity only. */
+  .lift { transition: box-shadow .2s ease, transform .35s var(--spring); }
+  .lift:hover { transform: translateY(-2px); }
+  .pop { transition: transform .35s var(--spring); }
+  .group:hover .pop, .group:focus-visible .pop { transform: scale(1.12) rotate(-8deg); }
+  .reveal { opacity: 0; transform: translateY(4px); transition: opacity .2s var(--ease-out), transform .3s var(--ease-out); }
+  .group:hover .reveal, .group:focus-visible .reveal { opacity: 1; transform: none; }
+  @media (hover: none) { .reveal { opacity: 1; transform: none; } }
+  .nudge { display: inline-block; transition: transform .3s var(--spring); }
+  .group:hover .nudge, .group:focus-visible .nudge { transform: translateX(3px); }
+  .sup-count { margin-left: .25em; font-size: .55em; font-weight: 500; vertical-align: super; color: var(--muted); font-variant-numeric: tabular-nums; }
 }
 
 /* Motion (06 § Orbit view): people arriving, the path drawing, the ladder climbing, panels
@@ -100,20 +118,22 @@ h1, h2, h3 { letter-spacing: -0.01em; }
 @keyframes shimmer { 0% { opacity: .5; } 50% { opacity: 1; } 100% { opacity: .5; } }
 @keyframes sheen { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 @keyframes sheet-up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes caret { 50% { opacity: 0; } }
 @keyframes indeterminate { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 
-.chip-in { animation: chip-in 320ms cubic-bezier(.2,.8,.2,1) both; }
+.chip-in { animation: chip-in 320ms var(--ease-out) both; }
 .chip-out { animation: fade-out 300ms ease-in forwards; pointer-events: none; }
 .slot { transition: transform 600ms cubic-bezier(.2,.8,.2,1), opacity 300ms; }
-.draw { stroke-dasharray: var(--len); animation: draw 600ms ease-out both; }
-.rise { animation: rise 320ms cubic-bezier(.2,.8,.2,1) both; }
+.draw { stroke-dasharray: var(--len); animation: draw 600ms var(--ease-out) both; }
+.rise { animation: rise 320ms var(--ease-out) both; }
 .shimmer { animation: shimmer 1.6s ease-in-out infinite; }
-.sheet-up { animation: sheet-up 260ms cubic-bezier(.2,.8,.2,1) both; }
+.sheet-up { animation: sheet-up 260ms var(--ease-out) both; }
 .progress-bar { transition: width 600ms cubic-bezier(.2,.8,.2,1); }
+.caret { display: inline-block; width: 2px; height: 1.1em; margin-left: 1px; vertical-align: -0.15em; background: var(--ink); animation: caret 1s steps(1) infinite; }
 .indeterminate { animation: indeterminate 1.4s ease-in-out infinite; }
 
 @media (prefers-reduced-motion: reduce) {
-  .chip-in, .chip-out, .draw, .rise, .shimmer, .sheet-up, .skeleton, .indeterminate { animation: none !important; }
+  .chip-in, .chip-out, .draw, .rise, .shimmer, .sheet-up, .skeleton, .indeterminate, .caret { animation: none !important; }
   .chip-out { opacity: 0; }
-  .slot, .btn, .progress-bar, .hover-lift { transition: none !important; }
+  .slot, .btn, .progress-bar, .hover-lift, .lift, .pop, .reveal, .nudge { transition: none !important; }
 }

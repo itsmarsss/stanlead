@@ -19,6 +19,20 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 **Did:** LinkedIn's Connections.csv loses its Company and Position columns on Dec 20, 2026. The parser already read columns by name, so the new header parses; the #31 booster now glows an orbit person from a company-less row only on an exact normalised full-name match (two or more tokens, never surname-only), labelled "your LinkedIn connection (no company in export)", and never adds such a row to an org ring. Rows with a company work as before.
 **Numbers:** 423 tests (+3).
 
+---
+
+## Sun Dec 6 — Tim + Claude: motion, typing suggestion, skeletons (D33)
+**Did:** GSAP motion across the app: screen fades, people staggering into the orbit as they arrive, path cards rising in, the research progress bar easing per step, count-ups on the honesty counter and the tap count, a press squeeze on buttons. The empty goal field types out example goals behind an iMessage-style typing bubble (Tab or click takes one); the example cards rotate through eight goals for any purpose, tilt toward the pointer and type the goal in. Skeletons for target tabs, orbit chips, the path cards while ranking, messages and the Path Card ladder.
+**Numbers:** 420 tests; offline eval PASS. Headless Chrome on a production build at 1440 × 900 and 375 × 812 (mock, pinned demo, stored no-path run): all scenes pass, no console errors beyond the expected 404s, layout shift 0 at rest. Under reduced motion the suggestion is a static example and everything is visible at once.
+**Broke / learned:** A transform on the screen wrapper would make the phone's fixed bottom bar position against the wrapper mid-fade, so screens fade with opacity only. Fading the server-rendered Path Card in would hide content already on screen, so it only gets press feedback.
+📸 `dev/docs/images/motion/typing.gif`
+**Then:** Inline goal autocomplete (ghost text; Tab, → or Esc) from curated templates, and character limits with a counter near the limit that shakes and turns red on a blocked insert or an over-long paste. 433 tests; offline eval PASS; both sizes checked in headless Chrome. Learned: the global `:focus-visible` outline is unlayered, so it beats Tailwind utilities and drew a box inside the card around the goal field. Text fields now show focus with a soft background instead.
+📸 `dev/docs/images/motion/after-desktop-autocomplete.jpg`, `after-desktop-limit.jpg`
+**Then:** Person-first examples and suggestions (no customers or leads); the submit button moved out of the card to sit centred under it; a why-line under the links; springy hover states and a faint dot grid behind the hero. 435 tests; offline eval PASS; all scenes pass at both sizes. Broke / learned: an earlier edit had pasted the typing-dot rules into the reduced-motion block, so under reduced motion chips and skeletons got dot styling. Fixed, and the typing dots and caret now stop too.
+📸 `dev/docs/images/motion/after-desktop-input-v2.jpg`, `after-mobile-input-v2.jpg`
+
+---
+
 ## Sun Dec 6 — Tim + Claude: earn-a-link stays on the current org; spike speaks Tavily
 **Did:** the fallback and hooks prompts now get the target's org. Run 6's plan told the user to review a product from Rachel Aaker's previous employer (Bubble) and tag BYOMA; the fallback prompt now keeps every step on the current org, and the hooks prompt names an earlier employer when a hook is from one. `spike/recognition.ts` accepts `SEARCH_PROVIDER=tavily` (raw page text with the result, LinkedIn titles only), so the spike runs on our current key.
 **Numbers (live):** run 7, same goal, 35 s: 3 steps, all about BYOMA; the Bubble launch post appears only as a comment topic. 405 tests; offline eval PASS.
