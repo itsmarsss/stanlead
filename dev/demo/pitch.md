@@ -1,19 +1,24 @@
 # Pitch script: Bridge at HackAI 3.0
 
-Draft for #33. Submission is **Sun Dec 6, 4 PM**; room judging is 4 minutes. This script runs **3:00**, which leaves about a minute for a judge's own goal (the live beat in [02 § 4-minute script](../docs/02-demo-and-story.md#4-minute-script)).
+Draft for #33, refreshed after the Sun Dec 6 build (D37–D43, live smoke 2). Submission is **Sun Dec 6, 4 PM**; room judging is 4 minutes. This script runs **3:00**. The minute left over is for the judge's own text to Bridge (the last beat starts it at 2:30, and its replies land during the close and the first questions).
 
-**Before you rehearse, fill in every `[BRACKET]`.** They depend on #24 (the real demo path) and #26 (real users), which a person has to do. Don't say a number that isn't in the [Numbers we can say](#numbers-we-can-say) table.
+**Before you rehearse, fill in every `[BRACKET]`.** They depend on #24 (the real demo path), #26 (real users) and #59 (the Mac), which a person has to do. Don't say a number that isn't in the [Numbers we can say](#numbers-we-can-say) table.
 
-**The one-line version:** say a goal; Bridge finds the person who can say yes and the people around them, each link backed by a public source whose quote is checked in code; you tap the people you know; it writes the path, the things to talk about and the messages, and makes a Path Card that a friend vouches on with their voice.
+**Who it's for:** a creator. Her identity is her Stan Store link. Step 1 reads it, and **Book a call** on her Path Card goes to that link (`pickBookingUrl` prefers a `stan.store/<handle>` link). The demo goal is a brand deal with a skincare brand.
+
+**The one-line version:** a creator pastes her Stan link and says a goal; Bridge finds the person at the brand who can say yes and the people around them, each link backed by a public quote that code checks; she taps the people she knows; it writes the path, the things to talk about and the ask in her voice, and makes a Path Card that a friend vouches on and the brand books a call from, on her Stan page.
+
+**Names in this script:** `Maya Lee`, `Glow Recipe`, `Jordan Park`, `Kay` and `Creator Week 2025` are the **synthetic fixture** (the `?mock=1` world and the D38/D39/D40 tests). On stage, use the names from the pinned live run: [CREATOR], [TARGET] at [BRAND], [BRIDGE], [SHARED PLACE]. If you show the mock, say "mock data".
 
 ---
 
 ## Setup (before you start talking)
 
-- Tab 1: `https://[HOST]/?demo=demo`. The profile is pre-filled, the goal field is empty, and the typing suggestion is running.
+- Tab 1: `https://[HOST]/?demo=demo`. The pinned run (`--pin demo`, on the hosted DB). The profile is pre-filled with [CREATOR]'s Stan link, the goal field is empty, and the typing suggestion is running.
 - Tab 2: the bridge's Path Card link (`/c/[id]?k=…`), open on a phone (**[BRIDGE]'s real phone if they're in the room, otherwise a teammate's**).
-- Tab 3: `https://[HOST]/?live=1` for the judge's turn.
-- Chrome zoom 110%, notifications off. See [demo-day-checklist.md](demo-day-checklist.md).
+- Tab 3: `https://[HOST]/?demo=demo` again, already at the results of the same pinned run, for the "Bridge remembers" beat (see 2:15).
+- The judge's phone or the stage phone for Text Bridge: the Bridge Apple ID's number or email on a card ([BRIDGE TEXT ADDRESS]). Fallback: `/dev/phone` on the sim deploy (see [demo-day-checklist.md](demo-day-checklist.md#if-things-break)).
+- Chrome zoom 110%, notifications off.
 
 ---
 
@@ -22,16 +27,16 @@ Draft for #33. Submission is **Sun Dec 6, 4 PM**; room judging is 4 minutes. Thi
 | Clock | Beat | Who |
 |---|---|---|
 | 0:00 | Hook | [SPEAKER 1] |
-| 0:15 | Problem | [SPEAKER 1] |
-| 0:35 | Demo: input | [SPEAKER 2] drives, [SPEAKER 1] talks |
-| 0:50 | Demo: orbit and honesty counter | |
-| 1:15 | Demo: know-tap | |
-| 1:30 | Demo: results | |
-| 1:45 | Demo: Path Card and vouch | |
-| 2:05 | What makes it honest | [SPEAKER 2] |
-| 2:25 | It works for any goal | [SPEAKER 2] |
-| 2:40 | What's next | [SPEAKER 1] |
-| 2:50 | The ask | [SPEAKER 1] |
+| 0:15 | Problem, for a creator | [SPEAKER 1] |
+| 0:30 | Input: her Stan link, the brand-deal goal | [SPEAKER 2] drives, [SPEAKER 1] talks |
+| 0:45 | Orbit and the honesty counter (rejected list) | |
+| 1:10 | Know-tap | |
+| 1:25 | Results: path and shared places | |
+| 1:40 | Your voice vs Generic | |
+| 1:55 | Path Card: vouch, **Book a call** on her Stan page | |
+| 2:15 | Bridge remembers | [SPEAKER 2] |
+| 2:30 | Text Bridge: a judge texts it | [SPEAKER 2] hands over the phone |
+| 2:50 | Close: works for any ask, and the ask | [SPEAKER 1] |
 
 ### 0:00 · Hook (15 s)
 
@@ -39,96 +44,128 @@ Draft for #33. Submission is **Sun Dec 6, 4 PM**; room judging is 4 minutes. Thi
 
 > "Last night we used what we built to reach [TARGET], someone we had no way to contact. This is [her/his] reply. [or: This is the ask we sent, and [BRIDGE]'s vouch.]"
 
-### 0:15 · Problem (20 s)
+### 0:15 · Problem, for a creator (15 s)
 
-**Screen:** stay on the phone, or switch to Tab 1.
+**Screen:** Tab 1, the input with [CREATOR]'s Stan link filled in.
 
-> "You almost always know someone who knows the person you want to meet. You just can't remember who. Nobody can list their network on demand, LinkedIn is locked down, and the public web barely records an ordinary person's friendships. But the web says a lot about the *target's* side: team pages, case studies, podcasts, panels. So we research their side, and let you *recognise* names instead of recalling them."
+> "A creator with 40 thousand followers wants a brand deal. Cold DMs to a brand get ignored. She almost certainly knows someone who knows the partnerships lead, she just can't remember who. The web says almost nothing about her friendships, but a lot about the brand's side: team pages, podcasts, panels. So we research their side, and let her *recognise* names instead of recalling them."
 
-### 0:35 · Demo: input (15 s)
+(The "40 thousand" is the fixture's "Beauty creator, 40k on YouTube" and the Text Bridge test profile. Replace with [CREATOR]'s real line.)
 
-**Screen:** Tab 1. The goal field is typing an example goal behind a small typing bubble.
+### 0:30 · Demo: input (15 s)
+
+**Screen:** the profile row shows her Stan link; the goal field types an example behind a small typing bubble.
 
 **Clicks:**
-1. Point at the field while it types. Don't touch it yet.
-2. Click into the field (the suggestion stops) and type, or hold the mic and say, the demo goal: "[DEMO GOAL]". Grey ghost text may finish the sentence; Tab takes it.
+1. Point at the Stan link. Step 1's feed line will read "Reading [stan.store/HANDLE]".
+2. Click into the goal field and type, or hold the mic and say: "[DEMO GOAL, e.g. Land a paid brand deal with an indie skincare brand]".
 3. Click **Find who can say yes**.
 
-> "One sentence. Type it or say it. If you don't know where to start, it suggests goals for anything: an agency, an investor, a mentor, a brand deal. Your name, one line about you and your links are already filled in."
+> "Her identity is her Stan Store link. Bridge reads it to learn who she is and how she writes. Then one sentence: the goal. Type it or say it."
 
-### 0:50 · Demo: orbit with the honesty counter (25 s)
+### 0:45 · Demo: orbit and the honesty counter (25 s)
 
-**Screen:** three target tabs; people stagger into rings around the first target; the counter under **Find my path** counts up ("pages read · links verified · rejected").
+**Screen:** three target tabs; people drift into rings around the first target; the counter under **Find my path** counts up: "pages read · links verified · rejected".
 
 **Clicks:**
-1. Point at the target tabs.
-2. Click one person's source chip. The source page opens with the quote highlighted. Come back.
-3. Click the **rejected** number in the counter. The list of thrown-out links opens.
+1. Point at the target tabs: [TARGET], [ROLE] at [BRAND].
+2. Click one person's source chip. The page opens with the quote highlighted. Come back.
+3. Click the **rejected** number. The list of thrown-out links opens.
 
-> "It aims for the person who can actually say yes, not the most famous name: [TARGET], [ROLE] at [ORG]. Around them, the people they've publicly worked with. Every line has a source. Click it, and the page opens at the sentence. And this number: links the model claimed that no page backed up. We threw them out, and we show you that we did."
+> "It aims for the person who can say yes, not the most famous name. Every line around them has a source: click it and the page opens at the sentence. And this number is what makes it honest: links our own model proposed that no page backed up. Across four live runs tonight: 189 public pages read, 11 links verified, 39 candidate links rejected. We throw out about four of every five links our model suggests, and we show you which."
 
-If the replay is still filling, keep talking: it is a real recorded run replayed at about a third of its original timing ([02 § How the demo maps to the system](../docs/02-demo-and-story.md#how-the-demo-maps-to-the-system)).
+Source: `/tmp/live2-report.md`, "Three numbers for the pitch": the 4 independent first attempts (`r_d812ac6d6b7b`, `r_cf649db91a86`, `r_dfb1c2d6e623`, `r_23a8aa74eb4d`), pages 33+58+52+46, verified 1+3+5+2, rejected 7+16+14+2. Those runs were before D43; 11 verified is 9 distinct pairs. If a judge asks, say 9 distinct.
 
-### 1:15 · Demo: know-tap (15 s)
+If a judge asks "why so many rejected?": the quote must be on the page, both full names close to it (D35: a surname alone never counts), and the page must name the target's company (D30).
+
+### 1:10 · Demo: know-tap (15 s)
 
 **Screen:** a chip glows ("We think you know them"): [BRIDGE].
 
 **Clicks:**
 1. Click [BRIDGE]'s chip. The popover opens.
-2. Click **Know well** (or press 1). Hold the mic for a 5-second voice note: "[e.g. we worked together on X, talked last month]".
+2. Click **Know well** (or press 1). Hold the mic for a 5-second voice note: "[e.g. we did a collab video in the spring]".
 3. Click **Find my path · 1 tapped**.
 
-> "It guessed [BRIDGE] from my own public links, but a guess never makes a path. I tap, and say how I know them. You don't have to remember your network. You recognise it."
+> "It guessed [BRIDGE] from her own public links, but a guess never makes a path. She taps, and says how she knows them."
 
-### 1:30 · Demo: results (15 s)
+Tap the same person as the pinned recording so phase 2 replays.
 
-**Screen:** the path You → [BRIDGE] → [TARGET], with a receipt on each hop, the fit, the weakest link; the message panel opens on **Things to talk about**.
+### 1:25 · Demo: results and shared places (15 s)
+
+**Screen:** the path You → [BRIDGE] → [TARGET], a receipt on each hop; the message panel opens on **Things to talk about**.
 
 **Clicks:**
 1. Point at the receipt on the [BRIDGE] → [TARGET] hop.
-2. Scroll the **Things to talk about** tab (three with [BRIDGE], three with [TARGET], each tied to something public).
-3. Click the ask to [BRIDGE]. Flip **Generic** once, then back to **Your voice**.
+2. In **Things to talk about**, point at the shared-place line. On screen it reads "You and [TARGET] both took part in [SHARED PLACE] (event)" (fixture: "You and Maya Lee both took part in Creator Week 2025").
 
-> "The path, with the proof on every step. Things to talk about, tied to what they've actually done. And the ask, written in my voice, so [BRIDGE] can do the favour in a minute. I send it myself. Bridge never sends anything."
+> "The path, with the proof on every step. And something real to talk about: you and Maya both spoke at Creator Week 2025. Two pages, each checked, matched in code, not guessed by the model."
 
-### 1:45 · Demo: Path Card and the vouch (20 s)
+Source: D39 (shared places: each place quote passes `verifyQuote`, names the place and the person; matched in code, same year). The fixture match is "CreatorWeek 2025" ↔ "Creator Week 2025" (DEVLOG D39 entry). **Check the pinned run has a `place.shared`.** If it has none, cut the second sentence and point at a sourced talking point instead.
+
+### 1:40 · Demo: Your voice vs Generic (15 s)
+
+**Screen:** the **Ask [BRIDGE]** tab, then **Opener for [TARGET]**, with the Your voice / Generic toggle.
+
+**Clicks:**
+1. Click **Ask [BRIDGE]**. Read the first line aloud.
+2. Flip to **Generic**. The greeting and "Thanks, [CREATOR]" sign-off come back. Flip back to **Your voice**.
+3. Click **Opener for [TARGET]**. Point at its length.
+
+> "This is in her voice. Bridge built a style card from her own writing: she never opens with 'Hi' or signs off, so neither does this. Generic does. The opener to the brand is under 60 words and starts with something the brand did, not with flattery. She sends it herself. Bridge never sends anything."
+
+Source: D38 and DEVLOG "messages pass a rubric" (PR #89): after the change, 4 of 4 first drafts passed the linter with openers of 49–58 words (before: 91–114). "With the card, Your voice drops the greeting and sign-off (Kay's samples have none) and Generic keeps 'Hi Jordan, … Thanks, Kay'." This needs her own writing on one of her links (step 1 takes style samples from them); with none, the debug overlay says "No writing samples from your links" and both tabs read the same. Check the pinned run before rehearsing.
+
+### 1:55 · Demo: Path Card, vouch, Book a call (20 s)
 
 **Screen:** the Path Card panel with its ladder (Found → Confirmed → Vouched → Accepted). Then the phone.
 
 **Clicks:**
-1. Click **Create Path Card** (the replay shows the real card, because cards follow the run they were replayed from: D25).
+1. Click **Create Path Card** (the replay shows the real card of the run it replays, D25).
 2. Hold up the phone: [BRIDGE]'s view. Play [BRIDGE]'s real voice vouch.
-3. Back on the laptop, open the target's view: the path, [BRIDGE]'s voice, the opener, **Book a call**.
+3. On the laptop, open the target's view: the path, [BRIDGE]'s voice, the opener, **Book a call with [CREATOR]**. Hover it: the link is her Stan Store page.
 
-> "This is what travels. [BRIDGE] opened it on their phone, tapped Intro and recorded this. [play 5 s] [TARGET] sees a real person vouching for me, with the proof, and books a call on my Stan page. That's the difference between a warm intro and spam."
+> "This is what travels. [BRIDGE] opened it, tapped Intro and recorded this. [play 5 s] The brand sees a real person vouching for her, with the proof, and books a call straight on her Stan page. Her audience turns into income through someone she already knows."
 
 If the real vouch isn't recorded: a teammate plays the bridge, taps **Intro**, records 10 s live, and the laptop's ladder moves to Vouched on its next poll. Say that it's a teammate.
 
-### 2:05 · What makes it honest (20 s)
+### 2:15 · Bridge remembers (15 s)
 
-**Screen:** back to the orbit, or the results with a receipt open.
+**Screen:** a second goal from the same profile. Type "[SECOND GOAL, e.g. Get on a beauty podcast]" and press **Find who can say yes**. When [BRIDGE] (or anyone she tapped) appears in the orbit, the chip already glows with a grey pill: "You told Bridge you know [BRIDGE] ([DATE]), know well". Fixture wording: "You told Bridge you know Jordan Park (Sun Dec 6), know well".
 
-> "Three rules are written into the code, not just the prompt. One: no made-up connections. Every link's quote is checked against the page before you see it, and if it isn't there, it's thrown out. Two: a path only goes through people *you* tapped. A guess never becomes an intro. Three: nothing in the demo is hard-coded. What you saw is a real run, recorded and replayed. Yours, in a minute, will be live."
+> "Second goal, same creator. She told Bridge once that she knows [BRIDGE], and it remembers, labelled as hers. It still won't make a path until she taps again."
 
-### 2:25 · It works for any goal (15 s)
+Source: D40. Memory is per owner (the first link, so her Stan link, or the Text Bridge phone number), never public evidence, never a path by itself; `MEMORY=1` must be on (the default). **Gotcha:** replays drop memory suggestions (D40), so this beat must be a *live* run whose orbit contains the person tapped in the pinned run, for the same owner. [CHECK at rehearsal: which second goal brings [BRIDGE] back into the orbit. If none does reliably, cut this beat and say the line during Text Bridge instead, where the last text says "I'll remember you know [BRIDGE] next time."]
 
-**Screen:** the input screen's example cards (agencies, contractors, investors).
+### 2:30 · Text Bridge: a judge texts it (20 s, then it runs on)
 
-> "We first tuned it on creators, and found the research had creator words built in: podcasts, campaigns. So the goal now decides what a connection looks like. For 'find a web design agency', it searched for case studies, clients and testimonials, and found the founder of a local agency with a 0.9 fit. A namesake used to slip through, too, so now a page only counts if it names the target's company."
+**Screen:** hand a judge their own phone (or the stage phone) with [BRIDGE TEXT ADDRESS] on a card. Laptop stays on the results.
 
-Source: DEVLOG "research works for any goal (D34)" (PR #65) and D30.
+**What happens (measured on the sim, warm cache):**
 
-### 2:40 · What's next (10 s)
+| After the first text | What arrives |
+|---|---|
+| 0 s | "On it. Who are you…" |
+| 3 s | after their one-line profile: "Looking for who can say yes…" |
+| 23.5 s | a numbered list of people near the target, plus a "Prefer tapping?" link |
+| ~30 s | they reply "1": "Got it: [name]. Finding your best path…" |
+| 43.3 s | the path, things to talk about, the forward-ready ask, the Path Card link |
 
-> "Next, every vouch becomes a consented edge: the people who vouched for you, and with their permission, their friends', so a second search finds a trusted path. No background scraping, no shadow profiles."
+> "No app, no login. Text Bridge a goal, say who you are in a line, reply with the numbers of people you know, and the path and the ask come back as texts. Go ahead, try it. Your phone will have a Path Card link in under a minute."
 
-Source: [dev/research/passive-graph-engine.md](../research/passive-graph-engine.md), recommendation. It is research only; say "next", never "we have".
+Source: `/tmp/live2-report.md`, "Text Bridge": 43.3 s end to end on the sim (`MESSAGING=sim`), run `r_9fb6b0dfbcc0`, warm cache; a cold run is about +10 s. **Real iMessage (BlueBubbles) is not measured yet:** [REAL IMESSAGE TIME from imessage-setup.md smoke test 3]. Only say "real iMessage" if #59's smoke test passed; otherwise run it on `/dev/phone` and say "this is our fake phone; the same conversation runs over iMessage".
 
-### 2:50 · The ask (10 s)
+Suggest a goal if the judge freezes: "[e.g. I want to get my band on a local festival lineup]". The judge's goal is live and cold: don't warm it.
 
-> "[N] people here tried it; [M] recognised someone near their target. Now it's your turn: who do you want to reach this year?"
+### 2:50 · Close (10 s)
 
-Then hand over Tab 3 (`?live=1`). If #26 has no tally, drop the first sentence.
+**Screen:** the judge's phone, or back to the orbit.
+
+> "Same tool for any ask: an agency, an investor, a mentor. [N people here tried it; M recognised someone near their target.] A source for every link, a real person vouching for you, and the call booked on your Stan page."
+
+Drop the bracketed sentence if #26 has no tally. Then take questions while the judge's texts arrive; read the last one aloud when it lands.
+
+**Cut from the earlier draft to make room:** the separate "What makes it honest" beat (now inside 0:45 and the Q&A), the agency story (now one clause) and "What's next" (consented trust graph; say it only if asked, as "next", never "we have": `dev/research/passive-graph-engine.md`).
 
 ---
 
@@ -139,19 +176,20 @@ For the final Build in Public video, a hallway, or a finalist stage that runs sh
 | Clock | Screen | Say |
 |---|---|---|
 | 0:00 | Phone: the reply (or the ask + vouch) | "We reached [TARGET] through someone we already knew, using what we built." |
-| 0:08 | Input, typing suggestion; type [DEMO GOAL], **Find who can say yes** | "Say a goal. It finds the person who can say yes." |
-| 0:15 | Orbit filling; click one source chip; point at the counter | "And the people around them. Every link has a source, and the quote is checked in code. These rejected ones, it tried to make up." |
-| 0:30 | Tap [BRIDGE], **Know well**, **Find my path** | "You don't remember your network. You recognise it." |
-| 0:38 | Results: receipts, Things to talk about, the ask | "The path, things to talk about, and the ask in your voice. You send it." |
-| 0:48 | Phone: the vouch plays; target view with **Book a call** | "Your friend vouches with their voice. Any goal. A source for every link. A real person vouching for you." |
+| 0:07 | Input with her Stan link; type [DEMO GOAL]; **Find who can say yes** | "A creator pastes her Stan link and says a goal: a brand deal." |
+| 0:14 | Orbit filling; click a source chip; click **rejected** | "It finds who can say yes and the people around them. Every link has a checked source. Tonight it threw out 39 of the links its own model proposed." |
+| 0:26 | Tap [BRIDGE], **Know well**, **Find my path** | "She doesn't remember her network. She recognises it." |
+| 0:33 | Things to talk about (shared place); flip Your voice / Generic | "Something real to talk about, and the ask in her own voice. She sends it." |
+| 0:43 | Phone: the vouch plays; target view, **Book a call** | "Her friend vouches by voice, and the brand books a call on her Stan page." |
+| 0:52 | Phone: the Text Bridge thread | "Or just text it. Any ask: an agency, an investor, a mentor." |
 
 ## 30-second cut
 
 | Clock | Screen | Say |
 |---|---|---|
-| 0:00 | Orbit filling around [TARGET] | "Bridge takes a goal, finds who can say yes, and shows the people around them, each with a checked public source." |
-| 0:10 | Tap [BRIDGE] → results | "You tap who you know. It writes the path, what to talk about and the ask, in your voice." |
-| 0:20 | Phone: vouch plays | "Your friend vouches by voice. No made-up links, no auto-sending." |
+| 0:00 | Orbit filling around [TARGET], the counter counting | "Bridge takes a creator's Stan link and a goal, finds who can say yes, and shows the people around them, every link checked. It throws out the ones it can't prove." |
+| 0:12 | Tap [BRIDGE] → results, Your voice | "She taps who she knows. It writes the path and the ask in her voice." |
+| 0:21 | Phone: vouch plays, **Book a call** | "Her friend vouches by voice; the brand books on her Stan page." |
 
 ---
 
@@ -161,15 +199,20 @@ Only these. Each one is measured, and the source is given. Say "synthetic" or "o
 
 | Say | Number | Source |
 |---|---|---|
-| A fresh live run costs about three to four cents | $0.025–0.036 per fresh run; run 1 was 99k tokens, $0.036 | DEVLOG Sat Dec 5, 11:55 PM (Tim), "first live runs" |
-| We budgeted for far more | ~280k tokens per run (the estimate) | AGENTS.md § Commands; 07 § cost; DEVLOG 11:55 PM says fresh runs were "far under" it |
-| The first person-to-research time got cut | run 1 112 s → run 2 41 s; a later fresh run had phase 1 done at 48 s | DEVLOG Sat Dec 5, ~7 PM (Mars) |
-| Namesakes went to zero on the same goal | run 1: 1 "verified" link was a namesake's, 5 of 6 leads about other people; run 6: 0 namesake links, 0 broker pages | DEVLOG 11:55 PM; D30, D31 |
-| Better prompts found more real links and fewer bad ones | verified links 4 → 9, rejected 4 → 0 (same goal) | DEVLOG ~7 PM, "Then" |
-| Writing got faster | a 60-word message 663 → 124 tokens, 4.2 → 1.4 s; with one tap, rank 1.4 s, messages 14 s | DEVLOG ~7 PM, "Reasoning effort" |
-| Any-goal research | agency goal: founder/owner of an Austin web design agency at fit 0.9; podcast goal: path + messages ~20 s after a tap | DEVLOG "research works for any goal (D34)", PR #65 (merged at time of writing) |
-| Tests | 435 unit tests on `main` | DEVLOG Sun Dec 6, motion entry |
+| Honesty counter, tonight | 4 live runs: **189** pages read, **11** links verified (9 distinct pairs), **39** candidate links rejected; about 4 of every 5 thrown out | `/tmp/live2-report.md`, "Three numbers for the pitch" (4 independent first attempts) |
+| Time from goal to people | median about 60 s, with 4 runs at once | `/tmp/live2-report.md`, same section |
+| Text Bridge end to end | 43.3 s from first text to Path Card link (sim, warm cache; cold about +10 s) | `/tmp/live2-report.md`, "Text Bridge" |
+| Text Bridge over real iMessage | [TIME] | **#59 smoke test 3, not measured yet** |
+| Messages got shorter and passed the rubric | before: 4 of 4 drafts failed (openers 91–114 words); after: 4 of 4 passed, openers 49–58 words | DEVLOG "messages pass a rubric" (D38, PR #89), 11 live calls on two fixtures |
+| Your voice vs Generic | Your voice drops the greeting and sign-off when her samples have none; Generic keeps them | same entry (fixture: Kay → Jordan → Maya) |
+| Same inputs, same targets | agency goal, warm runs 2 and 3: identical targets and reasons; Wendy Covey's 0.72 held across all three runs; run 3's target step 28 ms | DEVLOG "step 3 picks the same targets twice" (D41) |
+| Namesakes and the surname rule | live: "Marcus Chen" was linked to a cardiologist and to Dave Ramsey from a quote that never named him; after D35 and its follow-up, 0 A-side edges in 9 runs and 14 correct `not_about_a` rejections | DEVLOG D35 entries; `/tmp/live2-report.md`, "Before and after" |
+| Duplicate counts fixed | 58 "verified" was 47 distinct links; counts are now recomputed from the snapshot | DEVLOG D43 |
+| A fresh live run costs about three to four cents | $0.025–0.036 per fresh run; run 1 was 99k tokens, $0.036 | DEVLOG Sat Dec 5, 11:55 PM (measured before D38 added one fast call per run) |
+| The first person-to-research time got cut | run 1 112 s → run 2 41 s | DEVLOG Sat Dec 5, ~7 PM |
+| Any-goal research | agency goal: founder/owner of an Austin web design agency at fit 0.9 | DEVLOG "research works for any goal (D34)" |
+| Doctor preflight | 1.5 s on the dev laptop | DEVLOG "demo doctor, warm-up" |
+| Tests | [N] tests pass on `main` | **run `npm test` on `main` before quoting**; the last DEVLOG counts (643, 590) come from branches merged in different orders |
 | Real users | [N] tried, [M] recognised someone, [K] sent the ask | **#26, not measured yet** |
-| Spike: did people recognise anyone? | [result] | **#2, not measured yet** |
 
-Don't say: a path recall rate, a reply rate, or anything about boosters' accuracy. None of these were measured live (DEVLOG 11:30 PM, boosters: "nothing measured live").
+Don't say: a path recall rate, a reply rate, how many guests D42 recovered (no live rerun yet), how well lead affinity works (D39: "no live run yet: the weights are untuned guesses"), or anything about boosters' accuracy.
