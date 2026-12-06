@@ -1,6 +1,7 @@
 // The message rubric, enforced offline (dev/docs/05-pipeline.md § Step 7 → Rubric and linter, D38).
 // Pure: no network or I/O. A failing message is regenerated once by writeMessages(); the run is
-// never blocked on a lint result.
+// never blocked on a lint result. The BLOCKING rules (invented facts, pronouns) never ship: what
+// the regeneration doesn't fix, repairMessages() rewrites deterministically (round four).
 import { hookAge } from "./hooks";
 import type { MessagesInput } from "./prompts/messages";
 import type { Hook, Messages } from "./types";
@@ -11,11 +12,15 @@ export type LintRule = "length" | "banned" | "flattery" | "shared_ref" | "a_name
   | "hook_first" | "generic_point" | "untied_point" | "instruction_point" | "unknown_url"
   | "endorsement" | "placeholder" | "double_hedge" | "jargon" | "past_as_future"
   | "offer_unknown" | "offer_count" | "offer_price" | "offer_to_b"
-  | "pronoun" | "invented_fact" | "big_org_lead";
+  | "pronoun" | "invented_fact" | "big_org_lead"
+  | "greeting" | "exclaim" | "ask_question" | "hook_year" | "few_points";
 export type LintIssue = { field: LintField; rule: LintRule; detail: string };
 export type LintResult = { ok: boolean; issues: LintIssue[] };
 
 export const WORD_LIMITS = { toB: 90, forwardable: 70, toD: 60 } as const;
+
+/** Rules that never ship: still broken after the regeneration, repairMessages() rewrites the text. */
+export const BLOCKING: LintRule[] = ["pronoun", "invented_fact"];
 
 // The phrases that make a warm intro read like a cold template.
 export const BANNED_PHRASES: { label: string; re: RegExp }[] = [
@@ -36,6 +41,8 @@ export const BANNED_PHRASES: { label: string; re: RegExp }[] = [
   { label: "that's partly why I'm writing", re: /\b(partly|part of) why i'?m (writing|asking)\b/ },
   { label: "thank you for considering", re: /\bthank(s| you) for (considering|your consideration)\b/ },
   { label: "what days work for you", re: /\bwhat (days?|times?) works? (for|best for) you\b/ },
+  // Round four: "I'd love to be considered for a scoping call, if it fits." is a statement, not an ask.
+  { label: "if it fits", re: /\bif it fits\b/ },
 ];
 
 // A's own messages never claim B vouched before B has agreed to anything (seen live: "Glen thought
@@ -126,7 +133,9 @@ export function hookWhen(h: Pick<Hook, "hook" | "date">, today: string): HookWhe
   return { date: a.date ?? null, when: a.label === "undated" ? "unknown" : a.label };
 }
 
-const sentences = (s?: string) => (s ? s.split(/(?<=[.!?])\s+|\n+/).filter(x => x.trim()) : []);
+// A sentence ends at . ! or ? and a space, but not after an initial or an abbreviation ("Anthony L. Wolf", "Nov. 17").
+const SENTENCE_END = /(?<!\b(?:[A-Z]|Dr|Mr|Mrs|Ms|Prof|St|vs|No|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec|e\.g|i\.e)\.)(?<=[.!?])\s+/;
+const sentences = (s?: string) => (s ? s.split("\n").flatMap(l => l.split(SENTENCE_END)).filter(x => x.trim()) : []);
 
 const words = (s?: string) => (s ? s.trim().split(/\s+/).filter(Boolean).length : 0);
 
@@ -287,18 +296,33 @@ export function lintMessages(m: Messages, i: MessagesInput): LintResult {
   }
   if (i.closeness === 3 && m.toB && offersIn(m.toB, offers).length) add("toB", "offer_to_b", "B knows A well and already knows what A sells");
 
-  // Facts about people: gendered pronouns only where the inputs use them, no invented audience details.
-  const aInputs = [i.aboutA, i.audience ?? "", i.sharedContext ?? "", ...(i.offers ?? []).map(o => o.title)].join("\n");
-  const allInputs = [aInputs, i.intent, i.b?.headline ?? "", i.d.headline ?? "", i.d.org ?? "", ctx].join("\n");
+  // Facts about people: gendered pronouns only where the inputs use them, no invented audience
+  // details, no first-person claims or A–B history the inputs don't state (round four). BLOCKING.
+  const src = pronounSources(i);
   for (const [f, text] of [...bodies, ...points]) {
     if (!text) continue;
     // The forward is about A in the third person: only A's own inputs may give A a pronoun.
-    const src = f === "forwardable" ? aInputs : allInputs;
-    for (const p of PRONOUNS) {
-      const hit = text.match(p.re);
-      if (hit && !p.re.test(src)) add(f, "pronoun", `"${hit[0]}": the inputs never use ${p.set}; use the name or they`);
+    for (const p of badPronouns(text, f === "forwardable" ? src.a : src.all)) {
+      add(f, "pronoun", `"${p.hit}": the inputs never use ${p.set}; use the name or they`);
     }
-    for (const x of inventedAudience(text, aInputs, allInputs)) add(f, "invented_fact", `"${x}" isn't in the inputs`);
+    for (const x of inventedAudience(text, src.a, src.all)) add(f, "invented_fact", `"${x}" isn't in the inputs`);
+    for (const x of inventedClaims(text, i)) {
+      add(f, "invented_fact", `"${x}" claims something A never said (A watched/read/follows it, or a past conversation); say what they did: "you released…", "your episode with…"`);
+    }
+  }
+
+  // Courtesy (round four): toB and toD greet the person by name; one "!" per message at most.
+  for (const [f, to] of [["toB", i.b?.name], ["toD", i.d.name]] as const) {
+    const text = m[f];
+    if (text && to && !greetsByName(text, to)) add(f, "greeting", `doesn't open with a greeting that names ${firstName(to)}`);
+  }
+  for (const [f, text] of bodies) {
+    const n = (text?.match(/!/g) ?? []).length;
+    if (n > 1) add(f, "exclaim", `${n} exclamation marks; at most one`);
+  }
+  if (!askIsQuestion(m.toD)) add("toD", "ask_question", "the ask isn't a question: end with one direct question");
+  for (const [f, text] of [...bodies, ...points]) {
+    for (const y of yearlessMentions(text ?? "", i, today)) add(f, "hook_year", `"${y.sentence}": say ${y.month} ${y.year}, it was over a year ago`);
   }
 
   // Ask to B opens with the shared thing: what the B–D evidence is about (the org on a company path).
@@ -345,6 +369,10 @@ export function lintMessages(m: Messages, i: MessagesInput): LintResult {
   for (const p of m.talkingPoints.withD) {
     if (p.url && !hookUrls.has(urlKey(p.url).full)) add("withD", "unknown_url", p.url);
   }
+  // Sourced points only (round four): at least two, when the inputs have two sources to draw on.
+  const sourced = m.talkingPoints.withD.filter(p => p.url || pointSource(p.point, i) !== null).length;
+  const want = Math.min(2, hookUrls.size + (i.edges.length || i.org ? 1 : 0));
+  if (sourced < want) add("withD", "few_points", `${sourced} sourced; give ${want} or more, each from a hook or the evidence with its url, never a generic one`);
 
   // Every url or domain a message cites must be one of the inputs' receipts.
   const known = inputUrls(i).map(urlKey);
@@ -357,6 +385,261 @@ export function lintMessages(m: Messages, i: MessagesInput): LintResult {
     }
   }
   return { ok: issues.length === 0, issues };
+}
+
+// ---- Round four: invented first-person claims, courtesy, asks, dated hooks, sourced points.
+
+// "I watched your interview", "Kay also read Oyéta's interview": a hook is evidence that D did
+// something, never that A consumed it. Only A's own words (ABOUT A, the voice note) can say so.
+const CONSUME = String.raw`(?:also |really |just |recently |actually |even |finally )?(?:watched|listened to|listened|read|saw|seen|devoured|binged|caught|came across|stumbled (?:on|upon|across)|(?:keep|kept) (?:thinking|coming back)|(?:have |has |had |'ve )?been (?:thinking|following|watching|listening|reading|loving|enjoying)|(?:have |has |'ve )?followed|follow your|(?:lov(?:e|ed)|enjoy(?:ed)?|admire[ds]?) (?:your|the|this|that|how|what|his|her|their|it|seeing|reading|watching|listening|hearing))\b`;
+const CONSUME_ANY = new RegExp(`\\b${CONSUME}`);
+// The same claim with the thing as the subject ("your episode stuck with me", seen live after the fix).
+const OPINION = /\s*,?\s*\b(?:really |has |have )?(?:stuck with me|stayed with me|resonated with me|caught my eye|blew me away|made me think|got me thinking|inspired me)\b/i;
+// History between A and B (or D) that nothing in the inputs states (round four: "Jennifer and Sam's
+// existing connection and recent conversations").
+const HISTORY = /\b(recent|ongoing|our last|our past|past|previous|earlier) (conversations?|chats?|talks?|calls?|catch-?ups?|exchanges?)\b|\bexisting (connection|relationship)\b|\bas we (discussed|talked about|spoke about|chatted about)\b|\bwhen we (last )?(spoke|talked|chatted|met|caught up)\b|\blast time we\b|\b(we've|we have) been (talking|chatting|speaking)\b|\bwe (spoke|talked|chatted) (about|last|recently)\b|\byou mentioned\b|\blike you said\b/;
+const HISTORY_OK = /\b(talk|spoke|speak|chat|convers|discuss|met|meet|call|catch|mention)/;
+
+const firstName = (name: string) => name.replace(/["“”][^"“”]*["“”]/g, " ").split(/\s+/)
+  .find(p => p && !/^(dr|prof|mr|mrs|ms|mx|sir)\.?$/i.test(p)) ?? name;
+
+/** Sentences that claim A consumed something, or a history with B or D, that A's own inputs don't state. */
+export function inventedClaims(text: string, i: MessagesInput): string[] {
+  const aSaid = norm(`${i.aboutA}\n${i.sharedContext ?? ""}`);
+  const names = [...new Set([i.aName, firstName(i.aName)].map(n => escapeRe(norm(n))))].join("|");
+  const subject = new RegExp(`\\b(?:i|we|i've|we've|i have|we have|${names})\\s+${CONSUME}`);
+  const consumeOk = CONSUME_ANY.test(aSaid);
+  const historyOk = HISTORY_OK.test(norm(i.sharedContext ?? ""));
+  return sentences(text).filter(x => {
+    const n = norm(x);
+    return (!consumeOk && (subject.test(n) || OPINION.test(n))) || (!historyOk && HISTORY.test(n));
+  }).map(x => x.trim());
+}
+
+const RAW_CONSUME = CONSUME.replace(/'/g, "['’]");
+
+/**
+ * Removes an invented consumption claim from one sentence: "I saw that you were named…" and "I saw
+ * you were named…" keep their clause ("You were named…"); anything else ("I watched X's interview")
+ * has no claim-free reading, so the sentence is dropped (null). A history claim is always dropped.
+ */
+export function unclaim(sentence: string, i: MessagesInput): string | null {
+  if (!inventedClaims(sentence, i).length) return sentence;
+  if (HISTORY.test(norm(sentence))) return null;
+  // "Your episode with Oyéta stuck with me." keeps the observation: "Your episode with Oyéta."
+  if (OPINION.test(sentence)) {
+    const out = sentence.replace(OPINION, "").replace(/\s+([.!?])/g, "$1");
+    return inventedClaims(out, i).length ? null : out;
+  }
+  const names = [...new Set([i.aName, firstName(i.aName)])].map(escapeRe).join("|");
+  const re = new RegExp(`\\b(?:I|we|I['’]ve|we['’]ve|I have|we have|${names})\\s+${RAW_CONSUME}\\s*(?:that\\s+|about\\s+)?`, "iu");
+  const m = sentence.match(re);
+  if (!m) return null;
+  const prefix = sentence.slice(0, m.index), rest = sentence.slice(m.index! + m[0].length);
+  const clause = /that\s+$/i.test(m[0]) || /^you\s+(?!r)\p{L}/iu.test(rest);
+  if (!clause || !rest.trim()) return null;
+  const out = prefix.trim() ? `${prefix}${rest}` : rest[0].toUpperCase() + rest.slice(1);
+  return inventedClaims(out, i).length ? null : out;
+}
+
+/** The texts a field may draw pronouns from: the forward is about A, so only A's own inputs. */
+function pronounSources(i: MessagesInput): { a: string; all: string } {
+  const a = [i.aboutA, i.audience ?? "", i.sharedContext ?? "", ...(i.offers ?? []).map(o => o.title)].join("\n");
+  return { a, all: [a, i.intent, i.b?.headline ?? "", i.d.headline ?? "", i.d.org ?? "", offerContext(i)].join("\n") };
+}
+
+/** The gendered pronoun sets a field may not use, with the first hit of each. */
+function badPronouns(text: string, src: string): { set: string; hit: string; re: RegExp }[] {
+  return PRONOUNS.flatMap(p => {
+    const hit = text.match(p.re);
+    return hit && !p.re.test(src) ? [{ set: p.set, hit: hit[0], re: p.re }] : [];
+  });
+}
+
+const sentenceCore = (text: string) => {
+  // The greeting and sign-off lines are not sentences of the message.
+  const lines = text.split("\n");
+  const short = (l: string) => !l.trim() || (words(l) <= 3 && !/[.!?]$/.test(l.trim()));
+  let a = 0, z = lines.length;
+  while (a < z && short(lines[a])) a++;
+  while (z > a && short(lines[z - 1])) z--;
+  return lines.slice(a, z).join(" ");
+};
+
+/** The opener's ask is a question: one of its last two sentences has a "?" (round four: "…, if it fits."). */
+export function askIsQuestion(toD: string): boolean {
+  const s = sentences(sentenceCore(toD));
+  return s.slice(-2).some(x => x.includes("?"));
+}
+
+/** Whether the first few words greet the person by name ("Hi Glen,", "Hey Dr. Hoffman", "Glen,"). */
+export function greetsByName(text: string, name: string): boolean {
+  const want = nameToks(name.replace(/["“”]/g, " "));
+  return tok(norm(opening(text, 6))).some(t => want.has(t.replace(/'s$/, "")));
+}
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const YEAR_MONTHS = 12;
+
+/** Dated hooks more than 12 months back: a mention of their month must carry the year. */
+function yearHooks(i: MessagesInput, today: string): { hook: Hook; year: string; month: string; words: Set<string> }[] {
+  const t = new Date(`${today}T00:00:00Z`);
+  t.setUTCMonth(t.getUTCMonth() - YEAR_MONTHS);
+  const cut = t.toISOString().slice(0, 10);
+  const people = nameToks(i.aName, i.b?.name, i.d.name);
+  return i.hooks.flatMap(h => {
+    const d = hookWhen(h, today).date;
+    if (!d || !/^\d{4}-\d\d/.test(d) || d >= cut) return [];
+    return [{ hook: h, year: d.slice(0, 4), month: MONTHS[Number(d.slice(5, 7)) - 1], words: anchors(h.hook, people) }];
+  });
+}
+
+const monthRe = (month: string) => new RegExp(`\\b(${month}|${month.slice(0, 3)}\\.?)(\\s+\\d{1,2}(?:st|nd|rd|th)?)?\\b(?!,?\\s+\\d{4})(?!\\s*'\\d\\d)`, "g");
+
+/** Sentences naming an old hook's month without its year ("in August" for Aug 2025). */
+function yearlessMentions(text: string, i: MessagesInput, today: string): { sentence: string; month: string; year: string }[] {
+  const out: { sentence: string; month: string; year: string }[] = [];
+  for (const y of yearHooks(i, today)) {
+    for (const x of sentences(text)) {
+      if (!monthRe(y.month).test(x)) continue;
+      if (tok(norm(x)).filter(t => y.words.has(t)).length < Math.min(2, y.words.size)) continue;
+      out.push({ sentence: x.trim(), month: y.month, year: y.year });
+    }
+  }
+  return out;
+}
+
+/**
+ * withD points keep their source (round four: 10 of 27 had none, several generic). A point with no
+ * url gets the url of the hook it plainly comes from (two distinctive words shared); a point from
+ * the B–D (or A–D) evidence or A's voice note stays without one, since links are hooks only (the
+ * card's rule); anything else is dropped. Never padded.
+ */
+export function sourcedPoints(points: Messages["talkingPoints"]["withD"], i: MessagesInput): Messages["talkingPoints"]["withD"] {
+  return points.flatMap(p => {
+    if (p.url) return [p];
+    const s = pointSource(p.point, i);
+    return s === null ? [] : [{ point: p.point, url: s || null }];
+  });
+}
+
+/** Where a talking point comes from: a hook's url, "" for the evidence or the voice note, null for nowhere. */
+function pointSource(point: string, i: MessagesInput): string | null {
+  // Names and D's org don't tie a point to a source: "How Glow Recipe works with a startup" is generic.
+  const people = nameToks(i.aName, i.b?.name, i.d.name, i.d.org, i.org?.name);
+  const t = new Set(tok(norm(point)).map(w => w.replace(/'s$/, "")));
+  const tied = (text: string) => {
+    const w = anchors(text, people);
+    return w.size > 0 && [...w].filter(x => t.has(x)).length >= Math.min(2, w.size);
+  };
+  const hook = i.hooks.find(h => tied(h.hook));
+  if (hook) return hook.url;
+  if ([...i.edges.map(e => e.quote), i.org?.quote ?? ""].some(tied)) return "";
+  return hits(point, anchors(i.sharedContext ?? "", people)) ? "" : null;
+}
+
+const splitSentences = (line: string) => line.split(SENTENCE_END);
+
+/** Drops whole sentences matching `bad`, keeping the line structure (greeting, paragraphs, sign-off). */
+function dropSentences(text: string, bad: (s: string) => boolean): string {
+  return text.split("\n").map(l => splitSentences(l).filter(x => !bad(x)).join(" "))
+    .join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+const SET_FORMS: Record<string, RegExp> = {
+  "she/her": /\b(she's|she|hers|herself|her)\b/gi,
+  "he/him": /\b(he's|he|him|his|himself)\b/gi,
+};
+// After these "her" is the object ("introduce her to"), otherwise it is possessive ("her show").
+const NOT_NOUN = new Set(["and", "or", "to", "for", "about", "at", "in", "on", "with", "from", "by", "the", "a", "an", "if", "as", "that", "this", "too", "know", "again", "directly", "first"]);
+
+/**
+ * Replaces a pronoun the inputs never use with the name of the last person named before it (the
+ * forward is about A, so `fallback` is A's name there); a sentence with no one to refer to is dropped.
+ */
+export function fixPronouns(text: string, sets: string[], people: string[], fallback?: string): string {
+  if (!sets.length) return text;
+  const alts = people.flatMap(n => {
+    const first = firstName(n);
+    return [...new Set([n.replace(/["“”]/g, ""), first, n.split(/\s+/).at(-1)!])].filter(x => x.length > 1).map(x => ({ x, first }));
+  }).sort((p, q) => q.x.length - p.x.length);
+  const forms = sets.map(s => SET_FORMS[s].source.replace(/^\\b\(|\)\\b$/g, "")).join("|");
+  const re = new RegExp(`\\b(${alts.map(a => escapeRe(a.x)).join("|")})\\b|\\b(${forms})\\b(\\s+[\\p{L}'’-]+)?`, "giu");
+  let last = fallback;
+  const out = text.split("\n").map(line => splitSentences(line).map(sentence => {
+    let orphan = false;
+    const fixed = sentence.replace(re, (m, name: string | undefined, pro: string | undefined, next: string | undefined) => {
+      if (name) { last = alts.find(a => a.x.toLowerCase() === name.toLowerCase())?.first ?? name; return m; }
+      if (!last) { orphan = true; return m; }
+      const p = pro!.toLowerCase(), rest = next ?? "";
+      if (p === "he" || p === "she" || p === "him" || p === "himself" || p === "herself") return `${last}${rest}`;
+      // "he's been" is "has", "he's looking" is "is".
+      if (p === "he's" || p === "she's") return `${last} ${/^\s+(been|got|gotten|had|done|made|shipped|built|launched|worked)\b/i.test(rest) ? "has" : "is"}${rest}`;
+      if (p === "his" || p === "hers") return `${last}'s${rest}`;
+      // her: possessive before a noun, else the object.
+      const w = rest.trim().toLowerCase();
+      return w && !NOT_NOUN.has(w) && /^[\p{L}]/u.test(w) ? `${last}'s${rest}` : `${last}${rest}`;
+    });
+    return orphan ? "" : fixed;
+  }).filter(Boolean).join(" ")).join("\n");
+  return out.replace(/\n{3,}/g, "\n\n").trim();
+}
+
+// A style card learned from sales copy ran three "!" into one ask (round four): one per message.
+const capExclaim = (s: string) => {
+  let seen = false;
+  return s.replace(/!+/g, () => (seen ? "." : ((seen = true), "!"))).replace(/([?!])\s*\.(?=\s|$)/g, "$1");
+};
+
+function addYears(text: string, i: MessagesInput, today: string): string {
+  let out = text;
+  for (const y of yearlessMentions(text, i, today)) {
+    const fixed = y.sentence.replace(monthRe(y.month), (m, mon: string, day?: string) => `${mon}${day ?? ""}${day ? "," : ""} ${y.year}`);
+    out = out.replace(y.sentence, fixed);
+  }
+  return out;
+}
+
+/**
+ * The deterministic pass after the regeneration (round four). Always: a greeting that names the
+ * person on toB and toD, at most one "!" per message, no "?.", the year on an old hook's month.
+ * The BLOCKING rules: a sentence with an invented claim or an invented audience detail is dropped,
+ * a pronoun the inputs never use becomes the name, a talking point that breaks either is dropped.
+ */
+export function repairMessages(m: Messages, i: MessagesInput, greeting = "Hi"): Messages {
+  const today = i.today ?? new Date().toISOString().slice(0, 10);
+  const src = pronounSources(i);
+  const people = [i.aName, ...(i.b ? [i.b.name] : []), i.d.name];
+  const invented = (s: string, f: LintField) => inventedClaims(s, i).length > 0
+    || inventedAudience(s, src.a, f === "forwardable" ? src.a : src.all).length > 0;
+  const body = (f: "toB" | "forwardable" | "toD", text: string): string => {
+    let t = text.split("\n").map(l => splitSentences(l).flatMap(x => unclaim(x, i) ?? []).join(" ")).join("\n");
+    t = dropSentences(t, s => invented(s, f));
+    const sets = badPronouns(t, f === "forwardable" ? src.a : src.all).map(x => x.set);
+    t = fixPronouns(t, sets, people, f === "forwardable" ? firstName(i.aName) : undefined);
+    t = addYears(capExclaim(t), i, today);
+    const to = f === "toB" ? i.b?.name : f === "toD" ? i.d.name : undefined;
+    if (to && t && !greetsByName(t, to)) {
+      const rest = t.replace(/^\s*(hi|hey|hello|dear)\b[ \t]*[,!.]?[ \t]*\n*/i, "");
+      t = `${greeting} ${firstName(to)},\n\n${rest}`;
+    }
+    return t;
+  };
+  const point = (f: LintField, p: string): string | null => {
+    if (invented(p, f)) return null;
+    const sets = badPronouns(p, src.all).map(x => x.set);
+    const t = fixPronouns(p, sets, people);
+    return t && !badPronouns(t, src.all).length ? addYears(t, i, today) : null;
+  };
+  const out: Messages = { ...m, toD: body("toD", m.toD) || m.toD };
+  if (m.toB) out.toB = body("toB", m.toB) || m.toB;
+  if (m.forwardable) out.forwardable = body("forwardable", m.forwardable) || m.forwardable;
+  if (m.subjectLine) out.subjectLine = capExclaim(m.subjectLine);
+  out.talkingPoints = {
+    withB: m.talkingPoints.withB.flatMap(p => point("withB", p) ?? []),
+    withD: m.talkingPoints.withD.flatMap(p => { const t = point("withD", p.point); return t ? [{ ...p, point: t }] : []; }),
+  };
+  return out;
 }
 
 /** Why text: no internal vocabulary. Used by step 6, which falls back to its template on a hit. */
@@ -397,6 +680,16 @@ export function whyInverted(text: string, links: { from: string; relation: strin
     }
   }
   return null;
+}
+
+/**
+ * Why text: a gendered pronoun that no quote, role or shared context uses (round four: "both she
+ * and Aleksandrina Goeva work at…"). The problem in words for step 6's regeneration, or null.
+ */
+export function whyPronoun(text: string, p: { nodes: { role: string | null }[]; edges: { quote: string }[]; orgEvidence: string | null; sharedContext: string | null }): string | null {
+  const src = [...p.edges.map(e => e.quote), ...p.nodes.map(n => n.role ?? ""), p.orgEvidence ?? "", p.sharedContext ?? ""].join("\n");
+  const bad = badPronouns(text, src)[0];
+  return bad ? `"${bad.hit}": nothing given uses ${bad.set} for anyone; repeat the name instead` : null;
 }
 
 /** One line per issue, for the regeneration prompt and the debug event. */

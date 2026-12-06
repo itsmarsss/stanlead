@@ -200,7 +200,8 @@ function whyReply(prompt: string) {
 const first = (name: string) => name.trim().split(/\s+/)[0];
 
 // Written to pass the message rubric (lib/messages.lint.ts, D38) on every fixture path, so the
-// pipeline tests see one writing call per path; the made-up talking-point link stays for the eval.
+// pipeline tests see one writing call per path; the made-up talking-point link is replaced by the
+// hook the point comes from (round four's sourced points), and the eval tests plant one instead.
 function messagesReply(prompt: string) {
   const a = first(prompt.match(/^You write warm-introduction messages for (.+?)[,.]/)?.[1] ?? "Me");
   const pathLine = prompt.match(/\nPATH: (.+)\n/)?.[1] ?? "";
@@ -211,21 +212,22 @@ function messagesReply(prompt: string) {
   const hook = hooksLine === "none" ? dHeadline : hooksLine.replace(/ \(https?:.*$/, "").toLowerCase();
   const bd = prompt.match(/\nHOW B KNOWS D \(evidence\): (.+)\n/)?.[1] ?? "";
   const shared = bd.match(/"([^"]+)"/)?.[1] ?? bd;
+  const evidence = prompt.match(/\n(?:HOW B KNOWS D \(evidence\)|A and D have a public connection): \w+: "([^"]+)"/)?.[1] ?? shared;
   const generic = prompt.includes("Write in a clear, friendly, neutral tone");
   const d = hops.at(-1)!;
   const toD = generic
-    ? `Hi ${d}, I read about this: ${hook}. My name is ${a} and I review skincare for oily skin. Would a 15-minute call next week work to discuss a paid review series? Thanks, ${a}`
+    ? `Hi ${d}, you did this: ${hook}. My name is ${a} and I review skincare for oily skin. Would a 15-minute call next week work to discuss a paid review series? Thanks, ${a}`
     : `${d}, saw this: ${hook}. I test one serum every week on oily skin and tell people the truth. Want to do a 15-minute call next week?`;
   const withD = [
     { point: "Honest long-term reviews for oily skin", url: hookUrl },
-    { point: "A paid review series for oily and acne-prone skin", url: null },
-    { point: "Audience: oily and acne-prone skin", url: "https://made-up.example/not-a-hook" },
+    { point: evidence.split(/\s+/).slice(0, 10).join(" "), url: null },
+    { point: `Your ${hook.split(/\s+/).slice(0, 8).join(" ")}`, url: "https://made-up.example/not-a-hook" },
   ];
   if (hops.length === 2) return { toD, subjectLine: "Paid review series idea", talkingPoints: { withB: [], withD } };
   const b = hops[1];
   return {
     toB: generic
-      ? `Hi ${b}, I saw this: ${shared}. Would you be willing to introduce me to ${d}? I would like to pitch a paid review series. If it's not a fit, no worries. I wrote a blurb you can forward, and the card link is below. Thanks, ${a}`
+      ? `Hi ${b}, you were part of this: ${shared}. Would you be willing to introduce me to ${d}? I would like to pitch a paid review series. If it's not a fit, no worries. I wrote a blurb you can forward, and the card link is below. Thanks, ${a}`
       : `${b}, saw this: ${shared}. Could you intro me to ${d}? I want to pitch a paid review series, and I can shout out your channel in return. If it's not a fit, no worries. Blurb to forward and the card link are below.`,
     forwardable: `Wanted to introduce ${a}, who reviews skincare for oily skin. Given this (${hook}), a paid review series could fit. Want me to connect you two by email?`,
     toD,

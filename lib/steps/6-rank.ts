@@ -10,7 +10,7 @@ import { applyMerge, indexFor } from "../people";
 import { refitPrompt, type RefitTarget } from "../prompts/refit";
 import type { RunHandle } from "../registry";
 import { orientLinks, RELATION_VERB, whyPrompt, type WhyOut, type WhyPath } from "../prompts/why";
-import { jargonIn, whyInverted } from "../messages.lint";
+import { jargonIn, whyInverted, whyPronoun } from "../messages.lint";
 import { linkEdges, pickTop, ratePath, RELATION_PHRASE, weakOrgPath } from "../score";
 import { canonicalUrl, domainOf } from "../search";
 import type { Path, Person, RunSnapshot, Target, TargetStale } from "../types";
@@ -174,6 +174,8 @@ export function whyProblem(text: string, p: WhyPath): string | null {
   const links = orientLinks(p);
   const bad = whyInverted(text, links);
   if (bad) return `"${bad}" states a link backwards; tell it as: ${links.map(l => `"${l.says}"`).join(", ")}`;
+  const pronoun = whyPronoun(text, p);
+  if (pronoun) return pronoun;
   return null;
 }
 

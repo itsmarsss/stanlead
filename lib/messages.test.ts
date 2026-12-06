@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { fitWords, messagesInput, styleCardFor, toStyleCard, unknownProperNouns, writeMessages } from "./messages";
-import { FORWARD_PATTERNS, messagesPrompt, patternsFor, TOB_PATTERNS, TOD_PATTERNS, type MessagesInput } from "./prompts/messages";
+import { EASY_OUTS, FORWARD_ENDINGS, FORWARD_PATTERNS, messagesPrompt, patternsFor, TOB_NOTES, TOB_PATTERNS, TOD_PATTERNS, type MessagesInput } from "./prompts/messages";
 import { fakeNet, resetNet, stubKeys } from "./testing/fakeNet";
 import { RunHandle } from "./registry";
 import { makeTestCtx } from "./testing/ctx";
@@ -33,7 +33,7 @@ const JM = ["a", "jordan-park@x", "maya-lee@glow-recipe"];
 // Passes the rubric for the Jordan → Maya path unless a test breaks it on purpose.
 const msgs = (toD: string, toB = "Jordan, saw your brand-creator trust panel with Maya. Could you intro me? If it's not a fit, no worries. Blurb below."): object => ({
   toB, forwardable: "Wanted to introduce Kay, who reviews oily skin care; Maya's creator fund fits. Want an intro by email?", toD, subjectLine: "Review series",
-  talkingPoints: { withB: ["The brand-creator trust panel", "The intro to Maya", "A shout-out for oily skin viewers"], withD: [{ point: "The creator fund", url: "https://glowrecipe.example/blog/creator-fund" }, { point: "A skincare series", url: "https://elsewhere.example" }] },
+  talkingPoints: { withB: ["The brand-creator trust panel", "The intro to Maya", "A shout-out for oily skin viewers"], withD: [{ point: "The creator fund", url: "https://glowrecipe.example/blog/creator-fund" }, { point: "The brand-creator trust panel", url: "https://elsewhere.example" }] },
 });
 const CARD = { sentenceLength: "short", formality: "casual", greeting: "Hey", signOff: null, emoji: "none", punctuation: "plain", phrases: ["test one new serum", "made up phrase"] };
 // Routes the style-card call; `write` answers every writing call.
@@ -59,16 +59,17 @@ describe("writeMessages", () => {
     expect(writes(net)).toHaveLength(2);
     expect(writes(net)[1].prompt).toContain("Do not mention: Sephora");
     expect(out?.flagged).toEqual(["Sephora"]);
+    // A url that isn't a hook is dropped; the point is kept because it plainly comes from the evidence.
     expect(out?.messages.talkingPoints.withD.map(p => p.url)).toEqual(["https://glowrecipe.example/blog/creator-fund", null]);
   });
 
   it("a clean regeneration clears the flag", async () => {
     let n = 0;
-    fakeNet({ llm: replies(() => (n++ === 0 ? msgs("Maya, your creator fund: Sephora loved it.") : msgs("Maya, your creator fund is why I'm writing."))) });
+    fakeNet({ llm: replies(() => (n++ === 0 ? msgs("Maya, your creator fund: Sephora loved it.") : msgs("Maya, your creator fund is why I'm writing. Could I send a sample review?"))) });
     const snap = snapshot();
     const out = await writeMessages(undefined, snap, path("direct", JM, snap), { style: "mine" });
     expect(out?.flagged).toBeUndefined();
-    expect(out?.messages.toD).toBe("Maya, your creator fund is why I'm writing.");
+    expect(out?.messages.toD).toBe("Maya, your creator fund is why I'm writing. Could I send a sample review?");
   });
 
   it("null when the model fails; nothing is invented", async () => {
@@ -78,7 +79,7 @@ describe("writeMessages", () => {
   });
 
   it("style and tone change the prompt (and so the cache key)", async () => {
-    const net = fakeNet({ llm: replies(() => msgs("Maya, your creator fund is why I'm writing.")) });
+    const net = fakeNet({ llm: replies(() => msgs("Maya, your creator fund is why I'm writing. Could I send a sample review?")) });
     const snap = snapshot();
     const p = path("direct", JM, snap);
     const mine = await writeMessages(undefined, snap, p, { style: "mine" });
@@ -100,7 +101,7 @@ describe("writeMessages", () => {
     let n = 0;
     const net = fakeNet({ llm: replies(() => (n++ === 0
       ? msgs("Hi Maya, I hope this finds you well. I'm reaching out about a deal.")
-      : msgs("Maya, your creator fund is why I'm writing.", "Hey Jordan, quick question: could you intro me to Maya?"))) });
+      : msgs("Maya, your creator fund is why I'm writing. Could I send a sample review?", "Hey Jordan, quick question: could you intro me to Maya?"))) });
     const snap = snapshot();
     const h = new RunHandle(snap);
     const events: { type: string; kind?: string; detail?: { note?: string } }[] = [];
@@ -109,7 +110,7 @@ describe("writeMessages", () => {
     expect(writes(net)).toHaveLength(2);
     expect(writes(net)[1].prompt).toContain("Your last draft broke these rules; fix every one: toD: banned (I hope this finds you well)");
     // The second draft fixed the opener but broke the ask: still one issue fewer, so it is kept.
-    expect(out?.messages.toD).toBe("Maya, your creator fund is why I'm writing.");
+    expect(out?.messages.toD).toBe("Maya, your creator fund is why I'm writing. Could I send a sample review?");
     expect(out?.lint?.issues.map(i => i.rule)).toEqual(["banned", "shared_ref"]);
     const dbg = events.filter(e => e.type === "debug" && e.kind === "messages");
     expect(dbg).toHaveLength(1);
@@ -117,7 +118,7 @@ describe("writeMessages", () => {
   });
 
   it("a clean first draft is not rewritten", async () => {
-    const net = fakeNet({ llm: replies(() => msgs("Maya, your creator fund is why I'm writing.")) });
+    const net = fakeNet({ llm: replies(() => msgs("Maya, your creator fund is why I'm writing. Could I send a sample review?")) });
     const snap = snapshot();
     const out = await writeMessages(undefined, snap, path("direct", JM, snap), { style: "mine" });
     expect(writes(net)).toHaveLength(1);
@@ -145,7 +146,7 @@ describe("style card", () => {
   });
 
   it("with no writing samples, Your voice is the generic prompt and no card is asked for", async () => {
-    const net = fakeNet({ llm: replies(() => msgs("Maya, your creator fund is why I'm writing.")) });
+    const net = fakeNet({ llm: replies(() => msgs("Maya, your creator fund is why I'm writing. Could I send a sample review?")) });
     const snap = snapshot();
     snap.normalized!.styleSamples = [];
     const p = path("direct", JM, snap);
@@ -160,7 +161,7 @@ describe("style card", () => {
 
 describe("step 7", () => {
   it("derives the style card once for all paths; with no samples it says why in a debug event", async () => {
-    const net = fakeNet({ llm: replies(() => msgs("Maya, your creator fund is why I'm writing.")) });
+    const net = fakeNet({ llm: replies(() => msgs("Maya, your creator fund is why I'm writing. Could I send a sample review?")) });
     const snap = snapshot();
     snap.paths = [path("direct", JM, snap)];
     const { ctx, events } = makeTestCtx(snap, { step: "messages" });
@@ -259,7 +260,7 @@ describe("A's offers in the outreach (D44 follow-up)", () => {
     let n = 0;
     const net = fakeNet({ llm: replies(() => (n++ === 0
       ? msgs("Maya, your creator fund is why I'm writing. I run the Glass Skin Masterclass.")
-      : msgs("Maya, your creator fund is why I'm writing. I run a routine course for acne-prone skin."))) });
+      : msgs("Maya, your creator fund is why I'm writing. I run a routine course for acne-prone skin. Could I send a sample review?"))) });
     const snap = withOffers();
     const out = await writeMessages(undefined, snap, path("direct", JM, snap), { style: "mine" });
     expect(writes(net)).toHaveLength(2);
@@ -298,6 +299,59 @@ describe("message truth (round three)", () => {
     expect(a).toContain(`never\n"X, or Y?"`);
     expect(a).toContain(`"I've written a short blurb you can forward"`);
     expect(a).not.toContain("End with one tiny next step (\"Can I send you her email?\")");
+  });
+
+  it("round four: the easy out, the note line and the forward's ending come from pools, one per path by hash", () => {
+    expect(EASY_OUTS.length).toBeGreaterThanOrEqual(6);
+    expect(FORWARD_ENDINGS.length).toBeGreaterThanOrEqual(6);
+    expect(TOB_NOTES.length).toBeGreaterThanOrEqual(6);
+    expect(TOB_NOTES.some(n => n.startsWith("don't mention"))).toBe(true);     // the note offer is optional
+    const got = ids.map(patternsFor);
+    for (const k of ["easyOut", "note", "ending"] as const) expect(new Set(got.map(g => g[k])).size, k).toBeGreaterThanOrEqual(3);
+    expect(ids.map(patternsFor)).toEqual(got);
+    // Every ask shape ends on a question; none is "…, if it fits."
+    for (const t of TOD_PATTERNS) expect(t, t).toMatch(/question/);
+    expect(TOD_PATTERNS.join(" ")).not.toContain("if it fits");
+    const snap = snapshot();
+    const p = path("direct", JM, snap);
+    const pr = messagesPrompt.build(messagesInput(snap, p, "mine"));
+    const pa = patternsFor(p.id);
+    expect(pr).toContain(`for this\n  message use: "${EASY_OUTS[pa.easyOut]}"`);
+    expect(pr).toContain(`The forwardable note: ${TOB_NOTES[pa.note].replaceAll("{D}", "Maya")}`);
+    expect(pr).toContain(`End with: "${FORWARD_ENDINGS[pa.ending].replaceAll("{A}", "Kay")}"`);
+    expect(pr).toContain("Never claim A (or B) watched, read, listened to");
+    expect(pr).toContain("toB and toD open with a greeting that names the person");
+    expect(pr).toContain("A point you can't source, leave out");
+  });
+
+  it("round four: a hook over a year old tells the model to say its year", () => {
+    const snap = snapshot();
+    snap.hooks["maya-lee@glow-recipe"] = [{ hook: "Panelist at the creator economy workshop", url: "https://glowrecipe.example/ws", date: "2025-08-18" }];
+    const pr = messagesPrompt.build(messagesInput(snap, path("direct", JM, snap), "mine", undefined, "2026-12-05"));
+    expect(pr).toContain(`2025-08-18, already happened: past tense; over a year ago: say the year with its month ("in August 2025")`);
+  });
+
+  it("round four: a pronoun or invented claim still there after the regeneration is rewritten, never shipped", async () => {
+    const bad = () => ({ ...msgs("Maya, your creator fund is why I'm writing. I watched her launch video twice. Could I send a sample review?"),
+      forwardable: "Kay Brooks reviews oily skin care. She fits Maya's creator fund. Want an intro by email?" });
+    const net = fakeNet({ llm: replies(bad) });
+    const snap = snapshot();
+    const out = await writeMessages(undefined, snap, path("direct", JM, snap), { style: "mine" });
+    expect(writes(net)).toHaveLength(2);
+    expect(writes(net)[1].prompt).toMatch(/toD: invented_fact .*I watched her launch video twice/);
+    expect(writes(net)[1].prompt).toContain("forwardable: pronoun");
+    expect(out?.messages.toD).toBe("Maya, your creator fund is why I'm writing. Could I send a sample review?");
+    expect(out?.messages.forwardable).toBe("Kay Brooks reviews oily skin care. Kay fits Maya's creator fund. Want an intro by email?");
+    expect(out?.lint?.issues.some(i => i.rule === "pronoun" || i.rule === "invented_fact")).toBeFalsy();
+  });
+
+  it("round four: a toB with no greeting gets one with the name, in the card's greeting word; one '!' at most", async () => {
+    fakeNet({ llm: replies(() => msgs("Maya, your creator fund is why I'm writing! Could I send a sample review?!",
+      "Saw your brand-creator trust panel with Maya! Could you intro me? If it's not a fit, no worries!")) });
+    const snap = snapshot();
+    const out = await writeMessages(undefined, snap, path("direct", JM, snap), { style: "mine" });
+    expect(out?.messages.toB).toBe("Hey Jordan,\n\nSaw your brand-creator trust panel with Maya! Could you intro me? If it's not a fit, no worries.");
+    expect(out?.messages.toD).toBe("Maya, your creator fund is why I'm writing! Could I send a sample review?");
   });
 
   it("old hooks are labelled history only; the newest recent hook is marked to lead", () => {
