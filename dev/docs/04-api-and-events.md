@@ -34,6 +34,13 @@ Every event carries `seq` (global across phases) and `t` (milliseconds since the
 | `GET /api/sms/sim/stream?from=` | — | SSE | The fake phone's thread for one handle: `data: { dir: "in" \| "out", text, at }` per text, the thread so far and then live. ALLOW_MOCK=1 and `MESSAGING=sim` only. Real iMessage is the next row |
 | `POST /api/sms/inbound?secret=` | A BlueBubbles `new-message` webhook payload | `{ ok: true, handled, reason? }` (403 on a bad secret) | Real iMessage (#59). `secret` must equal `SMS_WEBHOOK_SECRET` (constant-time compare). Maps `data.handle.address` (or the sender in `data.chats[0].guid`), `data.text`, `data.guid`; ignores `isFromMe`, other event types, group chats and empty texts; dedupes on `guid` (`inbound_messages` table), so a webhook delivered twice gets one reply. Answers at once and hands `(from, text)` to the same conversation engine as `/api/sms/sim`; replies go out through `lib/messaging/bluebubbles.ts` (split at 600 characters, ~1 text per second per chat). The first payload it can't map is logged as a key/type shape at `LOG_LEVEL=debug`. `MESSAGING=bluebubbles` only, else 404 |
 
+| `POST /api/crm/save` | `{ owner, person: { name, headline?, org?, url, handles?, mutuals? }, closeness?: 1 \| 2 \| 3 \| null, wantToMeet?, note?, tags? }` | `{ ok: true, personKey, merged }` | Personal CRM (D51). The Save extension's one record. `owner` is the user's own link or Text StanLead handle, keyed by `ownerKeyForClaim` exactly as a run keys its first link (`https://github.com/itsmarsss` → `web:github.com/itsmarsss`); a claim, not a login (#119). Matches an existing row by profile url or handle first, then name + org (D43), never surname-only. `closeness` omitted keeps what was known; `null` is "want to meet, don't know them" (never glows in a run). Each full name in `mutuals` becomes its own row, closeness 1, note "mutual connection shown on {name}'s page", source `save` (D29). Name 2–100, url http(s), ≤ 50 mutuals, ≤ 20 tags, note ≤ 1,000 |
+| `GET /api/crm/people?owner=` | — | `{ people: CrmPerson[] }` | Newest first, with receipts and nudges |
+| `DELETE /api/crm/people/:personKey?owner=` | — | `{ ok: true }` | Forgets one person, their receipts and nudges. `DELETE /api/crm/people?owner=…&all=1` forgets everyone (without `all=1`: 400) |
+| `POST /api/crm/scout` | `{ owner, limit?: 1–25 }` (default 10) | SSE · `scout.*` | Refreshes the most stale saved people from the open web (`lib/crm-scout.ts`, `SCOUT_BUDGET_MS` 60 s, aborted when the client leaves). Rate-limited like a run |
+
+The `/api/crm/*` routes (only these) answer CORS for any `chrome-extension://` origin and the app's own origin (`lib/crm-http.ts`, `OPTIONS` preflight 204), and use the `crm` rate-limit bucket (12× the run budget; scout uses the run bucket).
+
 Pages: `/` (the app: input → orbit → results), `/c/[id]` (Path Card: bridge view with a valid `?k=`, target view without), `/dev/phone` (Text StanLead fake phone, ALLOW_MOCK=1 only).
 
 ### Text StanLead states (`lib/messaging/conversation.ts`)
@@ -261,6 +268,27 @@ type DebugInfo = { tag: string; cache: boolean; ms?: number; model?: string; inT
 | `error` | any | Recoverable: a small note in the feed. Fatal: Error screen with "Use cached demo" |
 
 A phase-1 stream ends after `research.done` or a fatal `error`. A phase-2 stream ends after `run.completed` or a fatal `error`.
+
+### Personal CRM types and scout events (`lib/crm.ts`, `lib/crm-scout.ts`, D51)
+
+```ts
+type CrmPerson = {
+  personKey: string; name: string; org?: string; headline?: string; closeness?: 1 | 2 | 3; wantToMeet: boolean;
+  note?: string; tags: string[]; source: string;   // tap | text | import | save | scout
+  urls: string[]; handles: string[]; firstSeen: number; lastSeen: number;
+  evidence: { url: string; quote: string; at: number; via: "save" | "scout" | "run" }[];
+  nudges: { kind: "job_change" | "new_post"; text: string; url: string; at: number }[];
+};
+
+// POST /api/crm/scout streams these as `data:` frames (no ids, same pings as a run), then closes.
+type ScoutEvent =
+  | { type: "scout.page"; personKey: string; url: string }            // a page read and accepted as about them
+  | { type: "scout.update"; personKey: string; changes: string[] }    // "org: Shopify → Lightspeed", "2 new receipts"
+  | { type: "scout.nudge"; personKey: string; nudge: CrmPerson["nudges"][number] }
+  | { type: "scout.done"; updated: number; nudges: number };
+```
+
+Scout events are not `RunEvent`s and never reach a run's stream. `via: "save"` evidence is what the user's page showed (her own data, D29); `via: "scout"` quotes were each found on the page they cite (`verifyQuote`).
 
 ## Server: streaming a run
 

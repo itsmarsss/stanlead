@@ -1,0 +1,291 @@
+// Personal CRM (D51): save/merge/forget, mutuals, URL-first matching, the in-place migration,
+// Scout on the fake network, saved targets in step 2, and the routes (validation, CORS, limits).
+import Database from "better-sqlite3";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SPEC_REPLY } from "../eval/fixtures/research/world";
+import { forgetPeople, listPeople, mergeSave, savedTargetsFrom, savePerson, type CrmSave } from "./crm";
+import { scout, scoutQueries, type ScoutEvent } from "./crm-scout";
+import { db, KNOWN_PEOPLE_COLUMNS, listCrmRows, listKnown, migrate } from "./db";
+import { resetEnvForTests } from "./env";
+import { resetLimitsForTests } from "./http";
+import { matchKnown, ownerKeyFor, ownerKeyForClaim, recall } from "./memory";
+import { spec } from "./steps/2-spec";
+import { makeTestCtx } from "./testing/ctx";
+import { fakeNet, htmlPage, resetNet, stubKeys } from "./testing/fakeNet";
+import type { Person } from "./types";
+
+const OWNER = "web:github.com/itsmarsss";
+const COLE_LI = "https://www.linkedin.com/in/cole-ashworth-1a2b3c";
+const save = (person: CrmSave["person"], rest: Partial<CrmSave> = {}): CrmSave => ({ owner: "https://github.com/itsmarsss", person, ...rest });
+const person = (name: string, over: Partial<Person> = {}): Person => ({ id: name, name, aliases: [], handles: [], urls: [], ...over });
+
+beforeEach(() => { vi.stubEnv("MEMORY", "1"); resetEnvForTests(); });
+afterEach(() => {
+  resetNet();
+  resetLimitsForTests();
+  db().exec("DELETE FROM known_people; DELETE FROM crm_evidence; DELETE FROM crm_nudges;");
+});
+
+describe("owner key", () => {
+  it("the extension's owner claim keys the CRM exactly as a run keys its first link", () => {
+    const run = ownerKeyFor({ name: "Kenny", links: ["https://github.com/itsmarsss"] });
+    expect(run).toBe(OWNER);
+    expect(ownerKeyForClaim("https://github.com/itsmarsss")).toBe(run);
+    expect(ownerKeyForClaim("github.com/itsmarsss/")).toBe(run);
+    expect(ownerKeyForClaim("+1 (555) 123-4567")).toBe("sms:+15551234567");
+    expect(ownerKeyForClaim("Kenny")).toBeUndefined();
+    expect(ownerKeyForClaim("")).toBeUndefined();
+  });
+});
+
+describe("save, merge, forget", () => {
+  it("saves a person with a receipt labelled as hers, then merges a second save by profile url", () => {
+    const a = savePerson(OWNER, save({ name: "Cole Ashworth", org: "Shopify", headline: "Product Manager", url: COLE_LI }, { closeness: 2, tags: ["Waterloo"] }), 1_000);
+    expect(a.merged).toBe(false);
+    // Same profile, new org and spelling: one row, not two (URL first, before name + org).
+    const b = savePerson(OWNER, save({ name: "Cole Ashworth, MBA", org: "Lightspeed", url: `${COLE_LI}/` }, { tags: ["pm", "waterloo"] }), 2_000);
+    expect(b).toEqual({ personKey: a.personKey, merged: true });
+    const [p] = listPeople(OWNER);
+    expect(p).toMatchObject({ personKey: a.personKey, org: "Lightspeed", headline: "Product Manager", closeness: 2, source: "save",
+      tags: ["Waterloo", "pm"], urls: [COLE_LI], wantToMeet: false, firstSeen: 1_000, lastSeen: 2_000 });
+    expect(p.evidence[0]).toMatchObject({ via: "save", url: `${COLE_LI}/` });
+    expect(p.nudges).toEqual([]);
+  });
+
+  it("matches by name and org (D43) when no url is shared; never by surname alone", () => {
+    const rows = listCrmRows(OWNER);
+    const first = mergeSave(OWNER, rows, save({ name: "Paul Neuhart", org: "Shopify", url: "https://a.example/paul" }), 1);
+    const same = mergeSave(OWNER, first.rows, save({ name: "Dr. Paul Neuhart", org: "Shopify Inc", url: "https://b.example/p" }), 2);
+    expect(same.merged).toBe(true);
+    const other = mergeSave(OWNER, first.rows, save({ name: "Paul Neuhart", org: "Acme Corp", url: "https://c.example/p" }), 2);
+    expect(other.merged).toBe(false);
+    expect(other.personKey).not.toBe(first.personKey);
+    expect(mergeSave(OWNER, first.rows, save({ name: "Neuhart", url: "https://d.example/x" }), 2).merged).toBe(false);
+  });
+
+  it("closeness null saves a target she wants to meet: in the CRM, never in a run's known people", () => {
+    savePerson(OWNER, save({ name: "Lorinda Chaney", org: "Shopify", url: "https://lorinda.example" }, { closeness: null, wantToMeet: true }));
+    expect(listPeople(OWNER)[0]).toMatchObject({ name: "Lorinda Chaney", wantToMeet: true });
+    expect(listPeople(OWNER)[0].closeness).toBeUndefined();
+    expect(listKnown(OWNER)).toEqual([]);
+    expect(recall(OWNER)).toEqual([]);
+  });
+
+  it("mutuals become their own rows, closeness 1, labelled with the page they were shown on", () => {
+    savePerson(OWNER, save({ name: "Jordan Park", url: "https://jp.example" }), 1);
+    savePerson(OWNER, save({ name: "Cole Ashworth", org: "Shopify", url: COLE_LI, mutuals: ["Lorinda Chaney", "Jordan Park", "Prince", "cole ashworth"] }, { closeness: 3 }), 2);
+    const byName = new Map(listPeople(OWNER).map(p => [p.name, p]));
+    expect([...byName.keys()].sort()).toEqual(["Cole Ashworth", "Jordan Park", "Lorinda Chaney"]);   // one-word and self dropped
+    expect(byName.get("Lorinda Chaney")).toMatchObject({ closeness: 1, source: "save", note: "mutual connection shown on Cole Ashworth's page" });
+    expect(byName.get("Jordan Park")).toMatchObject({ closeness: 1, note: "mutual connection shown on Cole Ashworth's page" });
+    expect(recall(OWNER).map(k => k.name)).toContain("Lorinda Chaney");
+  });
+
+  it("forgets one person with their receipts, or everyone", () => {
+    const a = savePerson(OWNER, save({ name: "Cole Ashworth", url: COLE_LI }, { closeness: 2 }));
+    savePerson(OWNER, save({ name: "Paul Neuhart", url: "https://p.example" }, { closeness: 1 }));
+    expect(forgetPeople(OWNER, a.personKey)).toBe(1);
+    expect(listPeople(OWNER).map(p => p.name)).toEqual(["Paul Neuhart"]);
+    expect(db().prepare("SELECT COUNT(*) AS n FROM crm_evidence WHERE person_key = ?").get(a.personKey)).toEqual({ n: 0 });
+    forgetPeople(OWNER);
+    expect(listPeople(OWNER)).toEqual([]);
+    expect(db().prepare("SELECT COUNT(*) AS n FROM crm_evidence").get()).toEqual({ n: 0 });
+  });
+});
+
+describe("runs read the CRM", () => {
+  it("matchKnown: a saved profile url or handle matches first, even when the org moved", () => {
+    savePerson(OWNER, save({ name: "Cole Ashworth", org: "Shopify", url: COLE_LI, handles: ["@coleatk"] }, { closeness: 2 }));
+    const known = recall(OWNER);
+    expect(matchKnown(known, [person("Cole Ashworth", { org: "Lightspeed", urls: [COLE_LI] })])).toHaveLength(1);
+    expect(matchKnown(known, [person("C. Ashworth", { handles: ["coleatk"] })])).toHaveLength(1);
+    expect(matchKnown(known, [person("Cole Ashworth", { org: "Lightspeed" })])).toHaveLength(0);      // name rule: orgs disagree
+    expect(matchKnown(known, [person("Rachel Kimel", { urls: [COLE_LI] })])).toHaveLength(0);         // someone else seen on his profile
+  });
+
+  it("saved targets that fit the goal join namedTargets (at most 2); others don't", () => {
+    const at = (name: string, org: string, n: number) => ({ ownerKey: OWNER, personKey: name, name, org, wantToMeet: true, source: "save" as const, firstSeen: n, lastSeen: n });
+    const rows = [at("Ann Lee", "Glow Recipe", 1), at("Bo Chen", "Topicals", 2), at("Cy Dorn", "Bubble Skincare", 3), at("Di Eve", "Stripe", 4),
+      { ...at("Ed Fox", "Glow Recipe", 5), wantToMeet: undefined }];
+    const goal = ["get a creator partnership with an indie skincare brand", ...SPEC_REPLY.exampleOrgs];
+    expect(savedTargetsFrom(rows, goal).map(t => t.name)).toEqual(["Cy Dorn", "Ann Lee"]);
+  });
+
+  it("step 2 appends the owner's saved targets to spec.namedTargets", async () => {
+    stubKeys();
+    vi.stubEnv("MEMORY", "1");
+    resetEnvForTests();
+    savePerson(OWNER, save({ name: "Maya Lee", org: "Glow Recipe", url: "https://maya.example" }, { wantToMeet: true }));
+    savePerson(OWNER, save({ name: "Sam Roe", org: "Stripe", url: "https://sam.example" }, { wantToMeet: true }));
+    fakeNet({ llm: p => (p.startsWith("About the user:") ? SPEC_REPLY : undefined) });
+    const { ctx } = makeTestCtx({ ownerKey: OWNER }, { step: "spec" });
+    await spec.run(ctx);
+    expect(ctx.snap.spec!.namedTargets).toEqual([{ name: "Maya Lee", org: "Glow Recipe", why: "You saved them as someone you want to meet" }]);
+  });
+});
+
+describe("migration", () => {
+  it("adds the CRM columns to an old known_people in place, keeping its rows", () => {
+    const conn = new Database(":memory:");
+    conn.exec(`CREATE TABLE known_people (owner_key TEXT, person_key TEXT, name TEXT, org TEXT, closeness INTEGER, note TEXT, source TEXT,
+      first_seen INTEGER, last_seen INTEGER, PRIMARY KEY (owner_key, person_key));
+      INSERT INTO known_people VALUES ('o', 'jordan park', 'Jordan Park', NULL, 3, 'met at a panel', 'tap', 1, 2);`);
+    migrate(conn);
+    migrate(conn);   // idempotent
+    const cols = (conn.prepare("PRAGMA table_info(known_people)").all() as { name: string }[]).map(c => c.name);
+    for (const [c] of KNOWN_PEOPLE_COLUMNS) expect(cols).toContain(c);
+    expect(conn.prepare("SELECT name, closeness, note, urls, want_to_meet FROM known_people").get())
+      .toEqual({ name: "Jordan Park", closeness: 3, note: "met at a panel", urls: null, want_to_meet: null });
+    const tables = (conn.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map(t => t.name);
+    expect(tables).toEqual(expect.arrayContaining(["crm_evidence", "crm_nudges"]));
+    conn.close();
+  });
+});
+
+// ---- Scout on the fake network ----
+
+const BLOG = "https://coleashworth.example/blog/new-chapter";
+const JOIN_QUOTE = "After six years at Shopify, I'm thrilled to be joining Lightspeed as a Senior Product Manager.";
+const FAKE_QUOTE = "Cole Ashworth was named the CEO of a company that does not exist anywhere.";
+
+function scoutWorld(o: { linkedIn?: boolean } = {}) {
+  return fakeNet({
+    search: () => [
+      ...(o.linkedIn ? [{ url: COLE_LI, title: "Cole Ashworth - Senior Product Manager - Lightspeed | LinkedIn", text: "Senior Product Manager at Lightspeed. Previously Shopify." }] : []),
+      { url: BLOG, title: "A new chapter · Cole Ashworth", publishedDate: "2026-12-01" },
+    ],
+    pages: { [BLOG]: htmlPage("A new chapter · Cole Ashworth", [`By Cole Ashworth. ${JOIN_QUOTE}`, "I will miss the Shopify team and everyone I built with."], [], "2026-12-01") },
+    llm: p => (p.startsWith("From these pages") ? { hooks: [
+      { hook: "Joined Lightspeed as a Senior PM", quote: JOIN_QUOTE, url: BLOG, date: "2026-12-01", kind: "own" },
+      { hook: "Named CEO", quote: FAKE_QUOTE, url: BLOG, date: "2026-12-02", kind: "own" },
+    ] } : undefined),
+  });
+}
+
+describe("scout", () => {
+  beforeEach(() => stubKeys());
+
+  it("searches their own site, never the site of a page she saved them from", () => {
+    expect(scoutQueries({ name: "Cole Ashworth", org: "Shopify", urls: ["https://kadence.com/en-us/podcast/ep-5-with-cole-ashworth"] }))
+      .toEqual(['"Cole Ashworth" "Shopify"']);
+    expect(scoutQueries({ name: "Cole Ashworth", urls: ["https://www.coleashworth.dev/about"], headline: "PM" }))
+      .toEqual(['"Cole Ashworth" PM', '"Cole Ashworth" site:coleashworth.dev']);
+    expect(scoutQueries({ name: "Kenny Mars", handles: ["@itsmarsss"] })).toEqual(['"Kenny Mars"', '"Kenny Mars" "itsmarsss"']);
+  });
+
+  it("stores only verified quotes and raises a job_change nudge from a departure in their own words", async () => {
+    vi.stubEnv("MEMORY", "1");
+    savePerson(OWNER, save({ name: "Cole Ashworth", org: "Shopify", url: "https://coleashworth.example" }, { closeness: 2 }));
+    const net = scoutWorld();
+    const events: ScoutEvent[] = [];
+    const r = await scout(OWNER, { limit: 2, emit: e => events.push(e), now: Date.parse("2026-12-06T12:00:00Z") });
+    expect(net.queries).toEqual(['"Cole Ashworth" "Shopify"', '"Cole Ashworth"']);   // the second is site:coleashworth.example (Exa takes it as a domain filter)
+    expect(r).toEqual({ updated: 1, nudges: 1 });
+    const [p] = listPeople(OWNER);
+    const scouted = p.evidence.filter(e => e.via === "scout");
+    expect(scouted.map(e => e.quote)).toEqual([JOIN_QUOTE]);
+    expect(JSON.stringify(p)).not.toContain("CEO of a company");
+    expect(p.nudges).toEqual([expect.objectContaining({ kind: "job_change", url: BLOG })]);
+    expect(p.nudges[0].text).toMatch(/joined Lightspeed/);
+    expect(events.map(e => e.type)).toEqual(["scout.page", "scout.update", "scout.nudge", "scout.done"]);
+    // A second scout finds the same things: nothing new to say.
+    const again = await scout(OWNER, { now: Date.parse("2026-12-06T13:00:00Z") });
+    expect(again).toEqual({ updated: 0, nudges: 0 });
+  });
+
+  it("their own LinkedIn result (title only, never requested) updates the org and headline", async () => {
+    savePerson(OWNER, save({ name: "Cole Ashworth", org: "Shopify", url: COLE_LI }, { closeness: 2 }));
+    const net = scoutWorld({ linkedIn: true });
+    const events: ScoutEvent[] = [];
+    await scout(OWNER, { emit: e => events.push(e), now: Date.parse("2026-12-06T12:00:00Z") });
+    expect(net.pages.some(u => u.includes("linkedin.com"))).toBe(false);
+    const [p] = listPeople(OWNER);
+    expect(p).toMatchObject({ org: "Lightspeed", headline: "Senior Product Manager at Lightspeed" });
+    const moved = p.nudges.filter(n => n.kind === "job_change");
+    expect(moved.map(n => n.text)).toEqual(["Cole Ashworth may have moved from Shopify to Lightspeed"]);   // one job change, not two
+    expect(events.find(e => e.type === "scout.update")).toMatchObject({ changes: expect.arrayContaining(["org: Shopify → Lightspeed"]) });
+  });
+
+  it("a failing person is skipped cleanly; a namesake's page is not read as theirs", async () => {
+    savePerson(OWNER, save({ name: "Cole Ashworth", org: "Acme Corp", url: "https://elsewhere.example" }, { closeness: 1 }));
+    scoutWorld();   // the blog names Shopify, not Acme Corp
+    const r = await scout(OWNER, { now: Date.parse("2026-12-06T12:00:00Z") });
+    expect(r).toEqual({ updated: 0, nudges: 0 });
+    expect(listPeople(OWNER)[0].evidence.filter(e => e.via === "scout")).toEqual([]);
+    fakeNet({});   // every call fails
+    expect(await scout(OWNER)).toEqual({ updated: 0, nudges: 0 });
+  });
+});
+
+// ---- Routes ----
+
+const call = (url: string, init: RequestInit & { origin?: string; ip?: string } = {}) =>
+  new Request(`http://localhost:3000${url}`, {
+    ...init, headers: { "content-type": "application/json", "x-real-ip": init.ip ?? "7.7.7.7", ...(init.origin ? { origin: init.origin } : {}) },
+  });
+
+describe("routes", () => {
+  it("save validates its body and owner, and answers with CORS for the extension only", async () => {
+    const { POST, OPTIONS } = await import("../app/api/crm/save/route");
+    const ext = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
+    const bad = await POST(call("/api/crm/save", { method: "POST", body: JSON.stringify({ owner: "github.com/itsmarsss", person: { name: "Cole" } }), origin: ext }));
+    expect(bad.status).toBe(400);
+    expect(bad.headers.get("access-control-allow-origin")).toBe(ext);
+    const noOwner = await POST(call("/api/crm/save", { method: "POST", body: JSON.stringify(save({ name: "Cole Ashworth", url: COLE_LI }, { owner: "nobody" })) }));
+    expect(noOwner.status).toBe(400);
+    const ok = await POST(call("/api/crm/save", { method: "POST", body: JSON.stringify(save({ name: "Cole Ashworth", url: COLE_LI }, { closeness: 2 })), origin: "https://evil.example" }));
+    expect(await ok.json()).toEqual({ ok: true, personKey: "cole ashworth", merged: false });
+    expect(ok.headers.get("access-control-allow-origin")).toBeNull();
+    const pre = OPTIONS(call("/api/crm/save", { method: "OPTIONS", origin: ext }));
+    expect(pre.status).toBe(204);
+    expect(pre.headers.get("access-control-allow-methods")).toContain("POST");
+    expect(OPTIONS(call("/api/crm/save", { method: "OPTIONS", origin: "http://localhost:3000" })).headers.get("access-control-allow-origin")).toBe("http://localhost:3000");
+  });
+
+  it("people lists and forgets; a bare DELETE never wipes the CRM", async () => {
+    const people = await import("../app/api/crm/people/route");
+    const one = await import("../app/api/crm/people/[personKey]/route");
+    const a = savePerson(OWNER, save({ name: "Cole Ashworth", url: COLE_LI }, { closeness: 2 }));
+    savePerson(OWNER, save({ name: "Paul Neuhart", url: "https://p.example" }, { closeness: 2 }));
+    const q = "?owner=https%3A%2F%2Fgithub.com%2Fitsmarsss";
+    const list = await (await people.GET(call(`/api/crm/people${q}`))).json() as { people: { name: string }[] };
+    expect(list.people.map(p => p.name).sort()).toEqual(["Cole Ashworth", "Paul Neuhart"]);
+    expect((await people.GET(call("/api/crm/people"))).status).toBe(400);
+    expect((await people.DELETE(call(`/api/crm/people${q}`, { method: "DELETE" }))).status).toBe(400);
+    await one.DELETE(call(`/api/crm/people/${encodeURIComponent(a.personKey)}${q}`, { method: "DELETE" }), { params: Promise.resolve({ personKey: encodeURIComponent(a.personKey) }) });
+    expect(listPeople(OWNER).map(p => p.name)).toEqual(["Paul Neuhart"]);
+    expect(await (await people.DELETE(call(`/api/crm/people${q}&all=1`, { method: "DELETE" }))).json()).toEqual({ ok: true });
+    expect(listPeople(OWNER)).toEqual([]);
+  });
+
+  it("the rate limit applies to the CRM routes", async () => {
+    vi.stubEnv("RATE_LIMIT_PER_MIN", "1");   // the crm bucket is 12 a minute at this setting
+    const { GET } = await import("../app/api/crm/people/route");
+    const statuses: number[] = [];
+    for (let i = 0; i < 13; i++) statuses.push((await GET(call("/api/crm/people?owner=github.com/itsmarsss", { ip: "8.8.4.4" }))).status);
+    expect(statuses.slice(0, 12).every(s => s === 200)).toBe(true);
+    expect(statuses[12]).toBe(429);
+    stubKeys();
+    vi.stubEnv("RATE_LIMIT_PER_MIN", "1");
+    fakeNet({});
+    const { POST } = await import("../app/api/crm/scout/route");   // scout spends like a run: 1 a minute here
+    const body = JSON.stringify({ owner: "github.com/itsmarsss", limit: 1 });
+    expect((await POST(call("/api/crm/scout", { method: "POST", body, ip: "8.8.8.8" }))).status).toBe(200);
+    const limited = await POST(call("/api/crm/scout", { method: "POST", body, ip: "8.8.8.8", origin: "chrome-extension://abc" }));
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("access-control-allow-origin")).toBe("chrome-extension://abc");
+  });
+
+  it("scout streams its events as SSE and ends with scout.done", async () => {
+    stubKeys();
+    savePerson(OWNER, save({ name: "Cole Ashworth", org: "Shopify", url: "https://coleashworth.example" }, { closeness: 2 }));
+    scoutWorld();
+    const { POST } = await import("../app/api/crm/scout/route");
+    const res = await POST(call("/api/crm/scout", { method: "POST", body: JSON.stringify({ owner: "https://github.com/itsmarsss" }) }));
+    expect(res.headers.get("content-type")).toContain("text/event-stream");
+    const evs = (await res.text()).split("\n\n").filter(f => f.startsWith("data: ")).map(f => JSON.parse(f.slice(6)) as ScoutEvent);
+    expect(evs.map(e => e.type)).toContain("scout.nudge");
+    expect(evs.at(-1)).toMatchObject({ type: "scout.done", nudges: 1 });
+    expect((await POST(call("/api/crm/scout", { method: "POST", body: JSON.stringify({ owner: "github.com/itsmarsss", limit: 0 }) }))).status).toBe(400);
+  });
+});
