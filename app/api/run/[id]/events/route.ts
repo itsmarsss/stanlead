@@ -2,6 +2,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 import { notFound } from "@/lib/apiUtil";
+import { limitStream } from "@/lib/http";
 import { getRun } from "@/lib/registry";
 import { endEventFor, isActive } from "@/lib/runner";
 import { sseFrom, sseList } from "@/lib/sse";
@@ -15,5 +16,5 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const after = Number(raw);
   if (!Number.isInteger(after) || after < -1) return Response.json({ error: "after must be an integer >= -1" }, { status: 400 });
   if (!isActive(h)) return sseList(h.events.filter(e => e.seq > after));
-  return sseFrom(h, after, req.signal, endEventFor(h));
+  return limitStream(req, () => sseFrom(h, after, req.signal, endEventFor(h)));
 }
