@@ -290,22 +290,21 @@ export function personLinks(snap: RunSnapshot | undefined, crm: { name: string; 
 // ---- Run tools ----
 
 const normGoal = (g: string) => g.trim().replace(/\s+/g, " ").toLowerCase().replace(/[.!?]+$/, "");
-const ownerLink = (owner: string) => (/^https?:\/\//i.test(owner) ? owner : /^[\w-]+(\.[\w-]+)+(\/|$)/.test(owner) ? `https://${owner}` : undefined);
 
 /**
- * The run body for a goal from the chat: the owner's own profile (her link and name from setup).
+ * The run body for a goal from the chat: the owner's own profile (D67: the name and links on her
+ * phone identity).
  * A goal she already ran reuses that run's profile and named people, so StanLead replays it
  * (startOrReplay's run key) instead of searching again.
  */
-export function runBodyFor(ctx: Pick<ChatCtx, "owner" | "name" | "ownerKey">, a: { goal: string; links?: string[]; knows?: { name: string; closeness?: 1 | 2 | 3 }[] }): RunRequest {
+export function runBodyFor(ctx: Pick<ChatCtx, "links" | "name" | "ownerKey">, a: { goal: string; links?: string[]; knows?: { name: string; closeness?: 1 | 2 | 3 }[] }): RunRequest {
   const same = !a.links?.length ? listRunsByOwner(ctx.ownerKey, 10).find(s => normGoal(s.goal) === normGoal(a.goal)) : undefined;
-  const link = ownerLink(ctx.owner);
   const profile = same
     ? { ...(same.profile.name && same.profile.name !== "You" ? { name: same.profile.name } : {}), ...(same.profile.about ? { about: same.profile.about } : {}), links: same.profile.links }
-    : { ...(ctx.name ? { name: ctx.name } : {}), links: [...new Set([...(link ? [link] : []), ...(a.links ?? [])])].slice(0, 5) };
+    : { ...(ctx.name ? { name: ctx.name } : {}), links: [...new Set([...ctx.links, ...(a.links ?? [])])].slice(0, 5) };
   const knows = a.knows?.length ? a.knows : same?.knowsGiven;
   const v = RunRequest.safeParse({ profile, goal: same?.goal ?? a.goal, ...(knows?.length ? { knows } : {}) });
-  if (!v.success) throw new ToolError(`Can't start a run: ${v.error.issues[0]?.message ?? "bad goal"}. Ask for the user's link or name in setup.`);
+  if (!v.success) throw new ToolError(`Can't start a run: ${v.error.issues[0]?.message ?? "bad goal"}. Ask the user to add their name or a link under Profile on the People page.`);
   return v.data;
 }
 
@@ -370,7 +369,7 @@ async function webLeads(ctx: ChatCtx, goal: string) {
   const kept: Kept[] = [];
   let dropped = 0;
   const step = (n: number, v: LeadView) =>
-    agentStep(ctx.ownerKey, { owner: ctx.owner, mission: "leads", task: { goal }, history: [...history], step: n,
+    agentStep(ctx.ownerKey, { mission: "leads", task: { goal }, history: [...history], step: n,
       ...(v.kind === "search" ? { search: v.query } : { observation: v.page }) } as Parameters<typeof agentStep>[1], { signal: ctx.signal });
   let view: LeadView = { kind: "search", query: goal };
   let shown: AgentPage | undefined;     // the page the model last saw (a results page or an opened page)
@@ -543,7 +542,7 @@ export const TOOLS: ToolDef[] = [
     args: z.object({ name: z.string().trim().min(2).max(100), url: httpUrl, org: z.string().trim().max(120).optional(), headline: z.string().trim().max(300).optional(),
       closeness: closeness.optional(), wantToMeet: z.boolean().optional(), note: z.string().trim().max(500).optional() }),
     run: async (ctx, a) => {
-      const r = savePerson(ctx.ownerKey, { owner: ctx.owner, person: { name: a.name, url: a.url, ...(a.org ? { org: a.org } : {}), ...(a.headline ? { headline: a.headline } : {}) },
+      const r = savePerson(ctx.ownerKey, { person: { name: a.name, url: a.url, ...(a.org ? { org: a.org } : {}), ...(a.headline ? { headline: a.headline } : {}) },
         ...(a.closeness ? { closeness: a.closeness } : {}), ...(a.wantToMeet !== undefined ? { wantToMeet: a.wantToMeet } : {}), ...(a.note ? { note: a.note } : {}) });
       card(ctx, { kind: "person", id: `crm:${r.personKey}`, name: a.name, ...(a.headline ? { role: a.headline } : {}), ...(a.org ? { org: a.org } : {}),
         why: r.merged ? "Updated in your network" : "Saved to your network", sourceUrl: a.url, sourceLabel: host(a.url), personKey: r.personKey, status: "saved", actions: [] });
@@ -617,7 +616,7 @@ async function browse(ctx: ChatCtx, a: { url: string; goal?: string }) {
   }
   if (a.goal) {
     const step = await agentStep(ctx.ownerKey, {
-      owner: ctx.owner, mission: "leads", task: { goal: a.goal }, history: [], step: 0,
+      mission: "leads", task: { goal: a.goal }, history: [], step: 0,
       observation: { url: page.url, title: page.title, text: page.text.slice(0, 8_000), links: page.links.slice(0, 60).map((href, i) => ({ i, text: host(href), href })) },
     } as Parameters<typeof agentStep>[1], { signal: ctx.signal });
     const kept = step?.kept ?? [];
@@ -652,12 +651,12 @@ export function hello(ownerKey: string, hour: number, name?: string, now = Date.
 // ---- Card buttons (POST /api/chat/act): no model, one action each ----
 
 export const ActBody = z.discriminatedUnion("act", [
-  z.object({ owner: z.string().trim().min(1).max(300), act: z.literal("tap"), runId, personId: z.string().min(1).max(120), closeness }).strict(),
-  z.object({ owner: z.string().trim().min(1).max(300), act: z.literal("dismiss"), runId: runId.optional(), personId: z.string().min(1).max(120).optional(), personKey: z.string().min(1).max(200).optional() }).strict(),
-  z.object({ owner: z.string().trim().min(1).max(300), act: z.literal("save"), personKey: z.string().min(1).max(200).optional(),
+  z.object({ owner: z.string().max(300).optional(), act: z.literal("tap"), runId, personId: z.string().min(1).max(120), closeness }).strict(),
+  z.object({ owner: z.string().max(300).optional(), act: z.literal("dismiss"), runId: runId.optional(), personId: z.string().min(1).max(120).optional(), personKey: z.string().min(1).max(200).optional() }).strict(),
+  z.object({ owner: z.string().max(300).optional(), act: z.literal("save"), personKey: z.string().min(1).max(200).optional(),
     person: z.object({ name: z.string().trim().min(2).max(100), headline: z.string().trim().max(300).optional(), org: z.string().trim().max(120).optional(), url: httpUrl }).strict(),
     wantToMeet: z.boolean().optional(), closeness: closeness.nullable().optional() }).strict(),
-  z.object({ owner: z.string().trim().min(1).max(300), act: z.literal("messages"), runId, pathId: z.string().min(1).max(120) }).strict(),
+  z.object({ owner: z.string().max(300).optional(), act: z.literal("messages"), runId, pathId: z.string().min(1).max(120) }).strict(),
 ]);
 export type ActBody = z.infer<typeof ActBody>;
 

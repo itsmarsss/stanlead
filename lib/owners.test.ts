@@ -7,7 +7,8 @@ import { addNudge, canonicalOwner, db, liCounts, listRunsByOwner, putLiPeople, s
 import { resetEnvForTests } from "./env";
 import { listGoals, summarizeRun } from "./goals";
 import { resetLimitsForTests } from "./http";
-import { claimKey, ownerKeyFor, ownerKeyForClaim, recall, remember } from "./memory";
+import { claimKey, ownerKeyFor, recall, remember } from "./memory";
+import { createSession } from "./auth/session";
 import { identities, linkOwner, mergeRows, planMerge } from "./owners";
 import { registry } from "./registry";
 import { emptySnapshot } from "./testing/ctx";
@@ -66,8 +67,7 @@ describe("linkOwner", () => {
 
     const r = linkOwner(GH, LI);
     expect(r).toEqual({ ok: true, canonical: GH_KEY, alias: LI_KEY, merged: 2 });
-    expect(ownerKeyForClaim(LI)).toBe(GH_KEY);
-    expect(ownerKeyForClaim("linkedin.com/in/kennyxwu/")).toBe(GH_KEY);
+    expect(canonicalOwner(claimKey("linkedin.com/in/kennyxwu/")!)).toBe(GH_KEY);
     expect(claimKey(LI)).toBe(LI_KEY);   // the pure parser is unchanged
     expect(ownerKeyFor({ name: "Kenny", links: [LI] })).toBe(GH_KEY);   // a run started from her LinkedIn link
     expect(identities(LI_KEY)).toEqual({ canonical: GH_KEY, aliases: [LI_KEY] });
@@ -86,7 +86,7 @@ describe("linkOwner", () => {
     expect(linkOwner(GH, LI)).toEqual({ ok: true, canonical: GH_KEY, alias: LI_KEY, merged: 0 });
     expect(JSON.stringify(listPeople(GH_KEY))).toBe(before);
     // Either link now writes the one network.
-    savePerson(ownerKeyForClaim(LI)!, save(LI, { name: "Dana Ortiz", url: "https://d.example" }, { closeness: 2 }), 4_000);
+    savePerson(canonicalOwner(LI_KEY), save(LI, { name: "Dana Ortiz", url: "https://d.example" }, { closeness: 2 }), 4_000);
     expect(listPeople(GH_KEY).map(p => p.name)).toContain("Dana Ortiz");
   });
 
@@ -157,30 +157,35 @@ describe("patchRow and the routes", () => {
     expect(patchRow(met, { wantToMeet: false, contacted: false }, 8)).not.toHaveProperty("wantToMeet");
   });
 
-  it("PATCH, aliases and goals answer by owner claim, with the CRM's CORS", async () => {
+  it("PATCH, aliases and goals answer for the signed-in phone (D67), with the CRM's CORS", async () => {
     const one = await import("../app/api/crm/people/[personKey]/route");
     const aliases = await import("../app/api/crm/aliases/route");
     const goals = await import("../app/api/crm/goals/route");
     const ext = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
-    const req = (url: string, init: RequestInit = {}) => new Request(`http://localhost:3000${url}`, { ...init, headers: { "content-type": "application/json", "x-real-ip": "6.6.6.6", origin: ext } });
+    const PHONE = "+15550100177", ME = `sms:${PHONE}`;
+    const { token } = createSession(PHONE);
+    const req = (url: string, init: RequestInit & { anon?: boolean } = {}) => new Request(`http://localhost:3000${url}`, {
+      ...init, headers: { "content-type": "application/json", "x-real-ip": "6.6.6.6", origin: ext, ...(init.anon ? {} : { authorization: `Bearer ${token}` }) },
+    });
     const { personKey } = savePerson(LI_KEY, save(LI, { name: "Cole Ashworth", url: COLE }), 1);
 
-    const linked = await aliases.POST(req("/api/crm/aliases", { method: "POST", body: JSON.stringify({ owner: GH, alias: LI }) }));
-    expect(await linked.json()).toEqual({ ok: true, canonical: GH_KEY, alias: LI_KEY, merged: 1 });
+    const linked = await aliases.POST(req("/api/crm/aliases", { method: "POST", body: JSON.stringify({ alias: LI }) }));
+    expect(await linked.json()).toEqual({ ok: true, canonical: ME, alias: LI_KEY, merged: 1 });
     expect(linked.headers.get("access-control-allow-origin")).toBe(ext);
     expect((await aliases.POST(req("/api/crm/aliases", { method: "POST", body: JSON.stringify({ owner: GH }) }))).status).toBe(400);
-    expect(await (await aliases.GET(req(`/api/crm/aliases?owner=${encodeURIComponent(LI)}`))).json()).toEqual({ canonical: GH_KEY, aliases: [LI_KEY] });
+    expect((await aliases.POST(req("/api/crm/aliases", { method: "POST", body: JSON.stringify({ alias: GH }), anon: true }))).status).toBe(401);
+    expect(await (await aliases.GET(req("/api/crm/aliases"))).json()).toEqual({ canonical: ME, aliases: [LI_KEY], links: ["https://linkedin.com/in/kennyxwu"] });
 
     const params = { params: Promise.resolve({ personKey: encodeURIComponent(personKey) }) };
     const patched = await one.PATCH(req(`/api/crm/people/${personKey}`, { method: "PATCH", body: JSON.stringify({ owner: LI, note: "coffee in March", tags: ["pm"], contacted: true }) }), params);
     expect(await patched.json()).toMatchObject({ ok: true, person: { name: "Cole Ashworth", note: "coffee in March", tags: ["pm"] } });
-    expect(listPeople(GH_KEY)[0].lastContact).toBeGreaterThan(0);
+    expect(listPeople(ME)[0].lastContact).toBeGreaterThan(0);
     expect((await one.PATCH(req("/api/crm/people/nobody", { method: "PATCH", body: JSON.stringify({ owner: GH, note: "x" }) }), { params: Promise.resolve({ personKey: "nobody" }) })).status).toBe(404);
     expect((await one.PATCH(req("/api/crm/people/x", { method: "PATCH", body: JSON.stringify({ owner: GH, closeness: 7 }) }), params)).status).toBe(400);
 
     saveSnapshot(snap("r1", LI_KEY));
     const g = await (await goals.GET(req(`/api/crm/goals?owner=${encodeURIComponent(GH)}`))).json() as { runs: { runId: string }[] };
     expect(g.runs.map(r => r.runId)).toEqual(["r1"]);
-    expect((await goals.GET(req("/api/crm/goals?owner=nobody"))).status).toBe(400);
+    expect((await goals.GET(req("/api/crm/goals", { anon: true }))).status).toBe(401);
   });
 });

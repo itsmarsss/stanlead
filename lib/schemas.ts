@@ -73,7 +73,7 @@ export const LinkedInPersonSchema = z.object({
   photo: liPhotoField,   // D62: their LinkedIn photo url, as her browser read it
 }).strict();
 export const LinkedInMutualsBody = z.object({
-  owner: z.string().trim().min(1).max(300),
+  owner: z.string().max(300).optional(),   // ignored (D67): the session is the owner
   dId: z.string().min(1),
   profileUrl: z.string().trim().max(2000).url().optional(),   // D's own LinkedIn profile, where the mutuals link was
   mutuals: z.array(LinkedInPersonSchema).max(1000),

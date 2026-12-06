@@ -45,7 +45,7 @@ export const connectedQuote = (d: string) => `You're connected to ${d} on Linked
 // ---- Bodies ----
 
 const profile = z.string().trim().max(2000).url().refine(u => LINKEDIN_IN.test(u), "must be a linkedin.com/in/ profile url");
-const owner = z.string().trim().min(1).max(300);
+const owner = z.string().max(300).optional();   // ignored (D67): the session is the owner
 const degree = z.union([z.literal(1), z.literal(2), z.literal(3)]);
 
 export const LiIngestBody = z.object({
