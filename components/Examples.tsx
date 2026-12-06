@@ -137,3 +137,48 @@ function ExampleCard({ ex, onPick }: { ex: Example; onPick: (goal: string) => vo
     </li>
   );
 }
+
+// The examples as the guide's quick replies on the goal step (D34): three choice pills with
+// keycap numbers and a "More" pill that deals the next three. Picking one types it in.
+export function ExamplePills({ onPick }: { onPick: (goal: string) => void }) {
+  const [start, setStart] = useState(0);
+  const list = useRef<HTMLDivElement>(null);
+  const shown = [0, 1, 2].map(k => EXAMPLES[(start + k) % EXAMPLES.length]);
+
+  // Pop in on load and on each deal, 30 ms apart.
+  useEffect(() => {
+    if (!list.current || reducedMotion()) return;
+    gsap.fromTo(list.current.querySelectorAll("[data-example]"), { opacity: 0, x: 24, scale: 0.85 },
+      { opacity: 1, x: 0, scale: 1, duration: 0.32, ease: EASE, stagger: 0.03, delay: 0.1, clearProps: "opacity,transform" });
+  }, [start]);
+
+  // Keys 1–3 pick an example while focus isn't in a text field.
+  const latest = useRef({ shown, onPick });
+  latest.current = { shown, onPick };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (e.altKey || e.ctrlKey || e.metaKey || el?.closest("input, textarea, [contenteditable]")) return;
+      const n = Number(e.key);
+      if (n >= 1 && n <= 3) { e.preventDefault(); latest.current.onPick(latest.current.shown[n - 1].goal); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  return (
+    <section aria-label="Example goals" className="flex flex-col gap-2.5">
+      <h2 className="px-1 text-[14px] font-extrabold uppercase tracking-[0.06em]">Try an example<span className="sup-count !text-ink" aria-hidden>{EXAMPLES.length}</span></h2>
+      <div ref={list} className="flex flex-col items-start gap-2.5">
+        {shown.map((ex, i) => (
+          <button key={ex.goal} type="button" data-example={ex.cat} onClick={() => onPick(ex.goal)} className="qr group max-w-full !text-[16px] sm:!text-[17px]">
+            <span className="k" aria-hidden>{i + 1}</span>
+            <CatIcon cat={ex.cat} className="pop h-5 w-5 shrink-0" />
+            <span className="min-w-0 text-left">{ex.goal}</span>
+          </button>
+        ))}
+        <button type="button" onClick={() => setStart(s => (s + 3) % EXAMPLES.length)} className="qr qr-plain !min-h-[40px] !text-[15px]">More examples ↻</button>
+      </div>
+    </section>
+  );
+}
