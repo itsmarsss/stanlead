@@ -1,6 +1,6 @@
 // Web search (dev/docs/05-pipeline.md § Web search): Exa, Tavily and Brave adapters, site:
-// handling, URL canonicalisation, blocked and snippet-only domains, a sticky fallback
-// provider, the cache and the search pool.
+// handling, URL canonicalisation, blocked and snippet-only domains, a fallback provider behind
+// a circuit breaker, the cache and the search pool.
 import { cacheKey, get, put } from "./cache";
 import { getEnv, requireEnv } from "./env";
 import { anySignal, httpFetch, sleep, timeoutSignal } from "./http";
@@ -21,35 +21,77 @@ const TIMEOUT_MS = 6_000;
 const BACKOFF_MS = [500, 1500];
 const SEARCH_ENGINE_HOSTS = ["google.com", "bing.com", "duckduckgo.com", "search.yahoo.com", "search.brave.com", "yandex.com", "baidu.com"];
 
-// Set after the primary provider keeps failing with 402/429/5xx: used for the rest of the process.
-let sticky = false;
+// Circuit breaker on the primary provider (07 § Hosting, #81). Closed: every search tries the
+// primary. After BREAKER_TRIP consecutive failed calls (each already retried) it opens and
+// searches go to the fallback for BREAKER_COOLDOWN_MS. Then it's half-open: the next search
+// probes the primary once (no retries), and its result closes or re-opens the breaker.
+export const BREAKER_TRIP = 2;
+export const BREAKER_COOLDOWN_MS = 60_000;
+type BreakerState = "closed" | "open" | "half-open";
+const breaker = { state: "closed" as BreakerState, failures: 0, openUntil: 0, probing: false };
+
+export function breakerState(): BreakerState { return breaker.state; }
 
 // `objective` is the goal this search serves (which pages should rank first, what to pull from
 // them). Exa uses it to rank; every pipeline call passes one (dev/docs/05-pipeline.md § Web search).
 export async function search(q: string, n = 5, signal?: AbortSignal, h?: RunHandle, objective?: string): Promise<SearchResult[]> {
   const env = getEnv();
   const query = q.trim().replace(/\s+/g, " ");
-  const fallback = env.SEARCH_FALLBACK && env.SEARCH_FALLBACK !== env.SEARCH_PROVIDER ? env.SEARCH_FALLBACK : undefined;
-  if (sticky && fallback) return searchWith(fallback, query, n, signal, h, objective);
+  const primary = env.SEARCH_PROVIDER;
+  const fallback = env.SEARCH_FALLBACK && env.SEARCH_FALLBACK !== primary ? env.SEARCH_FALLBACK : undefined;
+  if (!fallback) return searchWith(primary, query, n, signal, h, objective);
+  // A primary cache hit (e.g. from `npm run warm`) costs nothing, so it wins whatever the breaker says.
+  const warm = cached(primary, query, n, h, objective);
+  if (warm) return warm;
+  if (breaker.state === "open" && Date.now() >= breaker.openUntil) setBreaker("half-open", primary, fallback, h, query);
+  if (breaker.state === "open" || (breaker.state === "half-open" && breaker.probing)) return searchWith(fallback, query, n, signal, h, objective);
+  const probe = breaker.state === "half-open";
+  if (probe) breaker.probing = true;
   try {
-    return await searchWith(env.SEARCH_PROVIDER, query, n, signal, h, objective);
+    const r = await searchWith(primary, query, n, signal, h, objective, probe ? 0 : BACKOFF_MS.length);
+    breaker.failures = 0;
+    if (breaker.state !== "closed") setBreaker("closed", primary, fallback, h, query);
+    return r;
   } catch (err) {
-    if (!fallback || !switchesProvider(err) || signal?.aborted) throw err;
-    sticky = true;
-    h?.emit({ type: "debug", kind: "search", detail: { tag: `fallback:${env.SEARCH_PROVIDER}->${fallback}`, cache: false, query } });
+    if (!switchesProvider(err) || signal?.aborted) throw err;
+    breaker.failures++;
+    if (probe || (breaker.state === "closed" && breaker.failures >= BREAKER_TRIP)) setBreaker("open", primary, fallback, h, query);
+    h?.emit({ type: "debug", kind: "search", detail: { tag: `fallback:${primary}->${fallback}`, cache: false, query } });
     return searchWith(fallback, query, n, signal, h, objective);
+  } finally {
+    if (probe) breaker.probing = false;
   }
 }
 
-async function searchWith(provider: Provider, query: string, n: number, signal?: AbortSignal, h?: RunHandle, objective?: string): Promise<SearchResult[]> {
+function setBreaker(state: BreakerState, primary: Provider, fallback: Provider, h: RunHandle | undefined, query: string) {
+  breaker.state = state;
+  if (state === "open") breaker.openUntil = Date.now() + BREAKER_COOLDOWN_MS;
+  if (state === "closed") breaker.failures = 0;
+  const tag = state === "open" ? `breaker:open:${primary}->${fallback}` : `breaker:${state}:${primary}`;
+  h?.emit({ type: "debug", kind: "search", detail: { tag, cache: false, query } });
+  console.warn(`[search] breaker ${state} (primary ${primary}, fallback ${fallback})`);
+}
+
+// Keys are per provider (07 § Keys): providers return different results, and a result's
+// `provider` field says where it came from. Changing this format also breaks scripts/doctor.ts.
+function keyFor(provider: Provider, query: string, n: number, objective?: string): string {
   // Only Exa reads the objective, so it's part of Exa's cache key only.
   const obj = provider === "exa" && objective ? `:${objective.trim()}` : "";
-  const key = cacheKey("search", `${provider}:${query.toLowerCase()}:${n}${obj}`);
-  const hit = get<SearchResult[]>(key);
-  if (hit) {
-    h?.emit({ type: "debug", kind: "search", detail: { tag: provider, cache: true, query } });
-    return hit.filter(r => !isBlocked(r.url));   // a domain blocked after the result was cached
-  }
+  return cacheKey("search", `${provider}:${query.toLowerCase()}:${n}${obj}`);
+}
+
+function cached(provider: Provider, query: string, n: number, h?: RunHandle, objective?: string): SearchResult[] | undefined {
+  const hit = get<SearchResult[]>(keyFor(provider, query, n, objective));
+  if (!hit) return undefined;
+  h?.emit({ type: "debug", kind: "search", detail: { tag: provider, cache: true, query } });
+  return hit.filter(r => !isBlocked(r.url));   // a domain blocked after the result was cached
+}
+
+// `retries` is 0 for a half-open probe: one attempt, so a still-broken primary costs little.
+async function searchWith(provider: Provider, query: string, n: number, signal?: AbortSignal, h?: RunHandle, objective?: string, retries = BACKOFF_MS.length): Promise<SearchResult[]> {
+  const hit = cached(provider, query, n, h, objective);
+  if (hit) return hit;
+  const key = keyFor(provider, query, n, objective);
   const { q, site } = parseSite(query);
   const t0 = Date.now();
   let raw: Raw[] | undefined;
@@ -58,7 +100,7 @@ async function searchWith(provider: Provider, query: string, n: number, signal?:
       raw = await pools.search(() => callProvider(provider, provider === "brave" ? query : q, n, site, anySignal(signal, timeoutSignal(TIMEOUT_MS)), objective));
       break;
     } catch (err) {
-      if (signal?.aborted || attempt >= BACKOFF_MS.length || !isRetryable(err)) throw err;
+      if (signal?.aborted || attempt >= retries || !isRetryable(err)) throw err;
       await sleep(BACKOFF_MS[attempt], signal);
     }
   }
@@ -165,7 +207,7 @@ function isRetryable(err: unknown): boolean {
   return e?.name === "TimeoutError" || e?.name === "TypeError";   // timeout, or a network error
 }
 
-// 402/429/5xx (or a timeout) after the retries move the process to the fallback provider.
+// 402/429/5xx (or a timeout) after the retries count against the primary (the breaker).
 const switchesProvider = isRetryable;
 
 const stripTags = (s: string) => s.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
@@ -225,4 +267,4 @@ export function toIsoDate(s: string | undefined | null): string | undefined {
 }
 
 // Tests only.
-export function resetSearchForTests() { sticky = false; }
+export function resetSearchForTests() { Object.assign(breaker, { state: "closed", failures: 0, openUntil: 0, probing: false }); }

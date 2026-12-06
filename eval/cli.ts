@@ -83,6 +83,8 @@ export function format(r: Report): string {
 
 export async function main(argv: string[]): Promise<number> {
   const args = parseArgs(argv);
+  // The eval's taps are scripted, not a user's: never remembered or recalled (D40).
+  process.env.MEMORY ??= "0";
   let report: Report;
   if (args.live) {
     loadDotEnv();
