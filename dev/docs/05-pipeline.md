@@ -554,6 +554,7 @@ One priority queue feeds the search, page and LLM pools. Higher numbers run firs
 
 | Work | Priority | Page cap |
 |---|---|---|
+| Names the user said they know × each D (D49) | 110 | 3 per name per D, its own budget |
 | D1 first wave (4 queries) | 100 | 10 per D, wave + leads |
 | A-side suggestions (A's pages + 2–3 queries) | 90 | 8 |
 | D2 first wave | 80 | (per D) |
@@ -587,6 +588,20 @@ A run that uses the whole 40 s without being `partial` was waiting on a straggle
 `{tie 1}`, `{tie 2}` are the spec's `ties` (step 2): how people in this goal's field show they worked together. Bridge finds people for any goal, so no field is built in (D34). Without usable ties the default is `interview OR podcast OR panel OR talk` and `"worked with" OR partnered OR client OR collaborated`.
 
 When D has an org, every query names it, or the company D's headline names as their employer (`headlineOrgs`: the last "at X" / "@ X" of each headline part, and "of X" only after founder, owner, CEO, president or partner; job-title words such as "Head of Partnerships" never count). A name alone finds namesakes (D30). A page counts as about D if it names the org or that headline company. A candidate the goal doesn't name becomes a target only if they have an org (D30).
+
+### Names the user said they know (D49)
+
+The cold start: a user may know nobody the orbit happens to show, so Bridge asks instead of hoping. `RunRequest.knows` (stored as `snap.knowsGiven`) lists up to 10 names. For each name of two or more words (`normName`) and each target, `knownQueries` adds, at priority 110 (above every wave and above lead affinity):
+
+| Query | When |
+|---|---|
+| `"{name}" "{D org}"` | D has an org |
+| `"{name}" "{D}"` | always |
+| `"{name}" "{headline company}"` | D's headline names a company that isn't the org |
+
+The feed says "Checking {name}, who you said you know" once per name. Each result goes through the normal extraction for D (`processResult`, cap key `knows:{dId}`), so a link is stored only if it passes `acceptEdge` or the org-ring check like every other edge (rule 1); a person found this way is the same person record as any orbit person. The org query's results also go through the "Know anyone at {org}?" proof (`knownToOrgRing` in `lib/boosters.ts`: `proveAtOrg`, then the org ring with that evidence).
+
+The tap is the runner's (`watchGivenKnows`): when a `person.near` or `target.found` names a given person (`givenFor`: the same normalised full name, 2+ tokens, over name and aliases, as memory's `matchKnown`), `applyKnow` taps them with the given closeness (default 2) and the note as the voice note, whichever search found them, and the feed says "Tapped {name}: you said you know them". The user declared it, so paths may go through them (rule 2), and the tap is remembered like any other (D40). After the queue settles, each given name found near no target goes to `snap.knowsUnmatched` with one `step.progress` "Couldn't find {name} near any target (yet)"; the orbit's "Know anyone at {org}?" stays for typed org matches. A replay recomputes `knowsUnmatched` from the copied research.
 
 ### Orbit extraction prompt (`prompts/orbit.ts`, fast, one call per page per focal person)
 
@@ -906,7 +921,7 @@ const sameOrg = (b: Person, d: Person) => !!b.org && !!d.org && normOrg(b.org) =
 - `makePath` fills `edges` with every B–D edge (direct), every A–D edge (known), or none (company, which carries `orgEvidence`). Any public A–B edges are attached as receipts for the first link.
 - A B may be another target (the user knows D2, and D2 is linked to D1). That's a valid path.
 - A company link is labelled "works at {org}" in the UI and is **never shown as a personal relationship**.
-- Boosters (D29): a B whose `orgEvidence.via` is `"import"` came from A's LinkedIn connections (#31) and makes a company path the same way; its receipt reads "your LinkedIn connections", never a public source. Only rows with a company can do this: the post-Dec-20-2026 export has no Company column, and such rows only glow orbit people on an exact full-name match (04 § connections). A B–D edge with `evidenceVia: "screenshot"` (#30) makes a direct path whose B → D link reads "mutual connection (your screenshot)". "Know anyone at {org}?" (#29) adds a B only with public org evidence (a LinkedIn title whose name and org match, or a snippet sentence passing `orgEvidenceOk`).
+- Boosters (D29): a B whose `orgEvidence.via` is `"import"` came from A's LinkedIn connections (#31) and makes a company path the same way; its receipt reads "your LinkedIn connections", never a public source. Only rows with a company can do this: the post-Dec-20-2026 export has no Company column, and such rows only glow orbit people on an exact full-name match (04 § connections). A B–D edge with `evidenceVia: "screenshot"` (#30) makes a direct path whose B → D link reads "mutual connection (your screenshot)". "Know anyone at {org}?" (#29) adds a B only with public org evidence (a LinkedIn title whose name and org match, or a snippet sentence passing `orgEvidenceOk`). The same proof runs on names given with the goal (D49, `knownToOrgRing`, on step 4's `"{name}" "{org}"` results).
 - Two-hop paths are cut (D21).
 
 ---
