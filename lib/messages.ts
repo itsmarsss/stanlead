@@ -1,21 +1,27 @@
 // Messages and things to talk about for one path (dev/docs/05-pipeline.md § Step 7, D27, #16).
 // Shared by step 7 (top 3 paths) and POST /api/messages (regenerate, paths 4–5, generic style).
+// After writing, every proper noun must appear in the inputs and the messages must pass the
+// rubric (lib/messages.lint.ts, D38): one regeneration with "Do not mention: …" and the broken
+// rules, then the better of the two drafts is kept. Unknown words come back as `flagged`; a lint
+// failure is only logged (a debug event), never blocks the run.
 // After writing, every proper noun must appear in the inputs: one regeneration with
 // "Do not mention: …", then whatever is still unknown is returned as `flagged`.
 import { hooksWithPlaces } from "./hooks";
 import { llm } from "./llm";
-import { messagesPrompt, type MessagesInput, type MessagesOut } from "./prompts/messages";
+import { lintLines, lintMessages, type LintResult } from "./messages.lint";
+import { messagesPrompt, VOICE_SAMPLES, type MessagesInput, type MessagesOut } from "./prompts/messages";
+import { styleCardPrompt, type StyleCardOut } from "./prompts/styleCard";
 import type { RunHandle } from "./registry";
 import { finalCloseness } from "./score";
 import { canonicalUrl } from "./search";
-import type { Hook, Messages, Path, RunSnapshot } from "./types";
+import type { Hook, Messages, Path, RunSnapshot, StyleCard } from "./types";
 import { norm, tok } from "./verify";
 
 export const WRITE_TEMPERATURE = 0.4;
 
 export const msgKey = (pathId: string, style: Messages["style"]) => style === "generic" ? `${pathId}#generic` : pathId;
 
-const COMMON_CAPS = new Set(["I", "Hi", "Hey", "Hello", "Thanks", "Thank", "Best", "Cheers",
+const COMMON_CAPS = new Set(["I", "I'm", "I'd", "I've", "I'll", "Hi", "Hey", "Hello", "Thanks", "Thank", "Best", "Cheers",
   "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
   "January", "February", "March", "April", "May", "June", "July", "August",
   "September", "October", "November", "December",
@@ -38,12 +44,17 @@ export function unknownProperNouns(m: Messages, inputs: string): string[] {
 }
 
 /** The prompt inputs for one path, from the run snapshot. */
-export function messagesInput(snap: RunSnapshot, path: Path, style: Messages["style"], tone?: "casual" | "formal"): MessagesInput {
+export function messagesInput(
+  snap: RunSnapshot, path: Path, style: Messages["style"], tone?: "casual" | "formal",
+  today = new Date().toISOString().slice(0, 10),
+): MessagesInput {
   const [, second] = path.nodes;
   const dId = path.nodes.at(-1)!;
   const d = snap.people[dId];
   const b = path.kind === "known" ? undefined : snap.people[second];
   const n = snap.normalized;
+  const samples = n?.styleSamples ?? [];
+  const mine = style === "mine" && samples.length > 0;
   const linkEdges = path.edges.filter(e => path.kind === "known"
     ? [e.from, e.to].includes("a") && [e.from, e.to].includes(dId)
     : [e.from, e.to].includes(second) && [e.from, e.to].includes(dId));
@@ -54,16 +65,59 @@ export function messagesInput(snap: RunSnapshot, path: Path, style: Messages["st
     aName: snap.people.a?.name ?? snap.profile.name,
     aboutA: n?.aboutA ?? snap.profile.about ?? "",
     intent: n?.goal.intent ?? snap.goal,
+    ...(n?.goal.domain ? { domain: n.goal.domain } : {}),
+    today,
     kind: path.kind,
     b: b ? { name: b.name, headline: b.headline } : undefined,
-    d: { name: d?.name ?? dId, headline: d?.headline },
+    d: { name: d?.name ?? dId, headline: d?.headline, org: d?.org },
     sharedContext: snap.parsedNotes[second]?.sharedContext ?? null,
     closeness: snap.knows[second] ? finalCloseness(snap.knows[second], snap.parsedNotes[second]) : undefined,
-    edges: linkEdges.map(e => ({ relation: e.relation, quote: e.evidenceQuote, url: e.evidenceUrl })),
+    edges: [...linkEdges].sort((x, y) => y.confidence - x.confidence)
+      .map(e => ({ relation: e.relation, quote: e.evidenceQuote, url: e.evidenceUrl })),
     org,
     hooks: hooksWithPlaces(snap, dId),     // shared places too (D39), so talking points can cite them
-    styleSamples: style === "mine" ? n?.styleSamples ?? [] : [],
-    style, tone,
+    // With no samples, "Your voice" has nothing to copy: it is the generic prompt (and so the
+    // same cache entry as the Generic tab), not a voice made up from nothing.
+    styleSamples: mine ? samples.slice(0, VOICE_SAMPLES) : [],
+    ...(mine && n?.styleCard ? { styleCard: n.styleCard } : {}),
+    style: mine ? "mine" : "generic", tone,
+  };
+}
+
+/** Whether "Your voice" has anything to go on: A's links gave verified writing samples. */
+export const hasVoice = (snap: RunSnapshot) => (snap.normalized?.styleSamples.length ?? 0) > 0;
+
+// One style card per run; the three paths written in parallel share the call.
+const cards = new WeakMap<RunSnapshot, Promise<StyleCard | null>>();
+
+/** A's style card (fast, temperature 0), stored in snap.normalized. null with no samples or on failure. */
+export function styleCardFor(snap: RunSnapshot, h?: RunHandle, signal?: AbortSignal): Promise<StyleCard | null> {
+  const n = snap.normalized;
+  if (!n?.styleSamples.length) return Promise.resolve(null);
+  if (n.styleCard) return Promise.resolve(n.styleCard);
+  const running = cards.get(snap);
+  if (running) return running;
+  const p = llm({
+    tier: "fast", tag: "styleCard", temperature: 0, signal, schema: styleCardPrompt.schema,
+    prompt: styleCardPrompt.build({ name: snap.people.a?.name ?? snap.profile.name, samples: n.styleSamples }),
+  }, h).then(out => {
+    if (!out) return null;
+    const c = toStyleCard(out, n.styleSamples);
+    if (snap.normalized) snap.normalized.styleCard = c;
+    return c;
+  }).finally(() => cards.delete(snap));
+  cards.set(snap, p);
+  return p;
+}
+
+/** Model card → StyleCard: phrases are kept only if they are in A's samples (at most 3). */
+export function toStyleCard(out: StyleCardOut, samples: string[]): StyleCard {
+  const str = (s?: string | null) => (s?.trim() ? s.trim() : null);
+  return {
+    sentenceLength: out.sentenceLength, formality: out.formality,
+    greeting: str(out.greeting), signOff: str(out.signOff), emoji: out.emoji,
+    punctuation: out.punctuation.trim(),
+    phrases: out.phrases.map(p => p.trim()).filter(p => p && samples.some(s => norm(s).includes(norm(p)))).slice(0, 3),
   };
 }
 
@@ -93,28 +147,49 @@ export function toMessages(out: MessagesOut, kind: Path["kind"], style: Messages
   return m;
 }
 
-export type Written = { messages: Messages; flagged?: string[] };
+export type Written = { messages: Messages; flagged?: string[]; lint?: LintResult };
+
+type Draft = { messages: Messages; unknown: string[]; lint: LintResult };
+
+// An invented name is worse than a broken style rule.
+const cost = (d: Draft) => d.unknown.length * 2 + d.lint.issues.length;
 
 /** Writes one path's messages. null when the model call failed (nothing is stored). */
 export async function writeMessages(
   h: RunHandle | undefined, snap: RunSnapshot, path: Path,
   o: { style: Messages["style"]; tone?: "casual" | "formal"; signal?: AbortSignal },
 ): Promise<Written | null> {
+  if (o.style === "mine") await styleCardFor(snap, h, o.signal);
   const input = messagesInput(snap, path, o.style, o.tone);
   const prompt = messagesPrompt.build(input);
-  const call = (p: string) => llm({
-    tier: "strong", tag: "messages", temperature: WRITE_TEMPERATURE, signal: o.signal,
-    schema: messagesPrompt.schema, prompt: p,
-  }, h);
+  const call = async (p: string): Promise<Draft | null> => {
+    const out = await llm({
+      tier: "strong", tag: "messages", temperature: WRITE_TEMPERATURE, signal: o.signal,
+      schema: messagesPrompt.schema, prompt: p,
+    }, h);
+    if (!out) return null;
+    const messages = toMessages(out, path.kind, o.style, input.hooks);
+    // The avoid and fix lines are not inputs: words are checked against the original prompt only.
+    return { messages, unknown: unknownProperNouns(messages, prompt), lint: lintMessages(messages, input) };
+  };
   const first = await call(prompt);
   if (!first) return null;
-  const m1 = toMessages(first, path.kind, o.style, input.hooks);
-  const unknown = unknownProperNouns(m1, prompt);
-  if (!unknown.length) return { messages: m1 };
-  // The avoid line is not an input: words checked against the original prompt only.
-  const second = await call(messagesPrompt.build({ ...input, avoid: unknown }));
-  if (!second) return { messages: m1, flagged: unknown };
-  const m2 = toMessages(second, path.kind, o.style, input.hooks);
-  const still = unknownProperNouns(m2, prompt);
-  return still.length ? { messages: m2, flagged: still } : { messages: m2 };
+  let best = first;
+  if (cost(first) > 0) {
+    const second = await call(messagesPrompt.build({
+      ...input,
+      ...(first.unknown.length ? { avoid: first.unknown } : {}),
+      ...(first.lint.ok ? {} : { fix: lintLines(first.lint) }),
+    }));
+    if (second && cost(second) <= cost(first)) best = second;
+  }
+  if (!best.lint.ok) {
+    h?.emit({ type: "debug", kind: "messages", detail: {
+      tag: "messages.lint", cache: false, note: `${path.id} (${o.style}) kept with: ${lintLines(best.lint).join(" | ")}` } });
+  }
+  return {
+    messages: best.messages,
+    ...(best.unknown.length ? { flagged: best.unknown } : {}),
+    ...(best.lint.ok ? {} : { lint: best.lint }),
+  };
 }

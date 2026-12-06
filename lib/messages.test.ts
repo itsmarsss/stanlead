@@ -1,10 +1,15 @@
-// Messages for one path (#16): the proper-noun check with its one regeneration, the style and
-// tone variants, and the known / company prompt rules. The model is faked.
+// Messages for one path (#16, D38): the proper-noun and rubric checks with their one
+// regeneration, the style card, the style and tone variants, and the known / company prompt
+// rules. The model is faked.
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { messagesInput, unknownProperNouns, writeMessages } from "./messages";
+import { messagesInput, styleCardFor, toStyleCard, unknownProperNouns, writeMessages } from "./messages";
 import { messagesPrompt } from "./prompts/messages";
 import { fakeNet, resetNet, stubKeys } from "./testing/fakeNet";
+import { RunHandle } from "./registry";
+import { makeTestCtx } from "./testing/ctx";
+import { RunEventSchema } from "./schemas";
+import { messages as messagesStep } from "./steps/7-messages";
 import type { Messages, Path, RunSnapshot } from "./types";
 
 const snapshot = (): RunSnapshot => {
@@ -25,10 +30,15 @@ const path = (kind: Path["kind"], nodes: string[], snap: RunSnapshot): Path => (
 });
 const JM = ["a", "jordan-park@x", "maya-lee@glow-recipe"];
 
-const msgs = (toD: string, toB = "Hey Jordan, could you introduce me to Maya?"): object => ({
-  toB, forwardable: "Kay reviews skincare and would love to meet Maya.", toD, subjectLine: "Review series",
-  talkingPoints: { withB: ["Our collab", "The intro", "A shout-out"], withD: [{ point: "The creator fund", url: "https://glowrecipe.example/blog/creator-fund" }, { point: "A series", url: "https://elsewhere.example" }] },
+// Passes the rubric for the Jordan → Maya path unless a test breaks it on purpose.
+const msgs = (toD: string, toB = "Jordan, saw your brand-creator trust panel with Maya. Could you intro me? If it's not a fit, no worries. Blurb below."): object => ({
+  toB, forwardable: "Wanted to introduce Kay, who reviews oily skin care; Maya's creator fund fits. Can I send her email?", toD, subjectLine: "Review series",
+  talkingPoints: { withB: ["The brand-creator trust panel", "The intro to Maya", "A shout-out for oily skin viewers"], withD: [{ point: "The creator fund", url: "https://glowrecipe.example/blog/creator-fund" }, { point: "A skincare series", url: "https://elsewhere.example" }] },
 });
+const CARD = { sentenceLength: "short", formality: "casual", greeting: "Hey", signOff: null, emoji: "none", punctuation: "plain", phrases: ["test one new serum", "made up phrase"] };
+// Routes the style-card call; `write` answers every writing call.
+const replies = (write: () => unknown) => (prompt: string) => (prompt.startsWith("Describe how") ? CARD : write());
+const writes = (net: { llm: { prompt: string }[] }) => net.llm.filter(x => x.prompt.startsWith("You write warm-introduction"));
 
 beforeEach(() => stubKeys());
 afterEach(() => resetNet());
@@ -43,44 +53,130 @@ describe("unknownProperNouns", () => {
 
 describe("writeMessages", () => {
   it("a name not in the inputs triggers one regeneration with 'Do not mention', then is flagged", async () => {
-    const net = fakeNet({ llm: () => msgs("Hi Maya, Sephora loved your creator fund. Can we talk?") });
+    const net = fakeNet({ llm: replies(() => msgs("Maya, your creator fund: Sephora loved it. Can we talk?")) });
     const snap = snapshot();
     const out = await writeMessages(undefined, snap, path("direct", JM, snap), { style: "mine" });
-    expect(net.llm).toHaveLength(2);
-    expect(net.llm[1].prompt).toContain("Do not mention: Sephora");
+    expect(writes(net)).toHaveLength(2);
+    expect(writes(net)[1].prompt).toContain("Do not mention: Sephora");
     expect(out?.flagged).toEqual(["Sephora"]);
     expect(out?.messages.talkingPoints.withD.map(p => p.url)).toEqual(["https://glowrecipe.example/blog/creator-fund", null]);
   });
 
   it("a clean regeneration clears the flag", async () => {
     let n = 0;
-    fakeNet({ llm: () => (n++ === 0 ? msgs("Hi Maya, Sephora loved your fund.") : msgs("Hi Maya, I loved your creator fund.")) });
+    fakeNet({ llm: replies(() => (n++ === 0 ? msgs("Maya, your creator fund: Sephora loved it.") : msgs("Maya, your creator fund is why I'm writing."))) });
     const snap = snapshot();
     const out = await writeMessages(undefined, snap, path("direct", JM, snap), { style: "mine" });
     expect(out?.flagged).toBeUndefined();
-    expect(out?.messages.toD).toBe("Hi Maya, I loved your creator fund.");
+    expect(out?.messages.toD).toBe("Maya, your creator fund is why I'm writing.");
   });
 
   it("null when the model fails; nothing is invented", async () => {
-    fakeNet({ llm: () => undefined });
+    fakeNet({ llm: replies(() => undefined) });
     const snap = snapshot();
     expect(await writeMessages(undefined, snap, path("direct", JM, snap), { style: "mine" })).toBeNull();
   });
 
   it("style and tone change the prompt (and so the cache key)", async () => {
-    const net = fakeNet({ llm: () => msgs("Hi Maya, I loved your creator fund.") });
+    const net = fakeNet({ llm: replies(() => msgs("Maya, your creator fund is why I'm writing.")) });
     const snap = snapshot();
     const p = path("direct", JM, snap);
     const mine = await writeMessages(undefined, snap, p, { style: "mine" });
     const generic = await writeMessages(undefined, snap, p, { style: "generic", tone: "formal" });
     expect(mine?.messages.style).toBe("mine");
     expect(generic?.messages.style).toBe("generic");
-    expect(net.llm[0].prompt).toContain("A'S WRITING SAMPLES (copy tone and length, not content)");
-    expect(net.llm[1].prompt).not.toContain("WRITING SAMPLES");
-    expect(net.llm[1].prompt).toContain("Write in a clear, friendly, neutral tone.");
-    expect(net.llm[1].prompt).toContain("more formal");
+    const [w0, w1] = writes(net);
+    expect(w0.prompt).toContain("A'S WRITING SAMPLES (match the voice, never copy the content)");
+    expect(w0.prompt).toContain(`A'S VOICE (from A's own writing): short sentences, casual; opens with "Hey"`);
+    expect(w1.prompt).not.toContain("WRITING SAMPLES");
+    expect(w1.prompt).not.toContain("A'S VOICE");
+    expect(w1.prompt).toContain("Write in a clear, friendly, neutral tone");
+    expect(w1.prompt).toContain("more formal");
     await writeMessages(undefined, snap, p, { style: "mine" });     // toggling back is a cache hit
-    expect(net.llm).toHaveLength(2);
+    expect(net.llm).toHaveLength(3);                                 // card + mine + generic
+  });
+
+  it("a draft that breaks the rubric is rewritten once with the broken rules; the better draft is kept and logged", async () => {
+    let n = 0;
+    const net = fakeNet({ llm: replies(() => (n++ === 0
+      ? msgs("Hi Maya, I hope this finds you well. I'm reaching out about a deal.")
+      : msgs("Maya, your creator fund is why I'm writing.", "Hey Jordan, quick question: could you intro me to Maya?"))) });
+    const snap = snapshot();
+    const h = new RunHandle(snap);
+    const events: { type: string; kind?: string; detail?: { note?: string } }[] = [];
+    h.subscribe(-1, e => events.push(e as never));
+    const out = await writeMessages(h, snap, path("direct", JM, snap), { style: "mine" });
+    expect(writes(net)).toHaveLength(2);
+    expect(writes(net)[1].prompt).toContain("Your last draft broke these rules; fix every one: toD: banned (I hope this finds you well)");
+    // The second draft fixed the opener but broke the ask: still one issue fewer, so it is kept.
+    expect(out?.messages.toD).toBe("Maya, your creator fund is why I'm writing.");
+    expect(out?.lint?.issues.map(i => i.rule)).toEqual(["banned", "shared_ref"]);
+    const dbg = events.filter(e => e.type === "debug" && e.kind === "messages");
+    expect(dbg).toHaveLength(1);
+    expect(dbg[0].detail?.note).toContain("toB: banned (quick question)");
+  });
+
+  it("a clean first draft is not rewritten", async () => {
+    const net = fakeNet({ llm: replies(() => msgs("Maya, your creator fund is why I'm writing.")) });
+    const snap = snapshot();
+    const out = await writeMessages(undefined, snap, path("direct", JM, snap), { style: "mine" });
+    expect(writes(net)).toHaveLength(1);
+    expect(out?.lint).toBeUndefined();
+  });
+});
+
+describe("style card", () => {
+  it("one call per run, phrases only from A's samples, stored in the snapshot", async () => {
+    const net = fakeNet({ llm: replies(() => undefined) });
+    const snap = snapshot();
+    const [a, b] = await Promise.all([styleCardFor(snap), styleCardFor(snap)]);
+    expect(a).toEqual(b);
+    expect(net.llm).toHaveLength(1);
+    expect(net.llm[0].prompt).toContain("Every Sunday I test one new serum");
+    expect(snap.normalized?.styleCard?.phrases).toEqual(["test one new serum"]);
+    await styleCardFor(snap);
+    expect(net.llm).toHaveLength(1);
+  });
+
+  it("toStyleCard trims, nulls empty habits and keeps at most 3 verbatim phrases", () => {
+    const c = toStyleCard({ ...CARD, greeting: " ", phrases: ["a b", "a b", "c d", "e f"] } as never, ["a b c d e f"]);
+    expect(c.greeting).toBeNull();
+    expect(c.phrases).toEqual(["a b", "a b", "c d"]);
+  });
+
+  it("with no writing samples, Your voice is the generic prompt and no card is asked for", async () => {
+    const net = fakeNet({ llm: replies(() => msgs("Maya, your creator fund is why I'm writing.")) });
+    const snap = snapshot();
+    snap.normalized!.styleSamples = [];
+    const p = path("direct", JM, snap);
+    const mine = await writeMessages(undefined, snap, p, { style: "mine" });
+    expect(mine?.messages.style).toBe("mine");
+    expect(net.llm).toHaveLength(1);
+    expect(net.llm[0].prompt).toContain("Write in a clear, friendly, neutral tone");
+    await writeMessages(undefined, snap, p, { style: "generic" });   // the same prompt: a cache hit
+    expect(net.llm).toHaveLength(1);
+  });
+});
+
+describe("step 7", () => {
+  it("derives the style card once for all paths; with no samples it says why in a debug event", async () => {
+    const net = fakeNet({ llm: replies(() => msgs("Maya, your creator fund is why I'm writing.")) });
+    const snap = snapshot();
+    snap.paths = [path("direct", JM, snap)];
+    const { ctx, events } = makeTestCtx(snap, { step: "messages" });
+    await messagesStep.run(ctx);
+    expect(net.llm.filter(x => x.prompt.startsWith("Describe how"))).toHaveLength(1);
+    expect(events.some(e => e.type === "messages.ready")).toBe(true);
+    expect(events.some(e => e.type === "debug" && e.kind === "messages")).toBe(false);
+
+    const bare = snapshot();
+    bare.normalized!.styleSamples = [];
+    bare.paths = [path("direct", JM, bare)];
+    const t = makeTestCtx(bare, { step: "messages" });
+    await messagesStep.run(t.ctx);
+    const dbg = t.events.filter(e => e.type === "debug" && e.kind === "messages");
+    expect(dbg.map(e => e.type === "debug" && e.detail.note)).toEqual(["No writing samples from your links: Your voice uses the generic style"]);
+    for (const e of t.events) expect(RunEventSchema.safeParse(e).success).toBe(true);
   });
 });
 
@@ -95,8 +191,11 @@ describe("prompt variants", () => {
     expect(known).toContain(`Write JSON {"toD","subjectLine","talkingPoints"}`);
     expect(known).toContain("Write as a re-connection; no intro is needed.");
     expect(known).not.toContain("toB (<= 90 words)");
-    const direct = messagesPrompt.build(messagesInput(snap, path("direct", JM, snap), "mine"));
+    const direct = messagesPrompt.build(messagesInput(snap, path("direct", JM, snap), "mine", undefined, "2026-12-05"));
     expect(direct).toContain('collaborated: "Panel: Building brand-creator trust, with Maya Lee (Glow Recipe) and Jordan Park"');
-    expect(direct).toContain("HOOKS ABOUT D: Launched a creator fund (https://glowrecipe.example/blog/creator-fund, 2026-01-20)");
+    expect(direct).toContain("HOOKS ABOUT D: Launched a creator fund (https://glowrecipe.example/blog/creator-fund, 2026-01-20, already happened: past tense)");
+    expect(direct).toContain("TODAY: 2026-12-05");
+    expect(direct).toContain("creator brand deals");
+    expect(direct).not.toContain("card link below");
   });
 });

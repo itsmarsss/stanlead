@@ -76,6 +76,21 @@ describe("rank on the worked example", () => {
     ]);
   });
 
+  it("the why prompt gets both names, the relation verb and the weakest link; jargon falls back to the template (D38)", async () => {
+    const net = fakeNet({ llm: (prompt: string) => prompt.startsWith("For each path")
+      ? { why: [{ pathId: "x", text: "" }, ...JSON.parse(prompt.match(/PATHS: (\[[\s\S]*\])/)![1]).map((p: { pathId: string }, i: number) =>
+        ({ pathId: p.pathId, text: i === 0 ? "Per the org evidence, Jordan is a direct route to Maya." : "Fine." }))] }
+      : reply(prompt) });
+    const { events } = await runPhase2Steps(fixture());
+    const prompt = net.llm.find(x => x.prompt.startsWith("For each path"))!.prompt;
+    expect(prompt).toContain('"between":["Maya Lee","Jordan Park"],"relation":"collaborated","verb":"collaborated with"');
+    expect(prompt).toContain('"weakest":"Jordan → Maya: collaborated (creatorweek.example)"');
+    expect(prompt).toContain("End with the weakest link in one clause");
+    const why = ranked(events).paths.map(p => p.why);
+    expect(why[0]).toBe("You know Jordan well, and Jordan and Maya: collaborated (creatorweek.example).");
+    expect(why[1]).toBe("Fine.");
+  });
+
   it('"two collabs but haven\'t talked in years": closeness kept, dormant badge, score unchanged', async () => {
     fakeNet({ llm: reply });
     const snap = fixture();
