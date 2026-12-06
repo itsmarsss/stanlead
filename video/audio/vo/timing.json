@@ -1,0 +1,1478 @@
+{
+ "engine": "ElevenLabs via OpenRouter /api/v1/audio/speech (elevenlabs/eleven-v4)",
+ "voice": "eric",
+ "sample_rate": 48000,
+ "channels": 1,
+ "format": "WAV PCM 24-bit",
+ "loudness_target_lufs": -16.0,
+ "head_tail_pad_s": 0.08,
+ "timestamps": "word-level from the TTS engine's alignment, shifted onto the final trimmed file; seconds from file start",
+ "total_vo_seconds": 70.81,
+ "srt_assumption": "captions.srt places each shot at its script.md v2 in-time, or 0.3 s after the previous VO ends if that is later (shot.srt_start); re-time in the editor if shots move",
+ "overlap_warnings": [
+  "S01 VO ends at 9.39s, within 0.2 s of / after S02 in-time 0:09",
+  "S09 VO ends at 49.20s, within 0.2 s of / after S10 in-time 0:49"
+ ],
+ "shots": [
+  {
+   "id": "S01",
+   "file": "vo/S01.wav",
+   "script_in": "0:00",
+   "duration": 9.39,
+   "text": "Bridge helps creators reach anyone through people they already know. Our own AI proposed these connections. We threw out three of every four.",
+   "words_per_minute": 147,
+   "source_take": "S01_t1",
+   "pause_added_s": 0.54,
+   "sentences": [
+    {
+     "text": "Bridge helps creators reach anyone through people they already know.",
+     "start": 0.0,
+     "end": 4.3
+    },
+    {
+     "text": "Our own AI proposed these connections.",
+     "start": 4.38,
+     "end": 7.175
+    },
+    {
+     "text": "We threw out three of every four.",
+     "start": 7.255,
+     "end": 9.39
+    }
+   ],
+   "captions": [
+    {
+     "text": "Bridge helps creators reach anyone",
+     "start": 0.0,
+     "end": 2.08
+    },
+    {
+     "text": "through people they already know.",
+     "start": 2.2,
+     "end": 4.3
+    },
+    {
+     "text": "Our own AI proposed these connections.",
+     "start": 4.38,
+     "end": 7.175
+    },
+    {
+     "text": "We threw out three of every four.",
+     "start": 7.255,
+     "end": 9.39
+    }
+   ],
+   "words": [
+    {
+     "text": "Bridge",
+     "start": 0.0,
+     "end": 0.4
+    },
+    {
+     "text": "helps",
+     "start": 0.48,
+     "end": 0.64
+    },
+    {
+     "text": "creators",
+     "start": 0.72,
+     "end": 1.2
+    },
+    {
+     "text": "reach",
+     "start": 1.36,
+     "end": 1.52
+    },
+    {
+     "text": "anyone",
+     "start": 1.6,
+     "end": 2.08
+    },
+    {
+     "text": "through",
+     "start": 2.2,
+     "end": 2.32
+    },
+    {
+     "text": "people",
+     "start": 2.44,
+     "end": 2.56
+    },
+    {
+     "text": "they",
+     "start": 2.64,
+     "end": 2.8
+    },
+    {
+     "text": "already",
+     "start": 2.88,
+     "end": 3.2
+    },
+    {
+     "text": "know.",
+     "start": 3.28,
+     "end": 4.3
+    },
+    {
+     "text": "Our",
+     "start": 4.38,
+     "end": 4.54
+    },
+    {
+     "text": "own",
+     "start": 4.62,
+     "end": 4.78
+    },
+    {
+     "text": "AI",
+     "start": 4.86,
+     "end": 5.26
+    },
+    {
+     "text": "proposed",
+     "start": 5.34,
+     "end": 5.74
+    },
+    {
+     "text": "these",
+     "start": 5.82,
+     "end": 5.9
+    },
+    {
+     "text": "connections.",
+     "start": 5.98,
+     "end": 7.175
+    },
+    {
+     "text": "We",
+     "start": 7.255,
+     "end": 7.335
+    },
+    {
+     "text": "threw",
+     "start": 7.375,
+     "end": 7.575
+    },
+    {
+     "text": "out",
+     "start": 7.655,
+     "end": 7.895
+    },
+    {
+     "text": "three",
+     "start": 8.095,
+     "end": 8.295
+    },
+    {
+     "text": "of",
+     "start": 8.415,
+     "end": 8.535
+    },
+    {
+     "text": "every",
+     "start": 8.615,
+     "end": 8.935
+    },
+    {
+     "text": "four.",
+     "start": 9.095,
+     "end": 9.39
+    }
+   ],
+   "srt_start": 0.0
+  },
+  {
+   "id": "S02",
+   "file": "vo/S02.wav",
+   "script_in": "0:09",
+   "duration": 5.205,
+   "text": "Cold DMs to brands get ignored. Deals go to creators someone vouched for.",
+   "words_per_minute": 150,
+   "source_take": "S02_t1",
+   "pause_added_s": 0.28,
+   "sentences": [
+    {
+     "text": "Cold DMs to brands get ignored.",
+     "start": 0.0,
+     "end": 2.84
+    },
+    {
+     "text": "Deals go to creators someone vouched for.",
+     "start": 2.92,
+     "end": 5.205
+    }
+   ],
+   "captions": [
+    {
+     "text": "Cold DMs to brands get ignored.",
+     "start": 0.0,
+     "end": 2.84
+    },
+    {
+     "text": "Deals go to creators someone vouched for.",
+     "start": 2.92,
+     "end": 5.205
+    }
+   ],
+   "words": [
+    {
+     "text": "Cold",
+     "start": 0.0,
+     "end": 0.32
+    },
+    {
+     "text": "DMs",
+     "start": 0.4,
+     "end": 0.8
+    },
+    {
+     "text": "to",
+     "start": 0.88,
+     "end": 0.92
+    },
+    {
+     "text": "brands",
+     "start": 0.96,
+     "end": 1.36
+    },
+    {
+     "text": "get",
+     "start": 1.44,
+     "end": 1.52
+    },
+    {
+     "text": "ignored.",
+     "start": 1.8,
+     "end": 2.84
+    },
+    {
+     "text": "Deals",
+     "start": 2.92,
+     "end": 3.16
+    },
+    {
+     "text": "go",
+     "start": 3.24,
+     "end": 3.32
+    },
+    {
+     "text": "to",
+     "start": 3.36,
+     "end": 3.4
+    },
+    {
+     "text": "creators",
+     "start": 3.48,
+     "end": 4.04
+    },
+    {
+     "text": "someone",
+     "start": 4.12,
+     "end": 4.36
+    },
+    {
+     "text": "vouched",
+     "start": 4.44,
+     "end": 4.76
+    },
+    {
+     "text": "for.",
+     "start": 4.84,
+     "end": 5.205
+    }
+   ],
+   "srt_start": 9.69
+  },
+  {
+   "id": "S05",
+   "file": "vo/S05.wav",
+   "script_in": "0:16",
+   "duration": 9.43,
+   "text": "Paste your Stan Store link and a goal. Bridge reads who you are off your page, and finds the people at the brand who can say yes, each with a public source.",
+   "words_per_minute": 204,
+   "source_take": "S05_t1",
+   "pause_added_s": 0.17,
+   "sentences": [
+    {
+     "text": "Paste your Stan Store link and a goal.",
+     "start": 0.0,
+     "end": 2.16
+    },
+    {
+     "text": "Bridge reads who you are off your page, and finds the people at the brand who can say yes, each with a public source.",
+     "start": 2.64,
+     "end": 9.43
+    }
+   ],
+   "captions": [
+    {
+     "text": "Paste your Stan Store link and a goal.",
+     "start": 0.0,
+     "end": 2.16
+    },
+    {
+     "text": "Bridge reads who you are off your page,",
+     "start": 2.64,
+     "end": 4.965
+    },
+    {
+     "text": "and finds the people",
+     "start": 5.005,
+     "end": 5.845
+    },
+    {
+     "text": "at the brand who can say yes,",
+     "start": 5.925,
+     "end": 7.855
+    },
+    {
+     "text": "each with a public source.",
+     "start": 8.015,
+     "end": 9.43
+    }
+   ],
+   "words": [
+    {
+     "text": "Paste",
+     "start": 0.0,
+     "end": 0.32
+    },
+    {
+     "text": "your",
+     "start": 0.4,
+     "end": 0.48
+    },
+    {
+     "text": "Stan",
+     "start": 0.64,
+     "end": 0.8
+    },
+    {
+     "text": "Store",
+     "start": 0.92,
+     "end": 1.04
+    },
+    {
+     "text": "link",
+     "start": 1.12,
+     "end": 1.36
+    },
+    {
+     "text": "and",
+     "start": 1.52,
+     "end": 1.6
+    },
+    {
+     "text": "a",
+     "start": 1.68,
+     "end": 1.72
+    },
+    {
+     "text": "goal.",
+     "start": 1.76,
+     "end": 2.16
+    },
+    {
+     "text": "Bridge",
+     "start": 2.64,
+     "end": 2.88
+    },
+    {
+     "text": "reads",
+     "start": 2.96,
+     "end": 3.2
+    },
+    {
+     "text": "who",
+     "start": 3.28,
+     "end": 3.44
+    },
+    {
+     "text": "you",
+     "start": 3.52,
+     "end": 3.6
+    },
+    {
+     "text": "are",
+     "start": 3.68,
+     "end": 3.84
+    },
+    {
+     "text": "off",
+     "start": 3.92,
+     "end": 4.08
+    },
+    {
+     "text": "your",
+     "start": 4.16,
+     "end": 4.24
+    },
+    {
+     "text": "page,",
+     "start": 4.32,
+     "end": 4.965
+    },
+    {
+     "text": "and",
+     "start": 5.005,
+     "end": 5.045
+    },
+    {
+     "text": "finds",
+     "start": 5.205,
+     "end": 5.485
+    },
+    {
+     "text": "the",
+     "start": 5.525,
+     "end": 5.565
+    },
+    {
+     "text": "people",
+     "start": 5.605,
+     "end": 5.845
+    },
+    {
+     "text": "at",
+     "start": 5.925,
+     "end": 6.005
+    },
+    {
+     "text": "the",
+     "start": 6.045,
+     "end": 6.085
+    },
+    {
+     "text": "brand",
+     "start": 6.165,
+     "end": 6.485
+    },
+    {
+     "text": "who",
+     "start": 6.525,
+     "end": 6.565
+    },
+    {
+     "text": "can",
+     "start": 6.645,
+     "end": 6.725
+    },
+    {
+     "text": "say",
+     "start": 6.805,
+     "end": 6.965
+    },
+    {
+     "text": "yes,",
+     "start": 7.045,
+     "end": 7.855
+    },
+    {
+     "text": "each",
+     "start": 8.015,
+     "end": 8.175
+    },
+    {
+     "text": "with",
+     "start": 8.255,
+     "end": 8.335
+    },
+    {
+     "text": "a",
+     "start": 8.375,
+     "end": 8.415
+    },
+    {
+     "text": "public",
+     "start": 8.495,
+     "end": 8.815
+    },
+    {
+     "text": "source.",
+     "start": 8.895,
+     "end": 9.43
+    }
+   ],
+   "srt_start": 16.0
+  },
+  {
+   "id": "S08",
+   "file": "vo/S08.wav",
+   "script_in": "0:28",
+   "duration": 11.845,
+   "text": "Then it maps who's around them, and every link has to prove itself in code: the quote must be on the page, with both names beside it. Links that fail are thrown out, and shown to you.",
+   "words_per_minute": 187,
+   "source_take": "S08_t1",
+   "pause_added_s": 0.58,
+   "sentences": [
+    {
+     "text": "Then it maps who's around them, and every link has to prove itself in code: the quote must be on the page, with both names beside it.",
+     "start": 0.0,
+     "end": 9.145
+    },
+    {
+     "text": "Links that fail are thrown out, and shown to you.",
+     "start": 9.225,
+     "end": 11.845
+    }
+   ],
+   "captions": [
+    {
+     "text": "Then it maps who's around them,",
+     "start": 0.0,
+     "end": 1.76
+    },
+    {
+     "text": "and every link has to",
+     "start": 1.88,
+     "end": 3.04
+    },
+    {
+     "text": "prove itself in code:",
+     "start": 3.12,
+     "end": 4.88
+    },
+    {
+     "text": "the quote must be on the page,",
+     "start": 5.175,
+     "end": 7.025
+    },
+    {
+     "text": "with both names beside it.",
+     "start": 7.145,
+     "end": 9.145
+    },
+    {
+     "text": "Links that fail are thrown out,",
+     "start": 9.225,
+     "end": 11.065
+    },
+    {
+     "text": "and shown to you.",
+     "start": 11.145,
+     "end": 11.845
+    }
+   ],
+   "words": [
+    {
+     "text": "Then",
+     "start": 0.0,
+     "end": 0.24
+    },
+    {
+     "text": "it",
+     "start": 0.28,
+     "end": 0.32
+    },
+    {
+     "text": "maps",
+     "start": 0.4,
+     "end": 0.72
+    },
+    {
+     "text": "who's",
+     "start": 0.76,
+     "end": 0.88
+    },
+    {
+     "text": "around",
+     "start": 0.96,
+     "end": 1.28
+    },
+    {
+     "text": "them,",
+     "start": 1.4,
+     "end": 1.76
+    },
+    {
+     "text": "and",
+     "start": 1.88,
+     "end": 2.0
+    },
+    {
+     "text": "every",
+     "start": 2.08,
+     "end": 2.32
+    },
+    {
+     "text": "link",
+     "start": 2.4,
+     "end": 2.64
+    },
+    {
+     "text": "has",
+     "start": 2.72,
+     "end": 2.88
+    },
+    {
+     "text": "to",
+     "start": 2.96,
+     "end": 3.04
+    },
+    {
+     "text": "prove",
+     "start": 3.12,
+     "end": 3.28
+    },
+    {
+     "text": "itself",
+     "start": 3.36,
+     "end": 3.76
+    },
+    {
+     "text": "in",
+     "start": 3.84,
+     "end": 4.0
+    },
+    {
+     "text": "code:",
+     "start": 4.08,
+     "end": 4.88
+    },
+    {
+     "text": "the",
+     "start": 5.175,
+     "end": 5.255
+    },
+    {
+     "text": "quote",
+     "start": 5.415,
+     "end": 5.575
+    },
+    {
+     "text": "must",
+     "start": 5.735,
+     "end": 5.975
+    },
+    {
+     "text": "be",
+     "start": 6.055,
+     "end": 6.135
+    },
+    {
+     "text": "on",
+     "start": 6.175,
+     "end": 6.215
+    },
+    {
+     "text": "the",
+     "start": 6.295,
+     "end": 6.375
+    },
+    {
+     "text": "page,",
+     "start": 6.575,
+     "end": 7.025
+    },
+    {
+     "text": "with",
+     "start": 7.145,
+     "end": 7.265
+    },
+    {
+     "text": "both",
+     "start": 7.385,
+     "end": 7.505
+    },
+    {
+     "text": "names",
+     "start": 7.585,
+     "end": 7.905
+    },
+    {
+     "text": "beside",
+     "start": 8.025,
+     "end": 8.305
+    },
+    {
+     "text": "it.",
+     "start": 8.385,
+     "end": 9.145
+    },
+    {
+     "text": "Links",
+     "start": 9.225,
+     "end": 9.465
+    },
+    {
+     "text": "that",
+     "start": 9.505,
+     "end": 9.545
+    },
+    {
+     "text": "fail",
+     "start": 9.705,
+     "end": 10.025
+    },
+    {
+     "text": "are",
+     "start": 10.105,
+     "end": 10.185
+    },
+    {
+     "text": "thrown",
+     "start": 10.265,
+     "end": 10.505
+    },
+    {
+     "text": "out,",
+     "start": 10.585,
+     "end": 11.065
+    },
+    {
+     "text": "and",
+     "start": 11.145,
+     "end": 11.225
+    },
+    {
+     "text": "shown",
+     "start": 11.345,
+     "end": 11.465
+    },
+    {
+     "text": "to",
+     "start": 11.505,
+     "end": 11.545
+    },
+    {
+     "text": "you.",
+     "start": 11.625,
+     "end": 11.845
+    }
+   ],
+   "srt_start": 28.0
+  },
+  {
+   "id": "S09",
+   "file": "vo/S09.wav",
+   "script_in": "0:42",
+   "duration": 7.195,
+   "text": "Across four live runs: two hundred fifteen pages read, nine links kept, twenty-nine rejected.",
+   "words_per_minute": 117,
+   "source_take": "S09_t1",
+   "pause_added_s": 0.21,
+   "sentences": [
+    {
+     "text": "Across four live runs: two hundred fifteen pages read, nine links kept, twenty-nine rejected.",
+     "start": 0.0,
+     "end": 7.195
+    }
+   ],
+   "captions": [
+    {
+     "text": "Across four live runs:",
+     "start": 0.0,
+     "end": 2.21
+    },
+    {
+     "text": "two hundred fifteen pages read,",
+     "start": 2.29,
+     "end": 4.4
+    },
+    {
+     "text": "nine links kept, twenty-nine rejected.",
+     "start": 4.48,
+     "end": 7.195
+    }
+   ],
+   "words": [
+    {
+     "text": "Across",
+     "start": 0.0,
+     "end": 0.48
+    },
+    {
+     "text": "four",
+     "start": 0.56,
+     "end": 0.8
+    },
+    {
+     "text": "live",
+     "start": 0.88,
+     "end": 1.12
+    },
+    {
+     "text": "runs:",
+     "start": 1.2,
+     "end": 2.21
+    },
+    {
+     "text": "two",
+     "start": 2.29,
+     "end": 2.37
+    },
+    {
+     "text": "hundred",
+     "start": 2.45,
+     "end": 2.61
+    },
+    {
+     "text": "fifteen",
+     "start": 2.77,
+     "end": 3.09
+    },
+    {
+     "text": "pages",
+     "start": 3.25,
+     "end": 3.57
+    },
+    {
+     "text": "read,",
+     "start": 3.65,
+     "end": 4.4
+    },
+    {
+     "text": "nine",
+     "start": 4.48,
+     "end": 4.72
+    },
+    {
+     "text": "links",
+     "start": 4.8,
+     "end": 5.04
+    },
+    {
+     "text": "kept,",
+     "start": 5.12,
+     "end": 5.895
+    },
+    {
+     "text": "twenty-nine",
+     "start": 6.055,
+     "end": 6.375
+    },
+    {
+     "text": "rejected.",
+     "start": 6.455,
+     "end": 7.195
+    }
+   ],
+   "srt_start": 42.0
+  },
+  {
+   "id": "S10",
+   "file": "vo/S10.wav",
+   "script_in": "0:49",
+   "duration": 4.46,
+   "text": "You don't remember your network. You recognise it. Tap who you know.",
+   "words_per_minute": 161,
+   "source_take": "S10_t1",
+   "pause_added_s": 0.16,
+   "sentences": [
+    {
+     "text": "You don't remember your network.",
+     "start": 0.0,
+     "end": 1.88
+    },
+    {
+     "text": "You recognise it.",
+     "start": 2.2,
+     "end": 3.32
+    },
+    {
+     "text": "Tap who you know.",
+     "start": 3.6,
+     "end": 4.46
+    }
+   ],
+   "captions": [
+    {
+     "text": "You don't remember your network.",
+     "start": 0.0,
+     "end": 1.88
+    },
+    {
+     "text": "You recognise it.",
+     "start": 2.2,
+     "end": 3.32
+    },
+    {
+     "text": "Tap who you know.",
+     "start": 3.6,
+     "end": 4.46
+    }
+   ],
+   "words": [
+    {
+     "text": "You",
+     "start": 0.0,
+     "end": 0.16
+    },
+    {
+     "text": "don't",
+     "start": 0.24,
+     "end": 0.4
+    },
+    {
+     "text": "remember",
+     "start": 0.48,
+     "end": 0.96
+    },
+    {
+     "text": "your",
+     "start": 1.04,
+     "end": 1.12
+    },
+    {
+     "text": "network.",
+     "start": 1.2,
+     "end": 1.88
+    },
+    {
+     "text": "You",
+     "start": 2.2,
+     "end": 2.28
+    },
+    {
+     "text": "recognise",
+     "start": 2.36,
+     "end": 2.84
+    },
+    {
+     "text": "it.",
+     "start": 2.92,
+     "end": 3.32
+    },
+    {
+     "text": "Tap",
+     "start": 3.6,
+     "end": 3.76
+    },
+    {
+     "text": "who",
+     "start": 3.84,
+     "end": 3.92
+    },
+    {
+     "text": "you",
+     "start": 4.0,
+     "end": 4.08
+    },
+    {
+     "text": "know.",
+     "start": 4.16,
+     "end": 4.46
+    }
+   ],
+   "srt_start": 49.495
+  },
+  {
+   "id": "S12",
+   "file": "vo/S12.wav",
+   "script_in": "0:56",
+   "duration": 10.835,
+   "text": "You get the path, with proof on every step, something real you share, and the ask in your own voice. You send it. Bridge never sends anything.",
+   "words_per_minute": 150,
+   "source_take": "S12_t1",
+   "pause_added_s": 0.64,
+   "sentences": [
+    {
+     "text": "You get the path, with proof on every step, something real you share, and the ask in your own voice.",
+     "start": 0.0,
+     "end": 7.695
+    },
+    {
+     "text": "You send it.",
+     "start": 7.775,
+     "end": 8.96
+    },
+    {
+     "text": "Bridge never sends anything.",
+     "start": 9.16,
+     "end": 10.835
+    }
+   ],
+   "captions": [
+    {
+     "text": "You get the path,",
+     "start": 0.0,
+     "end": 1.215
+    },
+    {
+     "text": "with proof on every step,",
+     "start": 1.295,
+     "end": 3.085
+    },
+    {
+     "text": "something real you share,",
+     "start": 3.285,
+     "end": 4.765
+    },
+    {
+     "text": "and the ask in your own voice.",
+     "start": 4.965,
+     "end": 7.695
+    },
+    {
+     "text": "You send it.",
+     "start": 7.775,
+     "end": 8.96
+    },
+    {
+     "text": "Bridge never sends anything.",
+     "start": 9.16,
+     "end": 10.835
+    }
+   ],
+   "words": [
+    {
+     "text": "You",
+     "start": 0.0,
+     "end": 0.16
+    },
+    {
+     "text": "get",
+     "start": 0.24,
+     "end": 0.32
+    },
+    {
+     "text": "the",
+     "start": 0.4,
+     "end": 0.48
+    },
+    {
+     "text": "path,",
+     "start": 0.72,
+     "end": 1.215
+    },
+    {
+     "text": "with",
+     "start": 1.295,
+     "end": 1.375
+    },
+    {
+     "text": "proof",
+     "start": 1.455,
+     "end": 1.775
+    },
+    {
+     "text": "on",
+     "start": 1.895,
+     "end": 2.015
+    },
+    {
+     "text": "every",
+     "start": 2.095,
+     "end": 2.335
+    },
+    {
+     "text": "step,",
+     "start": 2.415,
+     "end": 3.085
+    },
+    {
+     "text": "something",
+     "start": 3.285,
+     "end": 3.485
+    },
+    {
+     "text": "real",
+     "start": 3.565,
+     "end": 3.885
+    },
+    {
+     "text": "you",
+     "start": 3.965,
+     "end": 4.125
+    },
+    {
+     "text": "share,",
+     "start": 4.245,
+     "end": 4.765
+    },
+    {
+     "text": "and",
+     "start": 4.965,
+     "end": 5.205
+    },
+    {
+     "text": "the",
+     "start": 5.365,
+     "end": 5.445
+    },
+    {
+     "text": "ask",
+     "start": 5.605,
+     "end": 5.925
+    },
+    {
+     "text": "in",
+     "start": 6.005,
+     "end": 6.085
+    },
+    {
+     "text": "your",
+     "start": 6.165,
+     "end": 6.245
+    },
+    {
+     "text": "own",
+     "start": 6.325,
+     "end": 6.485
+    },
+    {
+     "text": "voice.",
+     "start": 6.565,
+     "end": 7.695
+    },
+    {
+     "text": "You",
+     "start": 7.775,
+     "end": 7.855
+    },
+    {
+     "text": "send",
+     "start": 7.975,
+     "end": 8.095
+    },
+    {
+     "text": "it.",
+     "start": 8.175,
+     "end": 8.96
+    },
+    {
+     "text": "Bridge",
+     "start": 9.16,
+     "end": 9.36
+    },
+    {
+     "text": "never",
+     "start": 9.6,
+     "end": 9.84
+    },
+    {
+     "text": "sends",
+     "start": 9.92,
+     "end": 10.16
+    },
+    {
+     "text": "anything.",
+     "start": 10.24,
+     "end": 10.835
+    }
+   ],
+   "srt_start": 56.0
+  },
+  {
+   "id": "S13",
+   "file": "vo/S13.wav",
+   "script_in": "1:08",
+   "duration": 5.165,
+   "text": "Your friend vouches by voice on a Path Card, and the brand books a call right on your Stan page.",
+   "words_per_minute": 232,
+   "source_take": "S13_t1",
+   "pause_added_s": 0.01,
+   "sentences": [
+    {
+     "text": "Your friend vouches by voice on a Path Card, and the brand books a call right on your Stan page.",
+     "start": 0.0,
+     "end": 5.165
+    }
+   ],
+   "captions": [
+    {
+     "text": "Your friend vouches",
+     "start": 0.0,
+     "end": 0.96
+    },
+    {
+     "text": "by voice on a Path Card,",
+     "start": 1.04,
+     "end": 2.575
+    },
+    {
+     "text": "and the brand books a call",
+     "start": 2.655,
+     "end": 3.775
+    },
+    {
+     "text": "right on your Stan page.",
+     "start": 3.935,
+     "end": 5.165
+    }
+   ],
+   "words": [
+    {
+     "text": "Your",
+     "start": 0.0,
+     "end": 0.24
+    },
+    {
+     "text": "friend",
+     "start": 0.36,
+     "end": 0.48
+    },
+    {
+     "text": "vouches",
+     "start": 0.56,
+     "end": 0.96
+    },
+    {
+     "text": "by",
+     "start": 1.04,
+     "end": 1.12
+    },
+    {
+     "text": "voice",
+     "start": 1.2,
+     "end": 1.52
+    },
+    {
+     "text": "on",
+     "start": 1.56,
+     "end": 1.6
+    },
+    {
+     "text": "a",
+     "start": 1.68,
+     "end": 1.72
+    },
+    {
+     "text": "Path",
+     "start": 1.76,
+     "end": 2.0
+    },
+    {
+     "text": "Card,",
+     "start": 2.08,
+     "end": 2.575
+    },
+    {
+     "text": "and",
+     "start": 2.655,
+     "end": 2.735
+    },
+    {
+     "text": "the",
+     "start": 2.775,
+     "end": 2.815
+    },
+    {
+     "text": "brand",
+     "start": 2.975,
+     "end": 3.135
+    },
+    {
+     "text": "books",
+     "start": 3.215,
+     "end": 3.375
+    },
+    {
+     "text": "a",
+     "start": 3.415,
+     "end": 3.455
+    },
+    {
+     "text": "call",
+     "start": 3.535,
+     "end": 3.775
+    },
+    {
+     "text": "right",
+     "start": 3.935,
+     "end": 4.095
+    },
+    {
+     "text": "on",
+     "start": 4.175,
+     "end": 4.255
+    },
+    {
+     "text": "your",
+     "start": 4.295,
+     "end": 4.335
+    },
+    {
+     "text": "Stan",
+     "start": 4.415,
+     "end": 4.655
+    },
+    {
+     "text": "page.",
+     "start": 4.735,
+     "end": 5.165
+    }
+   ],
+   "srt_start": 68.0
+  },
+  {
+   "id": "S14",
+   "file": "vo/S14.wav",
+   "script_in": "1:16",
+   "duration": 1.905,
+   "text": "No app? Just text it.",
+   "words_per_minute": 157,
+   "source_take": "S14_t1",
+   "pause_added_s": 0.14,
+   "sentences": [
+    {
+     "text": "No app?",
+     "start": 0.0,
+     "end": 0.84
+    },
+    {
+     "text": "Just text it.",
+     "start": 1.18,
+     "end": 1.905
+    }
+   ],
+   "captions": [
+    {
+     "text": "No app?",
+     "start": 0.0,
+     "end": 0.84
+    },
+    {
+     "text": "Just text it.",
+     "start": 1.18,
+     "end": 1.905
+    }
+   ],
+   "words": [
+    {
+     "text": "No",
+     "start": 0.0,
+     "end": 0.24
+    },
+    {
+     "text": "app?",
+     "start": 0.32,
+     "end": 0.84
+    },
+    {
+     "text": "Just",
+     "start": 1.18,
+     "end": 1.34
+    },
+    {
+     "text": "text",
+     "start": 1.5,
+     "end": 1.66
+    },
+    {
+     "text": "it.",
+     "start": 1.74,
+     "end": 1.905
+    }
+   ],
+   "srt_start": 76.0
+  },
+  {
+   "id": "S15",
+   "file": "vo/S15.wav",
+   "script_in": "1:21",
+   "duration": 5.385,
+   "text": "Bridge. A source for every link, and someone who knows you, vouching for you.",
+   "words_per_minute": 156,
+   "source_take": "S15_t1",
+   "pause_added_s": 0.08,
+   "sentences": [
+    {
+     "text": "Bridge.",
+     "start": 0.0,
+     "end": 0.72
+    },
+    {
+     "text": "A source for every link, and someone who knows you, vouching for you.",
+     "start": 0.96,
+     "end": 5.385
+    }
+   ],
+   "captions": [
+    {
+     "text": "Bridge.",
+     "start": 0.0,
+     "end": 0.72
+    },
+    {
+     "text": "A source for every link,",
+     "start": 0.96,
+     "end": 2.775
+    },
+    {
+     "text": "and someone who knows you,",
+     "start": 2.895,
+     "end": 4.4
+    },
+    {
+     "text": "vouching for you.",
+     "start": 4.48,
+     "end": 5.385
+    }
+   ],
+   "words": [
+    {
+     "text": "Bridge.",
+     "start": 0.0,
+     "end": 0.72
+    },
+    {
+     "text": "A",
+     "start": 0.96,
+     "end": 1.04
+    },
+    {
+     "text": "source",
+     "start": 1.2,
+     "end": 1.44
+    },
+    {
+     "text": "for",
+     "start": 1.52,
+     "end": 1.68
+    },
+    {
+     "text": "every",
+     "start": 1.76,
+     "end": 2.0
+    },
+    {
+     "text": "link,",
+     "start": 2.16,
+     "end": 2.775
+    },
+    {
+     "text": "and",
+     "start": 2.895,
+     "end": 3.015
+    },
+    {
+     "text": "someone",
+     "start": 3.175,
+     "end": 3.415
+    },
+    {
+     "text": "who",
+     "start": 3.495,
+     "end": 3.575
+    },
+    {
+     "text": "knows",
+     "start": 3.655,
+     "end": 3.895
+    },
+    {
+     "text": "you,",
+     "start": 3.975,
+     "end": 4.4
+    },
+    {
+     "text": "vouching",
+     "start": 4.48,
+     "end": 4.88
+    },
+    {
+     "text": "for",
+     "start": 4.96,
+     "end": 5.04
+    },
+    {
+     "text": "you.",
+     "start": 5.12,
+     "end": 5.385
+    }
+   ],
+   "srt_start": 81.0
+  }
+ ]
+}

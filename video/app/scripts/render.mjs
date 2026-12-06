@@ -1,0 +1,29 @@
+#!/usr/bin/env node
+// pnpm render:all                → ../out/hero.mp4, bip60.mp4, bip60-vertical.mp4, teaser15.mp4, thumbnail.png
+// pnpm render Hero Teaser15      → just those
+// pnpm render:proxy  (--proxy)   → ../out/proxy/hero.mp4 at half size, fast
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { APP } from "./load-timeline.mjs";
+
+const args = process.argv.slice(2).filter((a) => a !== "--");
+const proxy = args.includes("--proxy");
+const ids = args.filter((a) => !a.startsWith("--"));
+const NAMES = { Hero: "hero.mp4", BIP60: "bip60.mp4", BIP60Vertical: "bip60-vertical.mp4", Teaser15: "teaser15.mp4", Thumbnail: "thumbnail.png" };
+const OUT = path.resolve(APP, "..", "out", proxy ? "proxy" : "");
+fs.mkdirSync(OUT, { recursive: true });
+const bin = path.join(APP, "node_modules", ".bin", "remotion");
+
+for (const id of ids.length ? ids : ["Hero"]) {
+  const name = NAMES[id];
+  if (!name) { console.error(`unknown composition ${id}`); process.exit(1); }
+  const out = path.join(OUT, name);
+  const cmd = id === "Thumbnail"
+    ? ["still", "src/index.ts", id, out, "--image-format=png"]
+    : ["render", "src/index.ts", id, out, "--codec=h264", `--crf=${proxy ? 26 : 18}`, "--audio-codec=aac", "--audio-bitrate=320k", "--pixel-format=yuv420p",
+       ...(proxy ? ["--scale=0.5"] : [])];
+  console.log(`\n▶ ${id} → ${path.relative(process.cwd(), out)}`);
+  const r = spawnSync(bin, cmd, { cwd: APP, stdio: "inherit" });
+  if (r.status !== 0) process.exit(r.status ?? 1);
+}
