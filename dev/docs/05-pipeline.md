@@ -246,6 +246,8 @@ export function parseLinkedInTitle(title: string): { name: string; headline?: st
 - The source chip reads **"LinkedIn · search result"**. Its link goes to the profile URL without a text fragment; opening it is the user's choice.
 - Unit tests: the three title shapes above, a title with no org, a company page title (`Glow Recipe | LinkedIn` → `null`), a single-name title → `null`.
 - **`@` reads like `at`** ("VP, Managing Director @ Cossette / Executive Leader / …" → org Cossette), and a spaced ` / ` separates headline segments like `|`. **A place is never the org** (D41 follow-up): an org slot that reads "… Area", "Greater …", "…, ON" (a province or state code after a comma), or "Canada", "United States", "Ontario" (alone or after a comma) is returned as `location` (additive) instead, also when it is the last " - " part ("Name - Role @ Acme - Toronto, ON"). "Bank of Canada" and "Government of Ontario" stay orgs. The 60-character cap, the tagline guard and credential stripping apply as before.
+- **"Role, Org" and "Org Role"** (live round 4). "Director of Brand Marketing, cocokind" → org cocokind: the last comma segment is the org when the part before it reads like a role and the segment isn't a credential ("…, MBA"), a place ("…, Toronto, ON", "…, Canada") or a job area ("VP, Product"); a trailing "Inc." keeps the segment before it. "Naturium Influencer Marketing Manager" → org Naturium, headline "Influencer Marketing Manager", only when the first 1–3 words are one of the optional `knownOrgs` (third argument; step 3 passes the spec's example orgs and named targets' orgs, compared with `normOrg`) and the rest reads like a role. An unknown leading word is never guessed to be an org.
+- `knownOrgIn(text, knownOrgs)` finds the earliest known org the text names as a whole phrase (normOrg words), returned in the spec's spelling; a one-word org must match a capitalised word or its exact spelling ("well versed" never names Versed). `snippetHeadline(snippet)` is the part of a search snippet before the first `## ` section, minus "ex-" / "former" / "Prev." clauses, so a past employer is never read as the org.
 
 ---
 
@@ -499,7 +501,7 @@ PAGE ({url}):
 
 5. Check each quote with `verifyQuote` and that the name is near it; drop failures.
 6. **Named targets:** if a named target has no verified mention yet, take the best search result whose title or snippet contains their name. The quote is the sentence that contains it.
-7. **Filters in code:** drop A, people at A's own orgs, and anyone with a one-word name. A target's org is a bare name (`targetOrg`: `cleanOrg`'s bracket rule from step 2, the first entry of a `;` list, at most 60 characters, else no org), so "University of Toronto (Donnelly Centre…; Department of Molecular Genetics)" becomes "University of Toronto" and the person id stays short. `parseLinkedInTitle` never returns an org over 60 characters; the text stays in the headline. When one person is mentioned twice, the candidate keeps the mention named by the goal, then one with a role, then the better-ranked search result, never the first to arrive. A person the goal doesn't name and who has no org is recorded in `snap.rejected` (reason `target_no_org`, from `"targets"`) and never sent to the fit call (D30).
+7. **Filters in code:** drop A, people at A's own orgs, and anyone with a one-word name. A target's org is a bare name (`targetOrg`: `cleanOrg`'s bracket rule from step 2, the first entry of a `;` list, at most 60 characters, else no org), so "University of Toronto (Donnelly Centre…; Department of Molecular Genetics)" becomes "University of Toronto" and the person id stays short. `parseLinkedInTitle` never returns an org over 60 characters; the text stays in the headline. When one person is mentioned twice, the candidate keeps the mention named by the goal, then one with a role, then the better-ranked search result, never the first to arrive. A mention with no org takes the first known org (`knownOrgs(spec)`: example orgs plus named targets' orgs, cleaned) that its text names (`mentionOrg` → `knownOrgIn`): for a LinkedIn result, the parsed headline and the snippet headline ("Senior Scientist at Princess Margaret Cancer Centre…"); for a page mention, its role and quote ("Assistant Professor … (Investigator, Lunenfeld-Tanenbaum Research Institute)"). Each such org emits a `debug` event tagged `targets:org-from-text`. Step 3 has no page-host → org rule (a lab site like jessalab.org names no org on its own); the known-org rule is what covers team pages. A person the goal doesn't name and who has no org is recorded in `snap.rejected` (reason `target_no_org`, from `"targets"`) and never sent to the fit call (D30).
 8. Add every mention to the people index (merges spellings).
 9. **Fit:** strong-model calls score the distinct people not scored yet (at most 25, preferring named people and ones with a role, then search order). They're split into **3 stable chunks by a hash of the person id** (`fitChunks`), each sorted by id, so the same candidates always send the same prompts (a warm cache answers them all) and adding one person changes one prompt only (D41). The prompt gets the spec's must-haves (at most 3) and each source's date when known (`prompts/fit.ts`):
 
@@ -516,16 +518,18 @@ A person who violates a must-have (by their role, org, quote or what is widely k
 about their org) scores at most 0.3, and "violates" is that must-have, word for word,
 named in the reason too. Otherwise "violates" is null. If you can't tell whether
 they meet one, score at most 0.6.
-"date" is when the source was published, when known; it is {year} now. A source
-several years old may describe a past role: prefer people whose role is current, and
-someone known only from old news scores at most 0.5.
+"date" is when the source was published, when known; it is {year} now. Prefer
+people whose role is current. When the source is dated more than 3 years ago, or it says
+the person left the org (a former role, "previously at", "before moving on"), "outdated"
+names it in a few words ("source from 2019", "left Acme in 2023") and the score is at most
+0.5. Otherwise "outdated" is null.
 If your reason names a mismatch (they serve much bigger clients, a different field
 or level), the score reflects it: at most 0.5.
-Return JSON {"scores":[{"id","fit","reason","violates"}]}; reason <= 15 words.
+Return JSON {"scores":[{"id","fit","reason","violates","outdated"}]}; reason <= 15 words.
 PEOPLE: {id, name, role, org, quote, named, date?}[]
 ```
 
-The model only scores. Code enforces the gate: a non-null `violates` caps that person's fit at 0.3 (below the 0.5 pick line) and appends "(fails: …)" to the reason if it doesn't name the constraint. Someone sent to a call that answered but left out of its reply scores 0; a chunk whose call failed falls back to role matching (`specFit`) for its people.
+The model only scores. Code enforces the gate: a non-null `violates` caps that person's fit at 0.3 (below the 0.5 pick line) and appends "(fails: …)" to the reason if it doesn't name the constraint. Likewise a non-null `outdated` caps fit at 0.5 (`OUTDATED_CAP`, applied in the fit schema in `lib/prompts/fit.ts`, D47) and appends "(outdated: …)" to the reason if it doesn't name it. Someone sent to a call that answered but left out of its reply scores 0; a chunk whose call failed falls back to role matching (`specFit`) for its people.
 
 10. **Pick 3** (`choose`, a pure function of candidates, scores and spec): named targets first (in the order the goal names them), then the highest fit ≥ 0.5, ties broken by search order then id. Emit `target.found` for each, and seed the people index with each D (name, aliases, handles, org).
 11. **If no target qualifies:** generate 4 queries from `exampleOrgs` (`"{org}" team OR about`, `site:linkedin.com/in "{role}" "{org}"`) and run steps 2–10 once more (`snap.retriedTargets = true`). The retry's extraction gets what's left of the 24 s step after a reserve for its fit call: round 1's measured fit time + 1.5 s (at least 4 s), or 8 s if round 1 had nobody to score; never less than 2 s. Round 1 often ends 18–22 s in (10 s extraction + an 8–12 s fit call), so stopping extraction early at 12 candidates is what leaves the retry room; when it doesn't, the retry gets the 2 s floor (LinkedIn titles, few pages) and its fit call may be cut off, in which case only the new people fall back to role matching. People the first fit call scored keep their scores and only new people are sent.
@@ -827,9 +831,10 @@ willingToAsk is false only if the user sounds hesitant to ask this person.
 **Timeout 12 s.**
 
 1. `index.finalPass()` → `applyMerge` + `people.merged` for each merge.
+1a. **Refit (D47).** Fit was scored in step 3, before any hooks existed. Every target with `snap.hooks[dId]` is re-checked against its own latest posts in **one fast-model call** (`prompts/refit.ts`, temperature 0, a 4 s budget inside the step's 12 s). Input per target: name, org, headline, `fitReason`, and each hook with its date and age label (§ Hooks → `hookAge`); plus the goal's intent and `spec.mustHave`. Output per target `{ stillFits, reason, kind?, hookUrl? }`, `kind` one of `left_org | stopped_segment | role_changed | other`. The model answers `stillFits: false` only when a hook explicitly contradicts the org, segment or role the fit relied on; unsure means true. A verdict is remembered per run by the target's inputs and hooks (a rerun with the same hooks sends nothing). Code then sets additive `Target.stale = { reason, kind, hookUrl }` (hookUrl is one of that target's hook urls) on a "no" and clears it on a "yes"; the target is never deleted, so the UI can show "may no longer fit". On a failed or timed-out call nothing changes. With at least one stale target: `step.progress` "Checked targets against their latest posts: {name} ({reason}) may no longer fit".
 2. `buildGraph(snap.people, snap.edges)` → `findPaths(g, A, targetIds, snap.knows)`.
-3. For each path, compute link strengths, score, `weakest`, and `flags` (`unsure`, `dormant`).
-4. `pickTop(paths, 5)` (at most 2 paths per D and 2 per B).
+3. For each path, compute link strengths, score, `weakest`, and `flags` (`unsure`, `dormant`). A stale target's fit counts as at most 0.3 (`STALE_FIT`); `Target.fit` itself keeps the step 3 score.
+4. `pickTop(paths, 5)` (at most 2 paths per D and 2 per B). With stale targets, the paths to targets that still fit are picked first and every path to a stale target comes after them, whatever its score (still at most 2 per B across both).
 5. **Explanations:** one strong-model call for the top 5 (`prompts/why.ts`, D38). Each explanation names both people on every edge, uses the edge's relation as the verb (`RELATION_VERB`, e.g. "collaborated with"), and ends with the weakest link in one clause (the path's `weakest.label`, which the UI also shows). **Direction (D38 second follow-up):** `orientLinks` sends each edge as `between: [from, to]` plus `says`, the fact as one sentence ("Glen Schofield was a guest of Ale Penno"; hosted = "X hosted Y", guest_of = "X was a guest of Y"). For `hosted` / `guest_of` the extracted direction isn't reliable, so when exactly one of the two people has a host role (host, co-host, interviewer, presenter in the headline) that person is the host; a hosted + guest_of pair for the same fact is sent once. `whyInverted(text, links)` (`lib/messages.lint.ts`) finds a clause that states a link backwards; step 6 runs it on every text and the eval reports it (`Why states each link the right way round`):
 
 ```
@@ -1083,7 +1088,7 @@ export function unknownProperNouns(m: Messages, inputs: string): string[] {
 
 **Timeout 20 s.** Runs only when step 6 found **no paths**. A judge's random goal always ends with something useful.
 
-1. Use `snap.focusD` (the target tab the user was on when they pressed Find my path), else D1.
+1. Use `snap.focusD` (the target tab the user was on when they pressed Find my path), else D1 (`earnTarget`). A target marked stale by step 6's refit (D47) is passed over for the first target that still fits, focused or not; it is used only when no other target is left, and then its `why` in the prompt says its own latest post suggests it may no longer fit (do not plan as if it does) and `Fallback.note` is "{D.name} may no longer fit: {reason}."
 2. Get its hooks (prefetched or gathered now).
 3. One strong-model call (`prompts/fallback.ts`). Today's date (`input.today`, default the current date) is in the prompt and every hook carries its date label (§ Hooks):
 

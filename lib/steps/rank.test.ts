@@ -237,3 +237,49 @@ describe("notes", () => {
     expect(templateWhy(path, snap)).toBe("You know Jordan (did two collabs), and Jordan works at Glow Recipe with Maya.");
   });
 });
+
+describe("refit: targets re-checked against their own latest posts (D47)", () => {
+  const LEFT = { hook: "Wrote about her two years at Glow Recipe, before moving on to later roles", url: "https://maya.example/blog", date: "2026-10-01" };
+  const NEUTRAL = { hook: "Launched a new serum line at Topicals", url: "https://topicals.example/news", date: "2026-11-01" };
+  const refitReply = (verdict: (id: string) => object | undefined) => (prompt: string): unknown => {
+    if (prompt.startsWith("Re-check targets")) {
+      const ts = JSON.parse(prompt.match(/TARGETS: (\[.*\])/)![1]) as { id: string }[];
+      return { checks: ts.map(t => ({ id: t.id, stillFits: true, reason: "nothing contradicts the fit", kind: null, hookUrl: null, ...verdict(t.id) })) };
+    }
+    return reply(prompt);
+  };
+  const withHooks = () => ({ ...fixture(), hooks: { [MAYA]: [LEFT], "dev-rao@topicals": [NEUTRAL] } });
+
+  it("marks a target whose hook says they left stale, caps its fit and ranks its paths last", async () => {
+    const net = fakeNet({ llm: refitReply(id => id === MAYA ? { stillFits: false, reason: "moved on from Glow Recipe", kind: "left_org", hookUrl: LEFT.url } : undefined) });
+    const { ctx, events } = await runPhase2Steps(withHooks());
+    const maya = ctx.snap.targets.find(t => t.person.id === MAYA)!;
+    expect(maya.stale).toEqual({ reason: "moved on from Glow Recipe", kind: "left_org", hookUrl: LEFT.url });
+    expect(maya.fit).toBe(0.94);                       // kept as scored; capped for ranking only
+    expect(ctx.snap.targets.find(t => t.person.id === "dev-rao@topicals")!.stale).toBeUndefined();
+    const paths = ranked(events).paths;
+    expect(paths.map(p => p.nodes.join(">"))).toEqual([`a>${SAM}>dev-rao@topicals`, `a>${JORDAN}>${MAYA}`, `a>${PRIYA}>${MAYA}`]);
+    expect(paths.find(p => p.nodes.at(-1) === MAYA)!.fit).toBe(0.3);
+    expect(events.some(e => e.type === "step.progress" && e.message === "Checked targets against their latest posts: Maya Lee (moved on from Glow Recipe) may no longer fit")).toBe(true);
+    const refits = net.llm.filter(x => x.prompt.startsWith("Re-check targets"));
+    expect(refits).toHaveLength(1);
+    expect(refits[0].prompt).toContain(LEFT.hook);
+    expect(refits[0].prompt).toContain(NEUTRAL.hook);
+
+    // A rerun with the same hooks asks nothing; new hooks are checked again.
+    await rank.run(ctx);
+    expect(net.llm.filter(x => x.prompt.startsWith("Re-check targets"))).toHaveLength(1);
+  });
+
+  it("changes nothing when the refit call fails, and asks nothing for targets without hooks", async () => {
+    const failing = fakeNet({ llm: p => p.startsWith("Re-check targets") ? undefined : reply(p) });
+    const { ctx, events } = await runPhase2Steps(withHooks());
+    expect(ctx.snap.targets.every(t => !t.stale)).toBe(true);
+    expect(ranked(events).paths.map(p => Number(p.score.toFixed(2)))).toEqual([0.86, 0.62, 0.33]);
+    expect(failing.llm.some(x => x.prompt.startsWith("Re-check targets"))).toBe(true);
+    resetNet(); stubKeys();
+    const net = fakeNet({ llm: reply });
+    await runPhase2Steps(fixture());
+    expect(net.llm.some(x => x.prompt.startsWith("Re-check targets"))).toBe(false);
+  });
+});
