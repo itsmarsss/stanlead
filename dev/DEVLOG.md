@@ -15,6 +15,11 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Tim + Claude: a named target is the goal; new demo is Kenny → Ricky Patel → John Hu
+**Did:** fixed two backend bugs found while building the Stan demo. The fit prompt now says a person the goal names *is* the goal, and code floors their fit at 0.85 (`namedFloor`, not when a must-have or an outdated source capped it). The ranking always leads with a named target's best path (`withNamed`), even when the 2-per-introducer limit spent every slot. Re-pointed `scripts/demo.sh` at "Get an intro to John Hu, the CEO of Stan", knowing Ricky Patel, and pinned the local run as `demo`.
+**Numbers:** before: John Hu fit 0.3 ("the target himself, not an intermediary") and both paths went to his staff. After (`r_ea8e10fb3018`): John Hu 0.9, path 1 is Kenny → Ricky Patel (Head of Engineering @ Stan, luma.com event page) → John Hu (CEO, stan.store blog), score 0.32.
+**Next:** run `./scripts/demo.sh pin` on the hosted db so `/?demo=demo` replays it on stage.
+
 ## Sun Dec 6 — Mars + Claude: targets spread across orgs; Exa's LinkedIn results read (D61)
 **Did:** validated Tim's target-diversity proposal on our setup (Exa). Built: org decoration stripped ("Datadog 🐶" → Datadog, "- We're Hiring" never an org), bare-name LinkedIn results read with the snippet's headline (`linkedInTitle`), a per-org penalty in the pick that never applies to named people or the goal's own org, and a smaller, org-interleaved fit pool in 5 chunks. Not built: all-LinkedIn queries (fix 1) and the backstop round (fix 4).
 **Numbers:** 233 of 270 cached LinkedIn profile results (86%) had bare-name titles under the 20-character quote minimum and never became candidates. Targets step alone, cold, same spec: technology internship 7.9 → 8.2 / 7.8 s, 8 → 40 candidates, 3 orgs either way; Job referrals 5.7 → 5.7 s, 2 → 3 orgs; Shopify PM 10.8 → 12.5 / 13.4 s, still 3 at Shopify (page-hang variance; fit phase 2.6 → 2.0-3.0 s).

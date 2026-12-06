@@ -10,11 +10,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-GOAL="Get a 20-minute chat with a product manager at Shopify about breaking into PM"
+GOAL="Get an intro to John Hu, the CEO of Stan"
 NAME="Kenny Wu"
 ABOUT="Waterloo CS/BBA double degree student"
 LINK="https://github.com/itsmarsss"
-KNOW="Nicolas Grasset"
+KNOW="Ricky Patel:3"           # Head of Engineering at Stan (luma.com event page); the path is Kenny → Ricky → John Hu
 
 mode="${1:-}"
 # In the Railway image, as-app fixes volume ownership and drops to the app user.
