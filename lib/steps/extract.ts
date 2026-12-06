@@ -471,11 +471,27 @@ export function orient(focalId: string, pid: string, relation: string, direction
   return byOtherAuthor ? [pid, focalId] : [focalId, pid];
 }
 
+// D50 follow-up: the orbit model read "Every week, Nathan Bush … will share the news" as Gavin
+// hosting Nathan, and a town-hall recap as "collaborated". The quote must carry the verb: a
+// hosting word for hosted / guest_of, a making-together word for collaborated / worked_with.
+const HOSTING = /\b(?:host(?:s|ed|ing)?|co-?host(?:s|ed)?|interview(?:s|ed|ing)?|sits? down with|sat down with|joined (?:us|me)|joins (?:us|me)|guests?|on the (?:show|podcast|pod|stream|livestream|channel)|episodes?|podcast|having me|had me on)\b/i;
+const MAKING = /\b(?:built|build(?:s|ing)?|made|launch(?:ed|es|ing)?|co-?found(?:ed|ers?|ing)|co-?wr(?:ote|itten|iting)|co-?author(?:s|ed)?|co-?creat(?:ed|ors?)|co-?produc(?:ed|ers?)|work(?:s|ed|ing)? (?:on|with|together|alongside)|partner(?:s|ed|ing|ship)?|collab\w*|teamed up|(?:filmed|recorded|shot|created|wrote|produced|designed|developed|ran|organi[sz]ed|started)\b.{0,80}\btogether)\b/i;
+const NEEDS: Partial<Record<Relation, RegExp>> = { hosted: HOSTING, guest_of: HOSTING, collaborated: MAKING, worked_with: MAKING };
+// A downgraded link is a mention, not a tie: it scores like a weak "other".
+export const DOWNGRADE_FACTOR = 0.6;
+
+/** The relation the quote supports: the model's, or "other" when the quote has no verb for it. */
+export function groundRelation(relation: Relation, quote: string): { relation: Relation; downgraded: boolean } {
+  const re = NEEDS[relation];
+  return re && !re.test(quote) ? { relation: "other", downgraded: true } : { relation, downgraded: false };
+}
+
 // One link from this page between the focal person and `pid`, oriented and stored.
 function storeLink(ctx: StepCtx, focal: Focal, pid: string, p: Extracted, page: Page, foundVia: string[], byOtherAuthor: AuthorMatch | null, focalAuthor?: AuthorMatch): Edge | undefined {
-  const [from, to] = orient(focal.id, pid, p.relation, p.direction, !!byOtherAuthor);
+  const g = groundRelation(toRelation(p.relation), p.quote);
+  const [from, to] = orient(focal.id, pid, g.relation, p.direction, !!byOtherAuthor);
   const speaker = byOtherAuthor ? pid : focalAuthor ? focal.id : undefined;
-  return storeEdge(ctx, from, to, p.relation, page, p.quote, foundVia, { authorMatch: byOtherAuthor ?? focalAuthor, focalId: focal.id, speaker, widened: p.widened });
+  return storeEdge(ctx, from, to, g.relation, page, p.quote, foundVia, { authorMatch: byOtherAuthor ?? focalAuthor, focalId: focal.id, speaker, widened: p.widened, downgraded: g.downgraded });
 }
 
 const refById = (ctx: StepCtx, id: string): NameRef => {
@@ -499,7 +515,7 @@ export function directedEdge(quote: string, e: { from: string; to: string; relat
 // replaces the stored fields in place (the id other records point at stays); the same quote for
 // the same pair on a mirror host only adds that url to `alsoAt`. Either way it returns
 // undefined, so no second person.near or edge.added goes out.
-type StoreOpts = { authorMatch?: AuthorMatch; focalId: string; speaker?: string; widened?: true };
+type StoreOpts = { authorMatch?: AuthorMatch; focalId: string; speaker?: string; widened?: true; downgraded?: boolean };
 
 function storeEdge(ctx: StepCtx, from: string, to: string, relation: string, page: Page, quote: string, foundVia: string[], o: StoreOpts): Edge | undefined {
   const rel = toRelation(relation);
@@ -514,7 +530,7 @@ function storeEdge(ctx: StepCtx, from: string, to: string, relation: string, pag
     evidenceUrl: page.url, evidenceQuote: quote.trim(),
     evidenceVia: page.via === "snippet" ? "snippet" : "page",
     pageDate: page.date,
-    confidence: Math.round(edgeConfidence(rel, page.date) * 1000) / 1000,
+    confidence: Math.round(edgeConfidence(rel, page.date) * (o.downgraded ? DOWNGRADE_FACTOR : 1) * 1000) / 1000,
     foundVia: [...foundVia],
     ...(o.authorMatch ? { authorMatch: o.authorMatch } : {}),
     ...(display && display !== quote.trim() ? { displayQuote: display } : {}),

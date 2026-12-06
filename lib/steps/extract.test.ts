@@ -8,8 +8,8 @@ import { spec } from "./2-spec";
 import { targets } from "./3-targets";
 import { orbit } from "./4-orbit";
 import { buildGraph, exactCounts, findPaths, makePath } from "../graph";
-import { ratePath } from "../score";
-import { directedEdge, displayQuoteFor, focalOf, hostOf, notAName, orient, ownVoice, rosterNotLink, teammateOnOwnPage, trimCut } from "./extract";
+import { RELATION_WEIGHT, ratePath } from "../score";
+import { DOWNGRADE_FACTOR, directedEdge, displayQuoteFor, focalOf, groundRelation, hostOf, notAName, orient, ownVoice, rosterNotLink, teammateOnOwnPage, trimCut } from "./extract";
 import type { Person } from "../types";
 
 beforeEach(() => stubKeys());
@@ -385,5 +385,31 @@ describe("direction, mirrors and receipts at store time (live round 4)", () => {
     const { ctx } = await research({ ...qw, pages: { ...PAGES, [captivate]: qpage, [vimmi]: qpage }, llm: p => (orbitKey(p)?.url?.includes("/episode/126-") ? { people: [{ ...linked("Eitan Koter", quiet, "hosted"), direction: "other_to_focal" }] } : llmReply(p)) });
     const eitan = Object.values(ctx.snap.people).find(p => p.name === "Eitan Koter")!.id;
     expect(ctx.snap.edges.find(e => [e.from, e.to].includes(eitan))).toMatchObject({ from: eitan, to: ctx.snap.targets[0].person.id, relation: "hosted" });
+  });
+});
+
+// D50 live: a weekly news line became Gavin hosting Nathan; a Japanese town-hall recap became
+// "collaborated". The quote must carry the verb for the relation.
+describe("groundRelation (D50 follow-up)", () => {
+  it("downgrades a hosted with no hosting word and a collaborated with no making-together word", () => {
+    expect(groundRelation("hosted", "Every week, Nathan Bush from E Suite and Gavin Ballard will share the news shaping ecommerce."))
+      .toEqual({ relation: "other", downgraded: true });
+    expect(groundRelation("guest_of", "Nathan Bush from E Suite will share the news with Gavin Ballard every week.")).toEqual({ relation: "other", downgraded: true });
+    expect(groundRelation("collaborated", "Shopifyのタウンホールでは、Vanessa Lee、Fatima Yusuf、Glen Coatesが今後の製品計画について話しました。"))
+      .toEqual({ relation: "other", downgraded: true });
+    expect(groundRelation("worked_with", "Vanessa Lee and Glen Coates both attended the Shopify town hall in Tokyo.")).toEqual({ relation: "other", downgraded: true });
+  });
+
+  it("keeps true positives and relations it doesn't check", () => {
+    expect(groundRelation("hosted", "Jane Roe sat down with Sam Lee to talk about building a creator business.")).toEqual({ relation: "hosted", downgraded: false });
+    expect(groundRelation("hosted", "In this episode, Carlos Gonzalez de Villaumbrosia interviews Glen Coates, Vice President of Product at Shopify.").downgraded).toBe(false);
+    expect(groundRelation("collaborated", "Victoria Beal co-founded Disco Labs with Gavin Ballard in 2019.")).toEqual({ relation: "collaborated", downgraded: false });
+    expect(groundRelation("collaborated", "Kay Brooks and Jordan Park filmed a nighttime skincare routine together for both channels.").downgraded).toBe(false);
+    expect(groundRelation("worked_with", "Maya Lee worked with Jordan Park on the Glow Recipe launch campaign.").downgraded).toBe(false);
+    expect(groundRelation("cofounded", "Victoria Beal and Gavin Ballard started Disco Labs.")).toEqual({ relation: "cofounded", downgraded: false });
+  });
+
+  it("a downgraded link weighs at most 0.3", () => {
+    expect(RELATION_WEIGHT.other * DOWNGRADE_FACTOR).toBeLessThanOrEqual(0.3);
   });
 });
