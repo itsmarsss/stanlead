@@ -179,6 +179,18 @@ A slow page or a failed call never stops a run. Steps write as they go and stop 
 
 A page read's worst case is **10 s** (before D37 it was 18 s: an 8 s direct timeout, then Jina serially for up to 10 s). Pool wait in `pools.page` comes on top of that.
 
+**Several runs at once (measured Dec 6, fake network).** The pools are process-wide, so two judges texting Bridge while the web demo runs share them. `lib/concurrency.test.ts` runs three at once on renamed copies of the fake world and checks each ends exactly as it does alone (people, edges, events, stats, memory rows, `people.merged`, SSE stream), and that one stopped by Find my path leaves the others alone. With fake timings of search 1.2 s, page 0.9 s, fast call 2.5 s and strong call 7 s (the strong figure is on the slow side), one run alone takes 34.8 s to `research.done` and 56.4 s to `run.completed`. One run alone already fills the strong pool (3 of 3) and the search pool (5 of 5).
+
+| Pools (search / page / fast / strong) | Runs | Latest research.done / run.completed | Added vs alone | Tightest step |
+|---|---|---|---|---|
+| 5 / 6 / 8 / **3** (default) | 3 | 44.2 s / 77.3 s | +9.4 s / +20.9 s | messages 21.1 of 30 s, targets 18.6 of 24 s; none partial |
+| 5 / 6 / 8 / **3** (default) | 5 | 55.5 s / 88.2 s | +20.7 s / +31.9 s | runs 4–5: spec falls back to the fast model (11 s), targets and rank partial, run 5 writes no messages |
+| 5 / 6 / 8 / 6 | 3 | 40.9 s / 67.1 s | +6.1 s / +10.7 s | messages 14.2 of 30 s |
+| 5 / 6 / 8 / 6 | 5 | 50.6 s / 77.7 s | +15.8 s / +21.3 s | targets 18.6 of 24 s; none partial |
+| 8 / 6 / 8 / 6 | 3 | 37.6 s / 64.1 s | +2.9 s / +7.8 s | messages 14.5 of 30 s |
+
+**Demo day:** the defaults hold for the stage case (three runs, every step inside its budget). If more than three runs may overlap, set `llmStrong` to 6 in `lib/limits.ts`: it halves the third run's added time and keeps five runs whole, for the same number of calls (no extra cost). Raise `search` only if the search plan allows more than 5 requests at once. The page pool never filled (5 of 6 at most); the fast pool reached 8 of 8 with three runs, and the steps that only use it (profile, notes) took no longer. `llm()` starts its 20 s / 40 s call timer before the pool wait, so a call queued that long would time out before it is sent; that needs far more than five runs.
+
 ### Step timeouts
 
 | Step | Timeout | When it runs out |
