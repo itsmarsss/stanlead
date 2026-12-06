@@ -70,6 +70,24 @@ describe("reading a 2nd-degree search (fixture)", () => {
   });
 });
 
+describe("the same one-person-per-card rule as the mutuals reader (its fixtures)", () => {
+  it("newer role=listitem markup: the title is the person; the insight names (with a followers tail) are mutuals with their urls", () => {
+    const u = networkSearchUrl("Wealthsimple", 2);
+    expect(readNetworkCards(fixture("linkedin-mutuals-insight.html"), u)).toEqual([{
+      name: "Dietrich van Loorn", url: "https://www.linkedin.com/in/dietrichvanloorn/", degree: 1, headline: "CTO at Wealthsimple", location: "Toronto, Ontario, Canada",
+      org: "Wealthsimple", mutualCount: 62,
+      mutuals: [{ name: "Oskar Ahn-Clifford", url: "https://www.linkedin.com/in/oskarac/" }, { name: "Byron Wolcott", url: "https://www.linkedin.com/in/byronwolcott/" }],
+    }]);
+  });
+  it("classic markup with a facepile list inside the card: two people, never the facepile", () => {
+    const cards = readNetworkCards(fixture("linkedin-mutuals-insight-2.html"), S2);
+    expect(cards.map(c => [c.name, c.mutuals.map(m => m.name)])).toEqual([
+      ["Dietrich van Loorn", ["Oskar Ahn-Clifford", "Byron Wolcott"]], ["Priya Raman", ["Lorinda Chaney"]],
+    ]);
+    expect(cards[1].mutuals[0]).toEqual({ name: "Lorinda Chaney", url: "https://www.linkedin.com/in/lorindachaney/" });
+  });
+});
+
 describe("reading a 3rd-degree search and her own top card (fixtures)", () => {
   it("reads 3rd+ cards with no mutuals and a disabled Next", () => {
     const r = networkRead(fixture("linkedin-search-3rd.html"), S3);

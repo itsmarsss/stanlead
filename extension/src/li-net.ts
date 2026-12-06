@@ -4,12 +4,13 @@
 // - networkSearchUrl: LinkedIn's people search for a keyword (an org, a school or a name) with the
 //   2nd-degree ("S") or 3rd+ ("O") network filter.
 // - readNetworkCards: each result card's OWN name, headline, location and profile url, from the
-//   card's title only. The card's "X, Y & N other mutual connections" insight line is read too, but
+//   card's title only (exactly extract.ts's readMutualCards, the fix for names misread from insight
+//   lines). The card's "X, Y & N other mutual connections" insight line is read too, but
 //   only as the names of her 1st-degree connections who know that person (shared links), never as
 //   more results, even when the names are links.
 // - readOwnTopCard: her own profile's current company and school (the top card's buttons), the
 //   seeds of onboarding's 2nd-degree indexing.
-import { clean, visibleText } from "./extract";
+import { anchorName, clean, readMutualCards, visibleText } from "./extract";
 import { allowedLinkedInUrl, findControl, LI_ORIGIN, normName, profileUrl } from "./li-read";
 
 export type Degree = 2 | 3;
@@ -69,10 +70,14 @@ export interface NetworkCard {
 }
 
 const linesOf = (el: Element) => visibleText(el).split(/\n+/).map(l => clean(l)).filter(Boolean);
-const BADGE = /^(?:•\s*)?(1st|2nd|3rd\+?)(?:\s+degree connection)?$/i;
-const NOT_INFO = /^(?:connect|message|follow|pending|view .+[’']s profile|current:|past:|summary:|skills:|•|·|status is|\d+(?:st|nd|rd|th)\+?\b)/i;
+const BADGE = /^(?:[·•]\s*)?(1st|2nd|3rd\+?)(?:\s+degree connection)?$/i;
+/** The elements LinkedIn has used for one result (as extract.ts's readMutualCards finds them). */
+const CARD_SEL = 'li, [role="listitem"], [data-chameleon-result-urn], [data-view-name="search-entity-result-universal-template"], [data-view-name="people-search-result"], .entity-result';
+/** A follower count after the insight line: "… mutual connections · 15,045 followers". */
+const FOLLOWERS_TAIL = /\s*[·•]\s*\d[\d,.]*\s*[KkMm]?\s+followers?\s*$/i;
+const MUTUAL_LINE = /\bmutual connections?\b/i;
 
-/** The degree a badge text says ("• 2nd", "3rd+ degree connection"). */
+/** The degree a badge text says ("• 2nd", "· 3rd+", "3rd+ degree connection"). */
 const badgeDegree = (t: string): 1 | 2 | 3 | undefined => {
   const m = clean(t).match(BADGE);
   if (!m) return undefined;
@@ -86,61 +91,41 @@ export function orgOf(text: string | undefined): string | undefined {
   return org && org.length >= 2 ? org : undefined;
 }
 
-/** The card's insight element: the deepest element whose whole text is a mutual-connections line. */
-function insightOf(card: Element): Element | undefined {
-  const hits = Array.from(card.querySelectorAll("*")).filter(e => INSIGHT.test(clean(e.textContent).replace(/\s+/g, " ")));
-  return hits.filter(e => !hits.some(o => o !== e && e.contains(o))).at(0);
-}
-
-/** The result cards: leaf list items that carry a profile link or a hidden "LinkedIn Member". */
-function cardsOf(root: Element): Element[] {
-  const items = Array.from(root.querySelectorAll("li")).filter(li => !li.querySelector("li"));
-  const cards = items.filter(li => li.querySelector('a[href*="/in/"]') || /linkedin member/i.test(li.textContent ?? ""));
-  if (cards.length) return cards;
-  return Array.from(root.querySelectorAll('[data-chameleon-result-urn], .entity-result, [data-view-name="search-entity-result-universal-template"]'));
-}
-
 /**
- * Every result card on a people search: the card's own name (its title link only), headline,
- * location, org, badge degree, and the names its insight line gives (her connections). Hidden
- * "LinkedIn Member" cards and cards with no profile link are skipped.
+ * Every result card on a people search. The people are exactly readMutualCards' (extract.ts, the
+ * D54 fix: ONE person per card, its title link only; names on the insight line, the facepile or a
+ * follower line are never people). For each, from the same card: the badge's degree, the org (the
+ * "Current:" summary, else the headline), and the insight line's names (her 1st-degree connections,
+ * with their profile url when the line links them), which become shared links, never results.
  */
 export function readNetworkCards(doc: Document, href: string): NetworkCard[] {
   const root = doc.querySelector("main") ?? doc.body;
   if (!root) return [];
+  const anchors = Array.from(root.querySelectorAll<HTMLAnchorElement>('a[href*="/in/"]'));
   const out: NetworkCard[] = [];
-  const seen = new Set<string>();
-  for (const card of cardsOf(root)) {
-    const insight = insightOf(card);
-    const inInsight = (el: Element) => !!insight && insight.contains(el);
-    const links = Array.from(card.querySelectorAll<HTMLAnchorElement>('a[href*="/in/"]')).filter(a => !inInsight(a) && profileUrl(a.getAttribute("href") ?? "", href));
-    // The title: the classic title link, else the first profile link with text (the photo link has none).
-    const title = card.querySelector<HTMLAnchorElement>('.entity-result__title-text a[href*="/in/"]') ?? links.find(a => clean(a.textContent));
-    if (!title || inInsight(title)) continue;
-    const url = profileUrl(title.getAttribute("href") ?? "", href);
-    const name = clean(title.querySelector('[aria-hidden="true"]')?.textContent, NAME_MAX)
-      || clean(title.textContent?.replace(/View .+?[’']s\s+profile/i, ""), NAME_MAX);
-    if (!url || !name || /^linkedin member$/i.test(name) || seen.has(url)) continue;
-    seen.add(url);
-    const badgeEl = Array.from(card.querySelectorAll("span, div")).find(e => !inInsight(e) && !e.querySelector("span, div") && badgeDegree(e.textContent ?? ""));
-    const degree = badgeEl ? badgeDegree(badgeEl.textContent ?? "") : undefined;
-    // Headline and location: the classic subtitles, else the card's own lines after the name.
-    const insightText = insight ? clean(insight.textContent).replace(/\s+/g, " ") : "";
-    const lines = linesOf(card).filter(l => l !== name && !l.startsWith(`${name} `) && !BADGE.test(l) && !NOT_INFO.test(l) && l.replace(/\s+/g, " ") !== insightText && !/^linkedin member$/i.test(l));
-    const headline = clean(card.querySelector(".entity-result__primary-subtitle")?.textContent, 300) || lines[0] || "";
-    const location = clean(card.querySelector(".entity-result__secondary-subtitle")?.textContent, 120) || (lines[0] === headline ? lines[1] : lines[0]) || "";
-    const summary = clean(card.querySelector(".entity-result__summary")?.textContent) || linesOf(card).find(l => /^current:/i.test(l)) || "";
-    const org = orgOf(summary.replace(/^current:\s*/i, "")) ?? orgOf(headline);
-    const parsed = insight ? parseInsight(insight.textContent ?? "") : { names: [] as string[] };
-    const named = new Map(Array.from(insight?.querySelectorAll<HTMLAnchorElement>('a[href*="/in/"]') ?? [])
-      .map(a => [normName(clean(a.textContent)), profileUrl(a.getAttribute("href") ?? "", href)] as const).filter(([, u]) => !!u));
-    const mutuals = parsed.names.filter(n => normName(n) !== normName(name)).map(n => {
-      const u = named.get(normName(n));
+  for (const c of readMutualCards(doc, href)) {
+    const url = c.url && profileUrl(c.url, href);
+    if (!url) continue;
+    const title = anchors.find(a => profileUrl(a.getAttribute("href") ?? "", href) === url && anchorName(a) === c.name);
+    const card = title?.closest(CARD_SEL) ?? title?.parentElement ?? null;
+    const lines = card ? linesOf(card) : [];
+    const badge = card ? Array.from(card.querySelectorAll("span")).find(e => !e.querySelector("span") && badgeDegree(e.textContent ?? "")) : undefined;
+    const degree = badge ? badgeDegree(badge.textContent ?? "") : undefined;
+    const summary = clean(card?.querySelector(".entity-result__summary")?.textContent) || lines.find(l => /^current:/i.test(l)) || "";
+    const org = orgOf(summary.replace(/^current:\s*/i, "")) ?? orgOf(c.headline);
+    const line = lines.map(l => l.replace(FOLLOWERS_TAIL, "")).find(l => MUTUAL_LINE.test(l) && !l.startsWith(c.name));
+    const parsed = line ? parseInsight(line) : { names: [] as string[] };
+    // A named mutual's url: a profile link in the card (not the card's own) whose name is that name.
+    const linked = new Map(Array.from(card?.querySelectorAll<HTMLAnchorElement>('a[href*="/in/"]') ?? [])
+      .map(a => [normName(anchorName(a) || clean(a.querySelector("img")?.getAttribute("alt"))), profileUrl(a.getAttribute("href") ?? "", href)] as const)
+      .filter(([n, u]) => !!n && !!u && u !== url));
+    const mutuals = parsed.names.filter(n => normName(n) !== normName(c.name)).map(n => {
+      const u = linked.get(normName(n));
       return u ? { name: n, url: u } : { name: n };
     });
     out.push({
-      name, url, mutuals, ...(degree ? { degree } : {}), ...(headline ? { headline } : {}),
-      ...(location && location !== headline ? { location } : {}), ...(org ? { org } : {}),
+      name: c.name, url, mutuals, ...(degree ? { degree } : {}), ...(c.headline ? { headline: c.headline } : {}),
+      ...(c.location ? { location: c.location } : {}), ...(org ? { org } : {}),
       ...(parsed.count !== undefined ? { mutualCount: parsed.count } : {}),
     });
   }
