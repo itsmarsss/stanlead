@@ -61,7 +61,7 @@ function Slide({ step }: SlideProps) {
 
 const def: SlideDef = {
   id: "live", title: "A real run", section: "A real run", steps: 2, dark: true,
-  notes: `[s0] Enough of the example. This is a real run from last night, replayed from its saved pages. Real web, real pages, and every link has a source you can open.
+  notes: `[s0] Enough of the example. This is a real run from last night, replayed from its saved pages. Real web, real pages, and every public link has a source you can open.
 
 [s1] One goal, three answers. They're the brief's three parts: who you want to reach, who can introduce you, and what to talk about. Let's see them on the real run. (Switch to Tab 1, the saved real run.)
 
