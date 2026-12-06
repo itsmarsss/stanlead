@@ -920,10 +920,13 @@ A hook is a recent, specific thing D said or did: `{ hook, url, date }`. Hooks m
 ```
 From these pages, list up to 3 recent, specific things {D.name} ({D.headline}) said or did.
 [when D has an org] They work at {org} now. If something happened at an earlier job, name that company in the hook ("at Acme, before {org}").
+If the page gives a date for an event (a talk, workshop, launch), keep that date in the hook with its year, as written ("ran a workshop on November 25, 2026") ...
 Return JSON {"hooks":[{"hook":"<= 20 words","quote":"verbatim sentence","url","date"}]}
 Only things the pages state. Return {"hooks":[]} if none.
 PAGES: ...
 ```
+
+- **Date labels:** `parseDates(text)` reads explicit dates only (`Month D, YYYY`, `D Month YYYY`, `YYYY-MM-DD`, abbreviated months and ordinals allowed; impossible dates and dates without a year are ignored). `dateLabel(text, today)` labels a hook `past` (every date in it is before today), `upcoming` (one is today or later) or `undated`. The earn-a-link prompt shows the label after each hook and source; `hook.date` stays the page's date, not the event's. Live run, Dec 5: a plan said to attend a seminar held on 2026-10-09.
 
 ### Writing prompt (`prompts/messages.ts`, strong, temperature 0.4)
 
@@ -1000,20 +1003,27 @@ export function unknownProperNouns(m: Messages, inputs: string): string[] {
 
 1. Use `snap.focusD` (the target tab the user was on when they pressed Find my path), else D1.
 2. Get its hooks (prefetched or gathered now).
-3. One strong-model call (`prompts/fallback.ts`):
+3. One strong-model call (`prompts/fallback.ts`). Today's date (`input.today`, default the current date) is in the prompt and every hook carries its date label (§ Hooks):
 
 ```
 {A.name} wants to reach {D.name} ({D.headline}) for this goal: {goal.intent}.
 There is no warm path yet.
 [when D has an org] {D.name} works at {org} now. Keep every step about {D.name} and {org}: a hook from an earlier job may be the topic of a comment, but never suggest promoting, reviewing or tagging another company's product.
-What {D.name} has done recently (with sources): {hooks}
-Write 3 specific public steps {A.name} can take this week to become known to
-{D.name} before asking for anything: a thoughtful comment on a specific post, a
-reply to a specific thread, attending a specific event, making something that
-builds on their work. Each step must use one of the hooks above.
-Return JSON {"steps":[{"action":"<= 20 words","where":"e.g. her Creator Week recap on YouTube","url":"hook url","why":"<= 15 words"}]}
+What {D.name} has done (with sources):
+- {hook} ({url}, posted {date}) [PAST: happened 2026-11-25] | [UPCOMING: 2027-01-20] | [undated]
+Today is {YYYY-MM-DD}.
+Write 3 steps {A.name} can take this week so {D.name} knows who they are before they ask for anything.
+Write like a well-connected friend who knows this space giving advice over coffee, not a growth-hack list.
+Each step: starts with a verb and names one specific thing from a source (with its date if known);
+is something a peer in {A.name}'s field would do; is doable this week; has a "why" of one short clause;
+action and why together under 30 words.
+Dates: [PAST] only in the past tense, never attend/join/register; attend only [UPCOMING]; assume [undated] may be over.
+Never write "engage with their content", "add value", "get on their radar", "as a fan".
+Each step must use one of the hooks above.
+Return JSON {"steps":[{"action":"<= 20 words","where":"e.g. her Nov 25 session post on LinkedIn","url":"hook url","why":"<= 8 words"}]}
 Use only the facts given.
 ```
 
 4. Drop any step whose `url` isn't one of the hook URLs. Emit `fallback.ready { fallback: { dId, steps } }`.
 5. If there are no hooks, the same prompt's "no hooks known" branch plans from the target's checked sources instead (its source quote, its org evidence and its verified edges with people other than A, at most 5), and a step must cite one of those urls. Only a target with neither hooks nor sources gets `steps: []`; the UI then shows "Try another target" and the target tabs.
+6. The eval checks every stored step (`checkFallbackQuality`, blocking): its url is a known hook or source, action + why is at most 40 words, no banned phrase (`BANNED_PHRASES` in `prompts/fallback.ts`), and it never says attend/join/register for an event whose parsed date is before the run's date.

@@ -15,6 +15,13 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: earn-a-link plans that read like a friend's advice
+**Did:** The step 8 prompt now gets today's date and a past/upcoming/undated label on every hook and source (`parseDates`/`dateLabel` in `lib/hooks.ts`: Month D, YYYY · D Month YYYY · YYYY-MM-DD). Past events can only be mentioned in the past tense. Steps must start with a verb, name one sourced thing, fit a peer in A's field and stay under 30 words; "engage with their content", "add value", "get on their radar" and "as a fan" are banned. The hooks prompt keeps event dates in the hook text. New blocking eval check `checkFallbackQuality`: known url, ≤ 40 words, no banned phrase, no attending a past event.
+**Numbers:** 8 live calls (2 hooks gathers, 3 before/after pairs). Creator (Kay → Oyéta Kokoroko) and agency (Marcus → Stefan Katanic): every after-step names a dated post/episode, 27–34 words; the Nov 25 workshop is "she ran November 25", never "attend". Before: "Engages with her venture story", "Makes you visible by engaging thoughtfully".
+**Broke / learned:** The first after-prompt asked for 25-word actions and got 41-word steps; a combined "under 30 words" rule fixed it. Step 8 doesn't pass `aboutA`, so the model only knows A through the goal; a one-line follow-up in `8-fallback.ts`.
+
+---
+
 ## Sat Dec 5, late — Mars + Claude: one person, one id; exact honesty counts (D43)
 **Did:** `PeopleIndex` rule 2b (`samePerson`): same full name + same org by `sameOrg` ("Tiller" ⊂ "Tiller Digital"), a shared url/handle, or a headline naming the other org; checked on arrival and against existing same-name ids, so merges now fire (`people.merged` + `applyMerge`). `RunHandle.emit` sends `person.near` once per (person, target) plus the org → linked move; later edges go out as the new `edge.added` (reducer adds the edge). `edgesVerified` / `edgesRejected` / `people` are recomputed from the snapshot (`exactCounts`).
 **Numbers:** live run before: 0 merges in 9 runs, Luka ×3 / Pauline ×4 `person.near`, 58 "verified" for 47 distinct links. 560 → 570 tests; offline eval PASS.
