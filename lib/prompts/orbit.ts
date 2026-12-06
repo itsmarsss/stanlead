@@ -66,7 +66,7 @@ Return JSON:
 "places":[{
   "name": "Creator Week 2025",
   "type": "event|org|school|show|campaign",
-  "quote": "the exact sentence from the page naming this place and ${f.name}, copied verbatim"
+  "quote": "the exact sentence from the page that names this place, copied verbatim"
 }]}
 
 - "linked": the page states a direct relationship between this person and
@@ -92,8 +92,13 @@ ${teamRule(f, i.allowOrgRing)}
 - Never infer a relationship from two names appearing on the same page.
 - "places": named events (with the year when the page gives one), organisations, schools,
   shows or podcasts, and campaigns the page says ${f.name} took part in: spoke at, attended,
-  worked at, studied at, appeared on, ran. Use the name as the page writes it. The quote must
-  name both the place and ${f.name}. Never a generic word alone ("a panel", "the podcast").
+  worked at, studied at, appeared on, hosts, ran. Use the name as the page writes it. Never a
+  generic word alone ("a panel", "the podcast"). Look for them on every page, also when no
+  person qualifies. The quote is one sentence that names the place itself, and either:
+  * names ${f.name} too, or sits right next to where ${f.name} is named
+    ("Every week, Jane Roe hosts Glow Talk"; "Speakers: Jane Roe" beside "Glow Summit 2025"), or
+  * on ${f.name}'s own post, profile or site, is ${f.name} speaking in the first person
+    ("I met Sam Lee at XP Game Summit"; "My work has taken me from EA to Jagex").
 - Return {"people": [], "places": []} if nothing qualifies.
 PAGE (${i.url}, published ${i.date || "unknown"}):
 ${i.text}`;

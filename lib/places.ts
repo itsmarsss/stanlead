@@ -5,7 +5,7 @@
 // No model ever decides that two places match. Pure: no network or database.
 import { normOrg } from "./people";
 import type { Place, PlaceType } from "./types";
-import { findName, norm, tok, verifyQuote, type NameRef } from "./verify";
+import { findName, firstPersonByAuthor, norm, textByline, tok, verifyQuote, type NameRef } from "./verify";
 
 export const PLACE_TYPES = ["event", "org", "school", "show", "campaign"] as const satisfies readonly PlaceType[];
 export const PLACE_JACCARD = 0.8;    // fuzzy matches only at or above this token overlap
@@ -61,19 +61,41 @@ export function samePlace(a: Pick<Place, "name" | "type">, b: Pick<Place, "name"
 /**
  * Where a proposed place's quote is on the page, or -1. The quote must pass verifyQuote (the
  * same check as edges, unchanged) and must itself name the place (its words, spaces ignored).
+ * A year in the name may sit just outside the quote (D39 follow-up: "XP Game Summit 2025" from
+ * a heading, "I met Jerome at XP Game Summit" in the text), but only within PLACE_NEAR of it; a
+ * year that isn't there drops the place, since the year is what tells 2023 from 2025.
  */
 export function placeOnPage(p: { name: string; type: PlaceType; quote: string }, pageText: string): number {
   if (!specificPlace(p.name, p.type)) return -1;
   const v = verifyQuote(p.quote, pageText);
   if (!v.ok) return -1;
-  const key = squash(placeKey(p.name, p.type));
-  return key && squash(words(p.quote).join("")).includes(key) ? v.at! : -1;
+  const key = placeKey(p.name, p.type).split(" ").filter(Boolean);
+  const quoted = squash(words(p.quote).join(""));
+  if (squash(key.join("")) && quoted.includes(squash(key.join("")))) return v.at!;
+  const rest = key.filter(w => !isYear(w));
+  if (!rest.length || rest.length === key.length || !specificPlace(rest.join(" "), p.type) || !quoted.includes(squash(rest.join("")))) return -1;
+  const near = norm(pageText).slice(Math.max(0, v.at! - PLACE_NEAR), v.at! + norm(p.quote).length + PLACE_NEAR);
+  return key.filter(isYear).every(y => new RegExp(`(^|[^0-9])${y}([^0-9]|$)`).test(near)) ? v.at! : -1;
 }
 
-/** Is this person named within PLACE_NEAR characters of the place's quote (at)? */
+/**
+ * Is this place theirs? They are named within PLACE_NEAR characters of the quote (at), or the
+ * page opens with their byline (textByline) and the quote's sentence is in the first person
+ * with no other voice (D42's rule, applied to places: "I met Jerome Labelle at XP Game Summit"
+ * under "Mike Arnone / June 2, 2026"). Text only, so the eval re-derives it.
+ */
 export function placeIsTheirs(who: NameRef, pageText: string, at: number): boolean {
   const pos = findName(who.name, who.aliases, pageText, at);
-  return pos >= 0 && Math.abs(pos - at) <= PLACE_NEAR;
+  if (pos >= 0 && Math.abs(pos - at) <= PLACE_NEAR) return true;
+  return textByline(who, pageText) && firstPersonByAuthor(sentenceAt(norm(pageText), at));
+}
+
+// The sentence of normalised text that contains position `at`.
+function sentenceAt(p: string, at: number): string {
+  const before = p.slice(0, at + 1).search(/[.!?]\s[^.!?]*$/);
+  const start = before >= 0 ? before + 2 : 0;
+  const end = p.slice(at).search(/[.!?](\s|$)/);
+  return p.slice(start, end >= 0 ? at + end + 1 : p.length);
 }
 
 /** A's places that match one of theirs, one pair per A place (A's place first, then theirs). */
