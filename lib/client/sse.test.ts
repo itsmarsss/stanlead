@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { streamEvents } from "./sse";
+import { IDLE_MS, StreamIdleError, streamEvents } from "./sse";
+import { PING_MS } from "../sse";
 import type { RunEvent } from "../events";
 
 const frame = (ev: object) => `id: ${(ev as RunEvent).seq}\ndata: ${JSON.stringify(ev)}\n\n`;
@@ -61,5 +62,34 @@ describe("streamEvents", () => {
 
     vi.stubGlobal("fetch", vi.fn(async () => new Response("no", { status: 404 })));
     await expect(streamEvents("/x", null, () => {}, new AbortController().signal)).rejects.toThrow("HTTP 404");
+  });
+
+  it("gives up on a connection that goes silent (no events, no pings), so the caller re-attaches", async () => {
+    const enc = new TextEncoder();
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>({
+      start(c) { c.enqueue(enc.encode(frame(e0))); },   // then nothing, and never closes
+      cancel() { cancelled = true; },
+    });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(body)));
+    const got: RunEvent[] = [];
+    await expect(streamEvents("/x", null, e => got.push(e), new AbortController().signal, { idleMs: 30 })).rejects.toBeInstanceOf(StreamIdleError);
+    expect(got).toEqual([e0]);
+    expect(cancelled).toBe(true);
+  });
+
+  it("keeps a quiet stream alive as long as pings arrive", async () => {
+    const enc = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({
+      async start(c) {
+        for (let i = 0; i < 4; i++) { c.enqueue(enc.encode(": ping\n\n")); await new Promise(r => setTimeout(r, 15)); }
+        c.enqueue(enc.encode(frame(e2))); c.close();
+      },
+    });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(body)));
+    const got: RunEvent[] = [];
+    await streamEvents("/x", null, e => got.push(e), new AbortController().signal, { idleMs: 40 });
+    expect(got).toEqual([e2]);
+    expect(IDLE_MS).toBeGreaterThanOrEqual(3 * PING_MS);   // three missed pings, not one late one
   });
 });

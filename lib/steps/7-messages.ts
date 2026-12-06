@@ -3,6 +3,7 @@
 // now), then the writing prompt. messages.ready is emitted as each path finishes. Paths 4–5 are
 // written when the user opens them (POST /api/messages). Skipped when there are no paths.
 import { hooksFor } from "../hooks";
+import { isFatal } from "../llm";
 import { msgKey, writeMessages } from "../messages";
 import type { Path } from "../types";
 import type { Step, StepCtx } from "./types";
@@ -19,7 +20,15 @@ export const messages: Step = {
     const paths = (ctx.snap.paths ?? []).slice(0, WRITE_NOW);
     if (!paths.length) return;
     ctx.progress(`Writing messages for ${paths.length === 1 ? "your path" : `your top ${paths.length} paths`}`);
-    await Promise.all(paths.map(p => onePath(ctx, p)));
+    // Every path settles before the step ends, so no messages.ready lands after run.completed;
+    // one path's failure is reported for that path only, and a fatal error still ends the run.
+    const done = await Promise.allSettled(paths.map(p => onePath(ctx, p)));
+    const failed = done.flatMap(r => (r.status === "rejected" ? [r.reason as unknown] : []));
+    const fatal = failed.find(isFatal);
+    if (fatal) throw fatal;
+    for (const err of failed) {
+      ctx.run.emit({ type: "error", step: "messages", message: `Couldn't write one path's messages: ${err instanceof Error ? err.message : String(err)}`, recoverable: true });
+    }
   },
 };
 

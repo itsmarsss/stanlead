@@ -9,6 +9,11 @@ export const SSE_HEADERS = {
   "X-Accel-Buffering": "no",
 } as const;
 
+// Railway's proxy (and most others) closes a connection that's idle for a while, and the
+// orbit's quiet tail can go 10+ s without an event. A comment line every 10 s keeps it open;
+// the client's watchdog (lib/client/sse.ts) treats 3 missed pings as a dead connection.
+export const PING_MS = 10_000;
+
 export function sseFrom(h: RunHandle, after: number, signal: AbortSignal, endOn: "research.done" | "run.completed") {
   const enc = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
@@ -16,7 +21,8 @@ export function sseFrom(h: RunHandle, after: number, signal: AbortSignal, endOn:
       const send = (s: string) => { try { ctrl.enqueue(enc.encode(s)); } catch {} };
       let closed = false;
       let unsub = () => {};
-      const ping = setInterval(() => send(`: ping\n\n`), 15_000);   // keeps proxies from cutting the connection
+      send(`: open\n\n`);                                     // flushes the headers through buffering proxies at once
+      const ping = setInterval(() => send(`: ping\n\n`), PING_MS);
       function close() {
         if (closed) return;
         closed = true;
