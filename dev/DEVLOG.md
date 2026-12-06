@@ -15,6 +15,15 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: edges point the right way, mirrors count once (D43 follow-up 2)
+**Did:** fixed live round 4 defects 3, 4, 7 and 8. `hostOf` reads who hosts from the quote and the orbit prompt now returns a `direction` for directional relations, used when the quote doesn't say; the same quote for the same pair on a mirror host is one edge with `alsoAt`; a receipt quote that doesn't name the other person (or was cut mid-word) gets a `displayQuote` with the page's sentence naming both; honorifics and credentials leave names and ids (`Person.honorific` keeps "Dr.").
+**Numbers:** the 8 live hosted quotes: 6 stored backwards → all 8 right (unit tests, both argument orders). c2's 4 edges for 3 pairs → `edgesVerified` 3. The Hoffman – Bratman receipt: 68 characters cut mid-word → the 259-character sentence naming both. `dr-michael-hoffman` → `michael-hoffman`, `selin-jessa-phd` → `selin-jessa`. 792 → 813 tests; offline eval PASS. No live runs, no model calls.
+**Broke / learned:** the eval's `checkEdges` re-derives a D42 author only for `from`, so an author-matched edge with the guest as author fails there once it points host → guest (already true for guest_of flips); `checkAuthorMatches` tries both ends and `checkEdges` should too. The UI should show `displayQuote ?? evidenceQuote` (Tim).
+
+---
+
+---
+
 ## Sun Dec 6 — Mars + Claude: whose store it is, audience fallback, Text Bridge keeps the profile
 **Did:** step 1 checks a Stan Store is A's before using it (`storeOwner`: title name, or the handle in A's about or other links, or spelled from A's name); someone else's store gives nothing, with a `profile:not-own` debug event and a feed line. The profile prompt asks for `audience` as required, and code derives one from the offer titles when it is empty (`audienceSource`). Text Bridge: a goal texted after a result starts the next run on the saved profile ("New goal: … Using your saved profile. Reply 'profile' to change it."), "new" keeps the profile, "profile" changes it; the list says "hosted Oyéta" / "was hosted by Oyéta" from the edge's direction. Doctor warns when `PORT` and a localhost `PUBLIC_BASE_URL` disagree. D44 follow-up.
 **Numbers:** live, `stan.store/erintremont`: as Erin Tremont 3 offers, `@erintremont`, 4 samples, model audience "Founders ready to step into more visibility, voice, and impact."; as Kay Brooks 0 handles, 0 offers, 0 samples, no model call. 1 llm call, 1 page.
@@ -35,7 +44,6 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 **Did:** `parseLinkedInTitle` reads "Role, Org" (not a credential, place or job area after the comma) and "Org Role" when the leading words are a spec org (`knownOrgs`). Step 3 passes the spec's orgs, and a mention still without an org takes a known org named in its headline, snippet headline, role or quote (`targets:org-from-text` debug).
 **Numbers:** goal c live, cold then warm: `target_no_org` 6 → 2 rejections per run (round 4 had 34/78 across goals). Maggie Rummel (cocokind) is now target 1, fit 0.82; Karren Nguyen (Naturium) is a scored candidate. Targets: Rummel @ cocokind, Desiree Verdejo @ Hyper Skin, Jessica Lafleur @ Stark Skincare (was: Claire Davidson, an ex-employee, at Province Apothecary). 790 → 798 tests.
 **Broke / learned:** Exa's LinkedIn titles have no "| LinkedIn" suffix and the snippet starts with "# Name / headline / location", so the snippet's first block is a second headline worth reading. Goal d's Haibe-Kains and Selin Jessa are covered by unit tests on their live text, not re-run.
-
 ## Sun Dec 6 — Mars + Claude: why lint wired in, booster edges deduped
 **Did:** step 6 now runs `jargonIn` and `whyInverted` on every why; a failing path gets one regeneration naming the problem and the right `says` sentence, else the template, with a `why.lint` debug event. Booster edges (connections import, mutuals screenshot) go through `storeBoostEdge` (id or `edgeKey`, update in place, id kept), so a re-upload can't store a link twice.
 **Numbers:** 786 → 790 tests (2 rank, 2 boosters); offline eval PASS. No live runs.

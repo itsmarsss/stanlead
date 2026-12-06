@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { PeopleIndex, applyMerge, indexFor, normHandle, normName, normOrg, sameOrg, slug } from "./people";
+import { PeopleIndex, applyMerge, indexFor, normHandle, normName, normOrg, sameOrg, slug, splitName } from "./people";
 import { addMention } from "./steps/shared";
 import { makeTestCtx } from "./testing/ctx";
 import { RunHandle } from "./registry";
@@ -322,5 +322,35 @@ describe("stable ids and org-less merges (rule 2c, live runs Dec 5-6)", () => {
     expect(other.id).toBe("frank-spadafora@x");
     expect(ix.finalPass()).toEqual([]);
     expect(ix.add(m("Frank Spadafora", { role: "Host at In Good Company" })).id).toBe(igc.id);
+  });
+});
+
+// Live round 4 (Dec 6): ids dr-michael-hoffman and selin-jessa-phd (D43 follow-up 2).
+describe("honorifics and credentials (live round 4)", () => {
+  it("splitName strips a leading honorific (kept apart) and trailing credentials", () => {
+    expect(splitName("Dr. Michael Hoffman")).toEqual({ name: "Michael Hoffman", honorific: "Dr." });
+    expect(splitName("Selin Jessa, PhD")).toEqual({ name: "Selin Jessa" });
+    expect(splitName("prof Jane Roe MBA")).toEqual({ name: "Jane Roe", honorific: "Prof." });
+    expect(splitName("Douglas Lui, CPA, CA")).toEqual({ name: "Douglas Lui" });
+    expect(splitName("Elia Afanasiev, MSc")).toEqual({ name: "Elia Afanasiev" });
+    expect(splitName("Martin Luther King, Jr.")).toEqual({ name: "Martin Luther King, Jr." });   // generational suffix stays
+    expect(splitName("Dr.")).toEqual({ name: "Dr." });                                           // never strips to nothing
+    expect(normName("Selin Jessa, PhD")).toBe("selin jessa");
+    expect(normName("Marcello Gortana, MBA")).toBe("marcello gortana");
+  });
+
+  it("mints the id and display name without them, keeps the honorific, and merges the bare spelling", () => {
+    const s = snap();
+    const ix = new PeopleIndex(s);
+    const h = ix.add(m("Dr. Michael Hoffman", { org: "Princess Margaret Cancer Centre" }));
+    expect(h.id).toBe("michael-hoffman");
+    expect(s.people[h.id]).toMatchObject({ name: "Michael Hoffman", honorific: "Dr.", aliases: [] });
+    expect(ix.add(m("Michael Hoffman", { org: "Princess Margaret Cancer Centre" })).id).toBe(h.id);
+    const j = ix.add(m("Selin Jessa, PhD"));
+    expect(j.id).toBe("selin-jessa");
+    expect(s.people[j.id].name).toBe("Selin Jessa");
+    expect(s.people[j.id].honorific).toBeUndefined();
+    ix.add(m("Dr. Selin Jessa"));
+    expect(s.people[j.id]).toMatchObject({ honorific: "Dr.", aliases: [] });
   });
 });

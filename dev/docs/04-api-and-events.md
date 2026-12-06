@@ -83,6 +83,7 @@ type Person = {
   headline?: string; org?: string; urls: string[];
   orgEvidence?: { url: string; quote: string; via?: "import" };   // proof they work at org (company paths, org ring); via "import" = A's LinkedIn export (D29)
   photoUrl?: string;                                      // P1
+  honorific?: string;                                     // D43 follow-up 2: "Dr." as the page wrote it; name and id never carry it
 };
 
 type Mention = { mid: string; name: string; handle?: string; org?: string; role?: string; url: string; quote: string };
@@ -99,6 +100,8 @@ type Edge = {
   confidence: number;                            // RELATION_WEIGHT × recency
   foundVia: string[];                            // query ids that surfaced the page (debug)
   authorMatch?: "handle" | "byline";             // D42: a first-person quote on the "from" person's own page ("from Mike's own post")
+  alsoAt?: string[];                             // D43 follow-up 2: mirror pages with the same quote for the same pair (receipts may list them)
+  displayQuote?: string;                         // D43 follow-up 2: what a receipt shows (UI: displayQuote ?? evidenceQuote); evidenceQuote is what was checked
 };
 
 type TargetSpec = {
