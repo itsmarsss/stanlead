@@ -29,11 +29,15 @@ export const EnvSchema = z.object({
   PUBLIC_BASE_URL: z.preprocess(blankToUndef, z.string().url().default("http://localhost:3000")),
   DATA_DIR: z.preprocess(blankToUndef, z.string().default("./data")),
   CACHE_PATH: z.preprocess(blankToUndef, z.string().default("./data/bridge.db")),
-  MESSAGING: z.preprocess(blankToUndef, z.enum(["sim", "bluebubbles"]).default("sim")),   // Text StanLead transport (#58, #59)
+  MESSAGING: z.preprocess(blankToUndef, z.enum(["sim", "bluebubbles", "pingram"]).default("sim")),   // Text StanLead transport (#58, #59, D64)
   BLUEBUBBLES_URL: str(),        // MESSAGING=bluebubbles (#59): the server's public URL, no trailing path
   BLUEBUBBLES_PASSWORD: str(),
   SMS_WEBHOOK_SECRET: str(),     // the ?secret= on the BlueBubbles webhook to /api/sms/inbound
   AUTH_SECRET: str(),            // D65: peppers the phone login codes' hashes (empty = random per server start)
+  PINGRAM_API_KEY: str(),        // MESSAGING=pingram (D64): real SMS through Pingram
+  PINGRAM_BASE_URL: z.preprocess(blankToUndef, z.string().url().optional()),   // region, e.g. https://api.ca.pingram.io; unset = US
+  PINGRAM_SMS_TYPE: z.preprocess(blankToUndef, z.string().default("stanlead_reply")),   // Pingram notification type (created on first send)
+  PINGRAM_WEBHOOK_SECRET: str(), // the endpoint's signing secret (pingram_whsecret_…) for /api/sms/pingram
   MEMORY: z.preprocess(blankToUndef, z.enum(["0", "1"]).default("1")).transform(v => v === "1"),   // D40: remember who each user taps
   // Abuse limits for the public URL (07 § Security on the public URL). lib/http.ts reads these
   // from process.env on each request; they are listed here so a bad value fails loudly.
@@ -80,7 +84,8 @@ export function withDerivedDefaults(env: Record<string, string | undefined>): Re
 export const isLocalUrl = (url: string) => /^https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?:[:/]|$)/i.test(url);
 
 type SecretKey = "OPENROUTER_API_KEY" | "MODEL_FAST" | "MODEL_STRONG" | "MODEL_VISION" | "SEARCH_API_KEY" | "SEARCH_FALLBACK_KEY" | "EXA_API_KEY" | "JINA_API_KEY"
-  | "BLUEBUBBLES_URL" | "BLUEBUBBLES_PASSWORD" | "SMS_WEBHOOK_SECRET" | "TEAM_SECRET";
+  | "BLUEBUBBLES_URL" | "BLUEBUBBLES_PASSWORD" | "SMS_WEBHOOK_SECRET" | "TEAM_SECRET"
+  | "PINGRAM_API_KEY" | "PINGRAM_WEBHOOK_SECRET";
 
 // For live features: throws a clear error naming the missing variable.
 export function requireEnv(key: SecretKey): string {

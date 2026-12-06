@@ -166,12 +166,12 @@ export function GoalInput({ onSubmit, initial, busy, top, fill }: {
     }
   }, [initial?.goal, initial?.profile]);
 
-  // Mock data on: every field filled and answered, on the last step, so Enter runs it.
+  // Mock data on: every field filled in, back on step 1; you still click through the steps.
   useEffect(() => {
     if (!fill) return;
     const values = { ...splitName(fill.profile.name), about: fill.profile.about ?? "", links: fill.profile.links.join("\n"), goal: fill.goal, knows: fill.knows.join("\n") };
-    dispatch({ type: "fill", values, commit: true });
-    dispatch({ type: "jump", index: INPUT_STEPS.length - 1 });
+    dispatch({ type: "fill", values });
+    dispatch({ type: "jump", index: 0 });
   }, [fill]);
 
   // Focus follows the question: the new step's field, once the user has moved at least once.
