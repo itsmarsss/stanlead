@@ -112,6 +112,7 @@ export const EdgeSchema = z.object({
   pageDate: z.string(),
   confidence: z.number().min(0).max(1),
   foundVia: z.array(z.string()),
+  authorMatch: z.enum(["handle", "byline"]).optional(),
 }).strict();
 
 export const TargetSpecSchema = z.object({

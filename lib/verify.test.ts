@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { acceptEdge, findName, norm, orgEvidenceOk, pageNamesOrg, verifyQuote } from "./verify";
+import { acceptEdge, findName, isTeamPage, norm, orgEvidenceOk, pageAuthorMatch, pageNamesOrg, urlHandle, verifyQuote } from "./verify";
 
 const MAYA = { name: "Maya Lee", aliases: [] };
 const JORDAN = { name: "Jordan Park", aliases: ["@jordanpark"] };
@@ -118,7 +118,8 @@ describe("purity", () => {
   it("imports nothing from the network, database or Next", () => {
     const src = readFileSync(new URL("./verify.ts", import.meta.url), "utf8");
     const imports = [...src.matchAll(/^import .* from "(.+)";$/gm)].map(m => m[1]);
-    expect(imports.every(i => i === "./types" || i === "./people")).toBe(true);
+    // handles.ts and linkedin.ts are pure string parsers (D42 reads URL handles and LinkedIn titles).
+    expect(imports.every(i => ["./types", "./people", "./handles", "./linkedin"].includes(i))).toBe(true);
   });
 });
 
@@ -138,5 +139,96 @@ describe("pageNamesOrg (D30)", () => {
     expect(pageNamesOrg({ text: "Director at Living Proof." }, "Living Proof, Inc.")).toBe(true);
     expect(pageNamesOrg({ text: "About us", url: "https://www.byoma.com/pages/about" }, "BYOMA")).toBe(true);
     expect(pageNamesOrg({ text: "About us", url: "https://example.com/byoma-review" }, "BYOMA")).toBe(false);
+  });
+});
+
+// D42, from the live run (Dec 6): Mike Arnone's own LinkedIn result. The snippet is the page
+// text (rule 6: never fetched); his name is only in the title and the URL handle.
+describe("D42: a first-person quote on the author's own page", () => {
+  const MIKE = { name: "Mike Arnone", aliases: [], handles: [], urls: ["https://www.linkedin.com/in/marnone"] };
+  const RUWAN = { name: "Ruwan Fernando", aliases: [] };
+  const QUOTE = "It is an honour and pleasure welcome my good friend Ruwan Fernando on the podcast this week.";
+  const SNIPPET = `Freaking Cool Indies podcast. ${QUOTE} We talk Sri Lanka's game scene and shipping on Steam.`;
+  const own = { url: "https://www.linkedin.com/in/marnone", title: "Mike Arnone - Freaking Cool Indies | LinkedIn", text: SNIPPET };
+
+  it("the Ruwan case is accepted on Mike's own profile, with the match recorded", () => {
+    const author = pageAuthorMatch(own, MIKE);
+    expect(author).toBe("handle");
+    expect(acceptEdge(QUOTE, MIKE, RUWAN, SNIPPET)).toEqual({ ok: false, reason: "name_missing" });
+    expect(acceptEdge(QUOTE, MIKE, RUWAN, SNIPPET, author)).toMatchObject({ ok: true, authorMatch: "handle" });
+  });
+
+  it("a profile title naming the owner in full is a byline match when the handle isn't known", () => {
+    expect(pageAuthorMatch(own, { ...MIKE, urls: [] })).toBe("byline");
+  });
+
+  it("the same quote on a third-party page is rejected", () => {
+    const third = { url: "https://gamesnews.example/ruwan-fernando-interview", title: "Ruwan Fernando on Sri Lanka's indie scene", text: SNIPPET };
+    expect(pageAuthorMatch(third, MIKE)).toBeNull();
+    expect(acceptEdge(QUOTE, MIKE, RUWAN, SNIPPET, pageAuthorMatch(third, MIKE)).ok).toBe(false);
+    // Someone else's LinkedIn: the handle and the title are theirs.
+    const other = { url: "https://www.linkedin.com/in/ruwanf", title: "Ruwan Fernando - Founder | LinkedIn", text: SNIPPET };
+    expect(pageAuthorMatch(other, MIKE)).toBeNull();
+  });
+
+  it("a byline with a namesake surname, or a surname alone, is rejected", () => {
+    const blog = (title: string) => ({ url: "https://blog.example/p/podcast-week", title, text: SNIPPET });
+    expect(pageAuthorMatch(blog("Podcast week | by Sarah Arnone"), MIKE)).toBeNull();
+    expect(pageAuthorMatch(blog("Podcast week | by Arnone"), MIKE)).toBeNull();
+    expect(pageAuthorMatch(blog("Podcast week | by Mike Arnone Smith"), MIKE)).toBeNull();
+    expect(pageAuthorMatch(blog("Podcast week | by Mike Arnone | Medium"), MIKE)).toBe("byline");
+    expect(pageAuthorMatch({ ...blog("Podcast week"), text: `By Mike Arnone\n${SNIPPET}` }, MIKE)).toBe("byline");
+  });
+
+  it("never applies on team, about, people or listing pages, even with a byline", () => {
+    for (const url of ["https://fci.example/team", "https://fci.example/about-us", "https://fci.example/people.html", "https://medium.com/tag/indie-games"]) {
+      expect(pageAuthorMatch({ url, title: "Podcast | by Mike Arnone", text: SNIPPET }, MIKE)).toBeNull();
+    }
+    expect(isTeamPage({ url: "https://tillerdigital.com/company" })).toBe(true);
+    expect(isTeamPage({ url: "https://x.example/blog/post", title: "Meet the team" })).toBe(true);
+    expect(isTeamPage({ url: "https://x.example/blog/post", title: "Our team | Glow Recipe" })).toBe(true);
+    expect(isTeamPage({ url: "https://www.linkedin.com/posts/emmawesel_x", title: "Emma Wesel on LinkedIn: Thank you to the team at Versed" })).toBe(false);
+  });
+
+  it("the other person must be named inside the quote itself, and the quote must be first person", () => {
+    const author = pageAuthorMatch(own, MIKE);
+    const text = `Ruwan Fernando is a game developer. ${"filler words here ".repeat(5)}It was a pleasure to welcome my good friend on the podcast this week.`;
+    expect(acceptEdge("It was a pleasure to welcome my good friend on the podcast this week.", MIKE, RUWAN, text, author).ok).toBe(false);
+    const third = "It was a pleasure to welcome Ruwan Fernando on the podcast this week.";
+    expect(acceptEdge(third, MIKE, RUWAN, `Freaking Cool Indies. ${third}`, author)).toEqual({ ok: false, reason: "name_missing" });
+  });
+
+  it("a quoted speaker's \"I\" is someone else's voice", () => {
+    const q = `"I loved working with Ruwan Fernando on our last game," says Jane Doe.`;
+    expect(acceptEdge(q, MIKE, RUWAN, `Testimonials. ${q}`, "handle").ok).toBe(false);
+  });
+
+  it("the post-slug handle and Medium subdomains are read from the URL", () => {
+    expect(urlHandle("https://www.linkedin.com/posts/emmawesel_thank-you-activity-123")).toBe("emmawesel");
+    expect(urlHandle("https://anthonylwolf.medium.com/interview-nina-freeman-1")).toBe("anthonylwolf");
+    expect(urlHandle("https://x.com/marnone/status/1")).toBe("marnone");
+    expect(urlHandle("https://www.linkedin.com/company/fci")).toBeNull();
+  });
+
+  it("a LinkedIn slug in someone's urls counts only when it is spelled from their name", () => {
+    // Ruwan was mentioned on linkedin.com/in/marnone; that must not make "marnone" his handle.
+    const ruwan = { name: "Ruwan Fernando", aliases: [], handles: [], urls: ["https://www.linkedin.com/in/marnone"] };
+    expect(pageAuthorMatch({ ...own, title: "" }, ruwan)).toBeNull();
+  });
+
+  it("a post result's title names its author", () => {
+    const emma = { name: "Emma Wesel", aliases: [], handles: [], urls: [] };
+    const page = { url: "https://www.linkedin.com/posts/emmawesel_podcast-activity-1", title: "Emma Wesel on LinkedIn: Thank you to Victoria Giardina", text: "Thank you to Victoria Giardina for having me on the show!" };
+    const author = pageAuthorMatch(page, emma);
+    expect(author).toBe("byline");
+    expect(acceptEdge("Thank you to Victoria Giardina for having me on the show", emma, { name: "Victoria Giardina", aliases: [] }, page.text, author))
+      .toMatchObject({ ok: true, authorMatch: "byline" });
+  });
+
+  it("without an author match the D35 rule is unchanged", () => {
+    const page = "Marcus Chen hosts a weekly show. " + "lorem ipsum ".repeat(80) + "Dave Ramsey joined us this week to talk about getting out of debt.";
+    const marcus = { name: "Marcus Chen", aliases: [] }, dave = { name: "Dave Ramsey", aliases: [] };
+    expect(acceptEdge("Dave Ramsey joined us this week to talk about getting out of debt", marcus, dave, page)).toEqual({ ok: false, reason: "names_far_from_quote" });
+    expect(acceptEdge("Dave Ramsey joined us this week to talk about getting out of debt", marcus, dave, page, null).ok).toBe(false);
   });
 });
