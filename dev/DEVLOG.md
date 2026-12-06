@@ -15,6 +15,13 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sat Dec 5, late — Mars + Claude: one person, one id; exact honesty counts (D43)
+**Did:** `PeopleIndex` rule 2b (`samePerson`): same full name + same org by `sameOrg` ("Tiller" ⊂ "Tiller Digital"), a shared url/handle, or a headline naming the other org; checked on arrival and against existing same-name ids, so merges now fire (`people.merged` + `applyMerge`). `RunHandle.emit` sends `person.near` once per (person, target) plus the org → linked move; later edges go out as the new `edge.added` (reducer adds the edge). `edgesVerified` / `edgesRejected` / `people` are recomputed from the snapshot (`exactCounts`).
+**Numbers:** live run before: 0 merges in 9 runs, Luka ×3 / Pauline ×4 `person.near`, 58 "verified" for 47 distinct links. 560 → 570 tests; offline eval PASS.
+**Broke / learned:** a counter that adds 1 per stored edge lies as soon as evidence repeats; count distinct facts from the snapshot instead.
+
+---
+
 ## Sun Dec 6 — Mars + Claude: step 3 picks the same targets twice (D41)
 **Did:** Found why warm reruns changed targets and fit scores: round 1 stopped at whichever 12 people arrived first, a person kept whichever mention arrived first, and all fresh candidates went into one fit call, so one extra person changed the prompt, missed the cache and re-scored everyone relative to a new list. Now pages apply in search order (the early stop counts that prefix), fit runs in 3 chunks by a hash of the id, and the pick is a pure `choose()`. The spec's `mustHave` and source dates reach the fit prompt; a `violates` answer caps fit at 0.3 in code. Target orgs go through `targetOrg` (no more 120-character ids), LinkedIn orgs over 60 characters stay in the headline.
 **Numbers:** 545 tests (8 new; the shuffled-arrival test fails on the old step 3). Agency goal live, three runs back to back: cold run Wendy Covey 0.72, Arsh Sanwarwala 0.6, Afton Negrea 0.5 (extraction hit 10 s, the morphsites page was aborted); warm run 2 and warm run 3 both Wendy Covey @ TREW Marketing 0.72, Pete Fairburn @ morphsites 0.6, Tom Savage @ morphsites 0.6, identical reasons; run 3's step 3 took 28 ms (every fit chunk a cache hit). Wendy's 0.72 held across all three even though run 2 had more candidates.

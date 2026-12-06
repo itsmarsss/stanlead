@@ -3,6 +3,7 @@
 // runs from SQLite after a restart.
 import { createHash, randomBytes } from "node:crypto";
 import * as store from "./db";
+import { exactCounts } from "./graph";
 import { isFatal } from "./llm";
 import { ownerKeyFor, rememberTap, watchMemory } from "./memory";
 import { onVoiceNote } from "./notes";
@@ -109,6 +110,7 @@ export async function phase1(h: RunHandle, steps: Step[] = PHASE1): Promise<void
     return;
   }
   h.snap.stats.ms = Date.now() - h.startedAt;
+  Object.assign(h.snap.stats, exactCounts(h.snap));
   h.snap.status = "ready";
   h.emit({ type: "research.done", stats: { ...h.snap.stats } });
   save(h);
@@ -269,6 +271,9 @@ export function makeCtx(h: RunHandle, step: Step, signal: AbortSignal): { ctx: S
     bumpStats: (d: Partial<RunStats>) => {
       const s = h.snap.stats;
       for (const k of Object.keys(d) as (keyof RunStats)[]) s[k] += d[k] ?? 0;
+      // The bumps only say "something changed": the counts themselves come from the snapshot,
+      // so a duplicate edge or a merge never inflates the honesty counter.
+      Object.assign(s, exactCounts(h.snap));
       if (state.timer) return;
       const wait = state.last + STATS_EVERY_MS - Date.now();
       if (wait <= 0) send();
