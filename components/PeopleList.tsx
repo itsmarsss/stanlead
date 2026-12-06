@@ -80,9 +80,15 @@ export function PeopleList({ targets, people, near, edges, knows, suggested, dis
         </button>
       )}
       {unverified.length > 0 && onSeen && (
-        <ul className="pl-list" aria-label="Seen on a page, not verified">
-          {unverified.map(r => <SeenItem key={`${r.dId}|${r.name}`} r={r} near={only ? undefined : nameOf(r.dId)} onSeen={onSeen} />)}
-        </ul>
+        <section className="pl-seen" aria-label="Seen on a page, not verified">
+          <p className="pl-seen-head">
+            <span className="font-semibold text-ink">Also seen on their pages</span>
+            <span>Not verified. Tap anyone you know and we'll check.</span>
+          </p>
+          <ul className="pl-list">
+            {unverified.map(r => <SeenItem key={`${r.dId}|${r.name}`} r={r} near={only ? undefined : nameOf(r.dId)} onSeen={onSeen} />)}
+          </ul>
+        </section>
       )}
     </div>
   );
@@ -100,15 +106,15 @@ function SeenItem({ r, near, onSeen }: { r: SeenRow; near?: string; onSeen(dId: 
   return (
     <li>
       <button type="button" data-seen={r.name} onClick={check} disabled={state === "checking"} title={`“${r.quote}”`} className="pl-row seen">
-        <Avatar name={r.name} className="h-10 w-10 shrink-0 text-[13px]" />
+        <Avatar name={r.name} className="pl-seen-face h-10 w-10 shrink-0 rounded-full text-[13px]" />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-semibold">{r.name}</span>
           <span className="block truncate text-[13px] text-muted">
-            {state === "checking" ? "Checking…" : state !== "idle" ? state : `unverified · seen on ${r.host}`}
+            {state === "checking" ? "Checking…" : state !== "idle" ? state : r.role ? `${r.role}, seen on ${r.host}` : `Seen on ${r.host}`}
           </span>
         </span>
         <span className="pl-side">
-          <span className="pl-badge">I know them</span>
+          <span className="pl-badge">Unverified</span>
           {near && <span className="pl-near">Near {near}</span>}
         </span>
       </button>
