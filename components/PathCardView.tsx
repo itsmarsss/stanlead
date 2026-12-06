@@ -391,6 +391,20 @@ function CopyButtonLarge({ text }: { text: string }) {
 
 // ---- Target view ----
 
+// A's goal, said to D. The goal is in A's words for A ("get an introduction to John Hu, the CEO of
+// Stan"), so: none when it names D (meeting D is the goal; the note says the rest), "{A} is hoping
+// to …" when it starts with a verb, and "about …" otherwise ("about skincare brand deals").
+const GOAL_VERB = /^(get|land|find|meet|learn|break|join|start|build|grow|raise|hire|pitch|partner|work|apply|secure|explore|talk|connect|ask|understand|launch|sell|move|switch|become)\b/i;
+export function goalForD(goal: string, aFirst: string, dName: string): { lead: string; goal: string } | null {
+  const g = goal.trim().replace(/[.!?]+$/, "");
+  if (!g) return null;
+  const names = dName.split(/\s+/).filter(t => t.length > 1).map(t => t.toLowerCase());
+  const words = new Set(g.toLowerCase().split(/[^\p{L}']+/u));
+  if (names.some(n => words.has(n)) || /\bintro(duction)?\b/i.test(g)) return null;
+  const low = g.charAt(0).toLowerCase() + g.slice(1);
+  return GOAL_VERB.test(g) ? { lead: `${aFirst} is hoping to `, goal: low } : { lead: "about ", goal: low };
+}
+
 function TargetView({ card, onCard }: { card: PublicCard; onCard: (c: PublicCard) => void }) {
   const { a, b, d } = cast(card);
   const [booked, setBooked] = useState<"done" | "error">();
@@ -426,13 +440,14 @@ function TargetView({ card, onCard }: { card: PublicCard; onCard: (c: PublicCard
   // Accepting records the tap and opens A's page; nothing is booked until D books there.
   const bookLabel = bookingUrl && isStanStore(bookingUrl) ? `Book on ${aFirst}'s Stan page` : `Book a call with ${aFirst}`;
   const vouchLine = card.vouch && b && (card.vouch.level === "intro" || card.vouch.level === "mention");
+  const goalLine = goalForD(card.goal, aFirst, d.name);
   return (
     <>
       <Ladder rung={card.rung} variant="stepper" />
 
       <section className="rise flex flex-col gap-2">
         <h1 className="text-[26px] font-semibold leading-tight">{a.name} would like to talk with you</h1>
-        <p className="text-[17px] leading-snug">about <span className="font-semibold">{card.goal.charAt(0).toLowerCase() + card.goal.slice(1)}</span>.</p>
+        {goalLine && <p className="text-[17px] leading-snug">{goalLine.lead}<span className="font-semibold">{goalLine.goal}</span>.</p>}
         {card.a.about && <p className="text-[15px] text-muted">{card.a.about}</p>}
       </section>
 

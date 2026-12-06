@@ -21,13 +21,12 @@ function words(text: string) {
 }
 export const plainLine = (text: string) => text.replace(/\*\*/g, "");
 
-// Bridge's mark as the guide's face.
+// StanLead's open door as the guide's face.
 export function GuideFace({ size = "md" }: { size?: "sm" | "md" }) {
   return (
     <span aria-hidden className={`guide-face ${size === "sm" ? "!h-9 !w-9 !rounded-xl" : ""}`}>
-      <svg viewBox="0 0 64 64" className={size === "sm" ? "h-6 w-6" : "h-9 w-9"}>
-        <path d="M14 42c4-13 10-19 18-19s14 6 18 19" fill="none" stroke="#fff" strokeWidth="6" strokeLinecap="round" />
-        <circle cx="14" cy="44" r="5.5" fill="#fff" /><circle cx="50" cy="44" r="5.5" fill="#fff" />
+      <svg viewBox="0 0 128 128" className={size === "sm" ? "h-6 w-6" : "h-9 w-9"}>
+        <path d="M74 100.66A38 38 0 1 0 54 100.66V66a10 10 0 0 1 20 0Z" fill="#fff" />
       </svg>
     </span>
   );
