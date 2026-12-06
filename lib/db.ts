@@ -184,6 +184,10 @@ CREATE INDEX IF NOT EXISTS sessions_phone ON sessions(phone);
 CREATE TABLE IF NOT EXISTS verified_phones (
   phone TEXT PRIMARY KEY,
   verified_at INTEGER
+-- D64: numbers that texted STOP (or Pingram reported unsubscribed). StanLead never texts them.
+CREATE TABLE IF NOT EXISTS sms_optouts (
+  handle TEXT PRIMARY KEY,
+  opted_out_at INTEGER
 );
 `;
 
@@ -224,6 +228,7 @@ export function migrate(conn: Database.Database): void {
 const SCHEMA = JSON.stringify([MIGRATIONS, KNOWN_PEOPLE_COLUMNS, LI_PEOPLE_COLUMNS, "runs.owner_key"]);
 
 export const TABLES = ["kv", "runs", "run_events", "cards", "vouches", "conversations", "inbound_messages", "known_people", "crm_evidence", "crm_nudges", "li_people", "li_links", "li_jobs", "owner_aliases", "otp_codes", "sessions", "verified_phones"] as const;
+export const TABLES = ["kv", "runs", "run_events", "cards", "vouches", "conversations", "inbound_messages", "known_people", "crm_evidence", "crm_nudges", "li_people", "li_links", "li_jobs", "owner_aliases", "sms_optouts"] as const;
 
 // Next dev hot reload re-evaluates modules; keeping the connection on globalThis avoids
 // opening a new one (and re-running migrations) on every edit.
@@ -386,6 +391,15 @@ export function handlesForRun(runId: string): string[] {
 export function markInbound(guid: string): boolean {
   return db().prepare("INSERT OR IGNORE INTO inbound_messages (guid, received_at) VALUES (?, ?)").run(guid, Date.now()).changes === 1;
 }
+
+// D64: SMS opt-outs (STOP). Keyed by the E.164 number.
+export function setSmsOptOut(handle: string, out: boolean, now = Date.now()): boolean {
+  if (out) return db().prepare("INSERT OR IGNORE INTO sms_optouts (handle, opted_out_at) VALUES (?, ?)").run(handle, now).changes === 1;
+  return db().prepare("DELETE FROM sms_optouts WHERE handle = ?").run(handle).changes === 1;
+}
+
+export const isSmsOptedOut = (handle: string): boolean =>
+  !!db().prepare("SELECT 1 FROM sms_optouts WHERE handle = ?").get(handle);
 
 // ---- Network memory (D40): who each owner told StanLead they know ----
 
