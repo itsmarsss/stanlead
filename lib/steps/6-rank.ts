@@ -4,7 +4,8 @@
 import { buildGraph, findPaths } from "../graph";
 import { llm } from "../llm";
 import { applyMerge, indexFor } from "../people";
-import { whyPrompt, type WhyPath } from "../prompts/why";
+import { RELATION_VERB, whyPrompt, type WhyPath } from "../prompts/why";
+import { jargonIn } from "../messages.lint";
 import { linkEdges, pickTop, ratePath, RELATION_PHRASE } from "../score";
 import { domainOf } from "../search";
 import type { Path, Person, RunSnapshot } from "../types";
@@ -12,7 +13,7 @@ import { soft } from "./shared";
 import type { Step, StepCtx } from "./types";
 
 const TOP = 5;
-const WHY_WORDS = 30;
+const WHY_WORDS = 40;
 
 export const rank: Step = {
   id: "rank",
@@ -66,7 +67,8 @@ async function explain(ctx: StepCtx, paths: Path[]): Promise<Map<string, string>
   const why = new Map<string, string>();
   for (const w of out?.why ?? []) {
     const text = w.text.trim();
-    if (ids.has(w.pathId) && text && text.split(/\s+/).length <= WHY_WORDS + 5) why.set(w.pathId, text);
+    // Internal vocabulary ("per the org evidence", seen live) falls back to the template.
+    if (ids.has(w.pathId) && text && text.split(/\s+/).length <= WHY_WORDS + 5 && !jargonIn(text)) why.set(w.pathId, text);
   }
   return why;
 }
@@ -79,9 +81,13 @@ export function whyInput(p: Path, snap: RunSnapshot): WhyPath {
   return {
     pathId: p.id, kind: p.kind,
     nodes: p.nodes.map(node),
-    edges: p.edges.map(e => ({ between: [node(e.from).name, node(e.to).name] as [string, string], relation: e.relation, quote: e.evidenceQuote })),
+    edges: p.edges.map(e => ({
+      between: [node(e.from).name, node(e.to).name] as [string, string], relation: e.relation,
+      verb: RELATION_VERB[e.relation] ?? RELATION_VERB.other, quote: e.evidenceQuote,
+    })),
     orgEvidence: p.orgEvidence?.quote ?? null,
     sharedContext: snap.parsedNotes[p.nodes[1]]?.sharedContext ?? null,
+    ...(p.weakest.label ? { weakest: p.weakest.label } : {}),
   };
 }
 

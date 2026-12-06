@@ -15,6 +15,14 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: messages pass a rubric; voice from a style card (D38)
+**Did:** the writing prompt now states a founder's rubric (ask ≤ 90 words naming the shared thing, forward ≤ 70 in B's voice, opener ≤ 60 leading with D's own recent thing, one easy out, a goal-shaped next step, sourced topic talking points) and `lib/messages.lint.ts` enforces it offline, with one regeneration and best-of-two. Your voice gets a style card (fast, temperature 0, once per run) plus 2–3 samples; no samples means Generic, with a debug event. Hooks get past/upcoming labels against TODAY. The why names both people per edge with the relation verb and ends on the weakest link. The mock demo's three messages were rewritten to pass the rubric (they said "Jordan Park suggested I reach out").
+**Numbers:** 11 live calls on two fixtures (Kay → Jordan → Maya; Kay → Felix Grant of Patchwork Agency → Dev Rao). Before: 4 of 4 drafts failed the linter (openers 91–114 words, one "suggested I reach out", 13 instruction-style talking points). After: 4 of 4 first drafts passed, openers 49–58 words. 532 tests (+19); offline eval PASS.
+**Broke / learned:** raw samples alone barely moved the text: both styles opened "Hi Maya, I saw…". With the card, Your voice drops the greeting and sign-off (Kay's samples have none) and Generic keeps "Hi Jordan, … Thanks, Kay". `verifyQuote` can't check a 4-word phrase (too short), so card phrases are checked by normalized substring. "I'm" was being flagged as an unknown proper noun.
+📸 the same ask, Your voice vs Generic, side by side
+
+---
+
 ## Sun Dec 6 — Mars + Claude: earn-a-link plans that read like a friend's advice
 **Did:** The step 8 prompt now gets today's date and a past/upcoming/undated label on every hook and source (`parseDates`/`dateLabel` in `lib/hooks.ts`: Month D, YYYY · D Month YYYY · YYYY-MM-DD). Past events can only be mentioned in the past tense. Steps must start with a verb, name one sourced thing, fit a peer in A's field and stay under 30 words; "engage with their content", "add value", "get on their radar" and "as a fan" are banned. The hooks prompt keeps event dates in the hook text. New blocking eval check `checkFallbackQuality`: known url, ≤ 40 words, no banned phrase, no attending a past event.
 **Numbers:** 8 live calls (2 hooks gathers, 3 before/after pairs). Creator (Kay → Oyéta Kokoroko) and agency (Marcus → Stefan Katanic): every after-step names a dated post/episode, 27–34 words; the Nov 25 workshop is "she ran November 25", never "attend". Before: "Engages with her venture story", "Makes you visible by engaging thoughtfully".
