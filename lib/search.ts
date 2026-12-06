@@ -38,7 +38,9 @@ export async function search(q: string, n = 5, signal?: AbortSignal, h?: RunHand
   const env = getEnv();
   const query = q.trim().replace(/\s+/g, " ");
   const primary = env.SEARCH_PROVIDER;
-  const fallback = env.SEARCH_FALLBACK && env.SEARCH_FALLBACK !== primary ? env.SEARCH_FALLBACK : undefined;
+  // A fallback with no key is no fallback: diverting to it turned two transient primary errors into
+  // zero results for every search in the next minute (live, Dec 6: a run found no target at all).
+  const fallback = env.SEARCH_FALLBACK && env.SEARCH_FALLBACK !== primary && hasKey(env.SEARCH_FALLBACK) ? env.SEARCH_FALLBACK : undefined;
   if (!fallback) return searchWith(primary, query, n, signal, h, objective);
   // A primary cache hit (e.g. from `npm run warm`) costs nothing, so it wins whatever the breaker says.
   const warm = cached(primary, query, n, h, objective);
@@ -185,6 +187,10 @@ async function postJson(url: string, headers: Record<string, string>, body: unkn
   });
   if (!res.ok) throw httpError(provider, res.status);
   return res.json();
+}
+
+function hasKey(provider: Provider): boolean {
+  try { return !!providerKey(provider); } catch { return false; }
 }
 
 function providerKey(provider: Provider): string {

@@ -261,3 +261,21 @@ describe("helpers", () => {
     expect(isBlocked("https://glowrecipe.example/about")).toBe(false);
   });
 });
+
+describe("fallback without a key", () => {
+  it("never diverts to a fallback provider that has no key; the primary is retried instead", async () => {
+    vi.stubEnv("SEARCH_PROVIDER", "exa");
+    vi.stubEnv("SEARCH_API_KEY", "k-primary");
+    vi.stubEnv("SEARCH_FALLBACK", "tavily");
+    vi.stubEnv("SEARCH_FALLBACK_KEY", "");
+    vi.stubEnv("EXA_API_KEY", "");
+    resetEnvForTests();
+    let calls = 0;
+    const seen = fake(() => (++calls <= 2 ? new Response("busy", { status: 503 }) : Response.json(exaBody)));
+    const r = await search(SITE_Q, 5).catch(() => null);
+    const r2 = await search("another query", 5);
+    expect(seen.every(s => s.url.startsWith("https://api.exa.ai"))).toBe(true);
+    expect(r2.length).toBeGreaterThan(0);
+    expect(r === null || Array.isArray(r)).toBe(true);
+  });
+});
