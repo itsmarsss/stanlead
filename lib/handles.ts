@@ -135,7 +135,8 @@ export function offerKind(title: string, description = "", price?: string): Offe
 const PRICE = /[$€£]\d{1,3}(?:,\d{3})*(?:\.\d{2})?/g;   // "$1,000" or "$9.99"; Stan writes thousands with commas
 const MAX_OFFERS = 8;
 
-type Card = { title: string; start: number; end: number; url: string };
+type Card = { title: string; start: number; end: number; url?: string };
+type Line = { text: string; start: number; end: number };
 
 /**
  * The creator's display name (from the page title, "Name (@h) | Stan") and the offers on a Stan
@@ -147,37 +148,78 @@ export function parseStorefront(page: Pick<Page, "title" | "text" | "links">, st
   const handle = handleFromUrl(store);
   if (!handle) return { ...(name ? { name } : {}), offers: [] };
 
-  const { keyed, at } = keyText(page.text);
-  const cards: Card[] = [];
-  let cursor = 0;
-  for (const url of productUrls(page.links, handle)) {
-    const slug = url.split("/").pop()!;
-    const hit = findSlug(keyed, slug, cursor) ?? findSlug(keyed, slug, 0);
-    if (!hit) continue;
-    const start = at[hit[0]];
-    let end = at[hit[1]] + 1;
-    while (end < page.text.length && /[)\]!?]/.test(page.text[end])) end++;   // the slug drops a closing bracket or "!"
-    const title = page.text.slice(start, end).replace(/\s+/g, " ").trim();
-    if (/\[.*\]/.test(title) || cards.some(c => c.title.toLowerCase() === title.toLowerCase())) continue;
-    cards.push({ title, start, end, url });
-    cursor = hit[1] + 1;
-  }
-
-  const sorted = [...cards].sort((a, b) => a.start - b.start);
+  const lines = linesOf(page.text);
+  const cards = [...slugCards(page.text, lines, productUrls(page.links, handle))];
+  cards.push(...priceCards(lines, cards));
+  const sorted = cards
+    .filter((c, i) => !/\[.*\]/.test(c.title) && cards.findIndex(x => x.title.toLowerCase() === c.title.toLowerCase()) === i)
+    .sort((a, b) => a.start - b.start);
   const offers = sorted.map((c, i) => {
     const next = sorted.slice(i + 1).find(n => n.start >= c.end)?.start ?? Infinity;
     const after = page.text.slice(c.end, Math.min(next, c.end + CARD_CHARS));
     const { price, description } = cardPrice(after);
-    return { title: c.title, kind: offerKind(c.title, description, price), ...(price ? { price } : {}), url: c.url };
+    return { title: c.title, kind: offerKind(c.title, description, price), ...(price ? { price } : {}), ...(c.url ? { url: c.url } : {}) };
   });
   return { ...(name ? { name } : {}), offers: pickOffers(offers) };
 }
 
 const CARD_CHARS = 300;   // a card's description and prices; Stan descriptions are a line or two
 
-// A card ends with its prices run together ("$17$27": sale, then regular) and the next card's text
-// follows with no space, so the price is the first of the first run that isn't followed by a space;
-// a "$20,000 PER MONTH" inside the description is not the price.
+function linesOf(text: string): Line[] {
+  const out: Line[] = [];
+  for (const m of text.matchAll(/[^\n]+/g)) {
+    const lead = m[0].length - m[0].trimStart().length;
+    const t = m[0].trim();
+    if (t) out.push({ text: t, start: m.index + lead, end: m.index + lead + t.length });
+  }
+  return out;
+}
+
+// Cards found by their product link's slug. When the page text keeps cards on their own lines
+// (fetchPage breaks lines at block elements), the title is the whole line the slug matched.
+function slugCards(text: string, lines: Line[], urls: string[]): Card[] {
+  const { keyed, at } = keyText(text);
+  const cards: Card[] = [];
+  let cursor = 0;
+  for (const url of urls) {
+    const slug = url.split("/").pop()!;
+    const hit = findSlug(keyed, slug, cursor) ?? findSlug(keyed, slug, 0);
+    if (!hit) continue;
+    let start = at[hit[0]], end = at[hit[1]] + 1;
+    const line = lines.find(l => l.start <= start && end <= l.end);
+    if (line && line.text.length <= end - start + 30) [start, end] = [line.start, line.end];
+    else while (end < text.length && /[)\]!?]/.test(text[end])) end++;   // the slug drops a closing bracket or "!"
+    cards.push({ title: text.slice(start, end).replace(/\s+/g, " ").trim(), start, end, url });
+    cursor = hit[1] + 1;
+  }
+  return cards;
+}
+
+const isPriceLine = (l?: Line) => !!l && l.text.replace(PRICE, "").trim() === "";
+
+// Cards whose product link has a renamed slug, found by layout: a line of prices with the title
+// one line up, or two lines up when the line between is longer (a description under its title; a
+// short line above is a section heading). Only for line-broken text.
+function priceCards(lines: Line[], known: Card[]): Card[] {
+  const onCard = (l: Line) => known.some(c => c.start < l.end && l.start < c.end);
+  const free = (l: Line | undefined, after: number) => !!l && lines.indexOf(l) > after && !isPriceLine(l) && l.text.length <= 100;
+  const out: Card[] = [];
+  let prev = -1;
+  lines.forEach((l, i) => {
+    if (!isPriceLine(l)) return;
+    const [one, two] = [lines[i - 1], lines[i - 2]];
+    const above = [one, two].filter(x => free(x, prev));
+    prev = i;
+    if (above.some(onCard) || !free(one, i - 2)) return;     // a slug card's price, or nothing above
+    const title = free(two, -1) && above.includes(two) && one.text.length > two.text.length ? two : one;
+    out.push({ title: title.text, start: title.start, end: title.end });
+  });
+  return out;
+}
+
+// A card ends with its prices run together ("$17$27": sale, then regular), followed by a line
+// break or the next card's text with no space. The price is the first of the first such run; a
+// "$20,000 PER MONTH" inside the description is not the price.
 function cardPrice(after: string): { price?: string; description: string } {
   const runs: RegExpExecArray[][] = [];
   for (const m of after.matchAll(PRICE)) {
@@ -185,7 +227,7 @@ function cardPrice(after: string): { price?: string; description: string } {
     if (last && last.index + last[0].length === m.index) runs.at(-1)!.push(m);
     else runs.push([m]);
   }
-  const run = runs.find(r => { const end = r.at(-1)!.index + r.at(-1)![0].length; return end === after.length || /\S/.test(after[end]); });
+  const run = runs.find(r => { const end = r.at(-1)!.index + r.at(-1)![0].length; return end === after.length || /[^ \t]/.test(after[end]); });
   return run ? { price: run[0][0], description: after.slice(0, run[0].index) } : { description: after };
 }
 
