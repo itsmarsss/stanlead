@@ -26,7 +26,7 @@
 
 1. Save a few people first (their own site, Substack, YouTube, GitHub or a podcast page is best).
 2. Click **Scout** in the popup to open the side panel. It shows the plan before anything opens: "12 pages for 7 of your 9 saved people, on 9 sites", and the list of sites.
-3. Press **Run Scout in this browser**. The first time, Chrome asks to let StanLead manage tabs and tab groups and to read those sites.
+3. Press **Run Scout in this browser**. The first time, Chrome asks to let StanLead manage tabs and tab groups and to read those sites (`https://*.site/*` and `http://*.site/*` for each site, inside the manifest's optional host permissions). If you say no, or anything else stops Scout, the panel says so in red; nothing fails silently. If there's nothing to scout, the plan says why (for example, your saved people only have LinkedIn links).
 4. Scout opens one page at a time in a background tab inside a tab group named **StanLead Scout**, reads the visible text, closes the tab, and sends the text to StanLead (`POST /api/crm/ingest`). The live log shows every page and what changed ("1 new receipt", "org: Shopify → Lightspeed", nudges).
 5. **Pause**, **Resume** or **Stop** any time. Closing the panel stops it too.
 
