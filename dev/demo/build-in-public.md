@@ -125,11 +125,11 @@ Tag the event and Stan on each post.
 
 ---
 
-## 10 · We throw out 4 of 5 links our own model proposes
+## 10 · We throw out 3 of 4 links our own model proposes
 
-> Across four live runs tonight, Bridge read 189 public pages, verified 11 links and rejected 39 candidate links its own model had proposed.
+> Across four live runs tonight, Bridge read 215 public pages, verified 9 links and rejected 29 candidate links its own model had proposed.
 >
-> That's about 4 of every 5 thrown out. A link only survives if its quote is really on the page, both full names sit close to it, and the page names the person's company. The model proposes; code decides.
+> That's about 3 of every 4 thrown out. A link only survives if its quote is really on the page, both full names sit close to it, and the page names the person's company. The model proposes; code decides.
 >
 > And we show the rejects. The "rejected" number under the orbit opens the full list, with the reason for each.
 >
@@ -208,5 +208,5 @@ Tag the event and Stan on each post.
 >
 > [60-second video]
 
-**Source:** 11 verified, 39 rejected: `/tmp/live2-report.md`, "Three numbers for the pitch"; fill the other brackets from #26 and #24 only; delete a bracket rather than guess.
+**Source:** 9 verified, 29 rejected: `/tmp/live4-report.md`, "Pitch numbers" (four cold runs, one per goal); fill the other brackets from #26 and #24 only; delete a bracket rather than guess.
 **Video:** the 60-second cut in [pitch.md](pitch.md#60-second-cut).
