@@ -1,14 +1,15 @@
 // Slide 3's model, shared by the DOM layer and the 3D scene. Everything is the synthetic mock
 // run (content/mock.ts); the slide labels it "mock data".
 import { fillOrder, type Slot } from "@app/lib/client/orbit";
-import { near, targets, creator } from "../../content/mock";
+import { near, targets, creator, pathCard } from "../../content/mock";
 
 export { creator };
+export const OFFERS = pathCard.creator.offers.length;          // offers on her Stan Store (demo-card fixture)
 
 // World layout (camera z 10, fov 35: 1 unit ≈ 171 px, screen ≈ (960 + x·171, 540 − y·171)).
 export const CENTRE: [number, number, number] = [2.1, -0.35, 0];   // the chosen target, ≈ (1320, 600) px
 export const YOU: [number, number, number] = [-1.5, -0.35, 0];     // ≈ (703, 600) px
-export const R = { linked: 2.0, org: 2.8 } as const;                 // ring radii (world)
+export const R = { linked: 2.0, org: 2.7 } as const;                 // ring radii (world)
 export const TILT = Math.PI / 6;                                    // rings seen from 30° above
 
 // The three people Bridge found who can say yes, in the order the run found them.
@@ -35,7 +36,7 @@ const list = [...seen.values()];
 // chip, or on the You node; the outer ring keeps off the left, where You sits. People take
 // slots in the product's golden-angle fill order (Jordan, the first arrival, lands at 335).
 const slots = (angles: number[]): Slot[] => angles.map(angle => ({ x: 0, y: 0, angle }));
-const ANGLES = { linked: [0, 35, 145, 205, 335], org: [110, 180, 270] };
+const ANGLES = { linked: [0, 35, 145, 225, 335], org: [110, 192, 270] };
 const order = { linked: fillOrder(slots(ANGLES.linked)), org: fillOrder(slots(ANGLES.org)) };
 const used = { linked: 0, org: 0 };
 
