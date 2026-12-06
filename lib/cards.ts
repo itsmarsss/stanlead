@@ -201,15 +201,38 @@ export function findCard(runId: string, pathId: string, base: string): CardLinks
   return row ? cardLinks(base, row.id, row.bridge_token) : fail(404, "Card not found");
 }
 
+export type CardEdits = { toB?: string; forwardable?: string; toD?: string };
+
+// The owner's edits over the run's text. Blank or missing fields keep the run's version.
+export function withEdits(p: CardPayload, e?: CardEdits): CardPayload {
+  if (!e) return p;
+  const keep = (v?: string) => (v && v.trim() ? v.trim() : undefined);
+  return {
+    ...p,
+    ...(keep(e.toB) ? { toB: keep(e.toB) } : {}),
+    ...(keep(e.forwardable) ? { forwardable: keep(e.forwardable) } : {}),
+    ...(keep(e.toD) ? { toD: keep(e.toD)! } : {}),
+  };
+}
+
 // Returns the existing card when there is one (D25). A card made from a replay is stored
 // against the source run, so the live run and every replay of it share one card and one vouch.
-export function createCard(runId: string, pathId: string, base: string): (CardLinks & { created: boolean }) | CardError {
+// With `edits`, a new card freezes the edited text, and an existing one takes it as long as
+// nobody has vouched on it or accepted it yet (after that, what B and D saw stays put).
+export function createCard(runId: string, pathId: string, base: string, edits?: CardEdits): (CardLinks & { created: boolean }) | CardError {
   const snap = snapOf(runId);
   if (!snap) return fail(404, "Run not found");
   const existing = findRow(runIdsFor(snap), pathId);
-  if (existing) return { ...cardLinks(base, existing.id, existing.bridge_token), created: false };
-  const payload = freezePayload(snap, pathId);
-  if (isCardError(payload)) return payload;
+  if (existing) {
+    if (edits && !existing.accepted_at && !vouchOf(existing.id)) {
+      const next = withEdits(JSON.parse(existing.payload) as CardPayload, edits);
+      db().prepare("UPDATE cards SET payload = ? WHERE id = ?").run(JSON.stringify(next), existing.id);
+    }
+    return { ...cardLinks(base, existing.id, existing.bridge_token), created: false };
+  }
+  const frozen = freezePayload(snap, pathId);
+  if (isCardError(frozen)) return frozen;
+  const payload = withEdits(frozen, edits);
   const id = newCardId(), token = newBridgeToken();
   db().prepare(`INSERT INTO cards (id, run_id, path_id, bridge_token, rung, payload, created_at, accepted_at)
     VALUES (?, ?, ?, ?, 'confirmed', ?, ?, NULL)`)

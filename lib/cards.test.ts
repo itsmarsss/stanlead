@@ -364,6 +364,34 @@ describe("GET /api/cards/:id", () => {
   });
 });
 
+describe("the owner's edits on the card", () => {
+  const edit = (runId: string, pathId: string, edits: unknown) => createPOST(post(`${BASE}/api/cards`, { runId, pathId, edits }));
+
+  it("a new card freezes the edited text; blank fields keep the run's", async () => {
+    const snap = await completedRun();
+    const pathId = snap.paths![0].id;
+    const { id, bridgeUrl } = await (await edit(snap.id, pathId, { toD: "  My own note  ", forwardable: "Fwd text", toB: "Hi B" })).json();
+    const card = await (await getCard(id)).json();
+    expect(card).toMatchObject({ toD: "My own note", forwardable: "Fwd text" });
+    expect(card.toB).toBeUndefined();
+    expect((await (await getCard(id, tokenOf(bridgeUrl))).json()).toB).toBe("Hi B");
+    expect((await edit(snap.id, pathId, { toD: "" })).status).toBe(400);
+    expect((await edit(snap.id, pathId, { toD: "x", extra: "y" })).status).toBe(400);
+  });
+
+  it("an existing card takes edits until someone vouches on it", async () => {
+    const { snap, links, k } = await newCard();
+    const pathId = snap.paths![0].id;
+    const again = await edit(snap.id, pathId, { toD: "Edited after create" });
+    expect(again.status).toBe(200);
+    expect(await again.json()).toEqual(links);
+    expect((await (await getCard(links.id)).json()).toD).toBe("Edited after create");
+    await vouchReq(links.id, { k, level: "intro" });
+    await edit(snap.id, pathId, { toD: "Too late" });
+    expect((await (await getCard(links.id)).json()).toD).toBe("Edited after create");
+  });
+});
+
 describe("vouch and accept", () => {
   it("climbs Confirmed → Vouched → Accepted, with the audio stored and streamed", async () => {
     const { links, k } = await newCard();

@@ -121,19 +121,19 @@ function MessageBox({ field, label, messages, style, regen, ranking, mock, onReg
           <input value={messages.subjectLine} onChange={e => onEdit("subjectLine", e.target.value)} className="field py-2" />
         </label>
       )}
+      <div className="flex flex-wrap items-center justify-end gap-2 text-[14px] font-medium text-muted">
+        {regen === "loading" && <span className="shimmer mr-auto">Rewriting…</span>}
+        Rewrite
+        {(["casual", "formal"] as const).map(t => (
+          <button key={t} type="button" onClick={() => onRegenerate(t)} disabled={regen === "loading" || mock}
+            title={mock ? "Rewrites run live, not on mock data" : undefined} className="btn btn-outline btn-sm capitalize">{t}</button>
+        ))}
+      </div>
       <FlaggedTextarea key={field} value={value} flagged={flagged} label={label} onChange={v => onEdit(field, v)} />
       {flagged.length > 0 && flagParts(value, flagged).some(x => x.flag) && (
         <p className="rounded-ctl bg-red-50 px-4 py-3 text-sm text-red-700"><span className="font-semibold">Check this:</span> {flagged.join(", ")}. Not found in a source.</p>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <span className="flex items-center gap-2 text-[14px] font-medium text-muted">
-          Rewrite
-          {(["casual", "formal"] as const).map(t => (
-            <button key={t} type="button" onClick={() => onRegenerate(t)} disabled={regen === "loading" || mock}
-              title={mock ? "Rewrites run live, not on mock data" : undefined} className="btn btn-outline btn-sm capitalize">{t}</button>
-          ))}
-          {regen === "loading" && <span className="shimmer">Rewriting…</span>}
-        </span>
+      <div className="flex justify-end">
         <CopyButton text={value} />
       </div>
     </div>

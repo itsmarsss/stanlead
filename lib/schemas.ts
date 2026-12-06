@@ -93,7 +93,10 @@ export const MessagesBody = z.object({
 export const DemoLabel = z.string().trim().min(1).max(40).regex(/^[a-z0-9][a-z0-9_-]*$/, "use a-z, 0-9, - or _");
 export const PinBody = z.object({ label: DemoLabel }).strict();
 
-export const CardCreateBody = z.object({ runId: z.string().min(1), pathId: z.string().min(1) }).strict();
+// `edits`: the owner's edited messages (additive). They replace the run's text on the card.
+const CardText = z.string().trim().min(1).max(4000);
+export const CardEdits = z.object({ toB: CardText.optional(), forwardable: CardText.optional(), toD: CardText.optional() }).strict();
+export const CardCreateBody = z.object({ runId: z.string().min(1), pathId: z.string().min(1), edits: CardEdits.optional() }).strict();
 
 export const VouchLevelSchema = z.enum(["intro", "mention", "advice", "not_now"]);
 
