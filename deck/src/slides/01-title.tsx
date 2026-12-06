@@ -19,16 +19,16 @@ function Slide({ step }: SlideProps) {
     const mark = root.current!.querySelector<HTMLElement>(".t-mark")!;
     const word = root.current!.querySelector<HTMLElement>(".t-word")!;
 
-    // Both elements are laid out at their lockup boxes; s0 is a transform away from there.
-    // The word box is a fixed width (fonts are in before render) and centre-aligned, so the
-    // decode's changing glyph widths stay centred.
+    // Both elements are laid out at their big s0 size and shrink into the lockup at s1. Scaling
+    // down keeps them crisp; scaling a small mark up rasterised it small and left a seam in the
+    // tile's edge. The word box is a fixed width (fonts are in before render) and centre-aligned,
+    // so the decode's changing glyph widths stay centred.
     word.textContent = WORD;
     const w = word.scrollWidth;
     word.textContent = "";
-    gsap.set(word, { width: w });
-    const ms = HERO.mark.width / LOCK.mark.width, ws = HERO.word.fontSize / LOCK.word.fontSize;
-    gsap.set(mark, { transformOrigin: "0 0", scale: ms, x: 960 - HERO.mark.width / 2 - LOCK.mark.left, y: HERO.mark.top - LOCK.mark.top });
-    gsap.set(word, { transformOrigin: "0 0", scale: ws, x: 960 - (w * ws) / 2 - LOCK.word.left, y: HERO.word.top - LOCK.word.top });
+    gsap.set(word, { width: w, left: 960 - w / 2 });
+    const ms = LOCK.mark.width / HERO.mark.width, ws = LOCK.word.fontSize / HERO.word.fontSize;
+    gsap.set([mark, word], { transformOrigin: "0 0", x: 0, y: 0, scale: 1 });
 
     drawMark(tl, mark, 0.2);
     rise(tl, word, 0.35, { duration: 0.9 });
@@ -37,9 +37,9 @@ function Slide({ step }: SlideProps) {
 
     // The lockup: everything starts at s0 and only durations differ. The mark lands first; the
     // word slides right faster than it rises, so it clears the mark's corner and never crosses it.
-    tl.to(mark, { x: 0, y: 0, scale: 1, duration: 0.7, ease: "inout" }, "s0");
-    tl.to(word, { x: 0, duration: 0.8, ease: "inout" }, "s0");
-    tl.to(word, { y: 0, scale: 1, duration: 1.1, ease: "inout" }, "s0");
+    tl.to(mark, { x: LOCK.mark.left - (960 - HERO.mark.width / 2), y: LOCK.mark.top - HERO.mark.top, scale: ms, duration: 0.7, ease: "inout" }, "s0");
+    tl.to(word, { x: LOCK.word.left - (960 - w / 2), duration: 0.8, ease: "inout" }, "s0");
+    tl.to(word, { y: LOCK.word.top - HERO.word.top, scale: ws, duration: 1.1, ease: "inout" }, "s0");
     tl.set(".t-tag", { autoAlpha: 0 }, 0).set(".t-tag", { autoAlpha: 1 }, "s0+=0.5");   // hidden, not just masked, at s0
     lineRise(tl, ".t-tag", "s0+=0.5", { duration: 1.0 });
     rise(tl, ".t-meta", "s0+=0.5", { duration: 0.8 });
@@ -48,12 +48,12 @@ function Slide({ step }: SlideProps) {
 
   return (
     <div ref={root} className="slide" style={{ padding: 0 }}>
-      <div className="t-mark" style={{ position: "absolute", left: LOCK.mark.left, top: LOCK.mark.top,
-        width: LOCK.mark.width, height: LOCK.mark.width * MARK_RATIO }}>
-        <Mark width={LOCK.mark.width} />
+      <div className="t-mark" style={{ position: "absolute", left: 960 - HERO.mark.width / 2, top: HERO.mark.top,
+        width: HERO.mark.width, height: HERO.mark.width * MARK_RATIO }}>
+        <Mark width={HERO.mark.width} />
       </div>
-      <div className="t-word" aria-label={WORD} style={{ position: "absolute", left: LOCK.word.left, top: LOCK.word.top,
-        textAlign: "center", ...wordmarkStyle(LOCK.word.fontSize) }} />
+      <div className="t-word" aria-label={WORD} style={{ position: "absolute", top: HERO.word.top,
+        textAlign: "center", ...wordmarkStyle(HERO.word.fontSize) }} />
 
       <div style={{ position: "absolute", left: 144, right: 144, top: 604, textAlign: "center" }}>
         <p className="t-tag" style={{ fontSize: 60, fontWeight: 700, letterSpacing: "-.025em", lineHeight: 1.15, color: "var(--navy)" }}>
