@@ -127,8 +127,8 @@ function Messages({ item, c, h }: { item: CardItem; c: MessagesCard; h: Handlers
       ))}
       <div className="sc-actions">
         {item.cardUrl
-          ? <a href={item.cardUrl} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-sm">Open the Path Card</a>
-          : <button type="button" className="btn btn-outline btn-sm" disabled={h.pending.has(item.id)} onClick={() => h.onPathCard(item, c)}>Make the Path Card</button>}
+          ? <a href={item.cardUrl} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-sm">Open the Lead</a>
+          : <button type="button" className="btn btn-outline btn-sm" disabled={h.pending.has(item.id)} onClick={() => h.onPathCard(item, c)}>Create Lead</button>}
         <Link href={runHref(c.runId)} className="btn btn-ghost btn-sm">Open the run</Link>
       </div>
       {item.error && <p className="sc-error" role="alert">{item.error}</p>}

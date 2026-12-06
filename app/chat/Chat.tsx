@@ -171,7 +171,7 @@ export function Chat() {
     try {
       const r = await postJson<{ bridgeUrl: string }>("/api/cards", { runId: c.runId, pathId: c.pathId });
       patch(item.id, x => ({ ...x, cardUrl: r.bridgeUrl, error: undefined }));
-    } catch (err) { patch(item.id, x => ({ ...x, error: `Couldn't make the Path Card: ${(err as Error).message}` })); }
+    } catch (err) { patch(item.id, x => ({ ...x, error: `Couldn't create the Lead: ${(err as Error).message}` })); }
     finally { hold(item.id, false); }
   }
 

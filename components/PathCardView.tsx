@@ -50,7 +50,7 @@ export function PathCardView({ initial, token }: { initial: PublicCard; token?: 
     <main className="mx-auto flex min-h-dvh w-full max-w-[520px] flex-col gap-8 px-4 pb-36 pt-4 sm:px-6">
       <header className="flex h-12 items-center justify-between border-b-[3px] border-ink pb-4 -mx-4 px-4 sm:-mx-6 sm:px-6 box-content">
         <Logo />
-        <span className="font-display text-[15px] font-extrabold">Path Card</span>
+        <span className="font-display text-[15px] font-extrabold">Lead</span>
       </header>
       <TargetView card={card} onCard={setCard} />
     </main>
@@ -228,7 +228,7 @@ function BridgeView({ card, token, onCard }: { card: PublicCard; token: string; 
   const top = (
     <header className="talk-top">
       <Logo />
-      <span className="rounded-full border-[3px] border-ink bg-cream px-3 py-0.5 font-display text-[15px] font-extrabold">Path Card</span>
+      <span className="rounded-full border-[3px] border-ink bg-cream px-3 py-0.5 font-display text-[15px] font-extrabold">Lead</span>
     </header>
   );
   const context = (
