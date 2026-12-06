@@ -2,6 +2,7 @@
 // Shared by step 7 (top 3 paths) and POST /api/messages (regenerate, paths 4–5, generic style).
 // After writing, every proper noun must appear in the inputs: one regeneration with
 // "Do not mention: …", then whatever is still unknown is returned as `flagged`.
+import { hooksWithPlaces } from "./hooks";
 import { llm } from "./llm";
 import { messagesPrompt, type MessagesInput, type MessagesOut } from "./prompts/messages";
 import type { RunHandle } from "./registry";
@@ -60,7 +61,7 @@ export function messagesInput(snap: RunSnapshot, path: Path, style: Messages["st
     closeness: snap.knows[second] ? finalCloseness(snap.knows[second], snap.parsedNotes[second]) : undefined,
     edges: linkEdges.map(e => ({ relation: e.relation, quote: e.evidenceQuote, url: e.evidenceUrl })),
     org,
-    hooks: snap.hooks[dId] ?? [],
+    hooks: hooksWithPlaces(snap, dId),     // shared places too (D39), so talking points can cite them
     styleSamples: style === "mine" ? n?.styleSamples ?? [] : [],
     style, tone,
   };

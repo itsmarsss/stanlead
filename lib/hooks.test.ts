@@ -1,6 +1,6 @@
 // Hooks (#16): quote-checked, at most 3, pages capped, one gather per target.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { checkHooks, hookQueries, hooksFor } from "./hooks";
+import { checkHooks, hookQueries, hooksFor, hooksWithPlaces } from "./hooks";
 import { fakeNet, htmlPage, resetNet, stubKeys } from "./testing/fakeNet";
 import { makeTestCtx } from "./testing/ctx";
 import type { Page } from "./types";
@@ -53,5 +53,22 @@ describe("hooks", () => {
     ctx.snap.people["m"] = { id: "m", name: "Maya Lee", aliases: [], handles: [], urls: [] };
     expect(await hooksFor(ctx.run, "m")).toEqual([]);
     expect(ctx.snap.hooks.m).toBeUndefined();
+  });
+
+  it("adds the places A shares with the target after the gathered hooks, without changing snap.hooks (D39)", () => {
+    const snap = {
+      hooks: { m: [{ hook: "Launched a creator fund", url: "https://g.example/fund", date: "2026-01-20" }] },
+      people: { m: { id: "m", name: "Maya Lee", aliases: [], handles: [], urls: [] } },
+      places: { found: {}, shared: [
+        { personId: "m", place: { name: "Creator Week 2025", type: "event" as const }, aQuote: "a", theirQuote: "t", urls: ["https://k.example/a", "https://cw.example/p"] },
+        { personId: "j", place: { name: "Creator Week 2025", type: "event" as const }, aQuote: "a", theirQuote: "t", urls: ["https://k.example/a", "https://cw.example/p"] },
+      ] },
+    };
+    expect(hooksWithPlaces(snap, "m")).toEqual([
+      { hook: "Launched a creator fund", url: "https://g.example/fund", date: "2026-01-20" },
+      { hook: "You and Maya Lee both took part in Creator Week 2025 (event)", url: "https://cw.example/p", date: "unknown" },
+    ]);
+    expect(snap.hooks.m).toHaveLength(1);
+    expect(hooksWithPlaces({ hooks: {}, people: {} }, "m")).toEqual([]);
   });
 });
