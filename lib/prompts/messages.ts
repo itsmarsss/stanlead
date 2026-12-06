@@ -172,7 +172,7 @@ function staleLines(i: MessagesInput): string[] {
 function card(c: StyleCard): string {
   return [
     `A'S VOICE (from A's own writing): ${c.sentenceLength} sentences, ${c.formality}`,
-    c.greeting ? `opens with "${c.greeting}"` : "never opens with Hi or Hey: start with the name alone (\"Glen, …\")",
+    c.greeting ? `opens with "${c.greeting}"` : "never opens with Hi or Hey: start with the name alone (\"Sam, …\")",
     c.signOff ? `signs off "${c.signOff}"` : "no sign-off: end on the ask",
     `emoji: ${c.emoji}`,
     `punctuation: ${c.punctuation}`,
@@ -205,8 +205,8 @@ function tail(i: MessagesInput): string[] {
 
 const OPENER = [
   "- toD (<= 60 words): the opener, from A to D. After the greeting, the first sentence names D's own recent thing",
-  "  from HOOKS ABOUT D, specifically, in the right tense (\"Hi Stefan, you wrote that every serious",
-  "  agency will be agentic within 12 months.\"). Then who A is in one clause, the ask in one",
+  "  from HOOKS ABOUT D, specifically, in the right tense (\"Hi Maya, you wrote that every serious",
+  "  skincare brand will run creator deals in-house within 12 months.\"). Then who A is in one clause, the ask in one",
   "  sentence. Lead with the hook marked LEAD (it fits the goal best); if it is OLD, tell it as history",
   "  (\"back in 2020 you…\"). Any other OLD hook may only be history.",
   "  Never open on a job ad or a hiring post (marked JOB AD), or on a hook marked REACTION (D only liked or commented on",
@@ -252,17 +252,17 @@ const RULES = [
   "\"you wrote that…\". Never claim history between A and B or D (\"recent conversations\", \"our existing",
   "connection\", \"when we spoke\") beyond what HOW A KNOWS says. Not as an opinion either (\"your episode stuck with me\").",
   "Never say A wrote, posted, commented on, shared, reached out to, messaged, met, spoke with or attended anything",
-  "(\"Kenny wrote about your role\", \"I commented on your post\", \"he met Gavin at…\") unless ABOUT A or HOW A KNOWS",
+  "(\"Kay wrote about your role\", \"I commented on your post\", \"she met Jordan at…\") unless ABOUT A or HOW A KNOWS",
   "says so: a hook is what D did, so say \"you wrote about…\", never that A did.",
   "toB and toD are in A's own voice (\"I\"): never A's own name in the third person there. A sign-off, if any,",
-  "carries A's first name (\"Thanks,\\nKay\"). The forwardable is in B's voice: never B's own name in it (\"like me\", not \"like Glen\").",
+  "carries A's first name (\"Thanks,\\nKay\"). The forwardable is in B's voice: never B's own name in it (\"like me\", not \"like Sam\").",
   "Links between people: say only what LINKS says, with its verb (hosted, was a guest of, sponsored…). Never upgrade a",
   "link to \"collaborated\", \"collaboration\", \"partnership\", \"worked together\" or \"working relationship\" unless its",
   "verb is that; a tag or a mention in someone's post is not a collaboration, a shared employer is not working together,",
   "and between A and B there is only what HOW A KNOWS B says.",
   `Time: "recently", "just", "lately", "last week" and "this month" only for a hook marked RECENT (${RECENT_DAYS} days or less).`,
-  "Courtesy, whatever A's style: toB and toD open with a greeting that names the person (\"Hi Glen,\", \"Hey Glen,\" or",
-  "\"Glen,\" as A's style has it; the name is always there), and at most one exclamation mark per message.",
+  "Courtesy, whatever A's style: toB and toD open with a greeting that names the person (\"Hi Sam,\", \"Hey Sam,\" or",
+  "\"Sam,\" as A's style has it; the name is always there), and at most one exclamation mark per message.",
   "How well A knows B sets the tone only: never state it (\"I know you well\", \"since we're close\", \"I know you a bit\").",
   "Nobody speaks as D's company: never \"like ours\", \"our brand\" or \"we\" for D's organisation; name it (\"a brand like Glow Recipe\").",
 ];
