@@ -2,7 +2,7 @@
 // - peopleRows: everyone found around any target, once each, for the "who's around them" list.
 // - seenRows: unverified names (D60), listed after everyone else, never drawn.
 // - pathGraph: only you, the people you said you know, and the targets each one reaches.
-import { normName } from "../people";
+import { normName, sameOrg } from "../people";
 import type { Edge, Know, Near, Path, Person, Ring, Seen, Target } from "../types";
 import { domainOf, edgesBetween } from "./labels";
 
@@ -88,13 +88,17 @@ export type PathGraph = {
 // (rule 2), so nothing else is drawn.
 export function pathGraph(
   targets: Target[], near: Record<string, Near[]>, edges: Record<string, Edge>, knows: Record<string, Know>,
-  paths: Path[] = [],
+  paths: Path[] = [], people: Record<string, Person> = {},
 ): PathGraph {
   const order = targets.map(t => t.person.id);
   const targetIds = new Set(order);
   const viaPath = (id: string, d: string) => paths.some(p => p.kind !== "known" && p.nodes[1] === id && p.nodes.at(-1) === d);
+  // Same company on the full person records (a target's own copy can lack the org: seen live,
+  // John Hu at Stan with Ricky Patel tapped, no line until ranking). Potential only: dashed.
+  const orgOf = (id: string, t?: Target) => people[id]?.org ?? t?.person.org;
+  const colleague = (id: string, d: string) => sameOrg(orgOf(id), orgOf(d, targets.find(t => t.person.id === d)));
   const known = Object.keys(knows).filter(id => !targetIds.has(id)).map(id => {
-    const dIds = order.filter(d => (near[d] ?? []).some(n => n.personId === id) || edgesBetween(edges, id, d).length > 0 || viaPath(id, d));
+    const dIds = order.filter(d => (near[d] ?? []).some(n => n.personId === id) || edgesBetween(edges, id, d).length > 0 || viaPath(id, d) || colleague(id, d));
     const sure = dIds.filter(d => edgesBetween(edges, id, d).length > 0 || (near[d] ?? []).some(n => n.personId === id && n.ring === "linked"));
     return { id, dIds, sure };
   });
