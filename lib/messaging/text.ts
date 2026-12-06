@@ -74,12 +74,16 @@ function byWord(s: string, max: number): string[] {
 
 // ---- The profile line ----
 
-const URL_RE = /https?:\/\/[^\s<>"]+/gi;
+// A link with its scheme, or a bare one as people text it ("stan.store/kay", "kaybrooks.com"):
+// a known top-level domain, so "Node.js" or "e.g." is not a link, and not an email address.
+const URL_RE = /https?:\/\/[^\s<>"]+|(?<![@\w.\/])(?:www\.)?[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.(?:com|org|net|io|co|ai|dev|app|ca|me|tv|store|ee|xyz|gg|so|fm|us|uk|link|bio|to|be|page|site|art|studio|blog|shop)\b(?:\/[^\s<>"]*)?(?![@\w])/gi;
+const withScheme = (u: string) => /^https?:\/\//i.test(u) ? u : `https://${u}`;
 
 // "Kay Brooks, beauty creator https://linktr.ee/kay" → name, about and links. A first part that
-// doesn't look like a name leaves the name as "You" (one word, so research never searches it).
+// doesn't look like a name leaves the name as "You" (one word, so research never searches it):
+// a bare link is the whole profile (D48), and step 1 reads the name from its page.
 export function parseProfile(text: string): Profile {
-  const links = [...new Set((text.match(URL_RE) ?? []).map(u => u.replace(/[).,;!?]+$/, "")))].slice(0, 5);
+  const links = [...new Set((text.match(URL_RE) ?? []).map(u => withScheme(u.replace(/[).,;!?]+$/, ""))))].slice(0, 5);
   const rest = text.replace(URL_RE, " ").replace(/\s+/g, " ").trim().replace(/^[,.;:\-–—\s]+|[,.;:\-–—\s]+$/g, "");
   const line = rest.replace(/^(hi|hey|hello)[,!.\s]+/i, "").replace(/^(i'?m|i am|my name is|this is|it'?s)\s+/i, "");
   const m = /^([^,.;:–—(]+?)\s*(?:[,.;:–—(]|\s-\s)\s*(.*)$/.exec(line);

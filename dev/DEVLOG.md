@@ -22,6 +22,20 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: a target is one id everywhere (D43 follow-up 3)
+**Did:** fixed live round 5 defect 1. Co-host targets named in each other's orbit resolve to the target (`sameBrand`: "The MindSpa Podcast" = "MindSpa Mental Health Centre" for a seed), and a stored copy folds in at `finalPass`; a 3+-word full name is a tie by itself (Romeo Martin Rosales); an org's initials match the org ("OICR" = "Ontario Institute for Cancer Research", Jüri Reimand); a first-person quote on a seed's own page with the seed's first name and an unspoken surname is the seed ("Michelle Antwi" was Michelle Massunken).
+**Numbers:** `finalPass` over the stored round-5 snapshots: a1 `people` 11 → 10, a2 13 → 12 (Romeo), d1/d2 one Reimand candidate instead of two; b, c, c' unchanged. 861 → 866 tests; offline eval PASS. No live runs.
+**Broke / learned:** "two seeds never merge" was not the cause: the target copy was minted because `sameOrg` rejected two spellings of the brand, and the seed rule used `sameOrg`. Diacritics were already folded; Reimand's two ids came from an acronym. The SMS run's DB wasn't kept, so its cases are unit tests with the live names.
+
+---
+
+## Sun Dec 6 — Mars + Claude: a goal plus one link is enough (D48)
+**Did:** `ProfileSchema.name` is optional (a name or a link, "Give a name or a link"). Step 1 reads A's name from page titles in code (Stan, Linktree/Beacons, Instagram/TikTok/YouTube profiles, a personal site whose host has the name), else from the profile call's new optional `name`, kept only if it is on one of A's pages; it replaces "You" in the profile and A's person and the feed says "Reading your page… you're Erin Treloar". Text Bridge takes a bare "stan.store/erintreloar"; the CLI's `--name` is optional with `--link`. "You" never reaches a message (`aName: ""`, two-line lint guard).
+**Numbers:** live, 3 pages, 0 model calls: stan.store/erintreloar → Erin Treloar, linktr.ee/selenagomez → Selena Gomez, paulgraham.com → Paul Graham. 861 → 877 tests; offline eval PASS.
+**Broke / learned:** Linktree titles aren't "Name | Linktree": they read "Selena Gomez Songs, Instagram & Twitter Links | Linktree", so the name is the leading run of name words before the comma. With an empty aName the lint's invented-claim regex got an empty alternative and flagged "Maya saw…" as A's claim.
+
+---
+
 ## Sun Dec 6 — Mars + Claude: messages invent nothing A did (D38 third follow-up)
 **Did:** fixed live round four's message findings. A hook is what D did, never what A consumed: "I watched / read / keep thinking about / have been following…", "Kay also read…", "…stuck with me" and A–B history ("recent conversations", "existing connection") are `invented_fact` unless A's own words say so. `pronoun` and `invented_fact` now block: one regeneration, then `repairMessages` rewrites in code (keeps "You were named…" from "I saw that you were named…", else drops the sentence; "since he leads" → "since David leads"). Easy outs, forward endings and the note offer come from pools by hash(pathId + field); every opener ask is a question and "if it fits" is banned; toB and toD always greet by name with at most one "!"; old hooks carry their year; unsourced withD points are dropped, never padded. Why prompt gets the pronoun rule and `whyPronoun` is exported (step 6 needs a one-line call).
 **Numbers:** 7 live strong calls on the b2 and c2 inputs (from the stored snapshots). Before: 3 of 4 sets broke a now-blocking or courtesy rule (I watched, I keep thinking + Kay also read, I saw your post + no greeting). After: 4 of 4 lint clean. The deterministic pass alone on the stored a2/b2/c2/d2 sets fixes every pronoun, invented claim, missing greeting and "in August" (→ "in August 2025"). 792 → 807 tests; offline eval PASS.

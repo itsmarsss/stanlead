@@ -23,7 +23,7 @@ function fake(over: Partial<BridgeDeps> = {}): Fake {
     send: async (to, text) => { f.sent.push({ to, text }); await sim.send(to, text); },
     start: async req => {
       f.reqs.push(req);
-      const h = new RunHandle({ ...emptySnapshot(req.profile, req.goal), id: `r_${f.runs.length + 1}`, status: "researching" });
+      const h = new RunHandle({ ...emptySnapshot({ ...req.profile, name: req.profile.name ?? "You" }, req.goal), id: `r_${f.runs.length + 1}`, status: "researching" });
       f.runs.push(h);
       return h;
     },
@@ -155,6 +155,17 @@ describe("conversation", () => {
     expect(textsTo(f, "+1").at(-1)).toBe("On it. Send your Stan Store or link-in-bio, or tell me who you are in one line.");
     await handleText(f.deps, "+1", "https://stan.store/kaybeauty");
     expect(f.reqs[0].profile).toEqual({ name: "You", links: ["https://stan.store/kaybeauty"] });
+  });
+
+  it("a bare link or a name alone is enough for the profile question (D48)", async () => {
+    const f = fake();
+    await handleText(f.deps, "+1", "get a skincare brand deal");
+    await handleText(f.deps, "+1", "stan.store/erintreloar");
+    expect(f.reqs[0].profile).toEqual({ name: "You", links: ["https://stan.store/erintreloar"] });
+    expect(textsTo(f, "+1").at(-1)).toBe(LOOKING);
+    await handleText(f.deps, "+2", "get a skincare brand deal");
+    await handleText(f.deps, "+2", "Erin Treloar");
+    expect(f.reqs[1].profile).toEqual({ name: "Erin Treloar", links: [] });
   });
 
   it("keeps two handles' conversations apart", async () => {

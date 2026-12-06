@@ -2,6 +2,9 @@
 // dev/docs/03-architecture.md § Run snapshot. Changes must be additive (new optional fields).
 
 export type Profile = { name: string; about?: string; links: string[] };
+// What a caller may send (D48): a name or a link, at least one. A run's snapshot always holds a
+// Profile: with no name, A is "You" until step 1 reads the name from A's pages.
+export type ProfileInput = { name?: string; about?: string; links: string[] };
 
 export type Goal = { intent: string; domain: string; constraints: string[] };
 
