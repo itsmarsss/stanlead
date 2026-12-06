@@ -6,6 +6,7 @@ import { hooksFor } from "../hooks";
 import { msgKey, writeMessages } from "../messages";
 import type { Path } from "../types";
 import type { Step, StepCtx } from "./types";
+import { timeoutSignal, anySignal } from "../http";
 
 const WRITE_NOW = 3;
 const PER_PATH_MS = 25_000;
@@ -25,7 +26,7 @@ export const messages: Step = {
 // Your voice when there are writing samples; with none, "mine" is the same prompt without them,
 // so the Results screen's default tab always has messages (the Generic tab adds the neutral line).
 async function onePath(ctx: StepCtx, path: Path) {
-  const signal = AbortSignal.any([ctx.signal, AbortSignal.timeout(PER_PATH_MS)]);
+  const signal = anySignal(ctx.signal, timeoutSignal(PER_PATH_MS));
   const dId = path.nodes.at(-1)!;
   await hooksFor(ctx.run, dId, signal);
   const out = await writeMessages(ctx.run, ctx.snap, path, { style: "mine", signal });

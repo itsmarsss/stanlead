@@ -4,7 +4,7 @@
 // Targets are emitted only after scoring, so a target never appears and then disappears.
 import { getEnv } from "../env";
 import { fetchPage } from "../fetchPage";
-import { anySignal } from "../http";
+import { anySignal, timeoutSignal } from "../http";
 import { linkedInEvidenceText, parseLinkedInTitle } from "../linkedin";
 import { llm } from "../llm";
 import { indexFor, normName, normOrg } from "../people";
@@ -24,14 +24,14 @@ const MAX_PAGES = 12;
 const MAX_FIT = 25;
 const MIN_FIT = 0.5;
 const NEAR = 600;
-// Extraction stops here so the fit call still fits in the 20 s step ("score whoever has been extracted").
-const EXTRACT_MS = 13_000;
+// Extraction stops here so the strong fit call (~8–12 s for 25 people, measured live) fits in the 24 s step ("score whoever has been extracted").
+const EXTRACT_MS = 10_000;
 const SKIP_PAGE = /\/(contact|contact-us|directory|search)(\/|$)/i;
 
 export const targets: Step = {
   id: "targets",
   label: "Finding who can say yes",
-  timeoutMs: 20_000,
+  timeoutMs: 24_000,
   run,
 };
 
@@ -41,7 +41,7 @@ type Hit = SearchResult & { foundVia: string[] };
 async function run(ctx: StepCtx) {
   const spec = ctx.snap.spec ?? templateSpec(inputs(ctx.snap).goal);
   const cands = new Map<string, Cand>();
-  await discover(ctx, spec, queriesFor(spec), cands, anySignal(ctx.signal, AbortSignal.timeout(EXTRACT_MS)));
+  await discover(ctx, spec, queriesFor(spec), cands, anySignal(ctx.signal, timeoutSignal(EXTRACT_MS)));
   let picked = await pick(ctx, spec, cands);
 
   if (!picked.length && !ctx.snap.retriedTargets && !ctx.signal.aborted && spec.exampleOrgs.length) {
@@ -163,8 +163,12 @@ async function pick(ctx: StepCtx, spec: TargetSpec, cands: Map<string, Cand>): P
     prompt: fitPrompt.build({ aboutA, intent: goal.intent, people }),
   }, ctx.run);
   const fit = new Map((out?.scores ?? []).map(s => [s.id, s]));
-  const fitOf = (c: Cand) => fit.get(c.pid)?.fit ?? (out ? 0 : MIN_FIT);
-  const reasonOf = (c: Cand) => fit.get(c.pid)?.reason ?? (c.role ? `${c.role}${c.org ? ` at ${c.org}` : ""}` : "Not scored");
+  // If the fit call failed or ran out of time, rank by how well each person matches the spec
+  // instead of letting arrival order pick (the first live run picked three founders this way
+  // while a Director of Brand Marketing sat unscored).
+  const fitOf = (c: Cand) => fit.get(c.pid)?.fit ?? (out ? 0 : specFit(c, spec));
+  const reasonOf = (c: Cand) => fit.get(c.pid)?.reason ??
+    (c.role ? `${c.role}${c.org ? ` at ${c.org}` : ""}${out ? "" : " (matched on role, not model-scored)"}` : "Not scored");
 
   const named = scored.filter(c => c.named >= 0).sort((a, b) => a.named - b.named);
   const rest = scored.filter(c => c.named < 0 && fitOf(c) >= MIN_FIT).sort((a, b) => fitOf(b) - fitOf(a));
@@ -175,6 +179,18 @@ async function pick(ctx: StepCtx, spec: TargetSpec, cands: Map<string, Cand>): P
 }
 
 const rank = (c: Cand) => (c.named >= 0 ? 2 : 0) + (c.role ? 1 : 0);
+
+const ROLE_STOP = new Set(["and", "of", "the", "at", "for", "a", "an", "small", "indie", "brands", "brand", "manager", "lead", "head"]);
+const tokens = (s: string) => new Set(s.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2 && !ROLE_STOP.has(w)));
+
+/** Deterministic fallback fit (0.3–1): role words shared with spec.roles, an example org, a known org. */
+export function specFit(c: Pick<Cand, "role" | "org">, spec: Pick<TargetSpec, "roles" | "exampleOrgs">): number {
+  const role = tokens(c.role ?? "");
+  const want = new Set(spec.roles.flatMap(r => [...tokens(r)]));
+  const shared = [...role].filter(w => want.has(w)).length;
+  const exampleOrg = !!c.org && spec.exampleOrgs.some(o => normOrg(o) === normOrg(c.org!));
+  return Math.min(1, 0.3 + Math.min(shared, 2) * 0.15 + (exampleOrg ? 0.2 : 0) + (c.org ? 0.1 : 0));
+}
 const round = (x: number) => Math.round(x * 100) / 100;
 
 function dedupe(qs: string[]): string[] {
