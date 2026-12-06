@@ -1067,7 +1067,7 @@ button.reply:hover { transform: none; box-shadow: none; background: #C6F51F; }
   border: 2px solid var(--line); font-size: 12px; font-weight: 700; line-height: 1; transition: background-color .3s, border-color .3s; }
 .run .rl-step.done .rl-ico { background: var(--accent); border-color: var(--accent); color: #fff; }
 .run .rl-step.running .rl-ico { border-color: rgb(124 92 240 / .25); border-top-color: var(--accent); animation: spin .8s linear infinite; }
-.run .rl-face { box-shadow: 0 0 0 3px var(--paper); }
+.run .rl-face { background: var(--accent-soft); color: var(--accent-strong); animation: rise 320ms var(--ease-out) both; }
 @keyframes rl-run { from { stroke-dashoffset: 28; } to { stroke-dashoffset: -100; } }
 @keyframes rl-pulse { 50% { transform: scale(1.18); } }
 .run .rl-dot.mid { transform-origin: 120px 18px; }

@@ -78,9 +78,9 @@ export function ResearchLoader({ s }: { s: UIState }) {
 
       {s.targets.length > 0 && (
         <div className="rise flex items-center gap-3">
-          <div className="flex -space-x-2">
+          <div className="flex gap-1.5">
             {s.targets.slice(0, 5).map(t => (
-              <Avatar key={t.person.id} name={t.person.name} photoUrl={t.person.photoUrl} className="rl-face h-9 w-9 text-[12px]" />
+              <Avatar key={t.person.id} name={t.person.name} photoUrl={t.person.photoUrl} className="rl-face h-9 w-9 rounded-full text-[12px] font-semibold" />
             ))}
           </div>
           <span className="text-[14px] text-muted">
