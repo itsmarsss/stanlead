@@ -404,3 +404,10 @@ Add one whenever the team changes how something works. If it changes the spec, u
 **Why:** the smallest real proof of who she is that StanLead already has a channel for, and it makes Text StanLead and the web one identity.
 **Known limits (partial fix of #118/#119):** a link claim still reads its network when signed out, and a link linked to her phone resolves to her phone's network for anyone who types it (the extension needs that: it sends no cookie and keys by its link). Locking link claims needs the extension to sign in too. No unlink. A restart without `AUTH_SECRET` voids codes in flight (sessions survive).
 **Spec:** docs/04-api-and-events.md § Routes, § Who the owner is; extension/README.md
+
+### D66 · Texting StanLead is the chat agent
+
+**Context:** The founder texted "Hey stanlead" over real SMS (D64) and the fixed-step engine (#58) stored it as his goal and asked for a profile: "is this not an agent working, it should be able to parse my texts".
+**Decision:** Every inbound text (after STOP / START / HELP) goes to the same `chatTurn` and tools as /chat and the extension (D55), in `lib/messaging/agent-sms.ts`. The owner is `ownerKeyFor({ handle })` (D57/D65 aliases). Each number's last `CHAT_HISTORY_MAX` turns live in `sms_chats`. LinkedIn is off and `browse` is left out (no browser over SMS); a client tool answers "not available over text". The prompt gets an SMS channel note (at most 2 short texts, plain text). Cards are texted as plain lines (people "Name — headline (why)", paths "You → A → B" with the Path Card link, messages label + text). A slow tool (start_run, find_paths, go_deeper, web_leads, scout_refresh) texts an ack first; the webhook still answers at once and the turn runs after. A run started by text writes the number's `conversations` row (state done, runId), so a vouch on its Path Card still texts them (`textVouch`). The step engine (`handleText`) stays for its tests and the vouch text, but no inbound text reaches it.
+**Why:** one agent everywhere; the step machine can't read free text.
+**Spec:** docs/04-api-and-events.md § Chat

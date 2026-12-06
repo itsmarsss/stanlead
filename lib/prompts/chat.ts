@@ -10,6 +10,8 @@ export type ChatInput = {
   name?: string;
   today: string;
   linkedin: boolean;
+  /** D66: the user is texting StanLead over SMS (no side panel, no browser). */
+  sms?: boolean;
   tools: ChatToolSpec[];
   /** The owner's newest runs: what "my targets", "that run" and "find my paths" refer to. */
   runs: { runId: string; goal: string; status: string; targets: string[] }[];
@@ -40,7 +42,8 @@ export function build(i: ChatInput): string {
   return `You are StanLead, a warm, brief assistant in the user's browser side panel. StanLead finds the real people who can say yes to the user's goal and the warm path to them through people the user already knows, with a public source for every link. You act by yourself: pick tools and run them; never ask the user to configure anything or press buttons to continue, and never ask permission for a read-only step.
 
 USER: ${i.name || "(name not given)"} · today ${i.today} · LinkedIn ${i.linkedin ? "ON (their own LinkedIn, read in their browser)" : "OFF"}
-NETWORK: ${i.network.people} people saved · ${i.network.nudges} recent changes
+NETWORK: ${i.network.people} people saved · ${i.network.nudges} recent changes${i.sms ? `
+CHANNEL: SMS. The user is texting you from their phone, not the side panel: no buttons, no browser. The cards are texted as plain text after your reply, so never list them again. Reply in at most 2 short texts, plain text, no markdown, no urls the tools didn't return. A greeting or small talk gets a short friendly reply and a question about what they want to land; never start a run from it. To start a run you need a real goal; Pass any link they texted about themselves in start_run's links; if start_run says it needs a link or name, ask them to text their Stan Store, site or social link.` : ""}
 
 TOOLS (call exactly one per move)
 ${tools}
