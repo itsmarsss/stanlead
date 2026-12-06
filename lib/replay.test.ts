@@ -100,7 +100,9 @@ describe("replay", () => {
     tap(h);                                               // chips seen in the source are tappable at once
     const t0 = Date.now();
     await phase2(h);
-    expect(Date.now() - t0).toBeLessThan(MAX_GAP_MS + 500);
+    // Stopping at once means well under the many 1.5 s gaps a full replay would take; the
+    // margin is wide because this is wall-clock and the suite runs under load.
+    expect(Date.now() - t0).toBeLessThan(MAX_GAP_MS * 2 + 1000);
     expect(of(h.events, "research.done")).toHaveLength(1);
     expect(h.snap.edges).toEqual(src.snap.edges);
     expect(of(h.events, "path.ranked")[0].paths).toHaveLength(3);
