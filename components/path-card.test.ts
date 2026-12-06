@@ -27,6 +27,21 @@ describe("PathCardView", () => {
     expect(html).not.toContain("Intro</span>");
   });
 
+  it("target view: what A sells (up to 3 offers with prices) and who it's for, from the card's creator", async () => {
+    const card = await loadCard();
+    const html = render(card);
+    expect(html).toContain("What Kay sells");
+    expect(html).toContain("Oily Skin Routine Course");
+    expect(html).toContain("$49");
+    expect(html).toContain("Who it&#x27;s for: people with oily, acne-prone skin");
+    const many = [1, 2, 3, 4].map(i => ({ title: `Offer ${i}`, kind: "course" as const }));
+    const capped = render({ ...card, creator: { ...card.creator!, offers: many } });
+    expect(capped).toContain("Offer 3");
+    expect(capped).not.toContain("Offer 4");
+    const { creator: _c, ...bare } = card;
+    expect(render(bare)).not.toContain("sells");
+  });
+
   it("target view never shows toB, even if a card carried it without the bridge flag", async () => {
     const card = { ...(await loadCard()), toB: TO_B, bridge: false };
     const html = render(card, "secret-token");
