@@ -8,7 +8,7 @@
 import { useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import type { Profile } from "@/lib/types";
 import { useTypingSuggestion } from "./Examples";
-import { useCharLimit } from "./CharLimit";
+import { MiniCounter, nearLimit, useCharLimit } from "./CharLimit";
 import { suggestGoal } from "@/lib/client/suggest";
 import { LIMITS } from "@/lib/client/limit";
 import { dialogueReducer, firstInvalid, INPUT_STEPS, joinName, linkList, restAnswered, splitName, startDialogue } from "@/lib/client/dialogue";
@@ -205,6 +205,11 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
   // step is skipped), Alt+← goes back, and the counter's earlier numbers jump back too.
   const plain = questionFor(step.id, first).replace(/\*\*/g, "");
   const value = s.values[step.id] ?? "";
+  // The current step's character limit (links have none): its counter sits in the field.
+  const limits: Record<string, readonly [{ tick: number }, number] | undefined> =
+    { goal: [goalLimit, LIMITS.goal], first: [firstLimit, LIMITS.name], last: [lastLimit, LIMITS.name], about: [aboutLimit, LIMITS.about] };
+  const limit = limits[step.id];
+  const counting = !!limit && nearLimit(value.length, limit[1]);
   // Links are added one at a time (Enter or the button) into a list under the field; Enter on
   // an empty field goes on. A link without a scheme gets https:// in front.
   const [draft, setDraft] = useState("");
@@ -236,7 +241,7 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
           fades, the new one rises in), the field's contents fade, and the step bar fills on. */}
       <div className="mini-col">
         <SwapQuestion text={plain} id={lineId} dir={s.dir} />
-        <div data-composer className={`mini-field ${errClass}`}>
+        <div data-composer className={`mini-field ${errClass} ${counting ? "counting" : ""}`}>
           {step.id === "goal" ? (
             <span className="relative grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)]">
               <span aria-hidden className="mini-mirror [grid-area:1/1]">
@@ -261,14 +266,15 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
           ) : step.id === "links" ? (
             <input key="links" data-answer name="links" value={draft} onChange={e => { setDraft(e.target.value); if (s.error) dispatch({ type: "error" }); }} onKeyDown={enter} autoFocus
               inputMode="url" autoComplete="off" spellCheck={false}
-              aria-label={plain} aria-describedby={lineId} placeholder={list.length ? "Add another" : "Your site, portfolio, socials (optional)"} className="mini-input" />
+              aria-label={plain} aria-describedby={lineId} placeholder={list.length ? "Add another" : "Optional: your site, portfolio, socials"} className="mini-input" />
           ) : (
             <input key={step.id} data-answer name={step.id} value={value} autoFocus
               {...(step.id === "first" ? firstLimit.inputProps : step.id === "last" ? lastLimit.inputProps : aboutLimit.inputProps)}
               onChange={e => set(step.id)(e.target.value)} onKeyDown={enter} aria-label={plain} aria-describedby={lineId}
               autoComplete={step.id === "first" ? "given-name" : step.id === "last" ? "family-name" : "off"}
-              placeholder={step.id === "first" ? "First name" : step.id === "last" ? "Last name" : "Optional · skincare, startups, design…"} className="mini-input" />
+              placeholder={step.id === "first" ? "First name" : step.id === "last" ? "Last name" : "Optional: fitness, photography, personal finance…"} className="mini-input" />
           )}
+          {limit && <MiniCounter key={`count-${step.id}`} length={value.length} max={limit[1]} tick={limit[0].tick} />}
           {step.id === "links" && draft.trim()
             ? <button type="submit" className="mini-go final add" aria-label="Add this link"><span>Add</span></button>
             : <button type="submit" className={`mini-go ${canSubmit ? "final" : ""}`} disabled={busy} aria-label={canSubmit ? "Find who can say yes" : "Next"}>

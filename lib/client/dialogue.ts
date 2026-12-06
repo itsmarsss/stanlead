@@ -163,7 +163,7 @@ export const INPUT_STEPS: DialogueStep[] = [
   { id: "about", optional: true, validate: v => v.length > LIMITS.about ? `Keep this under ${LIMITS.about} characters.` : null },
   { id: "goal", validate: v => {
     const g = v.trim();
-    if (g.length < 5) return "Add a goal (5+ characters).";
+    if (g.length < 5) return "Your goal needs at least 5 characters.";
     if (g.length > LIMITS.goal) return `Keep the goal under ${LIMITS.goal} characters.`;
     return null;
   } },
