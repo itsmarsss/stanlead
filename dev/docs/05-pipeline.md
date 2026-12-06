@@ -231,7 +231,7 @@ LinkedIn profiles are the best public evidence of "who holds this role at this o
 export function parseLinkedInTitle(title: string): { name: string; headline?: string; org?: string } | null {
   const t = title.replace(/\s*\|\s*LinkedIn.*$/i, "").trim();
   const parts = t.split(/\s+[-–—]\s+/);
-  const name = parts[0]?.trim() ?? "";
+  const name = cleanName(parts[0] ?? "");   // drops trailing credentials (", MBA", ", CPA, CA"), keeps Jr/Sr/II/III, title-cases all-lowercase names
   if (!/^\S+\s+\S+/.test(name) || name.length > 60) return null;      // need at least first + last name
   if (parts.length === 1) return { name };
   if (parts.length === 2) {
@@ -282,7 +282,7 @@ The most important code in the project. Unchanged from v2. Unit tests in [07 § 
 3. Accept if the quote is an exact substring of the page.
 4. Otherwise accept if at least 90% of the quote's tokens appear, in order, within a single 400-character window.
 5. Otherwise drop the edge and record it as rejected.
-6. Both people must appear on the page by name (last name at minimum, or a known alias or handle), **within 600 characters of where the quote matched**.
+6. Both people must appear on the page by name (the full name, "first last" without a middle name, the initial form "F. Last", or a known alias or handle; a bare surname or first name does not count, D35), **within 600 characters of where the quote matched**.
 
 ```ts
 export function norm(s: string): string {
@@ -316,12 +316,11 @@ export function verifyQuote(quote: string, pageText: string):
   return { ok: false, how: "none" };
 }
 
-/** Position of the name (or an alias / handle / last name) nearest to `near`, or -1. */
+/** Position of the name (or an alias / handle / "F. Last" form) nearest to `near`, or -1. */
 export function findName(name: string, aliases: string[], pageText: string, near = 0): number {
   const p = norm(pageText);
   const variants = [name, ...aliases].filter(Boolean).map(norm);
-  const last = tok(norm(name)).at(-1) ?? "";
-  if (last.length >= 3) variants.push(last);
+  variants.push(...nameForms(norm(name)));   // "first last" (no middle name), "f. last"; never a bare surname (D35)
   let best = -1;
   for (const v of variants) {
     const re = new RegExp(`(^|[^a-z0-9@])${escapeRe(v)}([^a-z0-9]|$)`, "g");
@@ -500,6 +499,16 @@ One priority queue feeds the search, page and LLM pools. Higher numbers run firs
 
 A URL is fetched once. If two focal people need the same page, it's extracted once per focal person; the LLM cache makes repeats free.
 
+### When the step ends
+
+40 s is an upper bound, not a wait. The step resolves as soon as the queue is idle: nothing queued and nothing running. A work item pushes its follow-up work (a search pushes one item per result, the last wave item pushes the lead round, the lead round pushes its searches) before it settles, so the queue is never idle between a search resolving and its pages being queued. A finish this way is not `partial`.
+
+- **20 s:** each D whose first wave is still running gets its lead round queued anyway.
+- **37 s (timeout − 3 s):** the drain: no new work starts; work already running continues.
+- **40 s:** the step signal aborts whatever is still running and the step ends `partial`.
+
+A run that uses the whole 40 s without being `partial` was waiting on a straggler, not on an empty queue: typically a page read on the slow path (8 s direct timeout, then up to 10 s on Jina, then the snippet) or a model call near its 20 s timeout, with no events while it waits. `lib/steps/4-orbit.idle.test.ts` pins all three endings on a fake clock.
+
 ### First-wave queries per D (top 4 results each)
 
 | D has an org | D has no org (e.g. a named creator) |
@@ -587,15 +596,16 @@ Return {"queries":[]} if there's nothing specific to follow.
 
 Low-cost research on A's own public footprint. **It only suggests.** A path exists only when the user taps.
 
-- **Pages:** A's links from step 1 (already cached) plus `"{A}" collab OR collaboration OR "worked with" OR featuring`, `"{A}" podcast OR interview`, and `"{best handle}"` for creators. At most 8 pages.
+- **Pages:** A's links from step 1 (already cached) plus `"{A}" collab OR collaboration OR "worked with" OR featuring {anchor}`, `"{A}" podcast OR interview {anchor}`, and `"{best handle}"` for creators. `{anchor}` is A's org, quoted, else up to two distinctive words from the about line (capitalised words first); with no anchor the two name searches are skipped, never run bare (D35). At most 8 pages.
 - **Extraction:** `prompts/orbit.ts` with focal = A and `allowOrgRing: false`. Accepted edges (`acceptEdge` with A's name, aliases and handles) go into `snap.edges` and `aLinked[pid] = edgeId`.
+- **Is the page about A? (D35 follow-up, D30 applied to A):** a page from the A-side searches counts only if it is one of A's own links or a link on A's link-in-bio page (step 1's "own" set), names one of A's handles, or names one of A's orgs (`normalized.orgs`, A's org, and the employer A's headline names via `headlineOrgs`; matched like a target's org with `pageNamesOrg` / `aboutFocal`). When A has no org, the page must instead contain **every** anchor word the search used (`asideAboutWords`, the 1–2 about-line words): one word ("Toronto") is not enough. With no org, no handle and no anchor the name searches never run (D35), so only A's own links pass. A's own links are always about A. A page that fails is still extracted, and every link that passes `acceptEdge` is recorded in `snap.rejected` as `not_about_a` instead of being stored. `pageAboutA` in `lib/steps/aside.ts`.
 - **Matching:** whenever a person is both in `aLinked` and in any `snap.near[dId]`, whichever came first, emit `person.suggested` once per (person, D).
 - A–B edges found this way are also shown as receipts on the A → B link of a path.
 
 ### Stats and research.done
 
 - `ctx.bumpStats` keeps `{ pagesRead, edgesVerified, edgesRejected, people, ms }` and emits `stats` at most every 500 ms. These drive the honesty counter.
-- **End:** when the queue is empty and nothing is in flight, or at the timeout, stop scheduling and let in-flight work finish (up to 3 s, then abort). The runner then emits `research.done`.
+- **End:** when the queue is empty and nothing is in flight (often well inside the budget), or at the drain 3 s before the 40 s timeout: stop scheduling, let in-flight work finish, abort it at 40 s (Step 4 → When the step ends). The runner then emits `research.done`.
 
 ---
 
@@ -933,4 +943,4 @@ Use only the facts given.
 ```
 
 4. Drop any step whose `url` isn't one of the hook URLs. Emit `fallback.ready { fallback: { dId, steps } }`.
-5. If there are no hooks: emit `fallback.ready` with `steps: []`; the UI shows "Try another target" and the target tabs.
+5. If there are no hooks, the same prompt's "no hooks known" branch plans from the target's checked sources instead (its source quote, its org evidence and its verified edges with people other than A, at most 5), and a step must cite one of those urls. Only a target with neither hooks nor sources gets `steps: []`; the UI then shows "Try another target" and the target tabs.

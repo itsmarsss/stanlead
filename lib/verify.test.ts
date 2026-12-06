@@ -66,10 +66,32 @@ describe("acceptEdge", () => {
     expect(findName("Jordan P", ["@jordanpark"], page)).toBeGreaterThan(0);
   });
 
-  it("finds a person by last name only", () => {
+  it("does not find a person by last name alone (D35)", () => {
     const page = "Lee, who runs creator partnerships at Glow Recipe, booked Park for the spring campaign launch.";
-    expect(findName("Maya Lee", [], page)).toBe(0);
-    expect(acceptEdge("Lee, who runs creator partnerships at Glow Recipe, booked Park", MAYA, JORDAN, page).ok).toBe(true);
+    expect(findName("Maya Lee", [], page)).toBe(-1);
+    expect(acceptEdge("Lee, who runs creator partnerships at Glow Recipe, booked Park", MAYA, JORDAN, page))
+      .toEqual({ ok: false, reason: "name_missing" });
+  });
+
+  it("does not find a person by first name alone", () => {
+    expect(findName("Priya Raman", [], "the incredible work Priya and Julie Sweet are working on")).toBe(-1);
+  });
+
+  it("finds the initial form and the name without its middle name", () => {
+    expect(findName("Maya Lee", [], "Panel chaired by M. Lee of Glow Recipe.")).toBe(16);
+    expect(findName("Maya J. Lee", [], "Panel chaired by Maya Lee of Glow Recipe.")).toBe(16);
+    expect(findName("Maya Lee", [], "Panel chaired by M Lee of Glow Recipe.")).toBe(-1);
+  });
+
+  it("rejects an edge whose quote names only the other person, with the user's surname nearby (live run, Dec 5)", () => {
+    const page = "Lisa Chen hosts the show. Dave Ramsey joined us this week to talk about getting out of debt for good.";
+    const marcus = { name: "Marcus Chen", aliases: [] };
+    const dave = { name: "Dave Ramsey", aliases: [] };
+    expect(acceptEdge("Dave Ramsey joined us this week to talk about getting out of debt", marcus, dave, page))
+      .toEqual({ ok: false, reason: "name_missing" });
+    // The same page naming the user in full near the quote still passes.
+    expect(acceptEdge("Dave Ramsey joined us this week to talk about getting out of debt", marcus, dave,
+      page.replace("Lisa Chen", "Marcus Chen")).ok).toBe(true);
   });
 
   it("escapes regex specials in names", () => {

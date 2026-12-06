@@ -13,6 +13,7 @@ const REASON: Record<RejectedEdge["reason"], string> = {
   self_edge: "same person twice",
   quote_too_short: "quote too short",
   target_no_org: "no org to tell them from namesakes",
+  not_about_a: "page doesn't name your org, handle or links",
 };
 
 export function HonestyCounter({ stats, people, loadRejected }: {

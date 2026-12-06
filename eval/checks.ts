@@ -10,6 +10,7 @@ import type { RunEvent } from "../lib/events";
 import { messagesInput, msgKey, unknownProperNouns } from "../lib/messages";
 import { messagesPrompt } from "../lib/prompts/messages";
 import { canonicalUrl } from "../lib/search";
+import { targetSources } from "../lib/steps/8-fallback";
 import { orbitKey, peopleUrl } from "../lib/testing/fakeFetch";
 import type { Person, RunSnapshot } from "../lib/types";
 import { acceptEdge, orgEvidenceOk, verifyQuote, type NameRef } from "../lib/verify";
@@ -121,11 +122,12 @@ export function checkTalkingPoints(snap: RunSnapshot): CheckResult {
   return r;
 }
 
-/** Earn-a-link steps each point at one of the focused target's hooks. */
+/** Earn-a-link steps each point at one of the focused target's hooks (its checked sources when it has none). */
 export function checkFallback(snap: RunSnapshot): CheckResult {
   const r = result("Earn-a-link steps are hooks", true);
   if (!snap.fallback) return r;
-  const ok = hookUrls(snap, snap.fallback.dId);
+  const dId = snap.fallback.dId;
+  const ok = snap.hooks[dId]?.length ? hookUrls(snap, dId) : new Set(targetSources(snap, dId).map(s => canonicalUrl(s.url)));
   for (const s of snap.fallback.steps) {
     r.checked++;
     if (!ok.has(canonicalUrl(s.url))) r.failures.push(`"${short(s.action, 40)}" links ${s.url}`);

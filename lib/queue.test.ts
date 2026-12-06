@@ -58,4 +58,39 @@ describe("orbit queue", () => {
     expect(ran).toEqual(["next"]);
     expect(q.fatal()).toBeUndefined();
   });
+
+  it("idle waits for work pushed in the same tick, and for pages pushed after a search resolves", async () => {
+    const q = createQueue({ concurrency: 2, caps: {} });
+    const seen: string[] = [];
+    // A search whose results arrive in a later microtask, each result pushed as more work: the
+    // queue must not look idle between the search settling and its pages being queued.
+    q.push({ priority: 1, kind: "wave", run: async () => {
+      const results = await Promise.resolve(["p1", "p2"]);
+      for (const r of results) q.push({ priority: 1, kind: "wave", run: async () => { await Promise.resolve(); seen.push(r); } });
+    } });
+    let idle = false;
+    const p = q.idle().then(() => { idle = true; });
+    expect(idle).toBe(false);
+    await p;
+    expect(seen).toEqual(["p1", "p2"]);
+    expect(q.running()).toBe(0);
+  });
+
+  it("after stop, idle still waits for work already running", async () => {
+    const q = createQueue({ concurrency: 1, caps: {} });
+    let release!: () => void;
+    const gate = new Promise<void>(r => { release = r; });
+    let finished = false;
+    q.push({ priority: 1, kind: "wave", run: async () => { await gate; finished = true; } });
+    q.push({ priority: 1, kind: "wave", run: async () => { throw new Error("dropped by stop"); } });
+    await tick();
+    let idle = false;
+    const p = q.idle().then(() => { idle = true; });
+    q.stop();
+    await tick();
+    expect(idle).toBe(false);
+    release();
+    await p;
+    expect(finished).toBe(true);
+  });
 });

@@ -23,6 +23,25 @@ describe("earn-a-link and hooks prompts keep the target's current org", () => {
   });
 });
 
+describe("earn-a-link prompt with no hooks known", () => {
+  const sources = [{ url: "https://example.com/panel", quote: "Rachel Aaron, Creator Manager at BYOMA, spoke on the panel.", date: "2026-10-01" }];
+  it("plans from the target's sources and keeps the no-warm-path marker", () => {
+    const p = fallbackPrompt.build({ aName: "Ana", d: { name: "Rachel Aaron", org: "BYOMA", why: "Runs creator deals" }, intent: "a brand deal", hooks: [], sources });
+    expect(p).toContain("There is no warm path yet.");
+    expect(p).toContain("Rachel Aaron works at BYOMA now.");
+    expect(p).toContain("No recent posts, talks or launches by Rachel Aaron are known.");
+    expect(p).toContain("Why Rachel Aaron fits the goal: Runs creator deals");
+    expect(p).toContain('- "Rachel Aaron, Creator Manager at BYOMA, spoke on the panel." (https://example.com/panel, 2026-10-01)');
+    expect(p).toContain("Each step's url must be one of the source urls above.");
+    expect(p).not.toContain("Each step must use one of the hooks above.");
+  });
+  it("uses the hooks branch whenever hooks exist", () => {
+    const p = fallbackPrompt.build({ aName: "Ana", d: { name: "Rachel Aaron" }, intent: "a brand deal", hooks, sources });
+    expect(p).toContain("Each step must use one of the hooks above.");
+    expect(p).not.toContain("https://example.com/panel");
+  });
+});
+
 import { fitPrompt } from "./fit";
 import { whyPrompt } from "./why";
 import { cleanTies } from "../steps/2-spec";
