@@ -14,54 +14,55 @@ const ACTIONS = [".pvs-profile-actions", ".pv-top-card-v2-ctas", ".pv-top-card__
 const CSS = `
 :host { all: initial; }
 * { box-sizing: border-box; font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
-/* The web app's tokens (extension/static/tokens.css), repeated here: a shadow root can't see them. */
-.panel, .btn { --primary: #7C5CF0; --primary-hover: #6A48E8; --tint: #F2F3F6; --ink: #1A1A2E; --navy: #1A1A2E; --muted: #6B6B7E;
-  --line: #E6E6EB; --field: #E4E4E8; --surface: #FFFFFF; --mint: #16A34A; --danger: #DC2626; --on-primary: #FFFFFF; --ring: rgb(124 92 240 / .14);
-  --act: #1A1A2E; --act-hover: #000000; --on-act: #FFFFFF; --tick: #FFFFFF; --focus: rgb(124 92 240 / .6); }
+/* The palette (dev/brand/palette.md, as extension/static/tokens.css), repeated here: a shadow root
+   can't see the extension's tokens, and this sits on linkedin.com, so it carries its own values. */
+.panel, .btn { --accent: #594DE5; --accent-strong: #4638C9; --accent-text: #4F43D6; --on-accent: #FFFFFF; --soft: #EFEEF8;
+  --ink: #16142B; --muted: #5D5A73; --line: #E1E0EE; --surface: #FFFFFF; --ok: #13733A; --err: #D92D20; --tick: #FFFFFF;
+  --ring: rgb(89 77 229 / .18); }
 .btn { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 16px 0 10px; border-radius: 999px; border: 0;
-  background: var(--act); color: var(--on-act); font-size: 14px; font-weight: 600; cursor: pointer;
-  box-shadow: 0 1px 2px rgb(16 24 40 / .04), 0 12px 32px -16px rgb(16 24 40 / .14); transition: background-color .15s; }
-.btn:hover { background: var(--act-hover); }
-.btn .mark rect { fill: var(--primary); } .btn .mark path { fill: #fff; }
-.btn:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  background: var(--accent); color: var(--on-accent); font-size: 14px; font-weight: 600; cursor: pointer;
+  box-shadow: 0 1px 2px rgb(22 20 43 / .08); transition: background-color .15s; }
+.btn:hover { background: var(--accent-strong); }
+/* On the accent button the mark inverts: a white tile with an accent door. */
+.btn .mark rect { fill: var(--on-accent); } .btn .mark path { fill: var(--accent); }
+.btn:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .mark { width: 20px; height: 20px; display: block; flex: none; }
 .mark svg { width: 100%; height: 100%; display: block; }
-.mark rect { fill: var(--primary); } .mark path { fill: #fff; }
+.mark rect { fill: var(--accent); } .mark path { fill: var(--on-accent); }
 .float { position: fixed; right: 24px; bottom: 24px; z-index: 2147483000; }
 .wrap { display: inline-block; margin: 8px 0 0; }
 .panel { position: fixed; top: 72px; right: 24px; width: 360px; max-height: calc(100vh - 96px); overflow: auto; z-index: 2147483001;
-  background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 16px; padding: 16px; font-size: 14px; line-height: 1.5;
-  box-shadow: 0 1px 2px rgb(16 24 40 / .04), 0 16px 36px -20px rgb(16 24 40 / .16), 0 16px 40px -12px rgb(16 24 40 / .18); display: grid; gap: 12px; }
+  background: var(--surface); color: var(--ink); border: 1.5px solid var(--line); border-radius: 16px; padding: 16px; font-size: 14px; line-height: 1.5;
+  box-shadow: 0 16px 40px -12px rgb(22 20 43 / .18); display: grid; gap: 12px; }
 .top { display: flex; align-items: center; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
-.top h2 { flex: 1; font-size: 15px; font-weight: 800; letter-spacing: -0.03em; color: var(--navy); margin: 0; }
+.top h2 { flex: 1; font-size: 15px; font-weight: 800; letter-spacing: -0.03em; color: var(--ink); margin: 0; }
 .x { width: 28px; height: 28px; border-radius: 50%; border: 0; background: none; font-size: 18px; line-height: 1; cursor: pointer; color: var(--muted); }
-.x:hover { background: var(--tint); color: var(--ink); }
+.x:hover { background: var(--soft); color: var(--ink); }
 label, .label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px; color: var(--ink); }
-input[type=text], textarea { width: 100%; font: inherit; font-size: 14px; color: var(--ink); background: var(--surface); border: 1px solid var(--field); border-radius: 12px; padding: 8px 12px; min-height: 38px; outline: none; }
-input[type=text]:focus, textarea:focus { border-color: var(--focus); box-shadow: 0 0 0 4px var(--ring); outline: none; }
+input[type=text], textarea { width: 100%; font: inherit; font-size: 14px; color: var(--ink); background: var(--surface); border: 1.5px solid var(--line); border-radius: 12px; padding: 8px 12px; min-height: 38px; outline: none; }
+input[type=text]:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 4px var(--ring); outline: none; }
 textarea { min-height: 56px; resize: vertical; }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; background: var(--tint); border: 1px solid var(--line); border-radius: 12px; }
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; background: var(--soft); border: 1.5px solid var(--line); border-radius: 12px; }
 .seg button { min-height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-weight: 600; font-size: 13px; cursor: pointer; }
-.seg button[aria-checked=true] { background: var(--ink); color: var(--surface); }
-.checks { display: grid; gap: 2px; max-height: 120px; overflow: auto; padding: 4px; border: 1px solid var(--line); border-radius: 12px; }
+.seg button[aria-checked=true] { background: var(--accent); color: var(--on-accent); }
+.checks { display: grid; gap: 2px; max-height: 120px; overflow: auto; padding: 4px; border: 1.5px solid var(--line); border-radius: 12px; }
 .checks label { display: flex; align-items: center; gap: 8px; font-weight: 400; font-size: 13px; padding: 4px 6px; margin: 0; }
-.checks input { accent-color: var(--primary); width: 16px; height: 16px; margin: 0; }
+.checks input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
 .muted { color: var(--muted); font-size: 12px; margin: 0; } .muted:empty { display: none; }
 .ok { display: flex; align-items: center; gap: 8px; font-weight: 600; margin: 0; }
-.ok::before { content: "✓"; width: 24px; height: 24px; border-radius: 50%; background: var(--mint); color: var(--tick); display: grid; place-content: center; font-size: 13px; }
-.err { color: var(--danger); font-size: 13px; margin: 0; }
-.save { height: 40px; border-radius: 999px; border: 0; background: var(--act); color: var(--on-act); font-weight: 600; font-size: 14px; cursor: pointer; }
-.save:hover:not(:disabled) { background: var(--act-hover); }
+.ok::before { content: "✓"; width: 24px; height: 24px; border-radius: 50%; background: var(--ok); color: var(--tick); display: grid; place-content: center; font-size: 13px; }
+.err { color: var(--err); font-size: 13px; margin: 0; }
+.save { height: 40px; border-radius: 999px; border: 0; background: var(--accent); color: var(--on-accent); font-weight: 600; font-size: 14px; cursor: pointer; }
+.save:hover:not(:disabled) { background: var(--accent-strong); }
 .save:disabled { opacity: .45; cursor: not-allowed; }
-a { color: var(--primary); font-weight: 600; }
+a { color: var(--accent-text); font-weight: 600; }
 @media (prefers-color-scheme: dark) {
-  .panel, .btn { --primary: #6B5CFF; --primary-hover: #8577FF; --tint: rgb(242 244 248 / .06); --ink: #F2F4F8; --navy: #F2F4F8; --muted: #9A9CB0;
-    --line: rgb(242 244 248 / .08); --field: rgb(242 244 248 / .12); --surface: #13162E; --mint: #4BE3A4; --danger: #FF6B6B; --on-primary: #FFFFFF; --ring: rgb(107 92 255 / .18);
-    --act: #30FFB4; --act-hover: #6BFFCB; --on-act: #0B1033; --tick: #0B1033; --focus: rgb(107 92 255 / .7); }
-  .panel { box-shadow: 0 28px 56px -28px rgb(0 0 0 / .7), 0 12px 40px rgb(0 0 0 / .45); }
+  .panel, .btn { --accent: #6F64F0; --accent-strong: #8A80F5; --accent-text: #A59EF8; --on-accent: #FFFFFF; --soft: #1F1D35;
+    --ink: #F2F1FA; --muted: #A6A3BD; --line: #2C2A44; --surface: #17162A; --ok: #4ADE80; --err: #F87171; --tick: #0E0D1A;
+    --ring: rgb(111 100 240 / .24); }
+  .panel { box-shadow: 0 12px 40px rgb(0 0 0 / .45); }
   .btn { box-shadow: none; }
-  .btn .mark rect { fill: #0B1033; } .btn .mark path { fill: #30FFB4; }
 }`;
 
 const MARK_SVG = '<svg viewBox="0 0 128 128" aria-hidden="true"><rect width="128" height="128" rx="30"/><path d="M74 100.66A38 38 0 1 0 54 100.66V66a10 10 0 0 1 20 0Z"/></svg>';
