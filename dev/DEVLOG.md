@@ -23,6 +23,13 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: A-side pages must name the user's org (D35 follow-up)
+**Did:** closed the follow-up #71 left open. The live "Marcus Chen" (SaaS founder, Toronto) got linked to a cardiologist from a page naming "Dr. Marcus Chen" in full, which passes the tightened `findName`; the anchored query was the only guard. Now `pageAboutA` (`lib/steps/aside.ts`) applies D30 to A-side search pages: one of A's own links (or a link on A's link-in-bio page), A's handle, or A's org (profile orgs, A's org, headline orgs). With no org, every anchor word the search used must appear (one word like "Toronto" would still admit the cardiologist). Failing pages are still extracted so their links land in `snap.rejected` as the new `not_about_a` reason (labelled in the honesty counter); nothing from them is stored.
+**Numbers:** 474 → 480 tests; offline eval PASS (10 edges re-verified, 0 blocking failures). The research fixture's A-side collab page gained one line naming `@kaybeauty`, since it named neither Kay's handle nor both anchor words.
+**Broke / learned:** this costs one fast extraction per refused A-side page (at most 8) so the honesty counter can show what was refused. Recall drops for pages about A that name neither A's org nor handle; same deliberate trade as D30.
+
+---
+
 ## Sun Dec 6 — Mars + Claude: the orbit already ends when idle; the 40 s runs are stragglers
 **Did:** two live CLI runs looked like the orbit always waits out its budget: run 1 (one target, 33 pages, 0 people) took 39.7 s with a 12 s silent gap (56 s → 68 s) at the end; run 2 took 25.2 s. The step already resolves on `q.idle()` (nothing queued, nothing running), which is how run 2 ended early, and work pushes its follow-ups before it settles, so there's no microtask window where it looks idle too soon. Run 1 was waiting on something still running: an earlier run in `data/bridge.db` (orbit 35.5 s, not partial) ends right after an 18 s page read (8 s direct timeout, Jina, then the snippet, then skipped as a namesake) and a 5.6 s hooks call, with silence in between. No code change; added `4-orbit.idle.test.ts` (fake clock: idle finish with no timer, the lead round runs before the end, no finish while a page is pending, 40 s bound when model calls hang) and two queue tests, and wrote the endings into 05 § Step 4.
 **Numbers:** 474 → 480 tests; offline eval PASS.
