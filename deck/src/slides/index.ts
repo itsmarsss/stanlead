@@ -11,10 +11,11 @@ import proof from "./04b-proof";
 import live from "./05-live";
 import card from "./06-card";
 import text from "./07-text";
+import chat from "./07a-chat";
 import architecture from "./07b-architecture";
 import moat from "./08-why";
 import close from "./09-close";
 import engineered from "./07c-engineered";
 import type { SlideDef } from "../deck/types";
 
-export const slides: SlideDef[] = [title, problem, recognise, voice, gate, proof, live, card, text, architecture, engineered, moat, close];
+export const slides: SlideDef[] = [title, problem, recognise, voice, gate, proof, live, card, text, chat, architecture, engineered, moat, close];
