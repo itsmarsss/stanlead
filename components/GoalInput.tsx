@@ -150,7 +150,21 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
   // The primary action submits on the last step, or as soon as every later step is answered.
   const last = s.index === INPUT_STEPS.length - 1;
   const canSubmit = last || restAnswered(INPUT_STEPS, s);
-  const primary = () => (canSubmit ? submit() : move({ type: "next" }));
+  // Every press of Next (or Enter) counts, so a repeated failure shakes the field again.
+  const [attempt, setAttempt] = useState(0);
+  const primary = () => { setAttempt(a => a + 1); if (canSubmit) submit(); else move({ type: "next" }); };
+  useEffect(() => {
+    const el = stage.current?.querySelector<HTMLElement>("[data-composer]");
+    if (!s.error || !el) return;
+    el.classList.remove("err-go");
+    void el.offsetWidth;
+    el.classList.add("err-go");
+  }, [s.error, attempt]);
+  // Option A: the error takes the label's place inside the field.
+  const fieldLabel = (text: string) => s.error
+    ? <span className="field-err" role="alert"><i aria-hidden>!</i>{s.error}</span>
+    : <span className="label">{text}</span>;
+  const errClass = s.error ? "err" : "";
   const back = () => move({ type: "back" });
   useDialogueKeys(back, () => { if (!canSubmit) move({ type: "next" }); });
 
@@ -182,7 +196,6 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
         }
         footer={
           <>
-            {s.error && <p role="alert" className="talk-panel px-4 py-2.5 text-[15px] font-extrabold text-warn">{s.error}</p>}
             <DialogueNav canBack={s.index > 0} onBack={back} onPrimary={primary} busy={busy}
               primary={canSubmit ? "Find who can say yes" : "Next"} hint={false}
               secondary={canSubmit && !last ? <button type="button" onClick={() => move({ type: "next" })} className="btn btn-ghost btn-sm">Next step</button> : undefined} />
@@ -191,7 +204,7 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
         }>
         <p className="-mt-2 text-[16px] text-muted">{COPY[step.id].hint}</p>
         {step.id === "goal" && (
-          <div className="composer flex items-start gap-3 p-3 sm:gap-4 sm:p-4">
+          <div data-composer className={`composer ${errClass} flex items-start gap-3 p-3 sm:gap-4 sm:p-4`}>
             <VoiceButton
               size="lg"
               label="Hold to say your goal"
@@ -201,7 +214,7 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
             />
             <label className="flex min-w-0 flex-1 flex-col gap-1">
               <span className="flex items-baseline justify-between gap-3">
-                <span className="label">{voice ? "Hold the mic, or type your goal" : "Your goal"}</span>
+                {fieldLabel(voice ? "Hold the mic, or type your goal" : "Your goal")}
                 {goalLimit.counter}
               </span>
               <span className="relative grid grid-cols-[minmax(0,1fr)]">
@@ -249,17 +262,17 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
         {step.id === "goal" && <ExamplePills onPick={typeGoal} />}
 
         {step.id === "name" && (
-          <label className="composer flex flex-col gap-1 px-4 py-3 sm:px-5">
-            <span className="flex items-baseline justify-between gap-3"><span className="label">Your name</span>{nameLimit.counter}</span>
+          <label data-composer className={`composer ${errClass} flex flex-col gap-1 px-4 py-3 sm:px-5`}>
+            <span className="flex items-baseline justify-between gap-3">{fieldLabel("Your name")}{nameLimit.counter}</span>
             <input data-answer name="name" value={name} {...nameLimit.inputProps} onChange={e => set("name")(e.target.value)} onKeyDown={onEnter}
-              autoComplete="name" aria-describedby={lineId} placeholder="Kay Brooks"
+              autoComplete="name" aria-describedby={lineId} placeholder="Your first and last name"
               className="w-full bg-transparent text-[19px] font-semibold outline-none focus-visible:outline-none placeholder:text-muted" />
           </label>
         )}
 
         {step.id === "about" && (
-          <label className="composer flex flex-col gap-1 px-4 py-3 sm:px-5">
-            <span className="flex items-baseline justify-between gap-3"><span className="label">About you, in one line</span>{aboutLimit.counter}</span>
+          <label data-composer className={`composer ${errClass} flex flex-col gap-1 px-4 py-3 sm:px-5`}>
+            <span className="flex items-baseline justify-between gap-3">{fieldLabel("About you, in one line")}{aboutLimit.counter}</span>
             <input data-answer name="about" value={about} {...aboutLimit.inputProps} onChange={e => set("about")(e.target.value)} onKeyDown={onEnter}
               aria-describedby={lineId} placeholder="Beauty creator, 40k on YouTube"
               className="w-full bg-transparent text-[19px] font-semibold outline-none focus-visible:outline-none placeholder:text-muted" />
@@ -267,8 +280,8 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
         )}
 
         {step.id === "links" && (
-          <label className="composer flex flex-col gap-1 px-4 py-3 sm:px-5">
-            <span className="label">Your links, one per line</span>
+          <label data-composer className={`composer ${errClass} flex flex-col gap-1 px-4 py-3 sm:px-5`}>
+            {fieldLabel("Your links, one per line")}
             <textarea data-answer id="profile-links" name="links" value={links} rows={3} onChange={e => set("links")(e.target.value)} onKeyDown={onEnter}
               aria-describedby={lineId} placeholder={"https://your-site.example\nhttps://stan.store/you"}
               className="w-full resize-none bg-transparent font-mono text-[15px] outline-none focus-visible:outline-none placeholder:text-muted" />
