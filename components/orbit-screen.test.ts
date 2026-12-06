@@ -110,9 +110,9 @@ describe("KnowPopover", () => {
 
 describe("Find my path label", () => {
   const s: UIState = { ...initial, screen: "orbit", targets: [target], near: { maya: [{ personId: "jordan", ring: "linked" }] } };
-  it("counts taps, and offers to earn a link with none after research", () => {
+  it("counts taps, and offers my path with none after research", () => {
     expect(findLabel(s)).toBe("Find my path");
-    expect(findLabel({ ...s, researchDone: true })).toBe("Show me how to earn a link");
+    expect(findLabel({ ...s, researchDone: true })).toBe("Show me my path");
     const tapped = { ...s, knows: { jordan: { personId: "jordan", closeness: 3 as const, at: 1 } } };
     expect(findLabel(tapped)).toBe("Find my path");
     expect(knowsByTarget(tapped)).toEqual({ maya: 1 });
