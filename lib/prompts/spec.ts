@@ -34,7 +34,9 @@ Return JSON:
               those orgs: team pages, "head of X at Y", interviews, press releases,
               whatever pages this field uses to name people. Include 2 of the form
               site:linkedin.com/in "<role>" "<org>"],
-  "mustHave": [hard filters, e.g. "based in Canada"],
+  "mustHave": [0-3 short hard constraints the goal or the user states or clearly
+               implies: location, field, kind of person or org. e.g. "based in
+               Canada", "works on indie games", "hosts a podcast". [] if none],
   "ties": [2 short search phrases, words joined with OR, for the public pages in
            this field that show who worked with whom. e.g. for hiring an agency:
            "case study" OR client; for research: coauthor OR lab; for creators:

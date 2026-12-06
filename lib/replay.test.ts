@@ -20,7 +20,8 @@ const tap = (h: RunHandle, taps = DEMO_TAPS) => {
 };
 const params = <T>(p: T) => ({ params: Promise.resolve(p) });
 
-beforeEach(() => { stubKeys(); vi.stubEnv("REPLAY_SPEED", "0.01"); });
+// MEMORY=0: the source run's taps would otherwise glow in the replay (D40, covered in lib/memory.test.ts).
+beforeEach(() => { stubKeys(); vi.stubEnv("REPLAY_SPEED", "0.01"); vi.stubEnv("MEMORY", "0"); });
 afterEach(() => { resetNet(); registry.clear(); db().exec("DELETE FROM runs; DELETE FROM run_events;"); });
 
 // A completed live run with the demo taps, like the one scripts/record-demo.ts pins.

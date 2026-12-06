@@ -1,8 +1,8 @@
 // Paths from taps (dev/docs/05-pipeline.md § Graph, D21, D26). Pure: no network or database.
 // The graph is undirected; paths only go through people the user tapped, and are at most
 // one hop (A → B → D) or a known target (A → D).
-import { normOrg } from "./people";
-import type { Edge, Know, Path, Person } from "./types";
+import { normName, normOrg } from "./people";
+import type { Edge, Know, Path, Person, RunSnapshot, RunStats } from "./types";
 
 export type Graph = { people: Record<string, Person>; adj: Map<string, Map<string, Edge[]>> };
 export type PathKind = Path["kind"];
@@ -71,4 +71,25 @@ export function dedupe(paths: Path[]): Path[] {
     if (!prev || KIND_RANK[p.kind] < KIND_RANK[prev.kind]) best.set(k, p);
   }
   return [...best.values()];
+}
+
+const pairKey = (x: string, y: string) => (x < y ? `${x}\u0000${y}` : `${y}\u0000${x}`);
+
+/**
+ * The honesty counter's three counts, computed from the snapshot (05 § Stats and research.done),
+ * so duplicates and merges can't inflate them:
+ * - edgesVerified: distinct (unordered pair, relation, evidence url) over quote-checked edges
+ *   (page or snippet); two quotes for one link on one page are one link. Imported / screenshot
+ *   edges are A's own data, not verified, so they don't count.
+ * - edgesRejected: distinct (from, candidate name, url) in snap.rejected.
+ * - people: distinct people in any target's orbit (either ring), not A and not a target.
+ */
+export function exactCounts(snap: Pick<RunSnapshot, "edges" | "rejected" | "near" | "targets">): Pick<RunStats, "edgesVerified" | "edgesRejected" | "people"> {
+  const verified = new Set(snap.edges
+    .filter(e => e.from !== e.to && (e.evidenceVia === "page" || e.evidenceVia === "snippet"))
+    .map(e => `${pairKey(e.from, e.to)}\u0000${e.relation}\u0000${e.evidenceUrl}`));
+  const rejected = new Set(snap.rejected.map(r => [r.from, normName(r.to) || r.to.trim().toLowerCase(), r.url].join("\u0000")));
+  const skip = new Set(["a", ...snap.targets.map(t => t.person.id)]);
+  const people = new Set(Object.values(snap.near).flat().map(n => n.personId).filter(id => !skip.has(id)));
+  return { edgesVerified: verified.size, edgesRejected: rejected.size, people: people.size };
 }

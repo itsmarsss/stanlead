@@ -7,12 +7,13 @@ import { linkedInEvidenceText, parseLinkedInTitle } from "../linkedin";
 import { llm } from "../llm";
 import { attachPhoto } from "../photos";
 import { normHandle, normName, normOrg } from "../people";
+import { placeIsTheirs, placeKey, placeOnPage, samePlace, sharedPlaces, toPlaceType } from "../places";
 import { orbitPrompt, toRelation, type OrbitOut } from "../prompts/orbit";
 import type { Queue } from "../queue";
 import type { RunHandle } from "../registry";
 import { edgeConfidence } from "../score";
 import { canonicalUrl } from "../search";
-import type { Edge, Page, Person, Ring } from "../types";
+import type { Edge, Page, Person, Place, Ring } from "../types";
 import { acceptEdge, findName, norm, orgEvidenceOk, pageNamesOrg, tok, verifyQuote, type NameRef } from "../verify";
 import { addMention, edgeId, hasFullName, isA, reject, soft } from "./shared";
 import type { StepCtx } from "./types";
@@ -180,6 +181,58 @@ export async function extractPage(ctx: StepCtx, focal: Focal, page: Page, o: Pag
   const org = o.allowOrgRing && focal.org ? capOrg(people.filter(p => p.ring === "org"), ctx.snap.spec?.roles) : [];
   for (const p of linked) onLinked(ctx, focal, page, p, o.foundVia, about);
   for (const p of org) onOrg(ctx, focal, page, p);
+  if (about) onPlaces(ctx, focal, page, out.places ?? []);
+}
+
+type ProposedPlace = NonNullable<OrbitOut["places"]>[number];
+
+/**
+ * Places on one page (D39). Each must pass placeOnPage (verifyQuote, unchanged, and the quote
+ * names the place); a dropped one is reported as a debug event. A checked place belongs to the
+ * focal person and, on a target's page, to each person linked to them from this page, if they
+ * are named within 600 characters of the quote. Then A's places are matched against theirs.
+ */
+function onPlaces(ctx: StepCtx, focal: Focal, page: Page, proposed: ProposedPlace[]) {
+  const linked = focal.id === "a" ? [] : [...new Set(ctx.snap.edges
+    .filter(e => e.evidenceUrl === page.url && (e.from === focal.id || e.to === focal.id))
+    .map(e => (e.from === focal.id ? e.to : e.from))
+    .filter(id => id !== "a" && ctx.snap.people[id]))];
+  for (const raw of proposed) {
+    const type = toPlaceType(raw.type.trim());
+    const name = raw.name.trim();
+    const at = type && name ? placeOnPage({ name, type, quote: raw.quote }, page.text) : -1;
+    if (at < 0) {
+      ctx.run.emit({ type: "debug", kind: "page", detail: { tag: "place:dropped", cache: false, url: page.url } });
+      continue;
+    }
+    const place: Place = { name, type: type!, quote: raw.quote.trim(), url: page.url };
+    const owners = [focal.id, ...linked].filter(id => {
+      const p = id === focal.id ? focal : ctx.snap.people[id];
+      return placeIsTheirs(refOf(p), page.text, at);
+    });
+    for (const id of owners) addPlace(ctx, id, place);
+  }
+}
+
+function addPlace(ctx: StepCtx, pid: string, place: Place) {
+  const places = (ctx.snap.places ??= { found: {}, shared: [] });
+  const list = (places.found[pid] ??= []);
+  const key = placeKey(place.name, place.type);
+  if (list.some(p => p.url === place.url && placeKey(p.name, p.type) === key)) return;
+  list.push(place);
+  const others = pid === "a" ? Object.keys(places.found).filter(id => id !== "a") : [pid];
+  for (const id of others) shareWith(ctx, id);
+}
+
+// A place A and this person share becomes place.shared once per (person, place), A's side first.
+function shareWith(ctx: StepCtx, pid: string) {
+  const places = ctx.snap.places!;
+  for (const { a, their } of sharedPlaces(places.found.a ?? [], places.found[pid] ?? [])) {
+    if (places.shared.some(s => s.personId === pid && samePlace(s.place, a))) continue;
+    const shared = { personId: pid, place: { name: their.name, type: their.type }, aQuote: a.quote, theirQuote: their.quote, urls: [a.url, their.url] };
+    places.shared.push(shared);
+    ctx.run.emit({ type: "place.shared", ...shared });
+  }
 }
 
 type Extracted = OrbitOut["people"][number];
