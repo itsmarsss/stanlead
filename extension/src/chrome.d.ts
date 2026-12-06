@@ -2,6 +2,7 @@
 declare namespace chrome {
   namespace runtime {
     const id: string;
+    function getManifest(): { version: string };
     function openOptionsPage(): Promise<void>;
     const lastError: { message?: string } | undefined;
     interface MessageSender { id?: string; url?: string; tab?: tabs.Tab }
@@ -25,6 +26,7 @@ declare namespace chrome {
     }
     const sync: Area;
     const local: Area;
+    const onChanged: { addListener(cb: (changes: Record<string, { oldValue?: unknown; newValue?: unknown }>, area: string) => void): void };
   }
   namespace tabs {
     interface Tab { id?: number; url?: string; windowId: number; title?: string; status?: string; groupId?: number }

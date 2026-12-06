@@ -10,6 +10,7 @@ import { isPublicPage, type QueueItem } from "./scout-plan";
 import { ScoutRunner, type LogLine, type RunnerEvent } from "./scout-runner";
 import { loadSettings } from "./settings";
 import { registerLinkedIn } from "./li-worker";
+import { registerLiIndex } from "./li-index-worker";
 import { registerSmart } from "./smart/worker";
 import { readInTab, sleep } from "./tabs";
 
@@ -102,3 +103,6 @@ registerSmart();
 
 // LinkedIn Scout (D54): her own LinkedIn, on its own port from the side panel.
 registerLinkedIn();
+
+// Her LinkedIn graph (D56): StanLead's jobs, claimed and run while StanLead is open here.
+registerLiIndex();

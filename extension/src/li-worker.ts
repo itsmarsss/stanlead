@@ -5,6 +5,7 @@
 // Chrome granted linkedin.com, tabs and tab groups. Nothing runs on a timer or at startup.
 import { importConnections, postMutuals } from "./api";
 import { allowedLinkedInUrl, type PageCmd, type PageReply } from "./li-read";
+import type { NetworkRead } from "./li-net";
 import { LinkedInRunner, type LiEvent, type LiTarget } from "./li-runner";
 import type { LogLine } from "./scout-runner";
 import { loadHelpers } from "./settings";
@@ -75,6 +76,15 @@ export function liTab(windowId?: number) {
       await chrome.scripting.executeScript({ target: { tabId }, files: ["li-page.js"] });
       const [res] = await chrome.scripting.executeScript<PageReply, [PageCmd]>({
         target: { tabId }, func: (c: PageCmd) => (globalThis as unknown as { __stanleadLi: (c: PageCmd) => PageReply }).__stanleadLi(c), args: [cmd],
+      });
+      return res?.result ?? { ok: false, why: "the page gave no answer" };
+    },
+    /** D56: the graph read of the tab (li-net.ts networkRead): read only, on any page. */
+    async read(): Promise<NetworkRead | { ok: false; why: string }> {
+      if (tabId === undefined) return { ok: false, why: "no LinkedIn tab" };
+      await chrome.scripting.executeScript({ target: { tabId }, files: ["li-page.js"] });
+      const [res] = await chrome.scripting.executeScript<NetworkRead | { ok: false; why: string }>({
+        target: { tabId }, func: () => (globalThis as unknown as { __stanleadLiNet: () => NetworkRead }).__stanleadLiNet(),
       });
       return res?.result ?? { ok: false, why: "the page gave no answer" };
     },
