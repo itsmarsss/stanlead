@@ -4,12 +4,14 @@
 // rubric (lib/messages.lint.ts, D38): one regeneration with "Do not mention: …" and the broken
 // rules, then the better of the two drafts is kept. Unknown words come back as `flagged`. The
 // kept draft then gets a deterministic pass (repairMessages, round four): invented claims and
-// pronouns never ship, toB and toD greet the person by name, one "!" at most. Any other lint
+// pronouns never ship, toB and toD greet the person by name, one "!" at most; round five adds one
+// ask, no upgraded link, no stale "recently", B in the first person and a named sign-off. Any other lint
 // failure is only logged (a debug event), never blocks the run.
 import { hooksWithPlaces } from "./hooks";
 import { llm } from "./llm";
 import { BLOCKING, lintLines, lintMessages, repairMessages, sourcedPoints, WORD_LIMITS, type LintResult } from "./messages.lint";
 import { messagesPrompt, VOICE_SAMPLES, type MessagesInput, type MessagesOut } from "./prompts/messages";
+import { orientLinks } from "./prompts/why";
 import { styleCardPrompt, type StyleCardOut } from "./prompts/styleCard";
 import type { RunHandle } from "./registry";
 import { finalCloseness } from "./score";
@@ -74,7 +76,7 @@ export function messagesInput(
     sharedContext: snap.parsedNotes[second]?.sharedContext ?? null,
     closeness: snap.knows[second] ? finalCloseness(snap.knows[second], snap.parsedNotes[second]) : undefined,
     edges: [...linkEdges].sort((x, y) => y.confidence - x.confidence)
-      .map(e => ({ relation: e.relation, quote: e.evidenceQuote, url: e.evidenceUrl })),
+      .map(e => ({ relation: e.relation, quote: e.evidenceQuote, url: e.evidenceUrl, says: linkSays(snap, path, e) })),
     org,
     hooks: hooksWithPlaces(snap, dId),     // shared places too (D39), so talking points can cite them
     // With no samples, "Your voice" has nothing to copy: it is the generic prompt (and so the
@@ -85,6 +87,15 @@ export function messagesInput(
     ...(n?.offers?.length ? { offers: topOffers(n.offers) } : {}),
     ...(n?.audience?.trim() ? { audience: n.audience!.trim() } : {}),
   };
+}
+
+// Round five: "including the OLIPOP collaboration" for a tag. Each link goes to the prompt as the
+// one sentence it may be told with, the right way round (orientLinks, as the why does).
+function linkSays(snap: RunSnapshot, path: Path, e: Path["edges"][number]): string {
+  const name = (id: string) => (id === "a" ? snap.people.a?.name ?? snap.profile.name : snap.people[id]?.name ?? id);
+  const nodes = path.nodes.map(id => ({ name: name(id), role: snap.people[id]?.headline ?? null, org: null }));
+  const [l] = orientLinks({ nodes, edges: [{ between: [name(e.from), name(e.to)], relation: e.relation, quote: e.evidenceQuote }] });
+  return l?.says ?? `${name(e.from)} ${e.relation} ${name(e.to)}`;
 }
 
 export const MAX_OFFERS = 3;
