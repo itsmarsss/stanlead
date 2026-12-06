@@ -10,7 +10,7 @@ import { ingest, lookup } from "./li-store";
 import { mergeRows } from "./owners";
 import type { Person } from "./types";
 
-const OWNER = "web:linkedin.com/in/kennyxwu";
+const OWNER = "web:linkedin.com/in/sam-example";
 const PHOTO = (v: string) => `https://media.licdn.com/dms/image/v2/C4E03AQ${v}/profile-displayphoto-shrink_100_100/0/1?e=1&v=beta&t=x`;
 const ANA = "https://www.linkedin.com/in/ana-77/";
 
