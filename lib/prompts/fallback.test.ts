@@ -23,6 +23,23 @@ describe("earn-a-link and hooks prompts keep the target's current org", () => {
   });
 });
 
+describe("earn-a-link prompt says who is asking", () => {
+  const sources = [{ url: "https://example.com/panel", quote: "Rachel Aaker spoke on the panel." }];
+  it("adds the user's about line in both branches", () => {
+    const about = "Skincare creator, 40k followers, films honest routines";
+    for (const p of [
+      fallbackPrompt.build({ aName: "Ana", aboutA: about, d: { name: "Rachel Aaker" }, intent: "a brand deal", hooks }),
+      fallbackPrompt.build({ aName: "Ana", aboutA: about, d: { name: "Rachel Aaker" }, intent: "a brand deal", hooks: [], sources }),
+    ]) {
+      expect(p).toContain(`Who's asking: ${about}`);
+      expect(p).toContain("There is no warm path yet.");
+    }
+  });
+  it("leaves the line out when there is no about", () => {
+    expect(fallbackPrompt.build({ aName: "Ana", aboutA: " ", d: { name: "Rachel Aaker" }, intent: "a brand deal", hooks })).not.toContain("Who's asking");
+  });
+});
+
 describe("earn-a-link prompt with no hooks known", () => {
   const sources = [{ url: "https://example.com/panel", quote: "Rachel Aaker, Creator Manager at BYOMA, spoke on the panel.", date: "2026-10-01" }];
   it("plans from the target's sources and keeps the no-warm-path marker", () => {
@@ -93,5 +110,69 @@ describe("a founder's own company from the headline (D34)", () => {
     const q = waveQueries({ name: "Austin Miedler", org: "Logos", headline: "Founder of Harborview Web Design" });
     expect(q[1]).toBe('"Austin Miedler" "Harborview Web Design"');
     expect(waveQueries({ name: "Maya Lee", org: "Glow Recipe", headline: "Partnerships at Glow Recipe" })).toHaveLength(5);
+  });
+});
+
+import { BANNED_PHRASES } from "./fallback";
+import { checkFallbackQuality } from "../../eval/checks";
+import { emptySnapshot } from "../testing/ctx";
+
+describe("earn-a-link quality: dates, voice, concrete steps", () => {
+  const dated = [
+    { hook: "Hosted The Buying Journey Series, a free live workshop, on November 25, 2026.", url: "https://example.com/workshop", date: "unknown" },
+    { hook: "Will speak at the Indie Beauty Expo on January 20, 2027.", url: "https://example.com/expo", date: "2026-11-30" },
+    { hook: "Launched a refill program", url: "https://example.com/refill", date: "2026-11-01" },
+  ];
+  it("passes today's date and labels each hook past, upcoming or undated", () => {
+    const p = fallbackPrompt.build({ aName: "Kay", d: { name: "Oyéta" }, intent: "a brand deal", hooks: dated, today: "2026-12-06" });
+    expect(p).toContain("Today is 2026-12-06.");
+    expect(p).toContain("- Hosted The Buying Journey Series, a free live workshop, on November 25, 2026. (https://example.com/workshop, posted unknown) [PAST: happened 2026-11-25]");
+    expect(p).toContain("(https://example.com/expo, posted 2026-11-30) [UPCOMING: 2027-01-20]");
+    expect(p).toContain("(https://example.com/refill, posted 2026-11-01) [undated]");
+    expect(p).toContain("never suggest attending, joining or registering for it");
+  });
+  it("labels source quotes too, and defaults today to the current date", () => {
+    const p = fallbackPrompt.build({ aName: "Kay", d: { name: "Oyéta" }, intent: "x", hooks: [], sources: [{ url: "https://example.com/s", quote: "She ran the seminar on 9 October 2026." }] });
+    expect(p).toContain(`Today is ${new Date().toISOString().slice(0, 10)}.`);
+    expect(p).toContain("[PAST: happened 2026-10-09]");
+  });
+  it("asks for a friend's advice and bans the growth-hack phrases", () => {
+    const p = fallbackPrompt.build({ aName: "Kay", d: { name: "Oyéta" }, intent: "x", hooks });
+    expect(p).toContain("well-connected friend");
+    for (const s of ["engage with their content", "add value", "get on their radar", "as a fan"]) {
+      expect(p).toContain(`"${s}"`);
+      expect(BANNED_PHRASES.some(re => re.test(s))).toBe(true);
+    }
+    expect(BANNED_PHRASES.some(re => re.test("Post a short note, as a fan observing"))).toBe(true);
+    expect(BANNED_PHRASES.some(re => re.test("get on Stefan's radar"))).toBe(true);
+    expect(BANNED_PHRASES.some(re => re.test("Reply to her Nov 25 session post with one onboarding question"))).toBe(false);
+  });
+
+  const snapWith = (steps: { action: string; where: string; url: string; why: string }[]) => {
+    const snap = emptySnapshot({ name: "Kay", about: "x", links: [] }, "x");
+    snap.createdAt = Date.UTC(2026, 11, 6);
+    snap.hooks = { d: dated };
+    snap.fallback = { dId: "d", steps };
+    return snap;
+  };
+  it("eval check: known url, ≤ 40 words, no banned phrase, nothing past to attend", () => {
+    const good = { action: "Reply to her Nov 25 workshop recap with the one question your viewers ask about refills", where: "the workshop page", url: "https://example.com/workshop", why: "shows you know her buyers" };
+    const expo = { action: "Register for the Indie Beauty Expo where she speaks on January 20, 2027", where: "the expo page", url: "https://example.com/expo", why: "meet her in person" };
+    const r = checkFallbackQuality(snapWith([good, expo]));
+    expect(r.checked).toBe(2);
+    expect(r.failures).toEqual([]);
+    const bad = checkFallbackQuality(snapWith([
+      { action: "Attend The Buying Journey Series workshop", where: "the series page", url: "https://example.com/workshop", why: "meet her" },
+      { action: "Join the seminar on October 9, 2026", where: "x", url: "https://example.com/refill", why: "y" },
+      { action: "Post a short note as a fan observing", where: "x", url: "https://example.com/refill", why: "y" },
+      { action: "Comment ".repeat(41), where: "x", url: "https://example.com/refill", why: "y" },
+      { action: "Email the team", where: "x", url: "https://made-up.example/team", why: "y" },
+    ])).failures;
+    expect(bad).toHaveLength(5);
+    expect(bad[0]).toContain("attends an event that happened before 2026-12-06");
+    expect(bad[1]).toContain("attends an event");
+    expect(bad[2]).toContain("banned phrase");
+    expect(bad[3]).toContain("42 words");
+    expect(bad[4]).toContain("isn't a known source");
   });
 });

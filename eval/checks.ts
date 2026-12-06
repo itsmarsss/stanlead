@@ -14,6 +14,8 @@ import { messagesInput, msgKey, unknownProperNouns } from "../lib/messages";
 import { messagesPrompt } from "../lib/prompts/messages";
 import { canonicalUrl } from "../lib/search";
 import { targetSources } from "../lib/steps/8-fallback";
+import { dateLabel } from "../lib/hooks";
+import { ATTEND_RE, BANNED_PHRASES, MAX_STEP_WORDS } from "../lib/prompts/fallback";
 import { orbitKey, peopleUrl } from "../lib/testing/fakeFetch";
 import type { AuthorMatch, Edge, Page, Person, Place, RunSnapshot } from "../lib/types";
 import { acceptEdge, orgEvidenceOk, pageAuthorMatch, verifyQuote, type NameRef } from "../lib/verify";
@@ -61,7 +63,7 @@ export function checkEdges(snap: RunSnapshot, pageText: PageText, pageTitle: Pag
     const from = snap.people[e.from], to = snap.people[e.to];
     if (!from || !to) { r.checked++; r.failures.push(`${e.id}: a person on the edge is missing from the run`); continue; }
     // A's own data (D29) has no public page to re-check; it is labelled as theirs, never as evidence.
-    if (e.evidenceVia === "import" || e.evidenceVia === "screenshot") { r.skipped++; continue; }
+    if (e.evidenceVia === "import" || e.evidenceVia === "screenshot" || e.evidenceVia === "memory") { r.skipped++; continue; }
     const text = pageText(e.evidenceUrl);
     if (text === undefined) {
       if (e.evidenceVia === "snippet") { r.skipped++; continue; }
@@ -174,6 +176,40 @@ export function checkFallback(snap: RunSnapshot): CheckResult {
   return r;
 }
 
+/** Earn-a-link steps read like a friend's advice: a known source url, at most 40 words (action + why),
+ *  no banned growth-hack phrase, and never attend/join/register for an event dated before the run. */
+export function checkFallbackQuality(snap: RunSnapshot): CheckResult {
+  const r = result("Earn-a-link steps are concrete and dated right", true);
+  if (!snap.fallback) return r;
+  const dId = snap.fallback.dId;
+  const hooks = snap.hooks[dId] ?? [];
+  const known = hooks.length ? hooks.map(h => ({ url: h.url, text: h.hook })) : targetSources(snap, dId).map(s => ({ url: s.url, text: s.quote }));
+  const runDay = new Date(snap.createdAt).toISOString().slice(0, 10);
+  for (const s of snap.fallback.steps) {
+    r.checked++;
+    const text = `${s.action} ${s.why}`;
+    const what = `"${short(s.action, 40)}"`;
+    const at = known.filter(k => canonicalUrl(k.url) === canonicalUrl(s.url));
+    if (!at.length) r.failures.push(`${what}: url isn't a known source (${s.url})`);
+    const words = text.trim().split(/\s+/).length;
+    if (words > MAX_STEP_WORDS) r.failures.push(`${what}: ${words} words (max ${MAX_STEP_WORDS})`);
+    const banned = BANNED_PHRASES.find(re => re.test(`${text} ${s.where}`));
+    if (banned) r.failures.push(`${what}: banned phrase ${banned.source}`);
+    if (ATTEND_RE.test(s.action) && pastEvent(`${s.action} ${s.where}`, at.map(k => k.text), runDay)) {
+      r.failures.push(`${what}: attends an event that happened before ${runDay}`);
+    }
+  }
+  return r;
+}
+
+// The step's own date when it names one, else its source's: past only if every dated source is.
+function pastEvent(stepText: string, sourceTexts: string[], runDay: string): boolean {
+  const own = dateLabel(stepText, runDay);
+  if (own.label !== "undated") return own.label === "past";
+  const labels = sourceTexts.map(t => dateLabel(t, runDay).label).filter(l => l !== "undated");
+  return labels.length > 0 && labels.every(l => l === "past");
+}
+
 /** Every Path Card the run could freeze: people = path.nodes, receipts are stored (verified) edges, links are hooks. */
 export function checkCards(snap: RunSnapshot): CheckResult {
   const r = result("Path Cards (frozen payload)", true);
@@ -257,6 +293,8 @@ export function outputChecks(snap: RunSnapshot, pageText: PageText): CheckResult
     checkEdges(snap, pageText), checkOrgEvidence(snap, pageText), checkTargets(snap, pageText),
     checkHooks(snap, pageText), checkTalkingPoints(snap), checkFallback(snap), checkCards(snap),
     checkPlaces(snap, pageText), checkMessageNames(snap), checkAuthorMatches(snap, pageText),
+    checkHooks(snap, pageText), checkTalkingPoints(snap), checkFallback(snap), checkFallbackQuality(snap), checkCards(snap),
+    checkPlaces(snap, pageText), checkMessageNames(snap),
   ];
 }
 
@@ -332,7 +370,7 @@ export function promptKind(prompt: string): string {
     ["You find people connected to", "orbit"], ["From this page, list real people", "people"],
     ["From these pages, list up to 3 recent", "hooks"], ["You write warm-introduction messages", "messages"],
     ["You summarise who the user is", "profile"], ["About the user:", "spec"],
-    ["You are researching people connected to", "leads"], ["For each path, write one sentence", "why"],
+    ["You are researching people connected to", "leads"], ["For each path, write one", "why"],
     ["The user described their relationship", "notes"],
   ];
   if (prompt.includes("There is no warm path yet.")) return "fallback";

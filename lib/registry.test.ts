@@ -4,6 +4,7 @@ import { PING_MS, sseFrom } from "./sse";
 import { emptySnapshot, makeTestCtx } from "./testing/ctx";
 import { RunEventSchema } from "./schemas";
 import type { RunEvent } from "./events";
+import type { Edge, Person } from "./types";
 
 const snap = () => emptySnapshot({ name: "Kay Brooks", links: [] }, "a skincare brand deal");
 
@@ -90,5 +91,44 @@ describe("sseFrom", () => {
     expect((await reader.read()).done).toBe(true);
     expect(vi.getTimerCount()).toBe(0);
     vi.useRealTimers();
+  });
+});
+
+describe("person.near gate", () => {
+  const person = (id: string): Person => ({ id, name: "Luka Ortiz", aliases: [], handles: [], urls: [] });
+  const edge = (id: string, to: string, quote: string): Edge => ({
+    id, from: "d1", to, relation: "collaborated", evidenceUrl: `https://e.example/${id}`, evidenceQuote: quote,
+    evidenceVia: "page", pageDate: "unknown", confidence: 0.8, foundVia: [],
+  });
+
+  it("sends person.near once per (person, target), then edge.added for a later edge", () => {
+    const h = new RunHandle(snap());
+    h.emit({ type: "person.near", dId: "d1", ring: "linked", person: person("luka"), edge: edge("e1", "luka", "first quote") });
+    h.emit({ type: "person.near", dId: "d1", ring: "linked", person: person("luka"), edge: edge("e2", "luka", "second quote") });
+    h.emit({ type: "person.near", dId: "d1", ring: "linked", person: person("luka") });            // nothing new: dropped
+    h.emit({ type: "person.near", dId: "d2", ring: "linked", person: person("luka"), edge: edge("e3", "luka", "other target") });
+    expect(h.events.map(e => e.type)).toEqual(["person.near", "edge.added", "person.near"]);
+    expect(h.events[1]).toMatchObject({ dId: "d1", personId: "luka", edge: { id: "e2", evidenceQuote: "second quote" } });
+    for (const e of h.events) expect(RunEventSchema.safeParse(e).success).toBe(true);
+  });
+
+  it("lets the org → linked upgrade through once, and follows merges", () => {
+    const h = new RunHandle(snap());
+    h.emit({ type: "person.near", dId: "d1", ring: "org", person: person("p1") });
+    h.emit({ type: "person.near", dId: "d1", ring: "org", person: person("p1") });
+    h.emit({ type: "person.near", dId: "d1", ring: "linked", person: person("p1"), edge: edge("e1", "p1", "q") });
+    h.emit({ type: "people.merged", into: "p2", from: ["p1"] });
+    h.emit({ type: "person.near", dId: "d1", ring: "linked", person: person("p2"), edge: edge("e2", "p2", "q2") });
+    expect(h.events.map(e => e.type)).toEqual(["person.near", "person.near", "people.merged", "edge.added"]);
+  });
+
+  it("the UI reducer adds the edge.added edge, so the chip's label and receipts update", async () => {
+    const { reducer, initial } = await import("../app/state");
+    const h = new RunHandle(snap());
+    h.emit({ type: "person.near", dId: "d1", ring: "linked", person: person("luka"), edge: edge("e1", "luka", "first quote") });
+    h.emit({ type: "person.near", dId: "d1", ring: "linked", person: person("luka"), edge: edge("e2", "luka", "second quote") });
+    const ui = h.events.reduce((s, e) => reducer(s, { type: "event", event: e }), initial);
+    expect(Object.keys(ui.edges).sort()).toEqual(["e1", "e2"]);
+    expect(ui.near.d1).toEqual([{ personId: "luka", ring: "linked" }]);
   });
 });

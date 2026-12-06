@@ -5,7 +5,7 @@ import { makeTestCtx } from "../testing/ctx";
 import { fakeNet, htmlPage, peopleUrl, resetNet, stubKeys, type FakeWorld } from "../testing/fakeNet";
 import type { RunSnapshot, TargetSpec } from "../types";
 import { cleanSpec } from "./2-spec";
-import { queriesFor, retryBudget, retryQueries, targets } from "./3-targets";
+import { applyViolation, choose, fitChunks, mustHaves, queriesFor, retryBudget, retryQueries, targetOrg, targets } from "./3-targets";
 
 beforeEach(() => stubKeys());
 afterEach(() => resetNet());
@@ -13,9 +13,9 @@ afterEach(() => resetNet());
 const SPEC: TargetSpec = cleanSpec(SPEC_REPLY);
 const A = { a: { id: "a", name: "Kay Brooks", aliases: [], handles: ["@kaybeauty"], urls: [] } };
 const found = (evs: RunEvent[]) => evs.flatMap(e => (e.type === "target.found" ? [e.target] : []));
-const run = async (w: FakeWorld, snap: Partial<RunSnapshot> = {}) => {
-  const net = fakeNet(w);
-  const { ctx, events } = makeTestCtx({ goal: GOAL, spec: SPEC, people: A, ...snap }, { step: "targets" });
+const run = async (w: FakeWorld, snap: Partial<RunSnapshot> = {}, latency?: (url: string) => number) => {
+  const net = fakeNet(w, latency);
+  const { ctx, events } = makeTestCtx({ goal: GOAL, spec: SPEC, people: structuredClone(A), ...snap }, { step: "targets" });
   await targets.run(ctx);
   return { net, ctx, events };
 };
@@ -136,5 +136,131 @@ describe("step 3 · targets", () => {
     expect(retryBudget(6_000, 1_000)).toBe(24_000 - 6_000 - 4_000);   // reserve floor
     expect(retryBudget(11_000, null)).toBe(24_000 - 11_000 - 8_000);  // round 1 scored nobody
     expect(retryBudget(23_000, 9_000)).toBe(2_000);                    // never under the floor
+  });
+});
+
+// A seeded shuffle of arrival order: every request (search, page, model) waits 0-30 ms.
+const jitter = (seed: number) => {
+  let x = seed;
+  return () => { x = (x * 1103515245 + 12345) % 2 ** 31; return x % 31; };
+};
+// A tiny stable hash, so the fake fit score depends on the whole prompt (like a real model that
+// scores relative to whoever else is in the list): a different prompt gives different scores.
+const h = (s: string) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+
+// 8 pages x 3 people with an org: 24 candidates, so round 1's early stop at 12 matters.
+const ORGS = ["Acme Studio", "Brightside", "Corefield", "Dunmore", "Eastlake", "Foxglove", "Greyline", "Harbor Works"];
+const many = (): { world: FakeWorld; spec: TargetSpec } => {
+  const urls = ORGS.map((_, i) => `https://agency${i}.example/team`);
+  const people = (i: number) => ["Ana", "Ben", "Cal"].map(f => ({ name: `${f} ${ORGS[i].split(" ")[0]}son`, role: "Founder", org: ORGS[i], quote: `${f} ${ORGS[i].split(" ")[0]}son, Founder, runs ${ORGS[i]} from Toronto.` }));
+  const world: FakeWorld = {
+    search: q => (q === "q one" ? urls.slice(0, 5) : q === "q two" ? urls.slice(5) : []).map(url => ({ url, title: "Team" })),
+    pages: Object.fromEntries(urls.map((u, i) => [u, htmlPage("Team", people(i).map(p => p.quote), [], "2025-01-01")])),
+    llm: p => {
+      if (p.startsWith("From this page")) return { people: people(urls.indexOf(peopleUrl(p)!)) };
+      if (p.includes("Score each person 0-1")) {
+        const ids = [...p.matchAll(/"id":"([^"]+)"/g)].map(m => m[1]);
+        return { scores: ids.map(id => ({ id, fit: (h(p + id) % 100) / 100, reason: `r${h(p + id) % 1000}` })) };
+      }
+      return undefined;
+    },
+  };
+  return { world, spec: { ...SPEC, queries: ["q one", "q two"], exampleOrgs: [], namedTargets: [] } };
+};
+
+describe("step 3 is deterministic (D41)", () => {
+  it("picks the same targets with the same scores when pages and model replies arrive in a different order", async () => {
+    const { world: w, spec } = many();
+    const picks: unknown[] = [];
+    const fits: string[][] = [];
+    for (const seed of [1, 2, 3]) {
+      const { events, net } = await run(w, { spec }, (() => { const r = jitter(seed); return () => r(); })());
+      picks.push(found(events).map(t => [t.person.id, t.fit, t.fitReason, t.sourceUrl]));
+      fits.push(net.llm.filter(c => c.prompt.includes("Score each person 0-1")).map(c => c.prompt).sort());
+      resetNet();
+      stubKeys();
+    }
+    expect((picks[0] as unknown[]).length).toBeGreaterThan(0);
+    expect(picks[1]).toEqual(picks[0]);
+    expect(picks[2]).toEqual(picks[0]);
+    // The fit calls themselves are identical, so a warm cache answers them all.
+    expect(fits[1]).toEqual(fits[0]);
+    expect(fits[2]).toEqual(fits[0]);
+  });
+
+  it("stops round 1 on the first pages in search order, not the first to answer", async () => {
+    const { world: w, spec } = many();
+    // The last pages answer first: arrival order would stop on them.
+    const slow = (url: string) => { const m = url.match(/agency(\d)/); return m ? 80 - Number(m[1]) * 10 : 0; };
+    const { ctx } = await run(w, { spec }, slow);
+    const orgs = new Set(Object.values(ctx.snap.people).flatMap(p => (p.org ? [p.org] : [])));
+    expect([...orgs].sort()).toEqual(ORGS.slice(0, 4).sort());     // 4 pages x 3 = 12 people
+  });
+
+  it("splits fit calls by a hash of the id, so adding someone changes one prompt only", () => {
+    const ps = Array.from({ length: 12 }, (_, i) => ({ id: `p${i}@x` }));
+    const a = fitChunks(ps), b = fitChunks([...ps].reverse());
+    expect(b).toEqual(a);
+    const c = fitChunks([...ps, { id: "new@x" }]);
+    expect(c.filter(chunk => !a.some(x => JSON.stringify(x) === JSON.stringify(chunk)))).toHaveLength(1);
+  });
+
+  it("chooses the same targets whatever order the candidates come in", () => {
+    const c = (pid: string, src: number, extra: object = {}) => ({ pid, name: pid, role: "Founder", org: "X " + pid, url: "u", quote: "q", named: -1, src, ...extra });
+    const cs = [c("b", 2), c("a", 1), c("d", 4), c("c", 3), c("n", 9, { named: 0, role: undefined })];
+    const scores = new Map([["a", { fit: 0.7, reason: "" }], ["b", { fit: 0.7, reason: "" }], ["c", { fit: 0.9, reason: "" }], ["d", { fit: 0.4, reason: "" }]]);
+    const ids = (xs: typeof cs) => choose(xs, scores, SPEC, 3).map(x => x.c.pid);
+    expect(ids(cs)).toEqual(["n", "c", "a"]);
+    expect(ids([...cs].reverse())).toEqual(["n", "c", "a"]);
+  });
+});
+
+describe("step 3 · must-haves and orgs (D41)", () => {
+  it("caps a violated must-have below the pick threshold and names it in the reason", () => {
+    expect(applyViolation({ fit: 0.9, reason: "Founder of a web agency", violates: "based in Canada" }))
+      .toEqual({ fit: 0.3, reason: "Founder of a web agency (fails: based in Canada)" });
+    expect(applyViolation({ fit: 0.9, reason: "Not based in Canada", violates: "based in Canada" }).reason).toBe("Not based in Canada");
+    expect(applyViolation({ fit: 0.8, reason: "ok", violates: null })).toEqual({ fit: 0.8, reason: "ok" });
+    expect(mustHaves({ mustHave: [" based  in Canada ", "", "a", "b", "c"] })).toEqual(["based in Canada", "a", "b"]);
+  });
+
+  it("sends must-haves and source dates to the fit call and never picks someone who violates one", async () => {
+    const { world: w, spec } = many();
+    const fit = w.llm!;
+    const world: FakeWorld = { ...w, llm: (p, m) => {
+      if (!p.includes("Score each person 0-1")) return fit(p, m);
+      const ids = [...p.matchAll(/"id":"([^"]+)"/g)].map(x => x[1]);
+      return { scores: ids.map(id => ({ id, fit: 0.9, reason: "Runs an agency", violates: id.startsWith("ana") ? null : "based in Canada" })) };
+    } };
+    const { events, net } = await run(world, { spec: { ...spec, mustHave: ["based in Canada"] } });
+    const prompt = net.llm.find(c => c.prompt.includes("Score each person 0-1"))!.prompt;
+    expect(prompt).toContain('MUST-HAVES (hard constraints): "based in Canada"');
+    expect(prompt).toContain('"date":"2025-01-01"');
+    const ts = found(events);
+    expect(ts.length).toBeGreaterThan(0);
+    expect(ts.every(t => t.person.name.startsWith("Ana "))).toBe(true);
+  });
+
+  it("strips notes and lists from a target org", () => {
+    expect(targetOrg("University of Toronto (Donnelly Centre for Cellular and Biomedical Research; Department of Molecular Genetics)")).toBe("University of Toronto");
+    expect(targetOrg("Vector Institute; University of Toronto; SickKids; Ontario")).toBe("Vector Institute");
+    expect(targetOrg("University of Toronto (Donnelly Centre; Department of Molecular Genetics")).toBe("University of Toronto");
+    expect(targetOrg("Fuze (not Canadian, skip)")).toBeUndefined();
+    expect(targetOrg("Glow Recipe")).toBe("Glow Recipe");
+    expect(targetOrg("A".repeat(70))).toBeUndefined();
+    expect(targetOrg(undefined)).toBeUndefined();
+  });
+
+  it("gives a target from a page with an annotated org a short id", async () => {
+    const { world: w, spec } = many();
+    const long = "University of Toronto (Donnelly Centre for Cellular and Biomedical Research; Department of Molecular Genetics)";
+    const llm0 = w.llm!;
+    const world: FakeWorld = { ...w, llm: (p, m) => (p.startsWith("From this page") && peopleUrl(p) === "https://agency0.example/team"
+      ? { people: [{ name: "Ana Acmeson", role: "Professor", org: long, quote: "Ana Acmeson, Founder, runs Acme Studio from Toronto." }] }
+      : llm0(p, m)) };
+    const { ctx } = await run(world, { spec });
+    const ana = Object.values(ctx.snap.people).find(p => p.name === "Ana Acmeson")!;
+    expect(ana.org).toBe("University of Toronto");
+    expect(ana.id.length).toBeLessThan(40);
   });
 });

@@ -4,6 +4,7 @@
 import { createCard, isCardError } from "../cards";
 import { loadConversation, saveConversation, type Conversation } from "../db";
 import { getEnv } from "../env";
+import { memoryOn, ownerKeyFor } from "../memory";
 import { getRun, type RunHandle } from "../registry";
 import { applyKnow, phase2, startOrReplay, type KnowResult } from "../runner";
 import type { KnowBody, RunRequest } from "../schemas";
@@ -12,7 +13,7 @@ import { isReset, listText, orbitList, parseProfile, parseReply, resolveId, resu
 
 export type BridgeDeps = {
   send(to: string, text: string): Promise<void>;
-  start(req: RunRequest): Promise<RunHandle | null>;
+  start(req: RunRequest, ownerKey?: string): Promise<RunHandle | null>;   // ownerKey: the sender's network memory (D40)
   getRun(id: string): RunHandle | undefined;
   know(h: RunHandle, body: KnowBody): KnowResult;
   rank(h: RunHandle): Promise<void>;
@@ -81,7 +82,7 @@ async function onGoal(d: BridgeDeps, c: Conversation, text: string) {
 
 async function onProfile(d: BridgeDeps, c: Conversation, text: string) {
   const profile = parseProfile(text);
-  const h = await d.start({ profile, goal: c.goal!, mode: "auto" });
+  const h = await d.start({ profile, goal: c.goal!, mode: "auto" }, ownerKeyFor({ handle: c.handle }));
   if (!h) return say(d, c.handle, `I couldn't start that one. Text "new" to try again.`);
   save({ ...c, state: "researching", profile, runId: h.snap.id });
   await say(d, c.handle, LOOKING);
@@ -201,7 +202,8 @@ async function sendResult(d: BridgeDeps, handle: string, h: RunHandle) {
   const best = h.snap.paths?.[0];
   const card = best ? d.cardUrl(h.snap.id, best.id) : undefined;
   save({ ...c, state: "done" });
-  for (const t of resultTexts(h.snap, card)) await d.send(handle, t);
+  const remembered = h.snap.ownerKey && memoryOn() ? Object.keys(h.snap.knows).map(id => h.snap.people[id]?.name).filter((n): n is string => !!n) : [];
+  for (const t of resultTexts(h.snap, card, remembered)) await d.send(handle, t);
 }
 
 // ---- Wiring ----
@@ -210,7 +212,7 @@ export function bridgeDeps(t: Transport): BridgeDeps {
   const base = getEnv().PUBLIC_BASE_URL;
   return {
     send: (to, text) => t.send(to, text),
-    start: startOrReplay,
+    start: (req, ownerKey) => startOrReplay(req, ownerKey),
     getRun,
     know: applyKnow,
     rank: h => phase2(h),
