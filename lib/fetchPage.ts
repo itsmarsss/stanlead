@@ -16,6 +16,10 @@ export type FetchPageOpts = {
   publishedDate?: string;    // from the search API: first in the date order
   title?: string;            // from the search result, for snippet pages
   h?: RunHandle;             // for debug events
+  // A's own page (step 1 only): also keep Page.ownText, the whole body text with every short line.
+  // Readability keeps a store's product grid and drops the bio above it, and a creator's short
+  // lines are their writing, not a menu. Page.text is the same as without it.
+  keepShort?: boolean;
 };
 
 const MAX_BYTES = 2 * 1024 * 1024;
@@ -32,7 +36,7 @@ const FAILURE_TTL_MS = 60 * 60 * 1000;
 const MAX_REDIRECTS = 5;
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
-type Parsed = { title: string; text: string; links: string[]; date: string | "unknown"; images?: PageImage[] };
+type Parsed = { title: string; text: string; links: string[]; date: string | "unknown"; images?: PageImage[]; bodyText?: string };
 
 export async function fetchPage(url: string, fallbackSnippet?: string, opts: FetchPageOpts = {}): Promise<Page | null> {
   const canon = canonicalUrl(url);
@@ -54,7 +58,9 @@ export async function fetchPage(url: string, fallbackSnippet?: string, opts: Fet
 
   const key = cacheKey("page", canon);
   const hit = get<Page | { failed: true }>(key);
-  if (hit) {
+  // A page cached without ownText is read again for keepShort, and cached again with it.
+  const lacksOwn = !!hit && opts.keepShort && !("failed" in hit) && hit.ownText === undefined && hit.via !== "snippet";
+  if (hit && !lacksOwn) {
     debug("failed" in hit ? "failed" : hit.via, true);
     return "failed" in hit ? null : hit;
   }
@@ -81,6 +87,8 @@ async function readPage(url: string, domain: string, fallbackSnippet: string | u
     url, domain, via, title: p.title, links: p.links, ...(p.images?.length ? { images: p.images } : {}),
     date: toIsoDate(opts.publishedDate) ?? p.date,
     text: cleanText(p.text, opts.focal),
+    // Jina's markdown is already the whole page.
+    ...(opts.keepShort ? { ownText: cleanText(p.bodyText ?? p.text, opts.focal, true) } : {}),
   });
 
   const body = await raceBodies(url, jinaFirst, opts.signal);
@@ -234,7 +242,7 @@ export async function parseHtml(html: string, url: string): Promise<Parsed> {
     const bodyText = doc.body?.textContent ?? "";
     const article = new Readability(doc).parse();
     const text = article?.textContent && article.textContent.trim().length >= MIN_TEXT ? article.textContent : bodyText;
-    return { title: (article?.title || doc.title || "").trim(), text, links, date, images };
+    return { title: (article?.title || doc.title || "").trim(), text, links, date, images, bodyText };
   } finally {
     dom.window.close();
   }
@@ -390,13 +398,13 @@ const MAX_CHARS = 12_000;
 const HEAD_CHARS = 8_000;
 const WINDOW_CHARS = 4_000;
 
-// Collapse whitespace, drop short lines repeated 3+ times (menus, footers), cap at 12k
-// characters keeping a window around the first mention of a focal name.
-export function cleanText(raw: string, focal: string[] = []): string {
+// Collapse whitespace, drop short lines repeated 3+ times (menus, footers) unless keepShort,
+// cap at 12k characters keeping a window around the first mention of a focal name.
+export function cleanText(raw: string, focal: string[] = [], keepShort = false): string {
   const lines = raw.split(/\r?\n/).map(l => l.replace(/\s+/g, " ").trim()).filter(Boolean);
   const counts = new Map<string, number>();
   for (const l of lines) if (l.length < 25) counts.set(l, (counts.get(l) ?? 0) + 1);
-  const text = lines.filter(l => l.length >= 25 || (counts.get(l) ?? 0) < 3).join("\n");
+  const text = lines.filter(l => keepShort || l.length >= 25 || (counts.get(l) ?? 0) < 3).join("\n");
   if (text.length <= MAX_CHARS) return text;
 
   const lower = text.toLowerCase();

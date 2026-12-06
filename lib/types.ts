@@ -76,6 +76,9 @@ export type Page = {
   domain: string; via: "direct" | "jina" | "snippet";
   links: string[];          // absolute hrefs from the raw DOM (first 200); used by the link-in-bio pivot
   images?: PageImage[];     // raw-DOM <img>s (first 100), direct fetches only; orbit photos (#27)
+  // The whole page text with every short line, only when read with keepShort (A's own pages,
+  // step 1): Readability drops a store's bio and cleanText drops repeated short lines.
+  ownText?: string;
 };
 
 // One <img> as read from the raw DOM (#27). nearbyText is the figcaption or the name-like text of
@@ -86,6 +89,9 @@ export type PageImage = { src: string; alt: string; nearbyText: string };
 // found in its text before it was stored; url is the product page when the store links one.
 export type OfferKind = "digital product" | "coaching" | "course" | "community" | "membership" | "event" | "freebie";
 export type Offer = { title: string; kind: OfferKind; price?: string; url?: string };
+// Where one of A's writing samples came from: the store's bio line, a product description on the
+// store, a newsletter post, or another of A's own pages. url is always one of A's pages.
+export type StyleSource = { url: string; kind: "bio" | "offer" | "post" | "page" };
 
 export type Hook = { hook: string; url: string; date: string | "unknown" };
 
@@ -164,7 +170,9 @@ export type RunSnapshot = {
                  // A's world, for lead affinity (D39). Optional: older runs omit them.
                  schools?: string[]; locations?: string[]; platforms?: string[]; topics?: string[];
                  // What A sells and for whom, from A's Stan Store (D43). Optional: older runs omit them.
-                 offers?: Offer[]; audience?: string };
+                 offers?: Offer[]; audience?: string;
+                 // Where each style sample was read, same order as styleSamples (D38 follow-up). Optional.
+                 styleSampleSources?: StyleSource[] };
   spec?: TargetSpec;
   targets: Target[];                                   // top 3
   people: Record<string, Person>;

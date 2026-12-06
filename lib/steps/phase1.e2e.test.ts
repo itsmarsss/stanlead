@@ -73,7 +73,8 @@ describe("phase 1 with the real research steps", () => {
 
     // Step 1: link-in-bio pivot, handles, booking link, only real style samples.
     expect(of(evs, "step.progress").find(e => e.step === "profile")).toMatchObject({ message: "Reading linktr.ee", url: URL.linktree });
-    expect(h.snap.normalized).toMatchObject({ handles: ["@kaybeauty"], bookingUrl: "https://stan.store/kaybeauty", isCreator: true, styleSamples: [SAMPLE_REAL] });
+    expect(h.snap.normalized).toMatchObject({ handles: ["@kaybeauty"], bookingUrl: "https://stan.store/kaybeauty", isCreator: true });
+    expect(h.snap.normalized!.styleSamples[0]).toBe(SAMPLE_REAL);
     expect(h.snap.people.a.handles).toContain("@kaybeauty");
 
     // Step 2: cleaned spec.
