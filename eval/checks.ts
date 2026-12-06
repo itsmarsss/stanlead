@@ -12,7 +12,7 @@ import { hooksWithPlaces } from "../lib/hooks";
 import { placeIsTheirs, placeOnPage, samePlace } from "../lib/places";
 import type { RunEvent } from "../lib/events";
 import { messagesInput, msgKey, unknownProperNouns } from "../lib/messages";
-import { BIG_ORG, lintMessages, offerContext, unknownOffers, whyInverted, whyPronoun } from "../lib/messages.lint";
+import { BIG_ORG, lintMessages, offerContext, unknownOffers, whyInverted, whyPronoun, whyStale } from "../lib/messages.lint";
 import { LARGE_WORDS, orientLinks } from "../lib/prompts/why";
 import { whyInput } from "../lib/steps/6-rank";
 import { messagesPrompt } from "../lib/prompts/messages";
@@ -477,6 +477,37 @@ export function checkFallbackTarget(snap: RunSnapshot): CheckResult {
   return r;
 }
 
+const ROUND_SIX = new Set(["stale_present", "b_org", "closeness", "voice", "hook_kind"]);
+
+/** Round six: a stale target in the past tense, B's employer from B's own profile, no stated closeness, nobody speaking as D's brand, no reaction as a topic. Reported. */
+export function checkMessageRoundSix(snap: RunSnapshot): CheckResult {
+  const r = result("Messages keep a stale target in the past and B at B's own org", false);
+  const runDay = new Date(snap.createdAt).toISOString().slice(0, 10);
+  for (const path of snap.paths ?? []) {
+    for (const style of ["mine", "generic"] as const) {
+      const m = snap.messages[msgKey(path.id, style)];
+      if (!m) continue;
+      r.checked++;
+      const bad = lintMessages(m, messagesInput(snap, path, style, undefined, runDay)).issues.filter(x => ROUND_SIX.has(x.rule));
+      if (bad.length) r.failures.push(`${path.id} (${style}): ${bad.map(x => `${x.field} ${x.rule}`).join("; ")}`);
+    }
+  }
+  return r;
+}
+
+/** Round six: the why for a path to a stale target never says they work there now ("Dina … also works at Province Apothecary"). Reported. */
+export function checkWhyStale(snap: RunSnapshot): CheckResult {
+  const r = result("Why tells a stale target in the past tense", false);
+  for (const path of snap.paths ?? []) {
+    const p = whyInput(path, snap);
+    if (!path.why || !p.stale) continue;
+    r.checked++;
+    const bad = whyStale(path.why, p);
+    if (bad) r.failures.push(`${path.id}: "${short(bad, 80)}"`);
+  }
+  return r;
+}
+
 export function outputChecks(snap: RunSnapshot, pageText: PageText): CheckResult[] {
   return [
     checkEdges(snap, pageText),
@@ -501,6 +532,8 @@ export function outputChecks(snap: RunSnapshot, pageText: PageText): CheckResult
     checkMessageRoundFive(snap),
     checkWhyOrgSize(snap),
     checkFallbackReach(snap),
+    checkMessageRoundSix(snap),
+    checkWhyStale(snap),
   ];
 }
 
