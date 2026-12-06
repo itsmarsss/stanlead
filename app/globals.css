@@ -786,3 +786,86 @@ button.reply:hover { transform: none; box-shadow: none; background: #C6F51F; }
   :is(.mini, .run, .modal-scrim) :is(button, a[href], summary, label.btn, [role=tab]):not(:disabled, [aria-disabled=true], .mini-steps button):hover {
     box-shadow: 0 0 0 1px rgb(255 255 255 / .22), 0 0 0 4px rgb(255 255 255 / .06), inset 0 0 0 100vmax rgb(255 255 255 / .06); }
 }
+
+/* ==== Light theme (the default; ?theme=dark for the dark one) ====
+   Near-white ground with a fine grain, near-black ink and pill actions, white panels with one
+   light hairline and a soft shadow, a violet accent. Re-points the tokens, then overrides the
+   few places the dark theme hard-codes light ink. */
+[data-theme="light"] {
+  --g-base: #F7F7F9; --g-ink: #1A1A2E; --g-dim: rgb(26 26 46 / .56); --g-faint: rgb(26 26 46 / .3);
+  --g-indigo: #7C5CF0; --g-mint: #1A1A2E; --g-err: #DC2626; color-scheme: light; }
+[data-theme="light"] .mini-bg { background:
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+  radial-gradient(80% 60% at 50% 0%, #FFFFFF, transparent 70%),
+  linear-gradient(135deg, #FBFBFC, #EEF2F8); }
+[data-theme="light"] .mini-spin { display: none; }
+[data-theme="light"] .mini-veil, [data-theme="light"] .run .mini-veil { background: none; }
+/* Question screen */
+[data-theme="light"] .mini-field { background: #fff; border-color: #E4E4E8; backdrop-filter: none; box-shadow: 0 1px 2px rgb(16 24 40 / .04), 0 12px 32px -16px rgb(16 24 40 / .14); }
+[data-theme="light"] .mini-field:focus-within { border-color: rgb(124 92 240 / .6); box-shadow: 0 0 0 4px rgb(124 92 240 / .14), 0 12px 32px -16px rgb(16 24 40 / .14); }
+[data-theme="light"] .mini-input:not(.ph-hide)::placeholder, [data-theme="light"] .mini-ghost { color: rgb(26 26 46 / .35); }
+[data-theme="light"] .mini .sugg { background: rgb(124 92 240 / .14); color: rgb(26 26 46 / .6); }
+[data-theme="light"] .mini-go { color: #fff; background: #1A1A2E; border-radius: 999px; }
+[data-theme="light"] .mini-go:hover, [data-theme="light"] .mini-go.final:hover, [data-theme="light"] .mini-go.add:hover { background: #000; }
+[data-theme="light"] .mini-go.final, [data-theme="light"] .mini-go.add { background: #1A1A2E; color: #fff; }
+[data-theme="light"] .mini-steps button::before { background: rgb(26 26 46 / .1); }
+[data-theme="light"] .mini-steps button::after { background: rgb(26 26 46 / .35); }
+[data-theme="light"] .mini-steps button.on::after { background: #7C5CF0; }
+[data-theme="light"] .mini-links { background: #fff; border-color: #E4E4E8; }
+[data-theme="light"] .mini-links li + li { border-top-color: #EEEEF1; }
+[data-theme="light"] .mini-links button:hover, [data-theme="light"] .mini-back:hover:not(:disabled) { background: rgb(26 26 46 / .06); }
+[data-theme="light"] .mini-limit { color: rgb(26 26 46 / .35); }
+/* Run screens: tokens */
+[data-theme="light"] .run {
+  --bg: #F7F7F9; --surface: #FFFFFF; --ink: #1A1A2E; --muted: #6B6B7E; --line: #E6E6EB;
+  --soft: #F2F3F6; --accent: #7C5CF0; --accent-strong: #6A48E8; --accent-soft: rgb(124 92 240 / .12);
+  --butter: rgb(124 92 240 / .2); --cream: #FFFFFF; --paper: #F7F7F9;
+  --ok: #16A34A; --ok-soft: rgb(52 211 153 / .16); --warn: #B45309; --warn-soft: rgb(245 158 11 / .14); --err: #DC2626;
+  --dot: rgb(26 26 46 / .2); --dot-soft: rgb(26 26 46 / .06); --shadow-lift: 0 16px 40px -12px rgb(16 24 40 / .18);
+  background: #F7F7F9; }
+[data-theme="light"] :is(.run .card, .run .card-raised, .run article[data-path], .fold, .run-dock, .modal, .run [role=tab]) {
+  background: #FFFFFF !important; border: 1px solid #E6E6EB !important;
+  box-shadow: 0 1px 2px rgb(16 24 40 / .04), 0 16px 36px -20px rgb(16 24 40 / .16) !important; }
+[data-theme="light"] .run [role=tab]:not([aria-selected="true"]):hover,
+[data-theme="light"] .run article[data-path]:not(:has([aria-pressed="true"])):hover { border-color: #D2D2DA !important; }
+[data-theme="light"] .run article[data-path]:has([aria-pressed="true"]), [data-theme="light"] .run [role=tab][aria-selected="true"] {
+  border-color: #7C5CF0 !important; box-shadow: 0 0 0 1px #7C5CF0, 0 16px 36px -18px rgb(124 92 240 / .35) !important; }
+[data-theme="light"] :is(.fold-body, .modal) :is(.card, .card-raised) { background: none !important; border: 0 !important; box-shadow: none !important; }
+[data-theme="light"] .run header.sticky { background: rgb(247 247 249 / .82); backdrop-filter: blur(14px) saturate(1.6); -webkit-backdrop-filter: blur(14px) saturate(1.6); border-bottom-color: #E6E6EB; }
+[data-theme="light"] .run header.sticky :is(button[title], [role=search], form) { background: #fff; border-color: #E4E4E8; }
+[data-theme="light"] .modal-scrim { background: rgb(26 26 46 / .28); }
+[data-theme="light"] .fold > summary:hover { background: #FAFAFB; }
+/* Buttons: near-black pill primary, light hairline outline, quiet ghost. */
+[data-theme="light"] .run .btn-primary { background: #1A1A2E; color: #fff; }
+[data-theme="light"] .run .btn-primary:hover:not(:disabled) { background: #000; }
+[data-theme="light"] .run .btn-outline { color: #1A1A2E; border-color: #E4E4E8; background: #fff; }
+[data-theme="light"] .run .btn-outline:hover { border-color: #C9C9D2; background: #FAFAFB; }
+[data-theme="light"] .run .btn-ghost:hover { background: rgb(26 26 46 / .05); }
+[data-theme="light"] .run .bg-ink { color: #fff; }
+[data-theme="light"] .run .bg-ink .text-muted { color: rgb(255 255 255 / .7); }
+[data-theme="light"] .run ::placeholder { color: rgb(26 26 46 / .35); }
+[data-theme="light"] .run .text-\[\#14532D\] { color: #166534; }
+[data-theme="light"] .count-on { background: rgb(255 255 255 / .18); }
+[data-theme="light"] .newgoal { background: #fff; border-color: #E4E4E8; color: #1A1A2E; }
+[data-theme="light"] .newgoal:is(:hover, :focus-visible) { background: #fff; border-color: #C9C9D2; }
+[data-theme="light"] .degree { color: #15803D; background: rgb(22 163 74 / .1); border-color: rgb(22 163 74 / .3); }
+[data-theme="light"] .degree.first { color: #fff; background: #16A34A; border-color: #16A34A; }
+[data-theme="light"] .degree-tip { color: #1A1A2E; background: #fff; border-color: #E6E6EB; box-shadow: 0 12px 32px -12px rgb(16 24 40 / .2); }
+[data-theme="light"] .scale { background: #F2F3F6; border-color: #E6E6EB; }
+[data-theme="light"] .scale button.fill { background: rgb(124 92 240 / .14); }
+[data-theme="light"] .scale button.on { background: #1A1A2E; color: #fff; }
+@media (hover: hover) {
+  [data-theme="light"] :is(.mini, .run, .modal-scrim) :is(button, a[href], summary, label.btn, [role=tab]):not(:disabled, [aria-disabled=true], .mini-steps button):hover {
+    box-shadow: 0 0 0 1px rgb(26 26 46 / .14), 0 0 0 4px rgb(26 26 46 / .04), inset 0 0 0 100vmax rgb(26 26 46 / .03); }
+}
+/* Orbit rings and spokes are drawn in light grey for the dark ground; darker on white. */
+[data-theme="light"] .run ellipse[stroke="#E2E2E2"] { stroke: #C4C4CF; }
+[data-theme="light"] .run line[stroke="#EFEFEF"] { stroke: #D9D9E1; }
+[data-theme="light"] .modal-avatar { background: #F2F3F6; }
+[data-theme="light"] .modal-avatar.on { background: #7C5CF0; color: #fff; }
+[data-theme="light"] .modal-hint { color: #5B3FD6; }
+[data-theme="light"] .modal-x:hover { background: rgb(26 26 46 / .05); }
+[data-theme="light"] .modal-field { background: #fff; }
+[data-theme="light"] .modal-field:focus-within { border-color: rgb(124 92 240 / .6); box-shadow: 0 0 0 3px rgb(124 92 240 / .14); }
+[data-theme="light"] .seg { background: #F2F3F6; }
+[data-theme="light"] .seg button.on { color: #fff; }
