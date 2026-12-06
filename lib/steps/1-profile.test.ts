@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AUDIENCE, OFFER_FAKE, OFFERS, PROFILE, SAMPLE_FAKE, SAMPLE_REAL, URL, world } from "../../eval/fixtures/research/world";
 import { makeTestCtx } from "../testing/ctx";
+import { htmlPage } from "../testing/fakeFetch";
 import { fakeNet, resetNet, stubKeys } from "../testing/fakeNet";
 import { platformsFromUrls, profile } from "./1-profile";
 
@@ -33,8 +34,8 @@ describe("step 1 · profile", () => {
     const n = ctx.snap.normalized!;
     expect(n.handles).toEqual(["@kaybeauty"]);
     expect(n.bookingUrl).toBe("https://stan.store/kaybeauty");
-    expect(n.styleSamples).toEqual([SAMPLE_REAL]);              // the made-up one isn't on the page
-    expect(n.styleSamples).not.toContain(SAMPLE_FAKE);
+    expect(n.styleSamples[0]).toBe(SAMPLE_REAL);                // the model's pick, verified on the page
+    expect(n.styleSamples).not.toContain(SAMPLE_FAKE);         // the made-up one isn't on the page
     expect(n).toMatchObject({ isCreator: true, aliases: ["Kay Beauty"], goal: { domain: "creator brand deals" } });
     expect(ctx.snap.people.a).toMatchObject({ id: "a", name: "Kay Brooks", aliases: ["Kay Beauty"], handles: ["@kaybeauty"] });
     // The socials behind the link-in-bio page are read as URLs only, not fetched; the Stan Store is (D43).
@@ -55,6 +56,89 @@ describe("step 1 · profile", () => {
     expect(net.llm[0].prompt).toContain("OFFERS ALREADY READ FROM THEIR STAN STORE:\n- Oily Skin Routine Course (course, $49)\n- 1:1 Routine Call (coaching, $35)");
     expect(net.llm[0].prompt).toContain(`--- ${URL.stan} ---`);
     expect(ctx.snap.stats.pagesRead).toBe(2);
+  });
+
+  it("style samples from A's own pages: the store's bio and descriptions, first-person lines, each with its page (D38)", async () => {
+    fakeNet(world);
+    const { ctx } = makeTestCtx({ profile: PROFILE, goal: "get a skincare brand deal" }, { step: "profile" });
+    await profile.run(ctx);
+    const n = ctx.snap.normalized!;
+    expect(n.styleSamples).toEqual([
+      SAMPLE_REAL,
+      "Book a one-on-one routine call or grab my free oily-skin starter guide below.",
+      "30 minutes on Zoom: we go through your shelf and build your routine together.",
+      "Honest skincare for oily and acne-prone skin, filmed in a tiny Toronto bathroom.",
+      "A 4-week video course: build a routine for oily, acne-prone skin that you can keep.",
+    ]);
+    expect(n.styleSampleSources).toEqual([
+      { url: URL.linktree, kind: "page" }, { url: URL.linktree, kind: "page" },
+      { url: URL.stan, kind: "offer" }, { url: URL.stan, kind: "bio" }, { url: URL.stan, kind: "offer" },
+    ]);
+    // Third-person copy and the fixture filler aren't writing samples.
+    expect(n.styleSamples.join(" ")).not.toMatch(/Kay Brooks makes|hand-written test fixture/);
+  });
+
+  it("with only a Stan Store link and no model answer, Your voice still has the store's own words", async () => {
+    fakeNet({ ...world, llm: () => undefined });
+    const { ctx } = makeTestCtx({ profile: { name: "Kay Brooks", links: [URL.stan] }, goal: "get a skincare brand deal" }, { step: "profile" });
+    await profile.run(ctx);
+    expect(ctx.snap.normalized!.styleSamples).toHaveLength(3);
+    expect(ctx.snap.normalized!.styleSampleSources!.map(s => s.kind)).toEqual(["offer", "bio", "offer"]);
+  });
+
+  it("reads A's first two newsletter posts; another writer's post or page never becomes a sample", async () => {
+    const sub = "https://kaywrites.substack.com/";
+    const archive = "https://kaywrites.substack.com/archive";
+    const post = (n: number) => `https://kaywrites.substack.com/p/post-${n}`;
+    const other = "https://otherwriter.substack.com/p/their-post";
+    const net = fakeNet({
+      ...world, llm: () => undefined,
+      pages: {
+        [URL.linktree]: htmlPage("Kay Brooks | Linktree", ["Links for Kay Brooks, skincare creator."], [sub]),
+        [archive]: htmlPage("Archive", ["Kay's posts."], [post(1), other, post(2), post(3)]),
+        [post(1)]: htmlPage("Post one", ["I tried twelve sunscreens this month and only two of them left my oily skin matte by noon."]),
+        [post(2)]: htmlPage("Post two", ["My rule for any new serum is simple: two weeks, one change at a time, and photos every morning."]),
+        [post(3)]: htmlPage("Post three", ["I should never be read: only the first two posts are."]),
+        [other]: htmlPage("Their post", ["I am another writer and my words are not Kay's to copy."]),
+      },
+    });
+    const { ctx } = makeTestCtx({ profile: { name: "Kay Brooks", links: [URL.linktree] }, goal: "get a skincare brand deal" }, { step: "profile" });
+    await profile.run(ctx);
+    expect(net.pages).toEqual([URL.linktree, archive, post(1), post(2)]);
+    const n = ctx.snap.normalized!;
+    expect(n.styleSamples).toEqual([
+      "I tried twelve sunscreens this month and only two of them left my oily skin matte by noon.",
+      "My rule for any new serum is simple: two weeks, one change at a time, and photos every morning.",
+    ]);
+    expect(n.styleSampleSources).toEqual([{ url: post(1), kind: "post" }, { url: post(2), kind: "post" }]);
+  });
+
+  it("a newsletter linked from a page that isn't A's link-in-bio is never read", async () => {
+    const blog = "https://kay.example/blog";
+    const net = fakeNet({ ...world, llm: () => undefined, pages: { [blog]: htmlPage("Kay's blog", ["A short note about skincare."], ["https://otherwriter.substack.com/"]) } });
+    const { ctx } = makeTestCtx({ profile: { name: "Kay Brooks", links: [blog] }, goal: "get a skincare brand deal" }, { step: "profile" });
+    await profile.run(ctx);
+    expect(net.pages).toEqual([blog]);
+    expect(ctx.snap.normalized!.styleSamples).toEqual([]);
+    expect(ctx.snap.normalized).not.toHaveProperty("styleSampleSources");
+  });
+
+  it("a slow newsletter post can't hold the step: samples from what arrived are kept", async () => {
+    const sub = "https://kaywrites.substack.com/p/fast";
+    const slow = "https://kaywrites.substack.com/p/slow";
+    fakeNet({
+      ...world, llm: () => undefined,
+      pages: {
+        [URL.linktree]: htmlPage("Kay Brooks | Linktree", ["Links for Kay Brooks, skincare creator."], [sub, slow]),
+        [sub]: htmlPage("Fast", ["I tried twelve sunscreens this month and only two of them left my oily skin matte by noon."]),
+        [slow]: hang,
+      },
+    });
+    const { ctx } = makeTestCtx({ profile: { name: "Kay Brooks", links: [URL.linktree] }, goal: "get a skincare brand deal" }, { step: "profile", signal: AbortSignal.timeout(400) });
+    const t0 = Date.now();
+    await profile.run(ctx);
+    expect(Date.now() - t0).toBeLessThan(1500);
+    expect(ctx.snap.normalized!.styleSamples).toEqual(["I tried twelve sunscreens this month and only two of them left my oily skin matte by noon."]);
   });
 
   it("a Stan Store link is read once, and its offers are stored before the model answers (D43)", async () => {
