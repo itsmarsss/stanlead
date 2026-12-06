@@ -702,17 +702,21 @@ willingToAsk is false only if the user sounds hesitant to ask this person.
 2. `buildGraph(snap.people, snap.edges)` → `findPaths(g, A, targetIds, snap.knows)`.
 3. For each path, compute link strengths, score, `weakest`, and `flags` (`unsure`, `dormant`).
 4. `pickTop(paths, 5)` (at most 2 paths per D and 2 per B).
-5. **Explanations:** one strong-model call for the top 5 (`prompts/why.ts`):
+5. **Explanations:** one strong-model call for the top 5 (`prompts/why.ts`, D38). Each explanation names both people on every edge, uses the edge's relation as the verb (`RELATION_VERB`, e.g. "collaborated with"), and ends with the weakest link in one clause (the path's `weakest.label`, which the UI also shows):
 
 ```
-For each path, write one sentence (<= 30 words) explaining why it is a good
-route to the target. Use ONLY the facts given (evidence quotes, shared context,
+For each path, write one or two sentences (<= 40 words in all) explaining why it is a good
+way to reach the last person. Use ONLY the facts given (evidence quotes, shared context,
 org evidence). Do not add facts.
+"You" is the user, who personally knows the second person in "nodes" ...
+For every edge, name both people in its "between" and use its "verb" ...
+End with the weakest link in one clause, from "weakest", in plain words.
+Plain words only: never write "org evidence", "edge", "route", "direct", "path", "ring", "orbit".
 Return JSON {"why":[{"pathId","text"}]}
-PATHS: {pathId, kind, nodes with name/role/org, edges with relation + quote, orgEvidence, sharedContext}[]
+PATHS: {pathId, kind, nodes with name/role/org, edges with between + relation + verb + quote, orgEvidence, sharedContext, weakest}[]
 ```
 
-   If the call fails or times out, use a template: `"{B} {relation phrase A–B} and {relation phrase B–D} {D}."`.
+   If the call fails or times out, or a text is over 45 words or uses internal vocabulary (`jargonIn` in `lib/messages.lint.ts`), use a template: `"{B} {relation phrase A–B} and {relation phrase B–D} {D}."`.
 6. Emit `path.ranked { paths, people }` with only the people on those paths. With no paths, emit `path.ranked { paths: [] }`; step 8 runs next.
 
 **Weakest-link label:**
@@ -854,48 +858,42 @@ PAGES: ...
 
 ### Writing prompt (`prompts/messages.ts`, strong, temperature 0.4)
 
-```
-You write warm-introduction messages for {A.name}.
-GOAL: {goal.intent}
-ABOUT A: {aboutA}
-PATH: {A} -> {B} ({B.headline}) -> {D} ({D.headline})
-HOW A KNOWS B (from A, verbatim): "{sharedContext}"
-HOW B KNOWS D (evidence): {edges with relation + quote + url}
-HOOKS ABOUT D: {hooks}
-A'S WRITING SAMPLES: {styleSamples}   // copy tone and length, not content
+The prompt states the rubric below; `lib/messages.lint.ts` checks the same rules in code. Inputs: A's name, `goal.intent` and `goal.domain`, `aboutA`, **TODAY** (YYYY-MM-DD), the path with headlines, A's note on how they know B (verbatim, with closeness), the B–D evidence (strongest first; the org evidence on a company path), the hooks, and, for style `mine`, the style card and 2–3 writing samples.
 
-Write JSON {"toB","forwardable","toD","subjectLine","talkingPoints"}:
-- toB (<= 90 words): to B, from A. Open with the shared context. Say exactly
-  what A wants (an intro to D) and why D. Offer something back to B that fits
-  A's profile. Give B an easy way to say no. Mention the card link below.
-- forwardable (<= 70 words): written by A in the third person, so B can paste it
-  as-is: who A is, the one-line ask, why it's worth D's time. No mention of B.
-- toD (<= 120 words): to D after the intro. Open with a hook, state the ask in
-  one sentence, give a concrete next step (15-minute call, a deck, a sample).
-- subjectLine: for an email to D, <= 8 words.
-- talkingPoints.withB: 3 points (<= 15 words each) for A's chat with B: the
-  shared context, the exact ask, what's in it for B.
-- talkingPoints.withD: 3 points (<= 20 words each) for A's first conversation
-  with D, each tied to the goal and, where possible, to a hook:
-  [{"point","url"}] with the hook's url, or url null.
-Rules: use only the facts given. No flattery, no "I hope this finds you well".
-Write like A writes.
-```
+Each hook is shown with its date and tense: a date written in the hook's text ("November 25, 2026", "25 Nov 2026", "2026-11-25") wins over its page date (`hookWhen`). Before TODAY is labelled "already happened: past tense", after it "upcoming", and with no date "date unknown: no tense claims".
+
+**The rubric (what a founder who has sent a thousand warm intros would send):**
+
+| Message | Rule |
+|---|---|
+| **Ask to B** (`toB`) | ≤ 90 words. Within the first two sentences, names the shared thing: what the B–D evidence is about (the panel, the episode, the project), or on a company path that B is at the org with D. A's note can come first. One concrete ask (an intro to D, why D in one clause). Exactly one easy out, picked from several ("If now's a bad time, no worries.", "Happy to hear a no.", "If it's not a fit, all good.", "Totally fine to pass."). Says there's a blurb B can forward |
+| **Forward to D** (`forwardable`) | ≤ 70 words, written as B would send it (B's plain voice, A in the third person by name). Says why A is relevant to D's actual work, from a hook or the evidence. Ends with one tiny next step ("Can I send you her email?") |
+| **Opener** (`toD`) | ≤ 60 words. The first sentence names D's own recent thing from the hooks, in the right tense. No flattery adjectives. Never claims anyone suggested, recommended or endorsed the contact |
+| **The ask's next step** | Follows the goal, not "a 15-minute call" every time: podcast → a guest slot or a 10-minute pre-call; agency or contractor → a scoping call or a reply with how they work; investor → a 20-minute intro; mentor → a short meeting or a reading suggestion; brand deal → their creator brief or a sample; job → a referral or 20 minutes on the team |
+| **Things to talk about** | 3 per person, each a topic noun phrase (≤ 12 words), never an instruction ("Mention…", "Ask…") or generic ("your journey"). For D: from a hook (with its url) or the evidence. For B: from how A knows B or the shared thing, then the ask, then what's in it for B |
+| **Everywhere** | Only the facts given; no invented urls; no links or placeholders (the Path Card link is sent separately by the UI and Text Bridge); plain words, never internal vocabulary; offer back only what fits the other person's level. Banned: "I hope this finds you well", "reaching out", "touch base", "synergy", "passionate", "huge fan", "pick your brain", "circle back", "leverage", "excited to connect", "quick question", plus filler measured live: "I'll be direct", "crossed paths", "that's partly why I'm writing", "thank you for considering", "what days work for you" |
 
 **Variants:**
-- **`style: "generic"`:** drop the writing samples and add "Write in a clear, friendly, neutral tone." The results screen toggles between **Your voice** and **Generic** (#20). The default is `mine` when `styleSamples` exist, otherwise `generic`.
+- **`style: "mine"`:** adds A's style card and 2–3 samples, and "write the way A writes". **`style: "generic"`:** drops them and adds "Write in a clear, friendly, neutral tone: medium-length sentences, "Hi {name}," to open, "Thanks," to close, no slang, no emoji." The results screen toggles between **Your voice** and **Generic** (#20).
+- **No writing samples:** "Your voice" has nothing to copy, so `messagesInput` writes the generic prompt for it (stored as style `mine`, so the default tab is filled; the Generic tab is then a cache hit with the same text). Step 7 emits `debug { kind: "messages", detail.note: "No writing samples from your links: Your voice uses the generic style" }`.
 - **`tone`** (`casual` or `formal`) from `POST /api/messages` adds one line to the prompt.
 - **Known path:** only `toD`, `subjectLine` and `talkingPoints.withD`, plus "A and D have a public connection: {edge}. Write as a re-connection; no intro is needed."
 - **Company path:** `toB` asks B for an introduction to a colleague and must not claim B knows D personally.
 
+### Voice style card (`prompts/styleCard.ts`, fast, temperature 0)
+
+Once per run, when A has writing samples (step 1 keeps only passages verified on A's own pages), one fast call turns them into a style card: `{ sentenceLength, formality, greeting, signOff, emoji, punctuation, phrases }`. Phrases are kept only if they appear in the samples (at most 3). The card is stored in `snap.normalized.styleCard` (additive), the three paths written in parallel share one call, and step 7 runs it alongside the hooks. Raw samples alone gave Your voice and Generic near-identical text in a live check; the card names the habits the writer has to copy (no greeting, commas only, "tell you the truth").
+
 ### After generation
 
-- **Check claims in code:** every proper noun in the output must appear in the prompt's inputs. If one doesn't, regenerate once with "Do not mention: {words}". If it still fails, emit the message with `flagged` set; the UI underlines those words.
+- **Check claims in code:** every proper noun in the output must appear in the prompt's inputs (`unknownProperNouns`).
+- **Lint against the rubric** (`lintMessages` in `lib/messages.lint.ts`, pure): word limits; banned phrases (all fields); flattery in the opener; the shared thing early in the ask; A's name and D's work in the forward; the opener leading with a hook; endorsements in A's own messages (`toD`, subject); square-bracket or `{{…}}` placeholders; more than one easy-out sentence; internal vocabulary (org evidence, direct route, company path, ring, orbit, edge, snapshot, B/D as names); a past hook written as upcoming; generic, instruction-like or unsourced talking points; and any url or domain cited (in text or a talking point) that isn't one of the inputs' receipts.
+- **One regeneration** (strong) if either check fails, with "Do not mention: {words}" and "Your last draft broke these rules; fix every one: …". The draft with fewer problems is kept (an unknown proper noun counts double). Unknown words still there are emitted as `flagged`; the UI underlines them. A lint failure never blocks the run: it is logged as `debug { kind: "messages", tag: "messages.lint", note }`.
 - Emit `messages.ready { pathId, messages, flagged? }` as each path finishes.
 - Store in `snap.messages[pathId]` (style `mine`), or `snap.messages[pathId + "#generic"]`.
 
 ```ts
-const COMMON_CAPS = new Set(["I", "Hi", "Hey", "Hello", "Thanks", "Thank", "Best", "Cheers",
+const COMMON_CAPS = new Set(["I", "I'm", "I'd", "I've", "I'll", "Hi", "Hey", "Hello", "Thanks", "Thank", "Best", "Cheers",
   "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
   "January", "February", "March", "April", "May", "June", "July", "August",
   "September", "October", "November", "December",

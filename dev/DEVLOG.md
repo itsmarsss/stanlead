@@ -15,6 +15,14 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: messages pass a rubric; voice from a style card (D38)
+**Did:** the writing prompt now states a founder's rubric (ask ≤ 90 words naming the shared thing, forward ≤ 70 in B's voice, opener ≤ 60 leading with D's own recent thing, one easy out, a goal-shaped next step, sourced topic talking points) and `lib/messages.lint.ts` enforces it offline, with one regeneration and best-of-two. Your voice gets a style card (fast, temperature 0, once per run) plus 2–3 samples; no samples means Generic, with a debug event. Hooks get past/upcoming labels against TODAY. The why names both people per edge with the relation verb and ends on the weakest link. The mock demo's three messages were rewritten to pass the rubric (they said "Jordan Park suggested I reach out").
+**Numbers:** 11 live calls on two fixtures (Kay → Jordan → Maya; Kay → Felix Grant of Patchwork Agency → Dev Rao). Before: 4 of 4 drafts failed the linter (openers 91–114 words, one "suggested I reach out", 13 instruction-style talking points). After: 4 of 4 first drafts passed, openers 49–58 words. 532 tests (+19); offline eval PASS.
+**Broke / learned:** raw samples alone barely moved the text: both styles opened "Hi Maya, I saw…". With the card, Your voice drops the greeting and sign-off (Kay's samples have none) and Generic keeps "Hi Jordan, … Thanks, Kay". `verifyQuote` can't check a 4-word phrase (too short), so card phrases are checked by normalized substring. "I'm" was being flagged as an unknown proper noun.
+📸 the same ask, Your voice vs Generic, side by side
+
+---
+
 ## Sun Dec 6 — Mars + Claude: Text Bridge on a fake phone (#58)
 **Did:** text Bridge a goal and it texts back. `lib/messaging/` has a `Transport` (`MESSAGING=sim`, BlueBubbles is #59), the in-memory sim behind `/dev/phone` (`POST /api/sms/sim`, `GET /api/sms/sim/stream?from=`), and a per-sender state machine (new → profile → researching → numbers → done, stored in a new `conversations` table) that drives the runner like `scripts/run-cli.ts`: startOrReplay, `1 know well …, 4` → applyKnow taps, phase2, then the path, 3 talking points, the ask to B and a Path Card link, each text ≤ 600 characters. It only ever replies to the sender.
 **Numbers:** offline on the pinned synthetic `demo` run: goal → profile → 4 numbered people in ~5 s → reply with the recorded taps → path, points, ask and card in ~1.5 s. 475 tests (+22).

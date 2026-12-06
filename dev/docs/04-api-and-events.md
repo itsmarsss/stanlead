@@ -174,7 +174,7 @@ type RunEvent = { seq: number; t: number } & (
   | { type: "path.ranked"; paths: Path[]; people: Record<string, Person> }
   | { type: "messages.ready"; pathId: string; messages: Messages; flagged?: string[] }
   | { type: "fallback.ready"; fallback: Fallback }
-  | { type: "debug"; kind: "llm" | "search" | "page"; detail: DebugInfo }         // debug overlay only
+  | { type: "debug"; kind: "llm" | "search" | "page" | "messages"; detail: DebugInfo }   // debug overlay only; "messages" (D38) adds detail.note
   | { type: "run.completed" }                                                      // ends phase 2
   | { type: "error"; step?: StepId; message: string; recoverable: boolean }
 );
@@ -196,7 +196,7 @@ type DebugInfo = { tag: string; cache: boolean; ms?: number; model?: string; inT
 | `path.ranked` | step 6 | Switches to Results (or waits for `fallback.ready` if empty) |
 | `messages.ready` | step 7 | Fills the message panel and talking points for that path |
 | `fallback.ready` | step 8 | Shows the earn-a-link plan |
-| `debug` | llm / search / fetchPage | Debug overlay only. Stored, **not re-emitted during replay** |
+| `debug` | llm / search / fetchPage / step 7 | Debug overlay only. Stored, **not re-emitted during replay**. Step 7's `kind: "messages"` (D38) carries a `note`: the Your-voice fallback, or the lint result of a message kept despite failing |
 | `error` | any | Recoverable: a small note in the feed. Fatal: Error screen with "Use cached demo" |
 
 A phase-1 stream ends after `research.done` or a fatal `error`. A phase-2 stream ends after `run.completed` or a fatal `error`.
