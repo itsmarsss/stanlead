@@ -15,6 +15,13 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: chain quality, no invented deeds and relations from the quote (D38, D50 follow-ups)
+**Did:** fixed the two quality problems the live go-deeper run showed. (1) `inventedDeeds` joins the BLOCKING `invented_fact`: "Kenny wrote about your Shopify Foundations role" (and "I've commented on your posts", "we met at…", "He's written about…" after A's name in a forward) is flagged unless A's own words use that verb, and `repairMessages` drops the sentence; the writing prompt and the chain's note to D say so. (2) The orbit prompt defines hosted / collaborated / worked_with by what the quote says; `groundRelation` stores a hosted / guest_of quote with no hosting word, or a collaborated / worked_with quote with no making-together word, as `other` at 0.6 × confidence (≤ 0.3). No new `Relation`: `other` already reads "is publicly linked to".
+**Numbers:** 0 live calls. 1121 tests (1 timing test, `replay.test.ts` "Find my path mid-replay", failed once at load average ~60 and passes alone twice); eval PASS.
+**Broke / learned:** the real "Every week, Nathan Bush …" quote wasn't in the local cache, so its test uses the DEVLOG wording. A quote that names "podcast" or "episode" still passes as hosted by design; the prompt is the guard there.
+
+---
+
 ## Sun Dec 6 — Mars + Claude: up to three hops, on demand (D50)
 **Did:** chains A → B → C → D in `findPaths` (B tapped; B–C and C–D verified edges or checked shared orgs), scored with a 0.6 hop penalty; `POST /api/run/:id/deeper`, a 30 s on-demand pass (beam around each target's strongest ring-1 people, plus `"{B}" "{C}"` searches from A's people) through the unchanged extraction; ring-2 people stream as `person.near` with `via` and `depth: 2`; chain messages (ask B for C, B's note to C, C's note to D, opener) with a blocking `b_knows_d` lint; Text StanLead's "Reply 'deeper'"; CLI `--deeper`.
 **Numbers:** Kenny's goal, cache-warm replay + live pass: 24 searches, 7 ring-2 people (Victoria Beal, Nathan Bush via Gavin Ballard; Melissa Perri, Tom Occhino, Tobi Lütke, Fatima Yusuf, Glen Coates via Vanessa Lee), 30.0 s (partial). The 12 searches from Nikolai (`"Nikolai Garnett" "Shopify"` and 11 `"Nikolai Garnett" "{C}"`) found no checked Nikolai–C link, so the best path stayed 0.10 (company). A simulated tap on Victoria Beal gave You → Victoria → Gavin → Paul at 0.25 (0.6 × min(0.7, 0.95, 0.95) × 0.6), first above both 0.10 / 0.08 company paths. 1115 tests.
