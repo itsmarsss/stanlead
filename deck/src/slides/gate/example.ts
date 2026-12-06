@@ -19,11 +19,13 @@ export const PROPOSAL_BAD = { a: "Alex Chen", rel: "worked with", b: target.name
 export const PAGE_BAD = { url: "beautynightly.example/launch-recap", site: "Beauty Nightly", title: "Launch recap: the spring drop",
   before: "Posted after the event", quote: "Maya Lee (Glow Recipe) thanked Chen and the crew for a packed launch night" };
 
-// The three checks, in the words of lib/verify.ts (acceptEdge, MAX_DISTANCE = 600; pageNamesOrg).
-export const CHECKS = [
-  "The quote is on the page",
+// The gate, as the code runs it. First a page-level identity check on a target's pages (D30,
+// lib/steps/extract.ts processResult: aboutFocal / pageNamesOrg): the page names her company, so it
+// is about this Maya Lee. Then per link, lib/verify.ts acceptEdge: the quote is on the page, and both
+// full names are within 600 characters of it (MAX_DISTANCE; a bare surname never counts, D35).
+export const PAGE_CHECK = (name: string, org: string) => ({ q: `Is this page about this ${name}?`, a: `It names ${org}` });
+export const LINK_CHECKS = [
+  "The quote is really on the page",
   "Both full names within 600 characters of it",
-  "The page names the target's company",
 ];
-// components/HonestyCounter.tsx REASON.name_missing, as the app lists it.
-export const REASON_BAD = "a name isn't in the quote";
+export const REASON_BAD = "full name not near the quote";

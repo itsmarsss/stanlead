@@ -9,14 +9,13 @@ import { live } from "../content/numbers";
 
 const N = live.rejected + live.verified;
 const COLS = Math.ceil(N / 2), SQ = 56, GAP = 12, STEP = SQ + GAP;
-const BAR = { left: 144, top: 408 };
+const BAR = { left: 144, top: 372 };
 // Arrival order: deterministic shuffle, so rejects and passes come in mixed as they did in the runs.
 const rand = (i: number) => { const s = Math.sin(i * 91.7 + 13.3) * 43758.5453; return s - Math.floor(s); };
 const sorted = Array.from({ length: N }, (_, k) => k);                       // 0..28 rejected, then verified
 const arrival = [...sorted].sort((a, b) => rand(a) - rand(b));               // slot → square
 const slotOf = new Map(arrival.map((sq, slot) => [sq, slot]));
 const at = (slot: number) => ({ x: Math.floor(slot / 2) * STEP, y: (slot % 2) * STEP });  // column-major, 2 rows
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const splitX = BAR.left + Math.floor(live.rejected / 2) * STEP;              // where purple starts
 
 function Slide({ step }: SlideProps) {
@@ -52,14 +51,14 @@ function Slide({ step }: SlideProps) {
   return (
     <div ref={root} className="slide dark" style={{ padding: 0 }}>
       <style>{`@keyframes p-glow { 0%,100% { box-shadow: 0 0 0 rgb(99 85 255 / 0) } 50% { box-shadow: 0 0 22px rgb(99 85 255 / .65) } }`}</style>
-      <div className="kicker p-kicker" style={{ position: "absolute", left: 144, top: 72 }}>Four cold live runs</div>
+      <div className="kicker p-kicker" style={{ position: "absolute", left: 144, top: 72 }}>Four live runs · Dec 6</div>
       <h2 className="h2 p-h" style={{ position: "absolute", left: 144, top: 116, fontSize: 92, width: 1640 }}>
-        <span style={{ display: "inline-block" }}>We throw out most of what</span>{" "}
-        <span style={{ display: "inline-block" }}>our own model <span className="hl">suggests.</span></span>
+        <span style={{ display: "inline-block" }}>Only proven links</span>{" "}
+        <span style={{ display: "inline-block" }}><span className="hl">reach her.</span></span>
       </h2>
 
       <div className="mono p-cap" style={{ position: "absolute", left: BAR.left, top: BAR.top - 46, fontSize: 22, color: "var(--purple-soft)" }}>
-        Each square is one link the model proposed
+        Each square is one link the AI proposed
       </div>
       <div style={{ position: "absolute", left: BAR.left, top: BAR.top }}>
         {sorted.map(i => {
@@ -76,14 +75,14 @@ function Slide({ step }: SlideProps) {
         <div style={{ fontSize: 176, fontWeight: 800, lineHeight: 0.95, letterSpacing: "-.04em", color: "var(--no)", fontVariantNumeric: "tabular-nums" }}>
           <span className="p-n-rej">{live.rejected}</span>
         </div>
-        <div style={{ fontSize: 36, fontWeight: 700, color: "#fff", marginTop: 4 }}>rejected</div>
+        <div style={{ fontSize: 36, fontWeight: 700, color: "#fff", marginTop: 20 }}>rejected</div>
       </div>
       <div className="p-num" style={{ position: "absolute", left: splitX, top: BAR.top + 2 * STEP + 20 }}>
         <div className="p-tick" style={{ width: 3, height: 26, background: "var(--purple)", marginBottom: 6 }} />
         <div style={{ fontSize: 176, fontWeight: 800, lineHeight: 0.95, letterSpacing: "-.04em", color: "var(--purple-soft)", fontVariantNumeric: "tabular-nums" }}>
           <span className="p-n-ver">{live.verified}</span>
         </div>
-        <div style={{ fontSize: 36, fontWeight: 700, color: "#fff", marginTop: 4 }}>verified</div>
+        <div style={{ fontSize: 36, fontWeight: 700, color: "#fff", marginTop: 20 }}>verified</div>
       </div>
       <div className="p-pages" style={{ position: "absolute", left: BAR.left + COLS * STEP + 60, top: BAR.top - 6, width: 300,
         borderLeft: "2px solid rgb(255 255 255 / .15)", paddingLeft: 28 }}>
@@ -91,14 +90,14 @@ function Slide({ step }: SlideProps) {
         <div style={{ fontSize: 28, fontWeight: 600, color: "var(--purple-soft)", marginTop: 8 }}>pages read<br />to check them</div>
       </div>
 
-      <div className="p-line" style={{ position: "absolute", left: 144, top: 900, fontSize: 56, fontWeight: 800, letterSpacing: "-.02em", color: "#fff" }}>
-        {cap(live.thrownOutShare)}, thrown out —{" "}
-        <span style={{ position: "relative", color: "var(--mint)", whiteSpace: "nowrap" }}>and shown to you.
+      <div className="p-line" style={{ position: "absolute", left: 144, top: 838, fontSize: 56, fontWeight: 800, letterSpacing: "-.02em", color: "#fff" }}>
+        A rejected link is{" "}
+        <span style={{ position: "relative", color: "var(--mint)", whiteSpace: "nowrap" }}>never drawn as a connection.
           <span className="p-line-u" style={{ position: "absolute", left: 0, right: 0, bottom: -4, height: 5, borderRadius: 4, background: "var(--mint)" }} />
         </span>
       </div>
-      <div className="foot p-foot" style={{ bottom: 26, color: "rgb(181 188 255 / .7)" }}>
-        Live numbers from four cold live runs, one per goal, Dec 6. Real pages, not mock data.
+      <div className="foot p-foot" style={{ bottom: 72, fontSize: 22, color: "rgb(181 188 255 / .75)" }}>
+        Four live runs on real pages, one per goal, Dec 6. Rejects are listed on screen with the reason.
       </div>
     </div>
   );
@@ -115,9 +114,9 @@ const def: SlideDef = {
   steps: 3,
   dark: true,
   notes: [
-    "That was one example. Here's what the gate did across four cold live runs, one per goal.",
-    `Each square is one link our own model proposed. They come in mixed. Sorted: ${live.rejected} rejected, ${live.verified} verified, after reading ${live.pagesRead} pages.`,
-    `${cap(live.thrownOutShare)} thrown out, and the creator sees that count and the list. We'd rather show fewer links than a wrong one.`,
+    "That was one example. The guarantee is simple: only links that pass every check reach the creator.",
+    `Here's the gate across four live runs on Dec 6, one per goal. Each square is one link the AI proposed. Sorted: ${live.verified} proven and shown, ${live.rejected} rejected, after reading ${live.pagesRead} pages.`,
+    "And a rejected link is never drawn as a connection. She sees the count and the list with reasons, so she can trust every line that is drawn.",
   ].join("\n\n"),
   Slide,
 };
