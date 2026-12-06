@@ -33,16 +33,17 @@ export function saveProfile(p: Profile) {
 }
 
 const reduce = dialogueReducer(INPUT_STEPS);
+const GOAL_STEP = INPUT_STEPS.findIndex(st => st.id === "goal");
 
 // The question at each step, the short label for the transcript and step dots, and the word
 // that sits behind it in dots (`x` moves it sideways from step to step).
 const COPY: Record<string, { line: string; short: string; hint: string; shout: string; x: number }> = {
-  goal: { line: "Who do you **want to reach,** and what for?", short: "Your goal",
-    hint: "A business, an organisation or a person. Say it or type it.", shout: "WHO?", x: 0.3 },
-  name: { line: "What's your **name?**", short: "Your name", hint: "It signs your messages.", shout: "YOU", x: 0.7 },
-  about: { line: "About **you,** in one line.", short: "About you", hint: "Optional. It helps us write like you.", shout: "WHY", x: 0.32 },
-  links: { line: "**Any links** we should read?", short: "Your links",
-    hint: "Optional, one per line. So we can write in your voice and spot people you've worked with.", shout: "LINKS", x: 0.68 },
+  name: { line: "First things first: what's your name?", short: "Your name", hint: "It signs your messages.", shout: "YOU", x: 0.7 },
+  about: { line: "What do you do, in a line?", short: "About you", hint: "Optional. It helps us write like you.", shout: "WHY", x: 0.32 },
+  goal: { line: "Who are you trying to reach, and why?", short: "Your goal",
+    hint: "A business, an organisation or a person.", shout: "WHO?", x: 0.3 },
+  links: { line: "Anything online we should read about you?", short: "Your links",
+    hint: "Optional. So we can write in your voice and spot people you've worked with.", shout: "LINKS", x: 0.68 },
 };
 
 export function GoalInput({ onSubmit, initial, busy, top }: {
@@ -100,12 +101,15 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
     const p = loadProfile();
     if (!p) return;
     dispatch({ type: "fill", values: { name: p.name, about: p.about ?? "", links: p.links.join("\n") }, commit: true });
+    // You're known: go straight to the goal (the step bar still lets you go back and edit).
+    dispatch({ type: "jump", index: GOAL_STEP });
   }, [initial?.profile]);
 
   useEffect(() => {
     if (initial?.goal) dispatch({ type: "fill", values: { goal: initial.goal } });
     if (initial?.profile) {
       dispatch({ type: "fill", values: { name: initial.profile.name, about: initial.profile.about ?? "", links: initial.profile.links.join("\n") }, commit: true });
+      dispatch({ type: "jump", index: GOAL_STEP });
     }
   }, [initial?.goal, initial?.profile]);
 
@@ -174,7 +178,7 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
               </span>
               <textarea ref={field} data-answer name="goal" value={goal} rows={1} autoFocus {...goalLimit.inputProps}
                 aria-describedby={lineId} aria-label={plain}
-                placeholder="A person, a company, and what for"
+                placeholder="A person or a company, and what for"
                 onChange={e => { stopTyping(); setGoal(e.target.value); trackCaret(e.currentTarget); }}
                 onSelect={e => trackCaret(e.currentTarget)}
                 onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
@@ -189,13 +193,13 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
             </span>
           ) : step.id === "links" ? (
             <input data-answer name="links" value={links.replace(/\n/g, " ")} onChange={e => set("links")(e.target.value)} onKeyDown={enter} autoFocus
-              aria-label={plain} aria-describedby={lineId} placeholder="https://… (optional)" className="mini-input" />
+              aria-label={plain} aria-describedby={lineId} placeholder="Your site, portfolio or socials (optional)" className="mini-input" />
           ) : (
             <input data-answer name={step.id} value={value} autoFocus
               {...(step.id === "name" ? nameLimit.inputProps : aboutLimit.inputProps)}
               onChange={e => set(step.id)(e.target.value)} onKeyDown={enter} aria-label={plain} aria-describedby={lineId}
               autoComplete={step.id === "name" ? "name" : "off"}
-              placeholder={step.id === "name" ? "Your first and last name" : "Optional"} className="mini-input" />
+              placeholder={step.id === "name" ? "First and last name" : "Founder of a skincare brand (optional)"} className="mini-input" />
           )}
           <button type="submit" className={`mini-go ${canSubmit ? "final" : ""}`} disabled={busy} aria-label={canSubmit ? "Find who can say yes" : "Next"}>
             {canSubmit && <span>Find</span>}
