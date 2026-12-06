@@ -1,6 +1,6 @@
 "use client";
-// The Results screen (06 § Screens → Results, #20): the ranked paths on the left (5/12), the
-// messages and the Path Card in a sticky panel on the right (7/12). With no paths, the
+// The Results screen (06 § Screens → Results, #20): one calm column. The ranked paths, then
+// what to say for the chosen one (open) and its Path Card (folded). With no paths, the
 // earn-a-link plan.
 import type { MessageField, UIState } from "@/app/state";
 import { msgKey } from "@/app/state";
@@ -12,8 +12,8 @@ import { CardPanel } from "../CardPanel";
 import { FallbackPlan } from "../FallbackPlan";
 import { useRef } from "react";
 import { TopBar } from "../Brand";
-import { Bubble } from "../talk/TalkScene";
-import { Npc } from "../talk/Npc";
+import { Fold } from "../Fold";
+import { MiniBackdrop } from "../MiniBackdrop";
 import { useStaggerIn } from "../motion";
 
 export type ResultsHandlers = {
@@ -43,7 +43,8 @@ export function ResultsScreen({ s, h, regen, cardError }: {
   useStaggerIn(list, ":scope > li", [s.paths.length], { opacity: 0, y: 16 });
 
   return (
-    <div className="min-h-dvh pb-16">
+    <div className="run min-h-dvh pb-16">
+      <MiniBackdrop />
       <h1 className="sr-only">Your intro paths</h1>
       <TopBar goal={s.goal} onHome={h.onNewGoal}>
         <button type="button" onClick={h.onBack} className="btn btn-outline btn-sm">Tap more people</button>
@@ -55,23 +56,16 @@ export function ResultsScreen({ s, h, regen, cardError }: {
           <FallbackPlan fallback={s.fallback} targets={s.targets} people={s.people} ranking={s.ranking} onTryTarget={h.onTryTarget} onBack={h.onBack} />
         </main>
       ) : (
-        <main className="page pt-6 lg:pt-8">
-          <div className="mb-6 flex flex-wrap items-end gap-x-6 gap-y-2">
-            <h2 className="font-display text-[28px] font-extrabold leading-tight">
-              Your best {s.paths.length === 1 ? "path" : `${s.paths.length} paths`}
-            </h2>
-            {/* The guide sums it up (D34). */}
-            <div className="flex min-w-0 max-w-[560px] flex-1 basis-[300px] items-start gap-1 [&_.talk-bubble]:!px-5 [&_.talk-bubble]:!pb-4 [&_.talk-bubble]:!pt-5 [&_.talk-name]:!text-[13px] [&_.talk-text]:!min-h-0 [&_.talk-text]:!text-[17px]">
-              <Npc talking={false} emote={s.paths.length} className="mt-3 w-11 shrink-0" />
-              <div className="min-w-0 flex-1">
-                <Bubble speaker="Bridge" lineId="results-line" stepKey={`${s.paths.length}:${path.id}`}
-                  line={b ? `Start with **${firstName(b.name)}.** I wrote what to say, and a Path Card they can vouch on.` : `You can reach **${dName}** directly. I wrote the opener.`} />
-              </div>
-            </div>
+        <main className="run-col pt-8 lg:pt-12">
+          <div className="mb-6">
+            <h2 className="run-h1">Your best {s.paths.length === 1 ? "path" : `${s.paths.length} paths`}</h2>
+            <p className="mt-2 text-[16px] text-muted">
+              {b ? <>Start with <span className="text-ink">{firstName(b.name)}</span>. Your message and a Path Card they can vouch on are below.</>
+                 : <>You can reach <span className="text-ink">{dName}</span> directly. Your opener is below.</>}
+            </p>
           </div>
-          <div className="grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start">
           <section aria-label="Paths" className="min-w-0">
-            <ol ref={list} className="flex flex-col gap-4">
+            <ol ref={list} className="flex flex-col gap-3">
               {s.paths.map((p, i) => (
                 <li key={p.id} className="flex">
                   <PathItem path={p} people={s.people} knows={s.knows} rank={i + 1} selected={p.id === path.id} onSelect={() => h.onSelect(p.id)} />
@@ -80,12 +74,15 @@ export function ResultsScreen({ s, h, regen, cardError }: {
             </ol>
           </section>
 
-          <div className="flex min-w-0 flex-col gap-6 lg:sticky lg:top-[104px]">
-            <MessagePanel key={path.id} messages={msgs} bName={bName} dName={dName} style={s.style} regen={regen[key]} ranking={s.ranking}
-              onStyle={h.onStyle} onRegenerate={tone => h.onRegenerate(path.id, tone)} onEdit={(f, v) => h.onEdit(path.id, f, v)} />
-            <CardPanel key={`card-${path.id}`} card={s.cards[path.id]} sendTo={bName ?? dName} statusError={cardError}
-              onCreate={() => h.onCreateCard(path.id)} />
-          </div>
+          <div className="mt-8 flex min-w-0 flex-col gap-2">
+            <Fold title="What to say" meta={bName ? `To ${bName}, then ${dName}` : `To ${dName}`} open>
+              <MessagePanel key={path.id} messages={msgs} bName={bName} dName={dName} style={s.style} regen={regen[key]} ranking={s.ranking}
+                onStyle={h.onStyle} onRegenerate={tone => h.onRegenerate(path.id, tone)} onEdit={(f, v) => h.onEdit(path.id, f, v)} />
+            </Fold>
+            <Fold title="Path Card" meta={`A page ${bName ?? dName} can vouch on`}>
+              <CardPanel key={`card-${path.id}`} card={s.cards[path.id]} sendTo={bName ?? dName} statusError={cardError}
+                onCreate={() => h.onCreateCard(path.id)} />
+            </Fold>
           </div>
         </main>
       )}

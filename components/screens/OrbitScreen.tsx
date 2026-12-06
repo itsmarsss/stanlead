@@ -13,8 +13,8 @@ import { TargetTabs } from "../TargetTabs";
 import { HonestyCounter } from "../HonestyCounter";
 import { ResearchFeed } from "../ResearchFeed";
 import { KnowPopover } from "../KnowPopover";
-import { Bubble } from "../talk/TalkScene";
-import { Npc } from "../talk/Npc";
+import { Fold } from "../Fold";
+import { MiniBackdrop } from "../MiniBackdrop";
 import { Boosters } from "../Boosters";
 import { TopBar } from "../Brand";
 import { gsap, reducedMotion, useCountUp, useGSAP, useStaggerIn, EASE } from "../motion";
@@ -101,14 +101,15 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
   );
 
   return (
-    <div className="min-h-dvh pb-28 lg:pb-16">
+    <div className="run min-h-dvh pb-32">
+      <MiniBackdrop />
       <h1 className="sr-only">Tap the people you know</h1>
       <TopBar goal={s.goal} onHome={h.onNewGoal}>
         <button type="button" onClick={h.onNewGoal} className="btn btn-ghost btn-sm">New goal</button>
       </TopBar>
       <Progress s={s} />
 
-      <main className="page flex flex-col gap-8 pt-6 lg:pt-8">
+      <main className="run-col run-col-wide flex flex-col gap-6 pt-6 lg:pt-8">
         <div>
           {s.targets.length
             ? <TargetTabs targets={s.targets} focusD={dId} knowsByD={byD} onFocus={h.onFocus} />
@@ -122,18 +123,17 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
           </div>
         )}
 
-        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
-          <div className="flex min-w-0 flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <h2 className="font-display text-[24px] font-extrabold">Tap anyone you know</h2>
+            <h2 className="run-h2">{s.ranking ? "Ranking your warmest paths…" : "Tap anyone you know"}</h2>
             {Object.values(s.suggested).length > 0 && (
               <span className="flex items-center gap-2 text-[14px] text-muted">
-                <span className="h-2.5 w-2.5 rounded-full bg-surface shadow-[0_0_0_2px_var(--accent-soft),0_0_6px_rgb(214_31_105/.5)]" aria-hidden />
+                <span className="h-2.5 w-2.5 rounded-full bg-accent/70 shadow-[0_0_8px_rgb(107_92_255/.8)]" aria-hidden />
                 Glow = you may know them
               </span>
             )}
           </div>
-          <section aria-label="Orbit" className="card relative flex min-w-0 flex-col overflow-hidden max-[899px]:p-4 min-[900px]:h-[max(520px,min(680px,calc(100dvh-280px)))]">
+          <section aria-label="Orbit" className="card relative flex min-w-0 flex-col overflow-hidden max-[899px]:p-4 min-[900px]:h-[max(480px,min(640px,calc(100dvh-300px)))]">
             {target ? (
               <>
                 <OrbitView target={target} people={s.people} near={s.near[target.person.id] ?? []} edges={s.edges}
@@ -147,45 +147,35 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
               </>
             ) : <Waiting s={s} />}
           </section>
-          </div>
-
-          {/* The action panel: sticky beside the orbit on desktop; a bottom bar on phones. */}
-          <aside aria-label="Your taps" className="card-raised hidden flex-col gap-5 p-6 lg:sticky lg:top-[104px] lg:mt-[46px] lg:flex">
-            <h2 className="font-display text-[22px] font-extrabold">{taps ? <>You know <TapCount n={taps} /></> : "Who do you know?"}</h2>
-            {/* The guide keeps talking here (D34): one line that changes with what you've done. */}
-            <div className="-mt-2 flex items-start gap-1 [&_.talk-bubble]:!px-5 [&_.talk-bubble]:!pb-5 [&_.talk-bubble]:!pt-6 [&_.talk-name]:!text-[13px] [&_.talk-text]:!min-h-0 [&_.talk-text]:!text-[17px]">
-              <Npc talking={false} emote={taps} className="mt-5 w-12 shrink-0" />
-              <div className="min-w-0 flex-1">
-                <Bubble speaker="Bridge" lineId="orbit-line" stepKey={`${s.ranking}:${taps > 0}`}
-                  line={s.ranking ? "Ranking the **warmest paths…**" : taps ? "Nice. I'll find the **warmest path** through them." : "Tap anyone **you know** in the orbit."} />
-              </div>
-            </div>
-            {s.ranking ? <PathSkeleton /> : <YouKnow s={s} knownIds={knownIds} open={open} />}
-            {findButton("btn-lg w-full")}
-            <div className="border-t-[2.5px] border-dashed border-ink/30 pt-4">
-              <HonestyCounter stats={s.stats} people={s.people} loadRejected={h.onLoadRejected} />
-            </div>
-          </aside>
         </div>
 
-        <div className="lg:hidden">
-          <HonestyCounter stats={s.stats} people={s.people} loadRejected={h.onLoadRejected} />
-        </div>
-
-        <div className={`grid gap-8 ${target && !s.ranking ? "md:grid-cols-2" : ""}`}>
-          {target && !s.ranking && (
-            <Boosters key={dId} targetName={target.person.name} org={target.person.org}
-              showKnowAnyone={!!target.person.org && s.researchDone && !byD[dId!]}
-              onKnowName={h.onKnowName && (name => h.onKnowName!(dId!, name))}
-              onMutuals={h.onMutuals && (image => h.onMutuals!(dId!, image))}
-              onConnections={h.onConnections} />
+        {/* Everything else folds away: one quiet row each, opened only when wanted. */}
+        <div className="flex flex-col gap-2">
+          {taps > 0 && (
+            <Fold title={<>You know <TapCount n={taps} /></>} meta={knownIds.map(id => firstName(s.people[id]?.name)).join(", ")}>
+              {s.ranking ? <PathSkeleton /> : <YouKnow s={s} knownIds={knownIds} open={open} />}
+            </Fold>
           )}
-          <ResearchFeed lines={s.feed} />
+          {target && !s.ranking && (
+            <Fold title="Help us find more" meta="A name, your connections, a mutuals screenshot" open={!!target.person.org && s.researchDone && !byD[dId!]}>
+              <Boosters key={dId} targetName={target.person.name} org={target.person.org}
+                showKnowAnyone={!!target.person.org && s.researchDone && !byD[dId!]}
+                onKnowName={h.onKnowName && (name => h.onKnowName!(dId!, name))}
+                onMutuals={h.onMutuals && (image => h.onMutuals!(dId!, image))}
+                onConnections={h.onConnections} />
+            </Fold>
+          )}
+          {/* No buttons in the summary row (clicks there toggle the fold): the counter, with its
+              rejected-links list, sits in the body. */}
+          <Fold title="Sources checked" meta={`${s.stats?.pagesRead ?? 0} pages read · ${s.stats?.edgesVerified ?? 0} links verified`}>
+            <div className="mb-4"><HonestyCounter stats={s.stats} people={s.people} loadRejected={h.onLoadRejected} /></div>
+            <ResearchFeed lines={s.feed} />
+          </Fold>
         </div>
       </main>
 
-      {/* Phones and tablets: the next action is always in reach. */}
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface px-4 pb-[max(env(safe-area-inset-bottom),12px)] pt-3 lg:hidden">
+      {/* The next action is always in reach, on every screen size: a dock pinned to the bottom. */}
+      <div className="run-dock">
         <div className="mx-auto flex max-w-2xl items-center gap-4">
           {taps > 0 && (
             <p className="min-w-0 flex-1 truncate text-[15px]">
