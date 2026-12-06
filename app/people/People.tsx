@@ -14,7 +14,7 @@ import { MiniBackdrop } from "@/components/MiniBackdrop";
 import { SignedIn } from "@/components/SignedIn";
 import { cleanLink, fetchMe, guardSignIn, loginHref, parseMe, profileErrors, signOut, type Me } from "@/lib/client/auth";
 import {
-  ago, CLOSENESS_LABEL, extensionElsewhere, extensionState, facets, filterNetwork, groupGoals, isLead, leadGoal, NO_FILTER, ownerLabel, parseTags,
+  ago, CLOSENESS_LABEL, extensionState, facets, filterNetwork, groupGoals, isLead, leadGoal, NO_FILTER, ownerLabel, parseTags,
   SOURCE_LABEL, STATUS_LABEL,
   type CrmPerson, type ExtensionState, type GoalGroup, type GoalRun, type NetworkFilter,
 } from "@/lib/client/people";
@@ -89,7 +89,7 @@ export function People() {
     const read = () => setExt(extensionState(document.documentElement));
     read();
     const mo = new MutationObserver(read);
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-stanlead-extension", "data-stanlead-linkedin", "data-stanlead-owner", "data-stanlead-owner-link"] });
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-stanlead-extension", "data-stanlead-linkedin", "data-stanlead-signed-in"] });
     return () => mo.disconnect();
   }, []);
 
@@ -226,7 +226,7 @@ export function People() {
   if (!me) return <div className="run min-h-dvh"><MiniBackdrop />{bar}</div>;
 
   const leads = people?.filter(isLead) ?? null;
-  const elsewhere = extensionElsewhere(ext, me.owner, me.links);
+  const extSignedOut = ext.installed && !ext.signedIn;
   const count = (t: Tab) => (t === "goals" ? runs?.length : t === "leads" ? leads?.length : t === "network" ? people?.length : undefined);
 
   return (
@@ -273,10 +273,10 @@ export function People() {
           {tab === "goals" && <Goals runs={runs} />}
           {tab === "leads" && <Leads leads={leads} runs={runs ?? []} fresh={fresh} onPatch={patch} onRemove={remove} />}
           {tab === "network" && <>
-            {elsewhere && <ExtensionElsewhere link={elsewhere} masked={masked} onOpen={() => setTab("extension")} />}
+            {extSignedOut && <ExtensionSignIn masked={masked} onOpen={() => setTab("extension")} />}
             <Network people={people} li={li} fresh={fresh} onPatch={patch} onRemove={remove} onAdd={add} />
           </>}
-          {tab === "extension" && <Extension ext={ext} masked={masked} people={people ?? []} fresh={fresh} elsewhere={elsewhere} li={li} />}
+          {tab === "extension" && <Extension ext={ext} masked={masked} people={people ?? []} fresh={fresh} li={li} />}
           {tab === "profile" && <Profile me={me} masked={masked} onSave={saveProfile} onSignOut={() => void out()} />}
         </section>
       </main>
@@ -372,16 +372,16 @@ function Profile({ me, masked, onSave, onSignOut }: {
   );
 }
 
-// The extension is set up with a link that isn't hers: its saves land in another network until
-// she signs it in with her phone.
-function ExtensionElsewhere({ link, masked, onOpen }: { link: string; masked: string; onOpen?: () => void }) {
+// The extension is here but not signed in: its saves don't reach her network until she signs it in
+// with her phone.
+function ExtensionSignIn({ masked, onOpen }: { masked: string; onOpen: () => void }) {
   return (
     <aside className="card pp-offer" aria-label="Sign in the extension">
       <div>
-        <p className="pp-offer-title">Your extension saves as <b>{ownerLabel(link)}</b></p>
-        <p className="pp-muted">Sign in the extension with your phone ({masked}) in its side panel, and its saves land here.</p>
+        <p className="pp-offer-title">Sign in the extension with your phone</p>
+        <p className="pp-muted">Open the StanLead side panel and sign in with <b>{masked}</b>, and everyone you save there lands here.</p>
       </div>
-      {onOpen && <button type="button" className="btn btn-outline btn-sm" onClick={onOpen}>Extension setup</button>}
+      <button type="button" className="btn btn-outline btn-sm" onClick={onOpen}>Extension setup</button>
     </aside>
   );
 }
@@ -700,8 +700,8 @@ function AddPerson({ onAdd }: { onAdd: (f: { name: string; org: string; url: str
 
 // ---- Add from the extension ----
 
-function Extension({ ext, masked, people, fresh, elsewhere, li }: {
-  ext: ExtensionState; masked: string; people: CrmPerson[]; fresh: Set<string>; elsewhere?: string; li: LiStatus | null;
+function Extension({ ext, masked, people, fresh, li }: {
+  ext: ExtensionState; masked: string; people: CrmPerson[]; fresh: Set<string>; li: LiStatus | null;
 }) {
   const [zip, setZip] = useState<boolean | null>(null);
   useEffect(() => { fetch("/api/extension", { method: "HEAD" }).then(r => setZip(r.ok)).catch(() => setZip(false)); }, []);
@@ -731,7 +731,7 @@ function Extension({ ext, masked, people, fresh, elsewhere, li }: {
           </div>
           <span className="pp-live" aria-label="Live"><span aria-hidden className="pp-dot pp-dot-live" />Live</span>
         </div>
-        {!ext.ownerSet ? (
+        {!ext.signedIn ? (
           <p className="pp-why">Open the StanLead side panel and sign in with your phone, <b>{masked}</b>.</p>
         ) : (
           <ol className="pp-steps">
@@ -740,7 +740,6 @@ function Extension({ ext, masked, people, fresh, elsewhere, li }: {
             <li>They show up below within a few seconds, and in <b>Network</b> with the page as a receipt.</li>
           </ol>
         )}
-        {elsewhere && <ExtensionElsewhere link={elsewhere} masked={masked} />}
         <p className="pp-muted">LinkedIn: {ext.linkedin ? <>on{li ? ` · ${li.people["1"]} connections, ${li.people["2"]} one step away` : ""}{li?.jobs[0] ? ` · ${li.jobs[0].label}` : ""}</> : "off (side panel → ⋯ → Edit setup → Use my LinkedIn too)"}</p>
       </div>
       <div className="pp-section">

@@ -1,5 +1,5 @@
 // The People page's pure parts (/people, D57): owner keys as the server computes them (so the page
-// can tell whether the extension's link is one of hers), goal grouping, lead and network filters,
+// shows links the way she typed them), goal grouping, lead and network filters,
 // and what the extension says about itself on <html>. No I/O; the page does the fetching.
 import type { CrmPerson } from "../crm";
 import type { GoalRun } from "../goals";
@@ -34,35 +34,18 @@ export const ownerLabel = (s: string) => s.replace(/^(web|sms):/, "").replace(/^
 
 // ---- The extension's marks on <html> (extension/src/app-mark.ts) ----
 
-export type ExtensionState = { installed: false } | {
-  installed: true; version: string; linkedin: boolean; ownerSet: boolean; ownerLink?: string;
-};
+export type ExtensionState = { installed: false } | { installed: true; version: string; linkedin: boolean; signedIn: boolean };
 
 type Root = { getAttribute(n: string): string | null };
 
+/** The extension's marks: its version, LinkedIn on/off, and whether it is signed in with a phone. */
 export function extensionState(root: Root | null | undefined): ExtensionState {
   const version = root?.getAttribute("data-stanlead-extension");
   if (!root || !version) return { installed: false };
-  const link = root.getAttribute("data-stanlead-owner-link")?.trim();
   return {
     installed: true, version, linkedin: root.getAttribute("data-stanlead-linkedin") === "on",
-    ownerSet: root.getAttribute("data-stanlead-owner") === "set", ...(link ? { ownerLink: link } : {}),
+    signedIn: root.getAttribute("data-stanlead-signed-in") === "yes",
   };
-}
-
-/** A key the server gave ("web:…", "sms:…") as is, else the key of a link or phone she typed. */
-export const keyOf = (s: string) => (/^(web|sms):/i.test(s.trim()) ? s.trim().toLowerCase() : claimKeyOf(s));
-
-/**
- * The extension's link when it isn't her: neither her phone's owner key nor one of her profile's
- * links. Its saves then land in another network, so the page asks her to sign the extension in
- * with her phone.
- */
-export function extensionElsewhere(ext: ExtensionState, owner: string | undefined, links: string[]): string | undefined {
-  if (!ext.installed || !ext.ownerLink || !owner) return undefined;
-  const k = keyOf(ext.ownerLink);
-  if (!k || k === owner.toLowerCase()) return undefined;
-  return links.some(l => keyOf(l) === k) ? undefined : ext.ownerLink;
 }
 
 // ---- Goals ----
