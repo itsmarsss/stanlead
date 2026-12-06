@@ -10,7 +10,7 @@ const PROFILE_KEY = "bridge.profile";
 
 export const EXAMPLE_GOALS = [
   "Get my first paid brand deal with an indie skincare brand",
-  "Find an agency to rebuild our company website",
+  "Be a guest on a top podcast about small business",
   "Meet a seed investor who backs consumer apps",
 ];
 
