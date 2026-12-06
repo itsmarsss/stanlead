@@ -17,7 +17,7 @@ const BODY = [
   <>Eight steps on one Next.js server. Every model call, search and page read is cached, so a run replays exactly.</>,
   <>The model drafts in all eight. Code checks six of them.</>,
   <>Every link quote-checked. Every message linted. No invented facts ship.</>,
-  <>Results stream as it works, to the web app, Text Bridge and a Path Card. The run keeps going if you leave.</>,
+  <>Results stream as it works, to the web app, Text StanLead and a Path Card. The run keeps going if you leave.</>,
 ];
 
 const Tick = () => (
@@ -125,7 +125,7 @@ function Slide({ step }: SlideProps) {
 
         <Row y={Y.out} cls="a-row-out">
           <i className="a-dot" style={{ left: SPINE_X }} />
-          <span className="a-name" style={{ left: TEXT_X }}>Web app · Text Bridge · Path Card</span>
+          <span className="a-name" style={{ left: TEXT_X }}>Web app · Text StanLead · Path Card</span>
         </Row>
         <div className="a-cap a-loop-lab" style={{ right: 1920 - (SPINE_X - 90), top: (Y.phase2 + Y.out) / 2 - 16 }}>Your taps</div>
 
@@ -141,6 +141,6 @@ const def: SlideDef = {
     "Under the hood it's one Next.js server: your Stan link and a goal come in from the web or by iMessage, and every model call, search and page read is cached, so runs replay exactly. " +
     "A run is eight steps, the second half after your taps. The model drafts in every one, and code checks six: targets and paths are scored in code, links are quote-checked, messages are linted and repaired. " +
     "This is verify.ts: every link is quote-checked on the page, every message linted, so no invented fact ships. " +
-    "Results stream to the web app, Text Bridge and the Path Card as they're found, the run keeps going if you leave, and your taps go straight back into ranking.",
+    "Results stream to the web app, Text StanLead and the Path Card as they're found, the run keeps going if you leave, and your taps go straight back into ranking.",
 };
 export default def;
