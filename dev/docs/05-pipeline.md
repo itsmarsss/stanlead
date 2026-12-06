@@ -805,18 +805,19 @@ willingToAsk is false only if the user sounds hesitant to ask this person.
 2. `buildGraph(snap.people, snap.edges)` → `findPaths(g, A, targetIds, snap.knows)`.
 3. For each path, compute link strengths, score, `weakest`, and `flags` (`unsure`, `dormant`).
 4. `pickTop(paths, 5)` (at most 2 paths per D and 2 per B).
-5. **Explanations:** one strong-model call for the top 5 (`prompts/why.ts`, D38). Each explanation names both people on every edge, uses the edge's relation as the verb (`RELATION_VERB`, e.g. "collaborated with"), and ends with the weakest link in one clause (the path's `weakest.label`, which the UI also shows):
+5. **Explanations:** one strong-model call for the top 5 (`prompts/why.ts`, D38). Each explanation names both people on every edge, uses the edge's relation as the verb (`RELATION_VERB`, e.g. "collaborated with"), and ends with the weakest link in one clause (the path's `weakest.label`, which the UI also shows). **Direction (D38 second follow-up):** `orientLinks` sends each edge as `between: [from, to]` plus `says`, the fact as one sentence ("Glen Schofield was a guest of Ale Penno"; hosted = "X hosted Y", guest_of = "X was a guest of Y"). For `hosted` / `guest_of` the extracted direction isn't reliable, so when exactly one of the two people has a host role (host, co-host, interviewer, presenter in the headline) that person is the host; a hosted + guest_of pair for the same fact is sent once. `whyInverted(text, links)` (`lib/messages.lint.ts`) finds a clause that states a link backwards; the eval reports it (`Why states each link the right way round`):
 
 ```
 For each path, write one or two sentences (<= 40 words in all) explaining why it is a good
 way to reach the last person. Use ONLY the facts given (evidence quotes, shared context,
 org evidence). Do not add facts.
 "You" is the user, who personally knows the second person in "nodes" ...
-For every edge, name both people in its "between" and use its "verb" ...
+Each edge reads from -> relation -> to: "between" is [from, to], and "says" is that fact as a
+sentence. Tell every edge the way its "says" puts it; never swap who hosted and who was the guest ...
 End with the weakest link in one clause, from "weakest", in plain words.
 Plain words only: never write "org evidence", "edge", "route", "direct", "path", "ring", "orbit".
 Return JSON {"why":[{"pathId","text"}]}
-PATHS: {pathId, kind, nodes with name/role/org, edges with between + relation + verb + quote, orgEvidence, sharedContext, weakest}[]
+PATHS: {pathId, kind, nodes with name/role/org, edges with between [from, to] + relation + verb + says + quote, orgEvidence, sharedContext, weakest}[]
 ```
 
    If the call fails or times out, or a text is over 45 words or uses internal vocabulary (`jargonIn` in `lib/messages.lint.ts`), use a template: `"{B} {relation phrase A–B} and {relation phrase B–D} {D}."`.
@@ -955,12 +956,14 @@ A hook is a recent, specific thing D said or did: `{ hook, url, date }`. Hooks m
 From these pages, list up to 3 recent, specific things {D.name} ({D.headline}) said or did.
 [when D has an org] They work at {org} now. If something happened at an earlier job, name that company in the hook ("at Acme, before {org}").
 If the page gives a date for an event (a talk, workshop, launch), keep that date in the hook with its year, as written ("ran a workshop on November 25, 2026") ...
-Return JSON {"hooks":[{"hook":"<= 20 words","quote":"verbatim sentence","url","date"}]}
+Newest first. Prefer {D}'s own posts, talks, episodes and launches ("own"), then what others wrote about them ("about"). A comment {D} left on someone else's post ("comment") only if nothing else is found, and the hook must say so ("commented on Jane Roe's post about…"). "date" is YYYY-MM-DD, or YYYY-MM or YYYY when that is all the page gives; a thing from years ago keeps its year.
+Return JSON {"hooks":[{"hook":"<= 20 words","quote":"verbatim sentence","url","date","kind":"own|about|comment"}]}
 Only things the pages state. Return {"hooks":[]} if none.
 PAGES: ...
 ```
 
 - **Date labels:** `parseDates(text)` reads explicit dates only (`Month D, YYYY`, `D Month YYYY`, `YYYY-MM-DD`, abbreviated months and ordinals allowed; impossible dates and dates without a year are ignored). `dateLabel(text, today)` labels a hook `past` (every date in it is before today), `upcoming` (one is today or later) or `undated`. The earn-a-link prompt shows the label after each hook and source; `hook.date` stays the page's date, not the event's. Live run, Dec 5: a plan said to attend a seminar held on 2026-10-09.
+- **Old hooks (D38 second follow-up):** `hookAge(text, date, today)` adds `old`: more than 18 months before today (`OLD_MONTHS`, `oldCutoff`). An explicit date in the text wins; else a year in the text two or more years back ("his March 2020 post", "joined TULA in 2021") makes it old; else the hook's own date (YYYY-MM-DD, or YYYY / YYYY-MM when the whole period is before the cutoff). An old hook may be told as history ("back in 2020 you…"), never as the thing to act on this week. Round three planned "Comment on his March 2020 #OpenForBusiness post". The model's `kind` is not stored; a comment hook is recognisable by its text.
 
 ### Writing prompt (`prompts/messages.ts`, strong, temperature 0.4)
 
@@ -968,16 +971,21 @@ PAGES: ...
 
 The prompt states the rubric below; `lib/messages.lint.ts` checks the same rules in code. Inputs: A's name, `goal.intent` and `goal.domain`, `aboutA`, **TODAY** (YYYY-MM-DD), the path with headlines, A's note on how they know B (verbatim, with closeness), the B–D evidence (strongest first; the org evidence on a company path), the hooks, and, for style `mine`, the style card and 2–3 writing samples.
 
-Each hook is shown with its date and tense: a date written in the hook's text ("November 25, 2026", "25 Nov 2026", "2026-11-25") wins over its page date (`hookWhen`). Before TODAY is labelled "already happened: past tense", after it "upcoming", and with no date "date unknown: no tense claims".
+Each hook is shown with its date and tense: a date written in the hook's text ("November 25, 2026", "25 Nov 2026", "2026-11-25") wins over its page date (`hookWhen`, which uses `hookAge`). Before TODAY is labelled "already happened: past tense", after it "upcoming", more than 18 months back "OLD (over 18 months ago): history only, never the lead or the thing to act on", and with no date "date unknown: no tense claims". The hook to lead with (`newestHook`: the soonest upcoming one, else the latest past one within 18 months) is marked "NEWEST: lead with this one"; the opener's first sentence and the first talking point use it. Hooks keep the order they were found in.
+
+**Round three (D38 second follow-up):**
+- **Structure patterns.** 6 of 7 asks were "A, or B?", 7 of 7 asks to B said "I've written a short blurb you can forward" plus a pass line, and 6 of 7 forwards ended "Can I send you her email?". The model writes one path at a time, so the prompt picks one of 5 structurally different patterns per message (`TOB_PATTERNS`, `FORWARD_PATTERNS`, `TOD_PATTERNS`), index = FNV-1a hash of `pathId + ":toB"` (and so on) mod 5 (`patternsFor`), and names it: "Structure for this message: …", "The ask's shape for this message: …". The ask list names options to pick ONE from, never "X, or Y?"; seven easy outs instead of four; both template sentences are banned. Not linted.
+- **Big shared employer.** On a company path whose org matches `BIG_ORG` (university, college, hospital, government, ministry, bank, Metropolitan), the ask to B must not open on the org: it leads with why A wants to meet D, from the NEWEST hook, and mentions the org later as context ("since you're both at …"). Round three: "Hi Ivy, I know you're at University of Toronto, in the same university as Hannes Röst."
+- **Facts about people.** Never add a detail to A's numbers, audience or experience that ABOUT A or the offers don't state ("8k followers on Bluesky", never "8k followers, mostly indie developers"); never promise something A didn't offer; never he/she/his/her/him for A, B or D unless the inputs use that word for them.
 
 **The rubric (what a founder who has sent a thousand warm intros would send):**
 
 | Message | Rule |
 |---|---|
-| **Ask to B** (`toB`) | ≤ 90 words. Within the first two sentences, names the shared thing: what the B–D evidence is about (the panel, the episode, the project), or on a company path that B is at the org with D. A's note can come first. One concrete ask (an intro to D, why D in one clause). Exactly one easy out, picked from several ("If now's a bad time, no worries.", "Happy to hear a no.", "If it's not a fit, all good.", "Totally fine to pass."). Says there's a blurb B can forward |
-| **Forward to D** (`forwardable`) | ≤ 70 words, written as B would send it (B's plain voice, A in the third person by name). Says why A is relevant to D's actual work, from a hook or the evidence. Ends with one tiny next step ("Can I send you her email?") |
+| **Ask to B** (`toB`) | ≤ 90 words. Within the first two sentences, names the shared thing: what the B–D evidence is about (the panel, the episode, the project), or on a company path that B is at the org with D (a big org: not as the opener, see above). A's note can come first. One concrete ask (an intro to D, why D in one clause). Exactly one easy out, in its own words or from several ("If now's a bad time, no worries.", "Happy to hear a no.", "If it's not a fit, all good.", "Totally fine to pass.", "Totally your call.", "Either way is fine.", "If the timing's off, just say so."). Lets B know there's a note to forward. Shape: the path's `TOB_PATTERNS` entry |
+| **Forward to D** (`forwardable`) | ≤ 70 words, written as B would send it (B's plain voice, A in the third person by name). Says why A is relevant to D's actual work, from a hook or the evidence. Ends with one tiny next step, shaped by the path's `FORWARD_PATTERNS` entry |
 | **Opener** (`toD`) | ≤ 60 words. The first sentence names D's own recent thing from the hooks, in the right tense. No flattery adjectives. Never claims anyone suggested, recommended or endorsed the contact |
-| **The ask's next step** | Follows the goal, not "a 15-minute call" every time: podcast → a guest slot or a 10-minute pre-call; agency or contractor → a scoping call or a reply with how they work; investor → a 20-minute intro; mentor → a short meeting or a reading suggestion; brand deal → their creator brief or a sample; job → a referral or 20 minutes on the team |
+| **The ask's next step** | One ask, never "X, or Y?"; its shape is the path's `TOD_PATTERNS` entry. Follows the goal, not "a 15-minute call" every time: podcast → a guest slot or a 10-minute pre-call; agency or contractor → a scoping call or a reply with how they work; investor → a 20-minute intro; mentor → a short meeting or a reading suggestion; brand deal → their creator brief or a sample; job → a referral or 20 minutes on the team |
 | **Things to talk about** | 3 per person, each a topic noun phrase (≤ 12 words), never an instruction ("Mention…", "Ask…") or generic ("your journey"). For D: from a hook (with its url) or the evidence. For B: from how A knows B or the shared thing, then the ask, then what's in it for B |
 | **Everywhere** | Only the facts given; no invented urls; no links or placeholders (the Path Card link is sent separately by the UI and Text Bridge); plain words, never internal vocabulary; offer back only what fits the other person's level. Banned: "I hope this finds you well", "reaching out", "touch base", "synergy", "passionate", "huge fan", "pick your brain", "circle back", "leverage", "excited to connect", "quick question", plus filler measured live: "I'll be direct", "crossed paths", "that's partly why I'm writing", "thank you for considering", "what days work for you" |
 
@@ -995,8 +1003,8 @@ Once per run, when A has writing samples (step 1 keeps only passages verified on
 ### After generation
 
 - **Check claims in code:** every proper noun in the output must appear in the prompt's inputs (`unknownProperNouns`).
-- **Lint against the rubric** (`lintMessages` in `lib/messages.lint.ts`, pure): word limits; banned phrases (all fields); flattery in the opener; the shared thing early in the ask; A's name and D's work in the forward; the opener leading with a hook; endorsements in A's own messages (`toD`, subject); square-bracket or `{{…}}` placeholders; more than one easy-out sentence; internal vocabulary (org evidence, direct route, company path, ring, orbit, edge, snapshot, B/D as names); a past hook written as upcoming; A's offers (D44 follow-up): a titled offer (a Title Case run or quoted phrase with an offer noun: course, call, masterclass, guide, template…) must be one of the input offers, a normalised substring either way ("Routine Course" for "4-week oily-skin routine course"), or something the inputs already name (D's "Creator Program" in a hook) (`offer_unknown`); a message naming two or more input offers (whole title or its last two words) fails (`offer_count`); a "$" amount must be an offer's price or appear in the evidence or hooks (`offer_price`); and at closeness 3 the ask to B names no offer (`offer_to_b`); generic, instruction-like or unsourced talking points; and any url or domain cited (in text or a talking point) that isn't one of the inputs' receipts.
-- **One regeneration** (strong) if either check fails, with "Do not mention: {words}" and "Your last draft broke these rules; fix every one: …". The draft with fewer problems is kept (an unknown proper noun counts double). Unknown words still there are emitted as `flagged`; the UI underlines them. A lint failure never blocks the run: it is logged as `debug { kind: "messages", tag: "messages.lint", note }`.
+- **Lint against the rubric** (`lintMessages` in `lib/messages.lint.ts`, pure): word limits; banned phrases (all fields); flattery in the opener; the shared thing early in the ask; A's name and D's work in the forward; the opener leading with a hook; endorsements in A's own messages (`toD`, subject); square-bracket or `{{…}}` placeholders; more than one easy-out sentence; internal vocabulary (org evidence, direct route, company path, ring, orbit, edge, snapshot, B/D as names); a past hook written as upcoming; A's offers (D44 follow-up): a titled offer (a Title Case run or quoted phrase with an offer noun: course, call, masterclass, guide, template…) must be one of the input offers, a normalised substring either way ("Routine Course" for "4-week oily-skin routine course"), or something the inputs already name (D's "Creator Program" in a hook) (`offer_unknown`); a message naming two or more input offers (whole title or its last two words) fails (`offer_count`); a "$" amount must be an offer's price or appear in the evidence or hooks (`offer_price`); and at closeness 3 the ask to B names no offer (`offer_to_b`); generic, instruction-like or unsourced talking points; and any url or domain cited (in text or a talking point) that isn't one of the inputs' receipts. D38 second follow-up: a gendered pronoun (she/her/hers, he/him/his) whose set the inputs never use (in the forward only A's own inputs count, since the forward talks about A) (`pronoun`); a number of followers, subscribers, readers, clients… whose number isn't in the inputs, or whose descriptor ("8k engaged followers", "followers, mostly indie developers and game fans") has a word the inputs don't (A's own number: only A's inputs) (`invented_fact`, `inventedAudience`); on a big-org company path, an ask to B whose first sentence after the greeting names the org (`big_org_lead`; `shared_ref` is skipped there); an old hook written as upcoming (`past_as_future`); `hook_first` reads only hooks that aren't old.
+- **One regeneration** (strong) if either check fails, with "Do not mention: {words}" and "Your last draft broke these rules; fix every one: …" (a length line says the exact cut: "toD: length (69 words, limit 60: cut at least 9 words)"). The draft with fewer problems is kept (an unknown proper noun counts double). If it is still over a word limit, `fitWords` cuts it at sentence boundaries (greeting and sign-off lines kept; middle sentences dropped from the end first so the hook and the ask survive; else the longest run of whole sentences from the start), never inside a sentence, and the lint runs again. Round three kept two openers at 69 and 61 words. Unknown words still there are emitted as `flagged`; the UI underlines them. A lint failure never blocks the run: it is logged as `debug { kind: "messages", tag: "messages.lint", note }`.
 - Emit `messages.ready { pathId, messages, flagged? }` as each path finishes.
 - Store in `snap.messages[pathId]` (style `mine`), or `snap.messages[pathId + "#generic"]`.
 
@@ -1042,7 +1050,7 @@ export function unknownProperNouns(m: Messages, inputs: string): string[] {
 There is no warm path yet.
 [when D has an org] {D.name} works at {org} now. Keep every step about {D.name} and {org}: a hook from an earlier job may be the topic of a comment, but never suggest promoting, reviewing or tagging another company's product.
 What {D.name} has done (with sources):
-- {hook} ({url}, posted {date}) [PAST: happened 2026-11-25] | [UPCOMING: 2027-01-20] | [undated]
+- {hook} ({url}, posted {date}) [PAST: happened 2026-11-25] | [UPCOMING: 2027-01-20] | [undated] | [OLD: 2020, history only]   (+ " [NEWEST]" on newestHook)
 Today is {YYYY-MM-DD}.
 Write 3 steps {A.name} can take this week so {D.name} knows who they are before they ask for anything.
 Write like a well-connected friend who knows this space giving advice over coffee, not a growth-hack list.
@@ -1050,10 +1058,12 @@ Each step: starts with a verb and names one specific thing from a source (with i
 is something a peer in {A.name}'s field would do; is doable this week; has a "why" of one short clause;
 action and why together under 30 words.
 Dates: [PAST] only in the past tense, never attend/join/register; attend only [UPCOMING]; assume [undated] may be over.
+Age: [OLD] is more than 18 months old: never the thing a step acts on (no commenting on, replying to, sharing or congratulating an old post), only background. Steps act on [UPCOMING], [undated] or [PAST], starting with [NEWEST]. Prefer what {D} posted, said or did over a comment {D} left on someone else's post.
+About {A}: use only what this prompt states about them; never add experience, skills, numbers or audience details. Call {D} by name or they/their unless the sources use he or she.
 Never write "engage with their content", "add value", "get on their radar", "as a fan".
-[when A has offers] {A.name}'s offers: one step may use ONE of them, by its title or a shorter piece of it, when it fits {D.name}'s work (e.g. "Send her your routine course's outline" rather than "share your expertise"). Never more than one offer in a step or a plan, never an offer not listed, never a price, never a sales pitch.
-Each step must use one of the hooks above.
-Return JSON {"steps":[{"action":"<= 20 words","where":"e.g. her Nov 25 session post on LinkedIn","url":"hook url","why":"<= 8 words"}]}
+[when A has offers] {A.name}'s offers: one step may use ONE of them, by its title or a shorter piece of it, when it fits {D.name}'s work (e.g. "Send them your routine course's outline" rather than "share your expertise"). Never more than one offer in a step or a plan, never an offer not listed, never a price, never a sales pitch.
+Each step must use one of the hooks above. [when every hook is OLD] They are all [OLD]: base the steps on {D}'s current role at {org}, cite a hook's url, and name the old hook only as background.
+Return JSON {"steps":[{"action":"<= 20 words","where":"e.g. their Nov 25 session post on LinkedIn","url":"hook url","why":"<= 8 words"}]}
 Use only the facts given.
 ```
 
