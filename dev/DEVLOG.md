@@ -22,6 +22,13 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: hooks by goal, Your voice from the card (D38 sixth follow-up)
+**Did:** fixed the judge panel's message findings on the demo run (r_dbbaeb5f713f). Hooks for the opener are ranked by relevance to the goal, then recency, and an opener hook over 24 months old never leads while a newer one exists; a checked quote on D's own LinkedIn post is now a hook (Paul's careers and internships post wasn't one). Your voice opens "Leonice," and drops the sign-off when the card has none; `voiceStrength: "weak"` on two short samples. Step 7 skips stale targets while a fresh one exists. New lint `ask_to_ask` (with `realAsk`) and `hook_lead`.
+**Numbers:** 8 live strong calls (Leonice and Paul, Your voice and Generic, one regeneration each). Paul's opener: Flow API bump → his Shopify Foundations post (Oct 2025, from the careers URL), with the real ask. Leonice: still the 2018 workshop, now told as history, because none of her three hooks is within 24 months and it's the only one that touches the goal.
+**Broke / learned:** the post the judges wanted was in the snapshot only as places and org evidence, never in `snap.hooks`, so ranking alone couldn't reach it. Paul's own post url also carried a quote in someone else's words ("I sat down with Paul Nuschke…"), so a quote that names D is not D's hook. The Results screen only lazily writes paths 4–5, so a stale path in the top 3 stays empty until `app/page.tsx` also requests it.
+
+---
+
 ## Sun Dec 6 — Mars + Claude: npm to pnpm
 **Did:** `pnpm import` from package-lock.json (same resolved versions), package-lock.json deleted, `packageManager: pnpm@10.34.9`, `engines.node` now `>=22`. pnpm 10 skips install scripts unless allowed, so `pnpm.onlyBuiltDependencies` lists better-sqlite3 and esbuild (the only two it flagged). No phantom deps, no `.npmrc`. Dockerfile uses `corepack enable` + `pnpm install --frozen-lockfile` and copies corepack's pnpm into the node user's HOME so `as-app pnpm run doctor` works in the Railway shell. Docs and script comments use pnpm commands. `scripts/cli-shared.ts` skips a leading `--`.
 **Numbers:** 1041 tests pass (76 files); `pnpm eval --no-report` 0 blocking failures; `pnpm smoke` PASS locally; image builds and goes healthy with `PORT=8080`.
