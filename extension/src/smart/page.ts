@@ -14,7 +14,7 @@ const log = $("log"), status = $("status"), empty = $("empty"), plan = $("plan")
 const goal = $<HTMLInputElement>("goal"), personSel = $<HTMLSelectElement>("person"), count = $<HTMLSelectElement>("count"), allSites = $<HTMLInputElement>("all-sites");
 const ALL_SITES = ["https://*/*", "http://*/*"];
 
-let settings: Settings = { base: "", owner: "" };
+let settings: Settings = { base: "", token: "" };
 let allow: SiteAllow = {};
 let people: CrmPerson[] = [];
 
@@ -31,8 +31,8 @@ function refresh(): void {
   $("person-wrap").hidden = m !== "connections";
   $("count-label").textContent = m === "leads" ? "Rounds" : "People";
   const t = tasks();
-  start.disabled = !settings.owner || !t.length;
-  plan.textContent = !settings.owner ? "Set your StanLead link in Options first."
+  start.disabled = !settings.token || !t.length;
+  plan.textContent = !settings.token ? "Sign in to StanLead first: open the side panel."
     : !t.length ? (m === "leads" ? "Type a goal." : "Save someone first: Smart Scout works around the people you saved.")
     : `${t.length} task${t.length === 1 ? "" : "s"}, up to ${MAX_STEPS} steps each: ${t.map(x => x.name ?? `"${x.goal}"`).join(", ")}.`;
 }
@@ -40,9 +40,9 @@ function refresh(): void {
 async function load(): Promise<void> {
   settings = await loadSettings();
   allow = (await loadHelpers()).scoutAllow;
-  $("owner-line").textContent = settings.owner ? `Your people: ${settings.owner} on ${settings.base}` : "";
-  if (settings.owner) {
-    try { people = (await listPeople(settings.base, settings.owner)) as CrmPerson[]; }
+  $("owner-line").textContent = settings.token ? `Your people on ${settings.base}` : "";
+  if (settings.token) {
+    try { people = (await listPeople(settings.base, settings.token)) as CrmPerson[]; }
     catch (err) { plan.textContent = `Couldn't load your saved people: ${(err as Error).message}. Is StanLead running at ${settings.base}?`; }
   }
   const mine = people.filter(p => !(p as { suggested?: boolean }).suggested);
@@ -107,8 +107,8 @@ function result(k: Kept): void {
       const closeness: Closeness = sel.value === "well" ? 3 : sel.value === "bit" ? 2 : null;
       save.disabled = dismiss.disabled = true;
       try {
-        await savePerson(settings.base, {
-          owner: settings.owner, closeness, wantToMeet: closeness === null,
+        await savePerson(settings.base, settings.token, {
+          closeness, wantToMeet: closeness === null,
           person: { name: k.name, url: k.url, ...(k.org ? { org: k.org } : {}), ...(k.title ? { headline: k.title } : {}) },
         });
         note.textContent = closeness === null ? "Saved as someone you want to meet" : "Saved as someone you know";
@@ -117,7 +117,7 @@ function result(k: Kept): void {
     });
     dismiss.addEventListener("click", async () => {
       save.disabled = dismiss.disabled = true;
-      try { await forgetPerson(settings.base, settings.owner, k.personKey); li.remove(); }
+      try { await forgetPerson(settings.base, settings.token, k.personKey); li.remove(); }
       catch (err) { note.textContent = `Couldn't dismiss: ${(err as Error).message}`; save.disabled = dismiss.disabled = false; }
     });
     acts.append(sel, save, dismiss, note);

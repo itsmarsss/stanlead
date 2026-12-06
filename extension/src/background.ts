@@ -27,7 +27,7 @@ function broadcast(e: RunnerEvent) {
 
 const bareHost = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
 
-type Start = { type: "start"; queue: QueueItem[]; base: string; owner: string; windowId?: number };
+type Start = { type: "start"; queue: QueueItem[]; windowId?: number };
 
 /** A run that can't start says why in the panel: a stopped state and an Error line. */
 function refuse(text: string) {
@@ -39,13 +39,15 @@ async function start(msg: Start) {
   if (runner && (runner.state === "running" || runner.state === "paused")) return;
   const queue = (Array.isArray(msg.queue) ? msg.queue : []).filter(q => q && typeof q.url === "string" && isPublicPage(q.url));
   lines = [];
+  const s = await loadSettings();
+  if (!s.token) return refuse("Sign in to StanLead first: open the StanLead side panel.");
   if (!queue.length) return refuse("Nothing to scout: none of the pages is a public web page.");
   if (!chrome.tabs?.create || !chrome.tabGroups || !(await chrome.permissions.contains({ permissions: ["tabs", "tabGroups"] }).catch(() => false)))
     return refuse("Scout can't open tabs: Chrome hasn't given StanLead the tabs and tab groups permissions. Press Run Scout in this browser and choose Allow.");
   const r = new ScoutRunner({
     read: url => readInTab(url, msg.windowId),
-    ingest: (item, page) => ingestPage(msg.base, {
-      owner: msg.owner, personKey: item.personKey,
+    ingest: (item, page) => ingestPage(s.base, s.token, {
+      personKey: item.personKey,
       // The saved url when the page stayed on its site (a redirect to www. or https), else where it landed.
       url: bareHost(page.url) === bareHost(item.url) ? item.url : page.url,
       title: page.title, text: page.text, links: page.links, ...(page.photo ? { photo: page.photo } : {}),
@@ -84,12 +86,12 @@ chrome.runtime.onMessage.addListener((msg: { type?: string; body?: SaveBody }, s
   void (async () => {
     try {
       const s = await loadSettings();
-      if (!s.owner) throw new Error("Set up StanLead first: open the StanLead chat");
+      if (!s.token) throw new Error("Sign in to StanLead first: open the StanLead side panel");
       const body = msg.body!;
       if (!body?.person?.name || !body.person.url) throw new Error("Nothing to save");
-      const res = await savePerson(s.base, { ...body, owner: s.owner });
+      const res = await savePerson(s.base, s.token, { person: body.person, closeness: body.closeness, wantToMeet: body.wantToMeet, note: body.note, tags: body.tags });
       let count: number | undefined;
-      try { count = (await listPeople(s.base, s.owner)).length; } catch { /* a nicety */ }
+      try { count = (await listPeople(s.base, s.token)).length; } catch { /* a nicety */ }
       sendResponse({ ok: true, merged: res.merged, count, peopleUrl: `${s.base}/dev/lab#people` });
     } catch (err) {
       sendResponse({ ok: false, error: err instanceof HttpError ? err.message : `${(err as Error).message}` });

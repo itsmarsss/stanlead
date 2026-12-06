@@ -92,12 +92,12 @@ try {
     return r.result.value;
   };
   await until(() => evaluate("document.readyState === 'complete'"), 10_000, "the options page");
-  const OWNER = "https://github.com/fixture-owner";
+  const ACCOUNT = "fixture-account";
   if (INDEX) {
     // D56's indexer: settings with LinkedIn on and onboarding done, then StanLead "open" (the
     // li-index port); it claims the fixture's one job and pages a people search with Next.
     await evaluate(`(async () => {
-      await chrome.storage.local.set({ settings: { v: 1, setupDone: true, base: ${JSON.stringify(ORIGIN)}, owner: ${JSON.stringify(OWNER)}, name: "", linkedin: true, warned: { linkedin: true } }, liGraphOnboarded: ${JSON.stringify(OWNER)} });
+      await chrome.storage.local.set({ settings: { v: 2, setupDone: true, base: ${JSON.stringify(ORIGIN)}, token: "fixture-token", phone: "+1 •••• 0100", account: ${JSON.stringify(ACCOUNT)}, name: "", linkedin: true, warned: { linkedin: true } }, liGraphOnboarded: ${JSON.stringify(ACCOUNT)} });
       window.__events = [];
       const port = chrome.runtime.connect({ name: "li-index" });
       port.onMessage.addListener(m => window.__events.push(m.type === "li-index" ? { type: "state", state: m.status.state, status: m.status.label } : m));
@@ -107,10 +107,11 @@ try {
   } else {
     await evaluate(`(async () => {
       await chrome.storage.sync.set({ scoutAllow: { linkedin: true } });
+      await chrome.storage.local.set({ settings: { v: 2, setupDone: true, base: ${JSON.stringify(ORIGIN)}, token: "fixture-token", phone: "+1 •••• 0100", account: ${JSON.stringify(ACCOUNT)}, name: "", linkedin: true, warned: { linkedin: true } } });
       window.__events = [];
       const port = chrome.runtime.connect({ name: "linkedin" });
       port.onMessage.addListener(m => window.__events.push(m));
-      port.postMessage({ type: "sync", base: ${JSON.stringify(ORIGIN)}, owner: ${JSON.stringify(OWNER)}, cap: ${CAP} });
+      port.postMessage({ type: "sync", cap: ${CAP} });
       return true;
     })()`);
   }

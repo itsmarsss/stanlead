@@ -86,13 +86,13 @@ export function originsFor(queue: Pick<QueueItem, "url">[]): string[] {
  * What the panel says about the plan. When there's nothing to scout it says why, plainly: no one
  * saved under this link, or only social-site links (which Scout skips), or no public web page.
  */
-export function planMessage(people: Pick<CrmPerson, "urls">[], queue: QueueItem[], ctx: { owner: string; base: string; allow?: SiteAllow }): string {
+export function planMessage(people: Pick<CrmPerson, "urls">[], queue: QueueItem[], ctx: { base: string; allow?: SiteAllow }): string {
   if (queue.length) {
     const who = new Set(queue.map(q => q.personKey)).size;
     const sites = new Set(queue.map(q => hostOf(q.url))).size;
     return `${queue.length} page${queue.length === 1 ? "" : "s"} for ${who} of your ${people.length} saved ${people.length === 1 ? "person" : "people"}, on ${sites} site${sites === 1 ? "" : "s"}${queue.length >= MAX_PAGES ? ` (the ${MAX_PAGES}-page cap)` : ""}.`;
   }
-  if (!people.length) return `Nothing to scout: no one is saved under ${ctx.owner} on ${ctx.base}. Save someone with the popup first, or check that Your StanLead link in Options is the one you save with.`;
+  if (!people.length) return `Nothing to scout: no one is saved in your account on ${ctx.base}. Save someone with the popup first.`;
   const allow = ctx.allow ?? {};
   const skipped = new Set<BlockedSite>();
   for (const p of people) for (const u of p.urls ?? []) { const site = blockedSiteOf(u); if (site && !allow[site] && isPublicPage(u)) skipped.add(site); }

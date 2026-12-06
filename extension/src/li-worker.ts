@@ -10,7 +10,7 @@ import { allowedLinkedInUrl, LI_ORIGIN, type PageCmd, type PageReply } from "./l
 import type { NetworkRead } from "./li-net";
 import { LinkedInRunner, type LiEvent, type LiTarget } from "./li-runner";
 import type { LogLine } from "./scout-runner";
-import { loadHelpers } from "./settings";
+import { loadHelpers, loadSettings } from "./settings";
 import { GROUP_TITLE } from "./tabs";
 import { TEST_MODE } from "./test-mode";
 
@@ -145,13 +145,14 @@ export function liTab(windowId?: number, hooks: LiTabHooks = {}) {
 }
 
 type Start =
-  | { type: "sync"; base: string; owner: string; cap?: number; windowId?: number }
-  | { type: "mutuals"; base: string; owner: string; targets: LiTarget[]; windowId?: number };
+  | { type: "sync"; cap?: number; windowId?: number }
+  | { type: "mutuals"; targets: LiTarget[]; windowId?: number };
 
 async function start(msg: Start) {
   if (runner && (runner.state === "running" || runner.state === "paused")) return;
   lines = [];
-  if (!msg.owner) return refuse("Set Your StanLead link in Options first.");
+  const s = await loadSettings();
+  if (!s.token) return refuse("Sign in to StanLead first: open the StanLead side panel.");
   if (!(await loadHelpers()).scoutAllow.linkedin) return refuse("Turn on \"Allow Scout on LinkedIn\" in Options first. It's off by default.");
   if (!(await chrome.permissions.contains(LI_PERMS).catch(() => false)))
     return refuse("Chrome hasn't given StanLead linkedin.com, tabs and tab groups. Press the button again and choose Allow.");
@@ -160,8 +161,8 @@ async function start(msg: Start) {
     open: url => tab.open(url),
     page: cmd => tab.page(cmd),
     close: () => tab.close(),
-    importBatch: people => importConnections(msg.base, msg.owner, people),
-    postMutuals: (t, mutuals, profileUrl) => postMutuals(msg.base, msg.owner, t.runId, { dId: t.dId, profileUrl, mutuals }),
+    importBatch: people => importConnections(s.base, s.token, people),
+    postMutuals: (t, mutuals, profileUrl) => postMutuals(s.base, s.token, t.runId, { dId: t.dId, profileUrl, mutuals }),
     sleep,
     emit: broadcast,
   });

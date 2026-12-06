@@ -153,6 +153,7 @@ export class LinkedInIndexer {
             return;
           }
           if ((err as { status?: number }).status === 429) { await this.giveBack(); this.set({ state: "stopped", label: "StanLead asked to slow down. Indexing resumes next time." }); return; }
+          if ((err as { status?: number }).status === 401) { this.set({ state: "stopped", label: "Signed out of StanLead. Sign in again to keep indexing." }); return; }
         }
         if (this.queue.length) await this.step().catch(() => {});
       }

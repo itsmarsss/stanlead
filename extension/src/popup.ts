@@ -6,7 +6,7 @@ import { buildMutualsBody, buildSaveBody, matchSaved, mutualsBlocker, mutualsLin
 import { ensureAccess, loadSettings, type Settings } from "./settings";
 import { $ } from "./dom";
 
-let settings: Settings = { base: "", owner: "" };
+let settings: Settings = { base: "", token: "" };
 let read: PageRead | null = null;
 let choice: Choice = null;
 let windowId: number | undefined;
@@ -50,8 +50,8 @@ function refresh(): void {
   const f = currentForm();
   $("avatar").textContent = initials(f.name);
   $("who-name").textContent = f.name.trim() || "New person";
-  preview.textContent = JSON.stringify(buildSaveBody(settings.owner, f), null, 2);
-  const why = saveBlocker(settings.owner, f);
+  preview.textContent = JSON.stringify(buildSaveBody(f), null, 2);
+  const why = saveBlocker(settings.token, f);
   blocker.textContent = why ?? "";
   save.disabled = !!why;
 }
@@ -139,16 +139,16 @@ form.addEventListener("change", refresh);
 form.addEventListener("submit", async e => {
   e.preventDefault();
   const f = currentForm();
-  if (saveBlocker(settings.owner, f) || !read) return;
+  if (saveBlocker(settings.token, f) || !read) return;
   // Ask for host access first, while the click still counts as a user gesture.
   if (!(await ensureAccess(settings.base))) { blocker.textContent = `Chrome needs access to ${settings.base} to save.`; return; }
   save.disabled = true; save.textContent = "Saving…";
   try {
-    const res = await savePerson(settings.base, buildSaveBody(settings.owner, f));
+    const res = await savePerson(settings.base, settings.token, buildSaveBody(f));
     if (!res.ok) throw new Error("not saved");
     let line = res.merged ? "Updated" : "Saved";
     try {
-      const people = await listPeople(settings.base, settings.owner);
+      const people = await listPeople(settings.base, settings.token);
       line += ` · ${people.length} in your network`;
     } catch { /* the count is a nicety */ }
     $("done-text").textContent = line;
@@ -177,9 +177,9 @@ function checkedCards(): MutualCard[] {
 }
 function refreshMutuals(): void {
   const of = pickOf(), cards = checkedCards();
-  $("mpreview").textContent = of ? JSON.stringify(buildMutualsBody(settings.owner, of, cards), null, 2) : "";
+  $("mpreview").textContent = of ? JSON.stringify(buildMutualsBody(of, cards), null, 2) : "";
   $("mline").textContent = of ? mutualsLine(cards.length, of.name) : `${cards.length} people on this page`;
-  const why = mutualsBlocker(settings.owner, of, cards);
+  const why = mutualsBlocker(settings.token, of, cards);
   $("mblocker").textContent = why ?? "";
   msave.disabled = !!why;
 }
@@ -189,8 +189,8 @@ async function fillMutuals(r: PageRead): Promise<void> {
   if (!cards.length) { nothing("No people on this list yet", "Scroll the list into view, then click StanLead again."); return; }
   status.textContent = "Reading your saved people…";
   try {
-    if (!settings.owner) throw new Error("Set up StanLead first: press Chat above.");
-    saved = (await listPeople(settings.base, settings.owner)).sort((a, b) => Number(b.lastSeen) - Number(a.lastSeen)).slice(0, 30);
+    if (!settings.token) throw new Error("Sign in to StanLead first: press Chat above.");
+    saved = (await listPeople(settings.base, settings.token)).sort((a, b) => Number(b.lastSeen) - Number(a.lastSeen)).slice(0, 30);
   } catch (err) {
     nothing("Couldn't load your saved people", (err as Error).message, true);
     return;
@@ -220,11 +220,11 @@ mform.addEventListener("change", refreshMutuals);
 mform.addEventListener("submit", async e => {
   e.preventDefault();
   const of = pickOf(), cards = checkedCards();
-  if (mutualsBlocker(settings.owner, of, cards) || !of) return;
+  if (mutualsBlocker(settings.token, of, cards) || !of) return;
   if (!(await ensureAccess(settings.base))) { $("mblocker").textContent = `Chrome needs access to ${settings.base} to save.`; return; }
   msave.disabled = true; msave.textContent = "Saving…";
   try {
-    const res = await savePerson(settings.base, buildMutualsBody(settings.owner, of, cards));
+    const res = await savePerson(settings.base, settings.token, buildMutualsBody(of, cards));
     if (!res.ok) throw new Error("not saved");
     $("done-text").textContent = `Saved ${cards.length} mutual${cards.length === 1 ? "" : "s"} of ${of.name}. Next page of the list, then Save again.`;
     $<HTMLAnchorElement>("people-link").href = `${settings.base}/dev/lab#people`;

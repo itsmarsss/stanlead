@@ -247,6 +247,7 @@ export class LinkedInRunner {
           const status = (err as { status?: number }).status;
           this.log({ kind: "Error", cls: "error", text: `${t.name} · StanLead couldn't take the mutuals: ${(err as Error).message}` });
           if (status === 429) throw new Stop("stopped", "StanLead asked Scout to slow down (429). Try again in a minute.");
+          if (status === 401) throw new Stop("stopped", "Signed out of StanLead. Sign in again in the side panel.");
         }
         this.done++;
         this.progress(`Checked ${this.done} of ${this.total} target${this.total === 1 ? "" : "s"} · ${found} mutual${found === 1 ? "" : "s"}`);
