@@ -12,8 +12,12 @@ import "./architecture/architecture.css";
 // s2 the honesty gate (verify.ts) and the one SQLite cache, s3 SSE out to three surfaces and
 // the user's taps looping back into phase 2. Facts from README "Architecture" and lib/.
 
-// Model-driven steps are solid purple; code is mint outline, like the verify.ts gate.
-const Swatch = ({ ai }: { ai: boolean }) => <i className={`a-sw${ai ? "" : " code"}`} />;
+// Every step is a purple model fill; a mint bar under it marks where code checks the draft,
+// in the same mint as the verify.ts gate.
+const Swatch = ({ code }: { code?: boolean }) => <i className={`a-sw${code ? " code" : ""}`} />;
+const Tick = () => (
+  <svg className="a-tick" width={20} height={20} viewBox="0 0 20 20"><path d="M4 10.5 L8.5 15 L16 5.5" fill="none" stroke="currentColor" strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round" /></svg>
+);
 
 const chev = (x: number, y: number, dir: "r" | "d") =>
   dir === "r" ? `M${x - 12} ${y - 11} L${x} ${y} L${x - 12} ${y + 11}` : `M${x - 11} ${y - 12} L${x} ${y} L${x + 11} ${y - 12}`;
@@ -58,6 +62,7 @@ function Slide({ step }: SlideProps) {
       .from(q(".a-srv-head"), { y: -14, autoAlpha: 0, duration: 0.5 }, "<0.2")
       .from(q(".a-phase"), { x: -20, autoAlpha: 0, stagger: 0.12, duration: 0.5 }, "<0.1")
       .from(q(".a-chip"), { y: 26, scale: 0.7, autoAlpha: 0, stagger: 0.06, duration: 0.6, ease: "back.out(2)" }, "<0.05")
+      .from(q(".a-check"), { scaleX: 0, transformOrigin: "0% 50%", stagger: 0.05, duration: 0.45, ease: "power3.out" }, "<0.3")
       .from(q(".a-legend > span"), { y: 10, autoAlpha: 0, stagger: 0.12, duration: 0.45 }, "<0.3")
       .addLabel("s1");
 
@@ -95,13 +100,12 @@ function Slide({ step }: SlideProps) {
     buildIdle(gsap.utils.selector(root), step);
   }, { scope: root, dependencies: [step], revertOnUpdate: true });
 
-  const SRV_R = SRV.x + SRV.w;
   return (
     <div ref={root} className="slide dark arch">
       <div className="a-bg" />
       <div className="kicker a-k a-abs" style={{ left: 144, top: 72 }}>Under the hood</div>
       <h2 className="h2 a-h a-abs" style={{ left: 144, top: 112, whiteSpace: "nowrap" }}>
-        One server. Eight steps. <span className="hl">One gate.</span>
+        AI drafts every step. <span className="hl">Code checks.</span>
       </h2>
 
       <div className="a-diagram">
@@ -149,29 +153,31 @@ function Slide({ step }: SlideProps) {
           <div className="a-srv-head">
             <b>One Next.js server</b>
             <div className="a-legend">
-              <span><Swatch ai />model drafts</span>
-              <span><Swatch ai={false} />code decides</span>
+              <span><Swatch />model drafts</span>
+              <span><Swatch code />code checks</span>
             </div>
           </div>
           <div className="a-phase" style={{ top: ROW_Y[0] - SRV.y - PHASE_DY }}><em>1</em>Runs on its own</div>
           <div className="a-phase" style={{ top: ROW_Y[1] - SRV.y - PHASE_DY }}><em>2</em>After your taps</div>
         </div>
         {STEPS.map((s, i) => (
-          <div key={s.name} className={`a-chip a-chip-${i}${s.ai ? "" : " code"}`}
+          <div key={s.name} className={`a-chip a-chip-${i}`}
             style={{ left: chipX(i), top: ROW_Y[i < 4 ? 0 : 1], width: CHIP.w, height: CHIP.h }}>
             <div className="a-glow" />
             <b className="a-name">{s.name}</b>
+            {s.check && <div className="a-check"><Tick />{s.check}</div>}
           </div>
         ))}
 
         {/* Gate label + captions */}
-        <div className="a-gate-lab a-abs" style={{ left: GATE.x - 120, top: GATE.bot + 26 }}>verify.ts</div>
-        <div className="a-cap a-cap1 a-abs" style={{ right: 60, top: CACHE.y + 30 }}>
-          <div>Quote-checked in code.</div>
-          <div className="hl">Never bypassed.</div>
+        <div className="a-gate-lab a-abs" style={{ left: GATE.x - 120, top: GATE.bot + 30 }}>verify.ts</div>
+        <div className="a-cap a-cap1 a-abs" style={{ right: 64, top: CACHE.y + 36 }}>
+          <div>Every link quote-checked.</div>
+          <div>Every message linted.</div>
+          <div className="hl">No invented facts ship.</div>
         </div>
-        <div className="a-cap a-cap2 a-abs" style={{ right: 60, top: CACHE.y + 30 }}>
-          <div>Streams live over SSE.</div>
+        <div className="a-cap a-cap2 a-abs" style={{ right: 64, top: CACHE.y + 36 }}>
+          <div>Streams results as it works.</div>
           <div className="hl">Runs on if you leave.</div>
         </div>
 
@@ -180,7 +186,7 @@ function Slide({ step }: SlideProps) {
           <div className="a-res-flash" />
           <div className="a-node-t">Results</div>
         </div>
-        {[["Web app", "live"], ["Text Bridge", "iMessage"], ["Path Card", "/c/[id]"]].map(([t, s], i) => (
+        {[["Web app", "live"], ["Text Bridge", "iMessage"], ["Path Card", "a link anyone can open"]].map(([t, s], i) => (
           <div key={t} className={`a-node a-out a-out-${i}`} style={{ left: OUT.x, top: OUTS[i].y, width: OUT.w, height: OUTS[i].h }}>
             <div className="a-out-flash" />
             <div>
@@ -190,7 +196,7 @@ function Slide({ step }: SlideProps) {
           </div>
         ))}
         <div className="a-loop-lab a-abs" style={{ left: P.loopEnd.x + 30, top: 232 }}>
-          Your taps<span className="mono">POST /know</span>
+          Your taps
         </div>
 
         {/* Cache + providers */}
@@ -218,9 +224,9 @@ function Slide({ step }: SlideProps) {
 const def: SlideDef = {
   id: "architecture", title: "How it's built", steps: 4, dark: true, Slide,
   notes:
-    "It's one Next.js server: your Stan link and a goal come in from the web or by iMessage, results come out. " +
-    "Inside, a run is eight steps; phase one runs on its own, phase two waits for your taps, and the model drafts almost every step. " +
-    "But nothing the model says reaches you without passing verify.ts, plain code that checks the quote is really on the page, and every model call, search and page read goes through one SQLite cache, so runs replay. " +
-    "Results stream over SSE as they're found to the web app, Text Bridge and the Path Card, and your taps come straight back into ranking.",
+    "Under the hood it's one Next.js server: your Stan link and a goal come in from the web or by iMessage. " +
+    "A run is eight steps, the second half after your taps. The model drafts in every step, but the mint bars are where code checks it: targets and paths are scored in code, every link goes through verify.ts, which checks the quote is really on the page, and every message is linted and repaired so no invented fact ships. " +
+    "Every model call, search and page read goes through one SQLite cache, so runs replay exactly. " +
+    "Results stream to the web app, Text Bridge and the Path Card as they're found, the run keeps going if you leave, and your taps go straight back into ranking.",
 };
 export default def;
