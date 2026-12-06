@@ -579,9 +579,11 @@ button.reply:hover { transform: none; box-shadow: none; background: #C6F51F; }
 
 /* Top bar: transparent, blurred, one hairline; the goal is a quiet pill. */
 .run header.sticky { background: rgb(16 17 24 / .6); border-bottom: 1px solid var(--line); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
-.run header.sticky button[title] { height: 44px; background: rgb(242 244 248 / .05); border: 1px solid var(--line); box-shadow: none; }
-.run header.sticky button[title]:hover { transform: none; border-color: rgb(242 244 248 / .22); }
-.run header.sticky button[title] > span:last-child { border: 0; background: rgb(242 244 248 / .1); color: var(--ink); }
+.run header.sticky .goal-pill { height: 44px; background: rgb(242 244 248 / .05); border: 1px solid var(--line); box-shadow: none; transition: border-color .2s, box-shadow .2s; }
+.run header.sticky .goal-pill:hover { border-color: rgb(242 244 248 / .22); }
+.run header.sticky .goal-pill:focus-within { border-color: rgb(107 92 255 / .7); box-shadow: 0 0 0 4px rgb(107 92 255 / .18); }
+.run header.sticky .goal-pill > button { border: 0; background: rgb(242 244 248 / .1); color: var(--ink); }
+.run header.sticky .goal-pill input { color: var(--ink); }
 .run header .font-display.text-\[22px\] { font-size: 18px; }
 
 /* Fold: a quiet row that opens in place. */
