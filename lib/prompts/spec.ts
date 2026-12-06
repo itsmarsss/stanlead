@@ -35,7 +35,7 @@ Return JSON:
               whatever pages this field uses to name people. Include 2 of the form
               site:linkedin.com/in "<role>" "<org>"],
   "mustHave": [hard filters, e.g. "based in Canada"],
-  "ties": [2-3 short search phrases, words joined with OR, for the public pages in
+  "ties": [2 short search phrases, words joined with OR, for the public pages in
            this field that show who worked with whom. e.g. for hiring an agency:
            "case study" OR client; for research: coauthor OR lab; for creators:
            podcast OR panel OR collab],
@@ -46,7 +46,9 @@ Rules:
 - If the goal names a person, put them in namedTargets AND add queries for 1-2
   reachable people who decide for them (producer, guest booker, partnerships lead,
   chief of staff).
-- Never invent people. Queries must be specific enough to return names.`;
+- Never invent people. Queries must be specific enough to return names.
+- Organisation names are bare names, exactly as the org writes it: no notes,
+  locations or comments in brackets. Leave out an org rather than annotate it.`;
 }
 
 export const specPrompt = { build, schema, system };
