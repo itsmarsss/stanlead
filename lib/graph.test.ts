@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { buildGraph, canonicalEdge, dedupe, dedupeEdges, edgeKey, edgeUrlKey, edgesBetween, exactCounts, findPaths, makePath } from "./graph";
+import { buildGraph, canonicalEdge, dedupe, dedupeEdges, edgeKey, edgeUrlKey, edgeUrls, edgesBetween, exactCounts, findPaths, makePath, mirrorKey } from "./graph";
 import { canonicalUrl } from "./search";
 import type { Edge, Know, Person, RejectedEdge, Target } from "./types";
 
@@ -163,3 +163,42 @@ describe("edge dedupe key (05 § People index → Edge dedupe, live Dec 6)", () 
   });
 });
 
+
+// Live round 4, c2/c3: one episode syndicated to two hosts stored the same quote twice, so
+// edgesVerified said 4 for 3 linked pairs (D43 follow-up 2).
+describe("mirror hosts (live round 4)", () => {
+  const QUOTE = "Hey there, welcome back to another episode of Mastering eCommerce Marketing with your host, Eitan Koter.";
+  const mk = (id: string, to: string, url: string, quote = QUOTE, more: Partial<Edge> = {}): Edge => ({
+    id, from: "oyeta-kokoroko", to, relation: "hosted", evidenceUrl: url, evidenceQuote: quote,
+    evidenceVia: "page", pageDate: "2025-03-01", confidence: 0.7, foundVia: [], ...more,
+  });
+  const CAPTIVATE = "https://commerce-untold.captivate.fm/episode/126-brand-building-strategies-in-beauty-with-oyeta-kokoroko";
+  const VIMMI = "https://vimmi.net/commerce-untold/126-brand-building-strategies-in-beauty-with-oyeta-kokoroko";
+  const C2 = [
+    mk("e1", "eitan-koter", CAPTIVATE),
+    mk("e2", "eitan-koter", VIMMI, QUOTE.toUpperCase(), { from: "eitan-koter", to: "oyeta-kokoroko", confidence: 0.9 }),
+    mk("e3", "rose-hamilton", "https://www.thestoryofabrand.com/okoko-cosmetiques-inc-a-formula-for-each-skin-type", "In this episode, Rose Hamilton, Founder of Compass Rose Ventures, dives deep into the inspiring journey of Oyéta Kokoroko"),
+    mk("e4", "arina-hemati", "https://www.linkedin.com/posts/arina-hemati_x", "I absolutely loved working with Oyéta Kokoroko on this new campaign for OKOKO Cosmétiques Inc.", { relation: "worked_with", evidenceVia: "snippet" }),
+  ];
+
+  it("one record per (pair, relation, quote) across hosts: the first url stays, the mirror goes to alsoAt", () => {
+    expect(mirrorKey(C2[0])).toBe(mirrorKey(C2[1]));
+    expect(edgeKey(C2[0])).not.toBe(edgeKey(C2[1]));
+    const out = dedupeEdges(C2);
+    expect(out.map(e => e.id)).toEqual(["e1", "e3", "e4"]);
+    expect(out[0]).toMatchObject({ evidenceUrl: CAPTIVATE, alsoAt: [VIMMI] });
+    expect(edgeUrls(out[0])).toEqual([CAPTIVATE, VIMMI]);
+    expect(dedupeEdges([...C2, mk("e5", "eitan-koter", VIMMI.replace("https://", "https://www."))])[0].alsoAt).toEqual([VIMMI]);
+    expect(C2[0].alsoAt).toBeUndefined();   // pure: the input is untouched
+  });
+
+  it("exactCounts says 3 for c2's 4 edges, and the graph shows one receipt", () => {
+    expect(exactCounts({ edges: C2, rejected: [], near: {}, targets: [] }).edgesVerified).toBe(3);
+    expect(edgesBetween(buildGraph({}, C2), "eitan-koter", "oyeta-kokoroko").map(e => e.id)).toEqual(["e1"]);
+  });
+
+  it("a different quote or a different relation on the mirror is still its own record", () => {
+    expect(dedupeEdges([C2[0], mk("e6", "eitan-koter", VIMMI, "Eitan Koter talks brand building in beauty with Oyéta Kokoroko this week.")])).toHaveLength(2);
+    expect(dedupeEdges([C2[0], mk("e7", "eitan-koter", VIMMI, QUOTE, { relation: "collaborated" })])).toHaveLength(2);
+  });
+});
