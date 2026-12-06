@@ -1,9 +1,10 @@
 "use client";
 // Your paths, drawn as they form: You on the left, the people you said you know in the middle,
 // the people who can say yes on the right. A line joins each person you know to every target
-// they're near, and a dashed line goes straight to a target you know yourself. Nothing else is
-// drawn, because paths only go through people you tapped (rule 2). Built from pathGraph.
-import type { Edge, Know, Near, Person, Target } from "@/lib/types";
+// they reach, and a line goes straight to a target you know yourself. Solid is confident (your
+// own tap, or a verified link); dashed is only potential (same company, not confirmed). Nothing
+// else is drawn, because paths only go through people you tapped (rule 2). Built from pathGraph.
+import type { Edge, Know, Near, Path, Person, Target } from "@/lib/types";
 import { pathGraph } from "@/lib/client/people-list";
 import { firstName, LEVEL_LABEL, levelOf, pct } from "@/lib/client/labels";
 import { Avatar } from "./Avatar";
@@ -13,12 +14,13 @@ const X = { you: 7, known: 37, target: 63 };    // % of the width; targets are d
 
 type Props = {
   targets: Target[]; people: Record<string, Person>; near: Record<string, Near[]>;
-  edges: Record<string, Edge>; knows: Record<string, Know>;
+  edges: Record<string, Edge>; knows: Record<string, Know>; paths?: Path[];
   onPerson(id: string): void;
 };
 
-export function PathsGraph({ targets, people, near, edges, knows, onPerson }: Props) {
-  const g = pathGraph(targets, near, edges, knows);
+export function PathsGraph({ targets, people, near, edges, knows, paths, onPerson }: Props) {
+  const g = pathGraph(targets, near, edges, knows, paths);
+  const maybe = g.known.some(k => k.dIds.length > k.sure.length);
   const rows = Math.max(g.known.length, targets.length, 1);
   const height = Math.max(220, rows * ROW + 48);
   const mid = height / 2;
@@ -34,12 +36,16 @@ export function PathsGraph({ targets, people, near, edges, knows, onPerson }: Pr
           return (
             <g key={k.id} className={k.dIds.length ? "on" : "off"}>
               <line x1={`${X.you}%`} y1={mid} x2={`${X.known}%`} y2={y} />
-              {k.dIds.map(d => <line key={d} x1={`${X.known}%`} y1={y} x2={`${X.target}%`} y2={yOfD(d)} />)}
+              {k.dIds.map(d => <line key={d} className={k.sure.includes(d) ? undefined : "maybe"} x1={`${X.known}%`} y1={y} x2={`${X.target}%`} y2={yOfD(d)} />)}
             </g>
           );
         })}
         {g.direct.map(d => <line key={d} className="direct" x1={`${X.you}%`} y1={mid} x2={`${X.target}%`} y2={yOfD(d)} />)}
       </svg>
+
+      {maybe && (
+        <p className="pg-key"><span aria-hidden className="pg-key-solid" />Confirmed<span aria-hidden className="pg-key-dash" />Same company, not confirmed</p>
+      )}
 
       <span className="pg-node pg-you" style={{ left: `${X.you}%`, top: mid }}>You</span>
 
