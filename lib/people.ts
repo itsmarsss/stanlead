@@ -2,6 +2,7 @@
 // so spellings of one person merge as chips stream in. Pure: no network or database.
 import type { RunHandle } from "./registry";
 import type { Mention, Near, Person, RunSnapshot } from "./types";
+import { profilePhotoFor } from "./profile-photos";
 
 export type Seed = { id: string; name: string; aliases: string[]; handles: string[]; org?: string };
 export type Merge = { into: string; from: string[] };
@@ -249,7 +250,7 @@ export class PeopleIndex {
   }
 
   add(m: Mention): { id: string; isNew: boolean; merged?: Merge } {
-    const r = this.resolve(m);
+    const r = this.withPhoto(this.resolve(m), m);
     if (r.isNew) return r;
     // What the mention added (an org, a headline, a url) may show the person was already known
     // under another id: fold every such namesake in (live run, Dec 5: "Tiller" and "Tiller Digital").
@@ -257,6 +258,15 @@ export class PeopleIndex {
     if (!more) return r;
     const from = [...new Set([...(r.merged?.from ?? []), ...more.from])].filter(id => id !== more.into);
     return { id: more.into, isNew: false, merged: { into: more.into, from } };
+  }
+
+  // A person met through their own LinkedIn profile result gets that result's photo, if they
+  // have none yet (profile-photos.ts: search metadata, never a LinkedIn fetch).
+  private withPhoto<R extends { id: string }>(r: R, m: Mention): R {
+    const p = this.snap.people[r.id];
+    const photo = p && !p.photoUrl ? profilePhotoFor(m.url) : undefined;
+    if (photo) p.photoUrl = photo;
+    return r;
   }
 
   private resolve(m: Mention): { id: string; isNew: boolean; merged?: Merge } {
