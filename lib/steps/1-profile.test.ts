@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { AUDIENCE, OFFER_FAKE, OFFERS, PROFILE, SAMPLE_FAKE, SAMPLE_REAL, URL, world } from "../../eval/fixtures/research/world";
+import { AUDIENCE, OFFER_FAKE, OFFERS, PROFILE, SAMPLE_FAKE, SAMPLE_REAL, STAN_HTML, URL, llmReply, world } from "../../eval/fixtures/research/world";
 import { makeTestCtx } from "../testing/ctx";
 import { htmlPage } from "../testing/fakeFetch";
 import { fakeNet, resetNet, stubKeys } from "../testing/fakeNet";
@@ -147,7 +147,67 @@ describe("step 1 · profile", () => {
     await profile.run(ctx);
     expect(net.pages).toEqual([URL.stan]);
     expect(ctx.snap.normalized).toMatchObject({ offers: OFFERS, handles: ["@kaybeauty"], bookingUrl: URL.stan });
-    expect(ctx.snap.normalized!.audience).toBeUndefined();
+    // No model line yet: the audience is derived from the offer titles in code (live round 4).
+    expect(ctx.snap.normalized).toMatchObject({ audience: "people who buy courses and coaching on oily skin routine", audienceSource: "derived" });
+  });
+
+  it("the model's audience wins and is marked as the model's; an empty one is derived from the offers (live round 4)", async () => {
+    fakeNet(world);
+    const a = makeTestCtx({ profile: { name: "Kay Brooks", links: [URL.stan] }, goal: "get a skincare brand deal" }, { step: "profile" });
+    await profile.run(a.ctx);
+    expect(a.ctx.snap.normalized).toMatchObject({ audience: AUDIENCE, audienceSource: "model" });
+
+    resetNet();
+    stubKeys();
+    fakeNet({ ...world, llm: prompt => ({ ...(llmReply(prompt) as object), audience: "" }) });
+    const b = makeTestCtx({ profile: { name: "Kay Brooks", links: [URL.stan] }, goal: "get a skincare brand deal" }, { step: "profile" });
+    await profile.run(b.ctx);
+    expect(b.ctx.snap.normalized).toMatchObject({ audience: "people who buy courses and coaching on oily skin routine", audienceSource: "derived" });
+  });
+
+  describe("whose store it is (live round 4)", () => {
+    const erin = STAN_HTML.replaceAll("Kay Brooks", "Erin Tremont");
+
+    it("a store whose name is A's is used", async () => {
+      fakeNet({ ...world, llm: () => undefined });
+      const { events, ctx } = makeTestCtx({ profile: { name: "Kay Brooks", links: [URL.stan] }, goal: "get a skincare brand deal" }, { step: "profile" });
+      await profile.run(ctx);
+      expect(ctx.snap.normalized).toMatchObject({ offers: OFFERS, handles: ["@kaybeauty"] });
+      expect(events.some(e => e.type === "debug" && e.detail.tag === "profile:not-own")).toBe(false);
+    });
+
+    it("someone else's store is ignored: no offers, samples, alias, handle, booking link or platforms; the feed says why", async () => {
+      const net = fakeNet({ ...world, pages: { ...world.pages, [URL.stan]: erin } });
+      const { ctx, events } = makeTestCtx({ profile: { name: "Kay Brooks", about: "Beauty creator, 40k on YouTube, Toronto", links: [URL.stan] }, goal: "get a skincare brand deal" }, { step: "profile" });
+      await profile.run(ctx);
+      const n = ctx.snap.normalized!;
+      expect(n).toEqual({
+        aboutA: "Beauty creator, 40k on YouTube, Toronto", goal: { intent: "get a skincare brand deal", domain: "", constraints: [] },
+        aliases: [], handles: [], orgs: [], isCreator: false, styleSamples: [],
+      });
+      expect(ctx.snap.people.a).toMatchObject({ aliases: [], handles: [] });
+      expect(net.llm).toHaveLength(0);       // the only page wasn't A's: nothing for the model to read
+      expect(events).toContainEqual(expect.objectContaining({ type: "debug", kind: "page", detail: expect.objectContaining({
+        tag: "profile:not-own", url: URL.stan, note: "Link stan.store/kaybeauty looks like someone else's page (name mismatch); ignored",
+      }) }));
+      expect(events).toContainEqual(expect.objectContaining({ type: "step.progress", message: "stan.store/kaybeauty looks like Erin Tremont's page, not yours; skipped" }));
+    });
+
+    it("a store under another name is A's when A's other links have its handle (the linktree's instagram.com/kaybeauty)", async () => {
+      fakeNet({ ...world, pages: { ...world.pages, [URL.stan]: erin } });
+      const { ctx, events } = makeTestCtx({ profile: PROFILE, goal: "get a skincare brand deal" }, { step: "profile" });
+      await profile.run(ctx);
+      expect(ctx.snap.normalized).toMatchObject({ offers: OFFERS, bookingUrl: URL.stan });
+      expect(events.some(e => e.type === "debug" && e.detail.tag === "profile:not-own")).toBe(false);
+    });
+
+    it("a store under another name is A's when A's about line names its handle", async () => {
+      fakeNet({ ...world, llm: () => undefined, pages: { ...world.pages, [URL.stan]: erin } });
+      const { ctx, events } = makeTestCtx({ profile: { name: "Kay Brooks", about: "beauty creator, @kaybeauty everywhere", links: [URL.stan] }, goal: "get a skincare brand deal" }, { step: "profile" });
+      await profile.run(ctx);
+      expect(ctx.snap.normalized).toMatchObject({ offers: OFFERS, handles: ["@kaybeauty"], aliases: ["Erin Tremont"] });
+      expect(events.some(e => e.type === "debug" && e.detail.tag === "profile:not-own")).toBe(false);
+    });
   });
 
   it("without a Stan Store the profile and its prompt are unchanged: no offers, no audience (D43)", async () => {

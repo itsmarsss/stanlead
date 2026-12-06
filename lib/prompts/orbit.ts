@@ -17,6 +17,8 @@ export const schema = z.object({
     org: z.string().nullish(),
     ring: z.enum(["linked", "org"]),
     relation: z.string(),     // checked in code: an unknown word becomes "other" instead of failing the page
+    // D43 follow-up 2: who did a directional relation, as a word checked in code (toDirection).
+    direction: z.string().nullish(),
     quote: z.string(),
   })),
   // D39: places the focal person took part in. Optional so a reply without them still parses;
@@ -27,6 +29,13 @@ export const schema = z.object({
 export type OrbitOut = z.infer<typeof schema>;
 
 export const toRelation = (r: string): Relation => ((RELATIONS as readonly string[]).includes(r) ? r as Relation : "other");
+
+// Relations with a doer and a receiver (live round 4: 6 of 8 hosted edges were stored backwards,
+// because code read every relation as "focal did it to the other person").
+export const DIRECTED: readonly Relation[] = ["hosted", "guest_of", "invested_in", "mentored", "sponsored"];
+export type Direction = "focal_to_other" | "other_to_focal";
+export const toDirection = (d?: string | null): Direction | undefined =>
+  d === "focal_to_other" || d === "other_to_focal" ? d : undefined;
 
 export function orgRingRule(focal: Focal, allowOrgRing: boolean): string {
   return allowOrgRing
@@ -61,6 +70,7 @@ Return JSON:
   "ring": "linked" | "org",
   "relation": "cofounded|worked_with|same_team|hosted|guest_of|coauthored|
                sponsored|collaborated|invested_in|mentored|other",
+  "direction": "focal_to_other" | "other_to_focal" | null,
   "quote": "the exact sentence from the page that proves it, copied verbatim"
 }],
 "places":[{
@@ -79,6 +89,14 @@ Return JSON:
   ${f.name} on it count as "linked" (relation worked_with / collaborated).
 - On a podcast, interview or event page, the host, interviewer, co-guests and co-panelists
   of ${f.name} count as "linked" (relation hosted / guest_of / collaborated).
+- "direction" says who did a directional relation (hosted, guest_of, invested_in, mentored,
+  sponsored): "focal_to_other" when ${f.name} did it to this person, "other_to_focal" when this
+  person did it to ${f.name}. Read it from the page, never from whose page it is:
+  * this person hosted or interviewed ${f.name} ("your host, Jane Roe"; "Jane Roe sits down with
+    ${f.name}"): relation "hosted", direction "other_to_focal".
+  * ${f.name} hosted or interviewed this person: relation "hosted", direction "focal_to_other".
+  * this person invested in, mentored or sponsored ${f.name}: direction "other_to_focal".
+  null for every other relation.
 - A "linked" quote is a whole sentence of at least 8 words, copied verbatim, that contains the
   other person's full name. Never a fragment, a job title or an honorific alone ("Dr.").
   It should be the sentence closest to where ${f.name} is named (a code check requires both

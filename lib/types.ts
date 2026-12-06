@@ -11,6 +11,9 @@ export type Person = {
   headline?: string; org?: string; urls: string[];
   orgEvidence?: { url: string; quote: string; via?: "import" };   // proof they work at org (company paths, org ring); via "import" = A's LinkedIn export (D29)
   photoUrl?: string;                                      // P1
+  // D43 follow-up 2: a leading honorific the page used ("Dr."), kept out of name and id so
+  // "Dr. Michael Hoffman" and "Michael Hoffman" are one person, and kept here so a message can still say "Dr. Hoffman".
+  honorific?: string;
 };
 
 export type Mention = { mid: string; name: string; handle?: string; org?: string; role?: string; url: string; quote: string };
@@ -30,6 +33,13 @@ export type Edge = {
   // as "from Mike's own post". "handle" = the url is one of their handles; "byline" = the title
   // or byline names them in full. Absent on every other edge.
   authorMatch?: AuthorMatch;
+  // D43 follow-up 2: the same quote for the same pair on mirror pages (a syndicated podcast
+  // episode). Each url passed the same checks when it was found; evidenceUrl stays the first.
+  alsoAt?: string[];
+  // D43 follow-up 2: what a receipt shows when evidenceQuote (exactly what verifyQuote checked)
+  // doesn't name the other person or was cut mid-word: the page's sentence(s) holding both
+  // names (≤ 320 chars), or the quote trimmed to a word boundary. The UI shows displayQuote ?? evidenceQuote.
+  displayQuote?: string;
 };
 
 export type AuthorMatch = "handle" | "byline";
@@ -44,7 +54,11 @@ export type TargetSpec = {
 };
 
 export type Target = { person: Person; fit: number; fitReason: string; sourceUrl: string; sourceQuote: string; named: boolean;
-  weak?: true };   // below the 0.5 pick line, shown because nobody reached it (D41 follow-up); additive
+  weak?: true;     // below the 0.5 pick line, shown because nobody reached it (D41 follow-up); additive
+  stale?: TargetStale };  // their own latest post contradicts the fit (D47); kept, shown as "may no longer fit"; additive
+
+export type StaleKind = "left_org" | "stopped_segment" | "role_changed" | "other";
+export type TargetStale = { reason: string; kind: StaleKind; hookUrl: string };
 
 export type Ring = "linked" | "org";
 export type Near = { personId: string; ring: Ring };
@@ -183,6 +197,8 @@ export type RunSnapshot = {
                  schools?: string[]; locations?: string[]; platforms?: string[]; topics?: string[];
                  // What A sells and for whom, from A's Stan Store (D43). Optional: older runs omit them.
                  offers?: Offer[]; audience?: string;
+                 // "derived": the model gave no audience, so code wrote it from the offer titles. Optional.
+                 audienceSource?: "model" | "derived";
                  // Where each style sample was read, same order as styleSamples (D38 follow-up). Optional.
                  styleSampleSources?: StyleSource[] };
   spec?: TargetSpec;
