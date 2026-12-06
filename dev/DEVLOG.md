@@ -15,6 +15,14 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: step 3 picks the same targets twice (D41)
+**Did:** Found why warm reruns changed targets and fit scores: round 1 stopped at whichever 12 people arrived first, a person kept whichever mention arrived first, and all fresh candidates went into one fit call, so one extra person changed the prompt, missed the cache and re-scored everyone relative to a new list. Now pages apply in search order (the early stop counts that prefix), fit runs in 3 chunks by a hash of the id, and the pick is a pure `choose()`. The spec's `mustHave` and source dates reach the fit prompt; a `violates` answer caps fit at 0.3 in code. Target orgs go through `targetOrg` (no more 120-character ids), LinkedIn orgs over 60 characters stay in the headline.
+**Numbers:** 545 tests (8 new; the shuffled-arrival test fails on the old step 3). Agency goal live, three runs back to back: cold run Wendy Corey 0.72, Arsh Sanwarwala 0.6, Afton Negrea 0.5 (extraction hit 10 s, the morphsites page was aborted); warm run 2 and warm run 3 both Wendy Corey @ TREW Marketing 0.72, Pete Fairburn @ morphsites 0.6, Tom Savage @ morphsites 0.6, identical reasons; run 3's step 3 took 28 ms (every fit chunk a cache hit). Wendy's 0.72 held across all three even though run 2 had more candidates.
+**Broke / learned:** A cold run that times out still differs from the next one, because aborted page reads aren't cached. That's the remaining source of "different targets", and it only goes one way: more people, never fewer. The model's must-have for this goal was "B2B SaaS website experience", not location; "unconfirmed" reasons land at 0.5-0.6 as the prompt asks.
+**Next:** "Jonathan Steele at Building relationships to grow with Vena." came through as a LinkedIn org (a tagline after "at"); worth a look.
+
+---
+
 ## Sun Dec 6 — Mars + Claude: Bridge remembers who you know (D40)
 **Did:** taps now outlive the run. New `known_people` table and `lib/memory.ts`: `applyKnow` remembers each tap (closeness, voice note) for the run's owner (the Text Bridge phone handle, else the first link, else the full name), and the next run, on any goal, glows a remembered person the moment they appear in an orbit, labelled "You told Bridge you know Jordan Park (Sun Dec 6), know well". The suggestion edge is `evidenceVia: "memory"` and never enters `snap.edges`, so it can't make a path without a fresh tap. Text Bridge's last text adds "I'll remember you know Jordan next time." `MEMORY=0` switches it off; `forget(ownerKey)` deletes; 500 people per owner.
 **Numbers:** 535 → 550 tests; offline eval PASS (the eval runs with `MEMORY=0`, its taps are scripted).
