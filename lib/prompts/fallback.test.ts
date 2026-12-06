@@ -23,6 +23,23 @@ describe("earn-a-link and hooks prompts keep the target's current org", () => {
   });
 });
 
+describe("earn-a-link prompt says who is asking", () => {
+  const sources = [{ url: "https://example.com/panel", quote: "Rachel Aaron spoke on the panel." }];
+  it("adds the user's about line in both branches", () => {
+    const about = "Skincare creator, 40k followers, films honest routines";
+    for (const p of [
+      fallbackPrompt.build({ aName: "Ana", aboutA: about, d: { name: "Rachel Aaron" }, intent: "a brand deal", hooks }),
+      fallbackPrompt.build({ aName: "Ana", aboutA: about, d: { name: "Rachel Aaron" }, intent: "a brand deal", hooks: [], sources }),
+    ]) {
+      expect(p).toContain(`Who's asking: ${about}`);
+      expect(p).toContain("There is no warm path yet.");
+    }
+  });
+  it("leaves the line out when there is no about", () => {
+    expect(fallbackPrompt.build({ aName: "Ana", aboutA: " ", d: { name: "Rachel Aaron" }, intent: "a brand deal", hooks })).not.toContain("Who's asking");
+  });
+});
+
 describe("earn-a-link prompt with no hooks known", () => {
   const sources = [{ url: "https://example.com/panel", quote: "Rachel Aaron, Creator Manager at BYOMA, spoke on the panel.", date: "2026-10-01" }];
   it("plans from the target's sources and keeps the no-warm-path marker", () => {

@@ -5,9 +5,10 @@ import type { Hook } from "../types";
 
 // `sources` (what public pages say about the target, each with its verified quote) and
 // `why` (why they were picked) are used when no hooks are known; additive. `today` (YYYY-MM-DD)
-// defaults to the current date; it labels each hook's event past or upcoming.
+// defaults to the current date; it labels each hook's event past or upcoming. `aboutA` (the
+// user's one-line about) tells the model who is asking; additive.
 export type FallbackInput = {
-  aName: string; d: { name: string; headline?: string; org?: string; why?: string }; intent: string; hooks: Hook[];
+  aName: string; aboutA?: string; d: { name: string; headline?: string; org?: string; why?: string }; intent: string; hooks: Hook[];
   sources?: { url: string; quote: string; date?: string }[];
   today?: string;
 };
@@ -58,7 +59,8 @@ export function build(i: FallbackInput): string {
   // target's previous employer and tag the current one. Every step stays on the current org.
   const org = i.d.org ? `
 ${i.d.name} works at ${i.d.org} now. Keep every step about ${i.d.name} and ${i.d.org}: a hook from an earlier job may be the topic of a comment, but never suggest promoting, reviewing or tagging another company's product.` : "";
-  const head = `${i.aName} wants to reach ${i.d.name} (${i.d.headline || "no headline"}) for this goal: ${i.intent}.
+  const about = i.aboutA?.trim() ? `\nWho's asking: ${i.aboutA.trim()}` : "";
+  const head = `${i.aName} wants to reach ${i.d.name} (${i.d.headline || "no headline"}) for this goal: ${i.intent}.${about}
 There is no warm path yet.${org}`;
   if (!i.hooks.length) return noHooks(i, head, t);
   return `${head}
