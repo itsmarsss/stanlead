@@ -114,7 +114,7 @@ function Slide({ step }: SlideProps) {
 
   return (
     <div ref={root} className="slide">
-      <h2 className="pc-h">A friend <span className="hl">vouches.</span><br />The brand books a call.</h2>
+      <h2 className="pc-h">A friend <span className="hl">vouches.</span><br />The brand opens her Stan page.</h2>
 
       <div className="pc-steps">
         <div className="pc-track"><div className="pc-fill" /></div>
@@ -160,7 +160,7 @@ const def: SlideDef = {
     "Jordan opens it and chooses: intro, mention, advice only, or not now. Nothing goes out without them. Jordan taps Intro. Confirmed.",
     "The intro goes with Jordan's voice, eight seconds. Vouched. That's what a brand can't get from a cold pitch.",
     "And it travels: this is Maya's phone. She sees the path, Jordan's voice and Kay's note.",
-    "One button opens Kay's Stan page, where Maya books the call. Accepted. Her audience turns into income through someone she already knows.",
+    "One button opens Kay's Stan page, where Maya can book a call. Accepted means she tapped it. Her audience turns into income through someone she already knows.",
   ].join("\n\n"),
   Slide,
 };
