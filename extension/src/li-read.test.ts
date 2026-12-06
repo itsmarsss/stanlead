@@ -32,10 +32,38 @@ describe("allowedLinkedInUrl", () => {
 describe("reading LinkedIn pages (fixtures)", () => {
   it("reads the mutual-connections results, skipping hidden members", () => {
     expect(readResultCards(fixture("linkedin-mutuals.html"), SEARCH)).toEqual([
-      { name: "Paul Neuhart", headline: "Partnerships at Shopify | Ecommerce automation", url: "https://www.linkedin.com/in/paul-neuhart/" },
-      { name: "Cole Ashworth", headline: "Product Manager III at Lightspeed Commerce", url: "https://www.linkedin.com/in/cole-ashworth-1a2b3c/" },
+      { name: "Paul Neuhart", headline: "Partnerships at Shopify | Ecommerce automation", location: "Ottawa, Ontario, Canada", url: "https://www.linkedin.com/in/paul-neuhart/" },
+      { name: "Cole Ashworth", headline: "Product Manager III at Lightspeed Commerce", location: "Toronto, Ontario, Canada", url: "https://www.linkedin.com/in/cole-ashworth-1a2b3c/" },
       { name: "Ana de la Cruz", headline: "Host, Small Rooms Podcast", url: "https://www.linkedin.com/in/ana-de-la-cruz-77/" },
     ]);
+  });
+  // Live, Dec 6: one card for Dietrich van Loorn whose insight line reads "Oskar Ahn-Clifford, Byron
+  // Wolcott & 60 other mutual connections · 15,045 followers" gave three mutuals, and a false path.
+  it("takes only each card's own title, never its insight line, follower line or avatars", () => {
+    const one = readResultCards(fixture("linkedin-mutuals-insight.html"), SEARCH);
+    expect(one).toEqual([{ name: "Dietrich van Loorn", headline: "CTO at Wealthsimple", location: "Toronto, Ontario, Canada", url: "https://www.linkedin.com/in/dietrichvanloorn/" }]);
+    const two = readResultCards(fixture("linkedin-mutuals-insight-2.html"), SEARCH);
+    expect(two.map(p => p.name)).toEqual(["Dietrich van Loorn", "Priya Raman"]);
+    expect(two[1]).toEqual({ name: "Priya Raman", headline: "Engineering Manager at Shopify", location: "Waterloo, Ontario, Canada", url: "https://www.linkedin.com/in/priya-raman-42/" });
+  });
+  it("still skips insight names when the page has no card markup at all", () => {
+    for (const f of ["linkedin-mutuals-insight.html", "linkedin-mutuals-insight-2.html"]) {
+      const doc = fixture(f);
+      for (const el of Array.from(doc.querySelectorAll("[role=listitem], li"))) {
+        const div = doc.createElement("div"); div.append(...Array.from(el.childNodes)); el.replaceWith(div);
+      }
+      const names = readResultCards(doc, SEARCH).map(p => p.name);
+      expect(names, f).not.toContain("Oskar Ahn-Clifford");
+      expect(names, f).not.toContain("Byron Wolcott");
+      expect(names, f).toContain("Dietrich van Loorn");
+    }
+  });
+  it("a profile's mutuals line is a hint, never the list", () => {
+    const doc = new JSDOM(`<main><h1>Lorinda Chaney</h1><a href="/search/results/people/?facetConnectionOf=%5B%22x%22%5D"><span>Dietrich van Loorn and 2 other mutual connections</span></a></main>`).window.document;
+    const p = readProfile(doc, PROFILE);
+    expect(p).toMatchObject({ name: "Lorinda Chaney", mutualCount: 3, mutualHint: ["Dietrich van Loorn"] });
+    const r = pageCommand(doc, PROFILE, win(), { op: "read" });
+    expect(r).toMatchObject({ ok: true, kind: "profile", results: [] });   // the hint never becomes results
   });
   it("reads a profile's name and its mutual connections link", () => {
     const p = readProfile(fixture("linkedin-profile.html"), PROFILE);

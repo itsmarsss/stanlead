@@ -301,7 +301,9 @@ One user message is one turn. The strong model (`chatPrompt`, temperature 0, JSO
 | `crm_people(query?)`, `crm_save(...)`, `crm_nudges()`, `scout_refresh()` | server | `listPeople`; `savePerson`; nudges; server Scout (5 stalest) |
 | `web_leads(goal)` | server | Smart Scout's `agentStep` (D53) with `search`, then pages the model opens read by `fetchPage` (≤ 4 steps); leads stored as `suggested`, `wantToMeet` rows |
 | `browse(url, goal?)` | client | her browser reads the page; a saved person's page goes through `ingestPage` (D52); with a goal, one `agentStep` on it |
-| `linkedin_mutuals(runId?, target?)`, `linkedin_sync_connections(cap?)` | client, LinkedIn on only | D54: the extension reads her LinkedIn and posts to `/api/run/:id/mutuals` and `/api/crm/import`; mutuals then rank into paths |
+| `linkedin_mutuals(runId?, target?)`, `linkedin_sync_connections(cap?)` | client, LinkedIn on only | D54: the extension reads her LinkedIn and posts to `/api/run/:id/mutuals` and `/api/crm/import`; mutuals then rank into paths. `linkedin_mutuals` shows each mutual as a person card (their LinkedIn as the source) and returns `checked[].people: { name, linkedin, role? }[]` |
+| `run_mutuals(runId?, target?)` | server | The LinkedIn mutuals a run already holds per target, by name with their LinkedIn link (person cards); no browsing |
+| `person_links(name, runId?)` | server | The urls StanLead holds for a person in the newest run (or runId) and her network, LinkedIn first; none → says so. Never a built url |
 
 ```ts
 type ChatEvent =                                   // `data:` frames, no ids, pings like a run
@@ -322,7 +324,9 @@ type Card =
   | { kind: "nudge"; id; name; text; url };
 ```
 
-A `client_tool` waits (≤ 5 min) for `POST /api/chat/tool-result` with its `callId` from the same owner; Stop (the client closing the stream) settles it as stopped. Waiting calls live in memory: the app is one process (D18). Client results: `browse` → `{ url, title, text, links }`; `linkedin_mutuals` → `{ targets: { dId, name, found, paths, note? }[], status }`; `linkedin_sync_connections` → `{ read, saved, status }`.
+A `client_tool` waits (≤ 5 min) for `POST /api/chat/tool-result` with its `callId` from the same owner; Stop (the client closing the stream) settles it as stopped. Waiting calls live in memory: the app is one process (D18). Client results: `browse` → `{ url, title, text, links }`; `linkedin_mutuals` → `{ targets: { dId, name, found, paths, note?, mutuals?: { name, headline?, location?, url }[], profileUrl? }[], status }`; `linkedin_sync_connections` → `{ read, saved, status }`.
+
+**Two clients, one contract.** The extension's side panel and the web app's `/chat` page (`app/chat/Chat.tsx`, `lib/client/chat.ts`; 06 § /chat) call the same four routes with the same bodies; no route is web-only. The web page sends `linkedin: true` and can't run client tools: it answers every `client_tool` with `ok: false` and an error that tells the model to say "That needs the StanLead extension: install it to let me browse and check LinkedIn." (`noExtensionResult`), so browsing and LinkedIn asks end in that sentence instead of a pointer to a menu the web app doesn't have. Handing the tool to an installed extension waits on a job route (`/api/li/jobs`, not on main yet).
 
 ### Personal CRM types and scout events (`lib/crm.ts`, `lib/crm-scout.ts`, D51)
 

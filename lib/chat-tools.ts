@@ -6,7 +6,7 @@
 // Cards are built here from what the tools found, each with its source; nothing in a card comes
 // from the model's text (rule 1).
 import { z } from "zod";
-import { runTargets } from "./boosters";
+import { linkedInUrlFor, runTargets } from "./boosters";
 import { type Card, type ChatCtx, type MessagesCard, type NudgeCard, type PathCard, type PersonCard, ToolError, type ToolDef } from "./chat";
 import { agentStep, type Kept, type Page as AgentPage } from "./crm-agent";
 import { findRow, forgetPeople, listPeople, savePerson } from "./crm";
@@ -17,7 +17,7 @@ import { fetchPage } from "./fetchPage";
 import { hooksFor } from "./hooks";
 import { anySignal, publicUrlBlockReason, timeoutSignal } from "./http";
 import { msgKey, writeMessages } from "./messages";
-import { normName } from "./people";
+import { normName, profileKey } from "./people";
 import { getRun, type RunHandle } from "./registry";
 import { applyKnow, canStartDeeper, canStartPhase2, deeper, phase2, startOrReplay } from "./runner";
 import { RunRequest } from "./schemas";
@@ -173,13 +173,115 @@ export function messagesCard(snap: RunSnapshot, p: Path, m: Messages): MessagesC
 export function runSummary(snap: RunSnapshot) {
   return {
     runId: snap.id, goal: snap.goal, status: snap.status,
-    targets: snap.targets.slice(0, 6).map(t => ({ personId: t.person.id, name: t.person.name, role: t.person.headline, org: t.person.org, fit: Math.round(t.fit * 100) / 100, why: t.fitReason, source: host(t.sourceUrl) })),
+    targets: snap.targets.slice(0, 6).map(t => {
+      const m = storedMutuals(snap, [t.person.id])[0]?.mutuals ?? [];
+      return { personId: t.person.id, name: t.person.name, role: t.person.headline, org: t.person.org, fit: Math.round(t.fit * 100) / 100, why: t.fitReason, source: host(t.sourceUrl),
+        ...(m.length ? { linkedinMutuals: m.slice(0, 10).map(x => x.name) } : {}) };
+    }),
     peopleNearTargets: nearCards(snap, 10).map(c => ({ personId: c.personId, name: c.name, role: c.role, org: c.org, link: c.why })),
     youKnow: Object.values(snap.knows).slice(0, 12).map(k => ({ personId: k.personId, name: snap.people[k.personId]?.name, closeness: k.closeness })),
     paths: (snap.paths ?? []).slice(0, PATH_CARDS).map(p => ({ pathId: p.id, route: p.nodes.map(id => nameOf(snap, id)).join(" → "), receipt: p.weakest.label, hasMessages: !!snap.messages[p.id] })),
     ...(snap.fallback?.steps.length ? { fallback: snap.fallback.steps.slice(0, 3).map(s => `${s.action} (${s.where})`) } : snap.fallback?.note ? { fallback: snap.fallback.note } : {}),
     stats: { pagesRead: snap.stats.pagesRead, linksVerified: snap.stats.edgesVerified, linksRejected: snap.stats.edgesRejected },
   };
+}
+
+// ---- LinkedIn mutuals a run holds, and the links StanLead knows for a person (pure) ----
+
+const LI_PROFILE = /^https:\/\/([a-z]+\.)?linkedin\.com\/in\/[^/?#]+/i;
+const MUTUAL_QUOTE = /^LinkedIn shows .+ as a mutual connection with /;
+
+/**
+ * A /in/ url is this person's only when its slug carries their surname or first name ("oskarac" is
+ * Oskar Ahn-Clifford's; "byronwolcott" is not): a profile seen on someone's record can be someone else's.
+ */
+export function profileOf(name: string, url: string): boolean {
+  if (!LI_PROFILE.test(url)) return false;
+  const words = normName(name).split(" ").map(w => w.replace(/[^a-z]/g, "")).filter(w => w.length >= 3);
+  const slug = (profileKey(url) ?? "").replace(/^linkedin\.com\/in\//, "").replace(/[^a-z]/g, "");
+  return !!slug && [words[0], words.at(-1)].some(w => !!w && slug.includes(w));
+}
+
+export type StoredMutual = { personId: string; name: string; linkedin?: string; headline?: string; tapped: boolean };
+
+/**
+ * The LinkedIn mutuals a run holds for its targets (what earlier mutuals checks posted): each
+ * target's people, with their LinkedIn profile (the url LinkedIn's card linked, kept on the A–B
+ * receipt), never a guessed one. Pure.
+ */
+export function storedMutuals(snap: RunSnapshot, dIds?: string[]): { targetId: string; target: string; targetLinkedIn?: string; mutuals: StoredMutual[] }[] {
+  return snap.targets.filter(t => !dIds || dIds.includes(t.person.id)).map(t => {
+    const d = t.person.id;
+    const ids = [...new Set(snap.edges.filter(e => e.evidenceVia === "linkedin" && MUTUAL_QUOTE.test(e.evidenceQuote) && (e.from === d || e.to === d))
+      .map(e => (e.from === d ? e.to : e.from)))];
+    const mutuals = ids.flatMap(pid => {
+      const p = snap.people[pid];
+      if (!p) return [];
+      const receipt = snap.edges.find(e => e.evidenceVia === "linkedin" && ((e.from === "a" && e.to === pid) || (e.to === "a" && e.from === pid)) && LI_PROFILE.test(e.evidenceUrl));
+      const linkedin = receipt?.evidenceUrl ?? p.urls.find(u => profileOf(p.name, u));
+      return [{ personId: pid, name: p.name, ...(linkedin ? { linkedin } : {}), ...(p.headline ? { headline: p.headline } : {}), tapped: !!snap.knows[pid] }];
+    });
+    const li = linkedInUrlFor(snap, d);
+    return { targetId: d, target: t.person.name, ...(li ? { targetLinkedIn: li } : {}), mutuals };
+  });
+}
+
+/** One card per stored mutual: their LinkedIn as the source, labelled as her own data. Pure. */
+export function mutualCards(snap: RunSnapshot, list: ReturnType<typeof storedMutuals>): PersonCard[] {
+  return list.flatMap(t => t.mutuals.map(m => ({
+    kind: "person" as const, id: `${snap.id}:li:${t.targetId}:${m.personId}`, name: m.name, ...(m.headline ? { role: m.headline } : {}),
+    why: `LinkedIn shows them as a mutual connection with ${t.target} (your LinkedIn)`,
+    ...(m.linkedin ? { sourceUrl: m.linkedin, sourceLabel: "linkedin.com" } : {}),
+    runId: snap.id, personId: m.personId, status: m.tapped ? "known" as const : "near" as const, actions: [] as PersonCard["actions"],
+  })));
+}
+
+export type PersonLinks = { name: string; where: string; linkedin: string[]; links: { url: string; what: string }[] };
+
+/**
+ * Every url StanLead holds for a person, by name, in one run and her network: their LinkedIn
+ * profile first (their own urls, a target's source, the profile the mutuals check used, a
+ * LinkedIn mutual's card link), then the pages that name them. Only urls already in the data;
+ * nothing is built or guessed.
+ */
+export function personLinks(snap: RunSnapshot | undefined, crm: { name: string; urls: string[]; evidence: { url: string; quote: string }[] }[], name: string): PersonLinks[] {
+  const want = normName(name);
+  const words = want.split(" ").filter(Boolean);
+  const same = (n: string) => { const x = normName(n); return x === want || (words.length >= 2 && words.every(w => x.split(" ").includes(w))) || (words.length === 1 && x.split(" ").includes(want)); };
+  const out: PersonLinks[] = [];
+  const add = (who: string, where: string, cands: { url?: string; what: string; trusted?: boolean }[]) => {
+    const seen = new Set<string>();
+    const linkedin: string[] = [], links: PersonLinks["links"] = [];
+    for (const c of cands) {
+      if (!c.url || !/^https?:\/\//i.test(c.url)) continue;
+      const k = c.url.replace(/[?#].*$/, "").replace(/\/+$/, "").toLowerCase();
+      if (seen.has(k)) continue;
+      if (LI_PROFILE.test(c.url)) { if (!c.trusted && !profileOf(who, c.url)) continue; seen.add(k); linkedin.push(c.url); continue; }
+      seen.add(k); links.push({ url: c.url, what: c.what });
+    }
+    if (linkedin.length || links.length) out.push({ name: who, where, linkedin, links });
+  };
+  if (snap) {
+    for (const p of Object.values(snap.people)) {
+      if (p.id === "a" || !same(p.name)) continue;
+      const t = snap.targets.find(x => x.person.id === p.id);
+      const mutual = storedMutuals(snap).flatMap(x => x.mutuals).find(m => m.personId === p.id);
+      const edges = snap.edges.filter(e => (e.from === p.id || e.to === p.id) && !OWN_VIA.has(e.evidenceVia));
+      add(p.name, t ? `a target of "${snap.goal}"` : `in the run "${snap.goal}"`, [
+        ...(t ? [{ url: linkedInUrlFor(snap, p.id), what: "LinkedIn" }] : []),
+        ...(mutual?.linkedin ? [{ url: mutual.linkedin, what: "LinkedIn", trusted: true }] : []),   // the link on LinkedIn's own card for them
+        ...p.urls.map(url => ({ url, what: "a page about them" })),
+        ...(t ? [{ url: t.sourceUrl, what: `where StanLead found them: "${t.sourceQuote.slice(0, 120)}"` }] : []),
+        ...(p.orgEvidence ? [{ url: p.orgEvidence.url, what: `shows them at ${p.org ?? "their org"}` }] : []),
+        ...edges.map(e => ({ url: e.evidenceUrl, what: `"${e.evidenceQuote.slice(0, 120)}"` })),
+      ]);
+    }
+  }
+  for (const r of crm) {
+    if (!same(r.name)) continue;
+    add(r.name, "your network", [...r.urls.map(url => ({ url, what: "saved with them" })), ...r.evidence.map(e => ({ url: e.url, what: `"${e.quote.slice(0, 120)}"` }))]);
+  }
+  return out;
 }
 
 // ---- Run tools ----
@@ -336,10 +438,42 @@ export async function linkedinMutuals(ctx: ChatCtx, a: { runId?: string; target?
   const res = LiResult.parse(r.result);
   const found = res.targets.reduce((n, t) => n + t.found, 0);
   const h = ownRun(ctx, run.runId);
+  // Who they are, by name with their LinkedIn, from what the run now holds (not the model's memory).
+  const held = storedMutuals(h.snap, res.targets.map(t => t.dId));
+  for (const c of mutualCards(h.snap, held)) card(ctx, c);
   let paths: unknown;
   // Mutuals are taps (her own connections): with any, rank so they become paths she can act on.
   if (found && canStartPhase2(h)) paths = await findPaths(ctx, h).catch(err => ({ error: (err as Error).message }));
-  return { runId: run.runId, checked: res.targets.map(t => ({ name: t.name, mutuals: t.found, newPaths: t.paths, ...(t.note ? { note: t.note } : {}) })), status: res.status, ...(paths ? { paths } : {}) };
+  // The names first: a long paths summary is what gets cut (RESULT_CHARS), never who the mutuals are.
+  return {
+    runId: run.runId, status: res.status,
+    checked: res.targets.map(t => {
+      const m = held.find(x => x.targetId === t.dId);
+      return { name: t.name, ...(m?.targetLinkedIn ? { linkedin: m.targetLinkedIn } : {}), mutuals: t.found, newPaths: t.paths, ...(t.note ? { note: t.note } : {}),
+        people: (m?.mutuals ?? []).map(x => ({ name: x.name, linkedin: x.linkedin ?? null, ...(x.headline ? { role: x.headline } : {}) })) };
+    }),
+    ...(paths ? { paths } : {}),
+  };
+}
+
+/** A stored run as the app holds it now (the registry's copy can be ahead of the database's). */
+const live = (s: RunSnapshot): RunSnapshot => getRun(s.id)?.snap ?? s;
+
+async function runMutuals(ctx: ChatCtx, a: { runId?: string; target?: string }) {
+  const runs = a.runId ? [] : listRunsByOwner(ctx.ownerKey, 10).map(live);
+  const snap = a.runId ? ownRun(ctx, a.runId).snap : runs.find(s => storedMutuals(s).some(t => t.mutuals.length)) ?? runs[0];
+  if (!snap) throw new ToolError("No run yet. Start a run for a goal first.");
+  const want = a.target?.trim();
+  const ids = want ? snap.targets.filter(t => normName(t.person.name).includes(normName(want)) || normName(want).includes(normName(t.person.name))).map(t => t.person.id) : undefined;
+  if (want && !ids?.length) throw new ToolError(`${want} isn't one of the targets of "${snap.goal}"`);
+  const held = storedMutuals(snap, ids);
+  for (const c of mutualCards(snap, held)) card(ctx, c);
+  return {
+    runId: snap.id, goal: snap.goal,
+    targets: held.map(t => ({ name: t.target, ...(t.targetLinkedIn ? { linkedin: t.targetLinkedIn } : {}),
+      mutuals: t.mutuals.map(m => ({ name: m.name, linkedin: m.linkedin ?? null, ...(m.headline ? { role: m.headline } : {}) })) })),
+    ...(held.some(t => t.mutuals.length) ? {} : { note: "No LinkedIn mutuals checked for this run yet (linkedin_mutuals reads them, with LinkedIn on)." }),
+  };
 }
 
 // ---- The tool table ----
@@ -437,6 +571,17 @@ export const TOOLS: ToolDef[] = [
     args: z.object({ url: httpUrl, goal: z.string().trim().min(3).max(300).optional() }), run: browse }),
   t({ name: "linkedin_mutuals", sig: "runId?, target?", does: "Reads, in the user's own LinkedIn, the mutual connections they share with a run's targets (the top 2 by default) and turns them into warm paths.",
     args: z.object({ runId: runId.optional(), target: z.string().trim().max(300).optional() }), linkedin: true, run: linkedinMutuals }),
+  t({ name: "run_mutuals", sig: "runId?, target?", does: "The LinkedIn mutuals StanLead already holds for a run's targets (from earlier mutuals checks), each by name with their LinkedIn link. No browsing.",
+    args: z.object({ runId: runId.optional(), target: z.string().trim().max(300).optional() }), run: runMutuals }),
+  t({ name: "person_links", sig: "name, runId?", does: "The links StanLead holds for a person (their LinkedIn first, then pages that name them), from the newest run (or runId) and the user's network. Use it whenever the user asks for someone's LinkedIn or link.",
+    args: z.object({ name: z.string().trim().min(2).max(100), runId: runId.optional() }),
+    run: async (ctx, a) => {
+      const newest = listRunsByOwner(ctx.ownerKey, 1)[0];
+      const snap = a.runId ? ownRun(ctx, a.runId).snap : newest && live(newest);
+      const found = personLinks(snap, listPeople(ctx.ownerKey), a.name);
+      return found.length ? { name: a.name, matches: found }
+        : { name: a.name, matches: [], note: `StanLead has no link for ${a.name}. Say so; never guess or build a url.` };
+    } }),
   t({ name: "linkedin_sync_connections", sig: "cap?", does: "Reads the user's own LinkedIn connections list into their network (up to cap, default 500; several minutes).",
     args: z.object({ cap: z.number().int().min(1).max(2000).optional() }), linkedin: true,
     run: async (ctx, a) => {
