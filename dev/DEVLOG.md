@@ -12,6 +12,13 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: why a link was thrown out
+**Did:** every rejection now carries `detail`, a plain-English reason from `explainReject` in `lib/verify.ts` (pure, no model calls, at most ~20 words), filled in by `reject()`. Text Bridge results add "I threw out N links I couldn't prove, e.g. {detail}." when there are rejections. HonestyCounter needs one line from Tim: `r.detail ?? REASON[r.reason]`.
+**Numbers:** run r_dbbaeb5f713f's one rejection, re-explained from the cached transcript page: "the page spells the name 'Paul Nuhort', not Neuhart; we don't guess".
+**Broke / learned:** the rule was right to drop it: a transcript's spelling is a guess, and the edit-distance match is only ever used to explain, never to accept.
+
+---
+
 ## Sun Dec 6, 3:30 AM — Mars + Claude: first real recognition test (#2)
 **Did:** a real teammate (Waterloo CS/BBA) ran his own goal, "Get a 20-minute chat with a product manager at Shopify about breaking into PM", with only his GitHub link. Run r_dbbaeb5f713f: 3 Shopify PM targets in 25 s (Cole Ashworth 0.85, Lorinda Chaney 0.75, Paul Neuhart 0.60), 10 people around them, 58 pages read, 7 links verified, 1 rejected.
 **Result:** he recognised people in the orbit. First real evidence that recognition works; issue #2 was never run before tonight.
@@ -28,6 +35,18 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 ```
 
 ---
+
+## Sun Dec 6 — Mars + Claude: the target's own post naming a teammate (D42 follow-up 2)
+**Did:** an org-ring quote on the target's own page, in their own voice, naming the colleague ("I work with X", "my teammate X") is now also a `worked_with` edge with `authorMatch` (`teammateOnOwnPage`, same `acceptEdge` + D42 author check), so the pair is a direct path. Pages that say "Reshared from" / "Reposted from" get no author match at all (`ownVoice`).
+**Numbers:** offline replay of run r_dbbaeb5f713f (no LLM): You → Nikolai Garnett → Paul Neuhart stays company, link 0.12, score 0.072, old and new. The quote passes D42 by itself (Paul's byline, "how we enable", Nikolai named in it); with Paul's own voice it would be direct, link 0.8, score 0.42.
+**Broke / learned:** the post was Paul's reshare of Ethan Seldner's hiring post ("Reshared from Ethan Seldner:" at the end of the snippet); the "I'm now leading … Work with Nikolai" voice is Ethan's, so turning it into a Paul ↔ Nikolai edge would have been an invented link. The reshare guard is what keeps it org-only.
+
+---
+
+## Sun Dec 6 — Mars + Claude: a vouch texts back
+**Did:** when B vouches Intro or Mention me on a Path Card, Bridge texts the Text Bridge user whose run owns the card: "{B} just vouched for you ({level}). Send {D} this: {target link}", plus "{B} offered to introduce you; they'll reach out to {D}." for Intro. `textVouch()` in `lib/messaging/conversation.ts` (called at the end of `vouch()`), `vouchText()` in `text.ts`, `handlesForRun()` in `db.ts` (the run, its source and their replays) and an index on `conversations(run_id)`. Once per card per level; web runs, Advice only and Not now send nothing; a failed send is logged and the vouch still succeeds. Spec: 04 § Text Bridge states. Pitch: the 1:55 beat buzzes the presenter's phone when the run came from Text Bridge.
+**Numbers:** 8 new tests in `lib/messaging/vouchText.test.ts` on the sim transport (text run, web run, replay of a text run, conversation on a replay, transport error, duplicates and flips, advice/not now).
+**Broke / learned:** the "once" set is per process; the stored vouch level also blocks a repeat of the same level, so a restart can at most re-text a level after a flip.
 
 ## Sun Dec 6 — Mars + Claude: npm to pnpm
 **Did:** `pnpm import` from package-lock.json (same resolved versions), package-lock.json deleted, `packageManager: pnpm@10.34.9`, `engines.node` now `>=22`. pnpm 10 skips install scripts unless allowed, so `pnpm.onlyBuiltDependencies` lists better-sqlite3 and esbuild (the only two it flagged). No phantom deps, no `.npmrc`. Dockerfile uses `corepack enable` + `pnpm install --frozen-lockfile` and copies corepack's pnpm into the node user's HOME so `as-app pnpm run doctor` works in the Railway shell. Docs and script comments use pnpm commands. `scripts/cli-shared.ts` skips a leading `--`.

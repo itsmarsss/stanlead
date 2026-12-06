@@ -369,6 +369,20 @@ export function acceptEdge(quote: string, a: NameRef, b: NameRef, pageText: stri
 
 Every rejection is pushed to `snap.rejected` and counted in `stats.edgesRejected`.
 
+**Rejection detail.** Each rejection also carries `detail`, a plain-English reason of at most ~20 words from `explainReject(reason, quote, pageText, a, b)` (pure, no model calls; `reject()` in `lib/steps/shared.ts` fills it from the page text and the two ends the check saw). It only explains; it never changes what passes.
+
+| Reason | Detail |
+|---|---|
+| `name_missing` | a run of page words within 2 edits per word of the missing full name (0 for 1-3 letters, 1 for 4-5, 2 from 6; nearest the quote on ties): "the page spells the name 'Paul Nuhort', not Neuhart; we don't guess". Else "the page never names X"; with both names near, "the quote never names X" (a roster line) |
+| `names_far_from_quote` | "the page names X, but 900 characters away from the quote" (rounded to 10) |
+| `quote_not_found` | "that sentence isn't on the page" |
+| `quote_too_short` | "the quote is too short to check (under 20 characters)" |
+| `not_about_a` | "the page doesn't mention your org, handle or links" |
+| `target_no_org` | "no org on the page to tell X from namesakes" |
+| `self_edge` | "both ends are the same person" |
+
+With no page text, or a sentence over 20 words, it falls back to the short code label (`REJECT_LABEL`). Older runs have no `detail`. The Text Bridge result adds one line when there are rejections: "I threw out N links I couldn't prove, e.g. {detail}."
+
 ---
 
 ## Step 1 · Profile and link-in-bio pivot (`1-profile.ts`)
@@ -687,6 +701,8 @@ PAGE ({url}, published {date or "unknown"}):
   The eight live hosted quotes (six reversed, two right) are unit tests. The edge id is computed from the stored direction.
 - **Receipt text (D43 follow-up 2).** `evidenceQuote` is always exactly what `acceptEdge` checked. When it doesn't name the other (non-focal) person in full, `displayQuoteFor` stores an additive `displayQuote`: the shortest run of whole sentences on the page that starts or ends at the quote's sentence, names both people, stays within 600 characters of the quote and is at most 320 characters (sentences split at `. ! ?` and newlines, never after "Dr.", "St." or an initial). Failing that, or when the quote was cut mid-word on the page (`trimCut`: it ends inside a word the page continues), `displayQuote` is the quote cut back to its last whole word plus "…". The UI shows `displayQuote ?? evidenceQuote`. Live (d2): `"“HPV has the incredible ability to integrate itself into a human’s ch"` for Hoffman – Bratman now displays the full sentence naming Dr. Michael Hoffman and Dr. Scott Bratman (259 characters).
 - **`ring: "org"`:** require `verifyQuote(quote, text)`, the person's name within 600 characters of the quote, **and** an org-name token (from `normOrg(D.org)`) within 600 characters. On success, set `person.orgEvidence ??= { url, quote }`, set `person.org ??= D.org`, add `{ personId: pid, ring: "org" }`, and emit `person.near { dId, ring: "org", person, orgEvidence }`.
+  - **The target's own voice naming them is an edge (D42 follow-up 2).** If the org-ring quote passes `teammateOnOwnPage(quote, D, p, page)` (`lib/steps/extract.ts`): the page is D's own (`pageAuthorMatch(page, D)`, so never a team, about or listing page), the quote is first person with no other voice (`firstPersonByAuthor`), it names `p` inside itself, and `acceptEdge(quote, D, p, page.text, author)` passes exactly as D42 defines it, then a `worked_with` edge `D → pid` with `authorMatch` is stored as well and the person goes into the linked ring (one `person.near`, with the edge); `orgEvidence` is still set. "I work with Nikolai Garnett on our analytics product", "my teammate Jo Roe" qualify; "Partner with Darius Gai on APIs" (no first person), "Nikolai Garnett, Analytics Lead" on a team page and the same first-person line on a page D didn't write stay org-only.
+  - **Reshares are nobody's own voice:** a page whose text says "Reshared from …", "Reposted from …" or "reposted this" (`ownVoice` false) gets no author match for either end, for linked and org entries alike: its "I" and "we" may be the original author's. Live: Paul Neuhart's post naming Nikolai Garnett was his reshare of Ethan Seldner's hiring post, so it stays an org-ring entry.
 - **The person is A:** that's an A–D link. Store the edge and emit `person.suggested { personId: D.id, dId: D.id, edgeId }` ("We think you know Maya directly").
 - **The person is in A's linked set** (see A-side below): emit `person.suggested { personId: pid, dId, edgeId: aLinked[pid] }`.
 - **Rejected:** push to `snap.rejected` and call `bumpStats`. Accepted edges and new orbit people call `bumpStats` too; the counts themselves come from the snapshot (Stats and research.done).
@@ -972,6 +988,7 @@ Pure functions. The worked example below is the unit test.
 - **Units** (`unitsIn`): "Department / Faculty / School / Division / Centre / Institute / Program of|for X" and "X Lab" (not "Lab Manager"), folded ("Röst Lab" = "rost lab"). Different = both headlines name at least one unit and they share none. One side naming none stays 0.12.
 - **Team page:** pages are compared by host + path (no `www.`, query or trailing slash); linkedin.com never counts, since everyone has a page there. The org ring from Morris's `/team` page makes Marinella → Morris a team link, not a university link.
 - **No double counting:** a pair with a verified edge only makes a direct path (`findPaths`), whose B → D strength is `max(publicStrength(edges), companyLink)` when they also share an org. So a direct path never rates below the company path it replaces, and sharing an org adds nothing to a strong edge.
+- **Own-post teammates (D42 follow-up 2):** the `worked_with` edge from D's own first-person post (Step 4 → Per extracted person) makes the pair a direct path at 0.8, so at a very large org it replaces the 0.12 company path: with fit 0.6 and closeness 2, You → Nikolai → Paul at Shopify would rate 0.6 × min(0.7, 0.8) = 0.42 instead of 0.6 × 0.12 = 0.072.
 - **Labels and why:** a `weakOrg` company path's weakest link reads `"{B} and {D} are both at {org}, a large organisation"` (not "works at"), the template why says they are "both at {org}, though maybe not on the same team", and the why prompt's input carries `weakOrg: true` (additive) so the text never implies they work together.
 
 ### Path score

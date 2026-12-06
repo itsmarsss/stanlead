@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { isFatal } from "../llm";
 import { applyMerge, indexFor, normName } from "../people";
 import type { Mention, RejectedEdge } from "../types";
-import { norm } from "../verify";
+import { explainReject, norm, type NameRef } from "../verify";
 import type { StepCtx } from "./types";
 
 let mids = 0;
@@ -22,8 +22,15 @@ export function addMention(ctx: StepCtx, m: Omit<Mention, "mid">): { id: string;
   return { id: r.id, isNew: r.isNew };
 }
 
-export function reject(ctx: StepCtx, r: RejectedEdge) {
-  ctx.snap.rejected.push(r);
+/**
+ * Records a rejected link with its plain-English `detail`. Pass the page text and the two ends the
+ * check saw so the detail can say what was wrong (a misspelt or far name); without them it falls
+ * back to the short label. A missing `b` is looked up from `r.to` when it is a person id.
+ */
+export function reject(ctx: StepCtx, r: Omit<RejectedEdge, "detail">, pageText?: string, a?: NameRef | null, b?: NameRef | null) {
+  const person = ctx.snap.people[r.to];
+  const bRef = b ?? (person ? { name: person.name, aliases: person.aliases } : null);
+  ctx.snap.rejected.push({ ...r, detail: explainReject(r.reason, r.quote, pageText, a, bRef) });
   ctx.bumpStats({ edgesRejected: 1 });
 }
 

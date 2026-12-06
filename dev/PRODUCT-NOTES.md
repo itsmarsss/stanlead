@@ -4,9 +4,11 @@ What Mars and the agent discussed while the overnight build ran. Decisions that 
 
 ## 1. What we are pitching
 
-**One sentence:** Bridge gets a creator their first brand deal through people they already know.
+**One sentence:** Bridge lets you reach anyone through people you already know.
 
-**Why creator-first.** Stan sponsors the event, Stan people judge, and Stan's business is audience → income. The brand-deal goal is the creator's income moment and every feature built tonight pays off on it: the store says what she sells, the orbit finds the brand's people, shared places give her something to say, the style card makes the ask hers, the honesty counter proves none of it is invented.
+**Updated Sun morning (team lead): the demo is the real run.** Kenny's own goal (a 20-minute chat with a Shopify PM), his GitHub link, Nikolai Garnett recognised in the orbit, Nikolai's voice vouch on the Path Card (run `r_dbbaeb5f713f`, card `zcbf-LQGr0`). Creators are the sponsor-shaped use case, not the demo's story: "built for creators; our first real user is a student, and the same engine runs a creator's brand deal." The creator persona (40k followers, skincare, her Stan link) is out of the main beats; one "for creators" moment stays in the close, and the Path Card as a media kit with Book a call on her Stan page is "next / for creators". Script: `dev/demo/pitch.md`.
+
+**Why creators still matter (the original creator-first reasoning).** Stan sponsors the event, Stan people judge, and Stan's business is audience → income. The brand-deal goal is the creator's income moment and every feature built tonight pays off on it: the store says what she sells, the orbit finds the brand's people, shared places give her something to say, the style card makes the ask hers, the honesty counter proves none of it is invented.
 
 **What narrowed and what did not.** The surface narrowed (front door, examples, pitch, Path Card as a media kit, D45). The engine stays goal-agnostic (D34): agencies, investors, mentors run through the same eight steps, and that answers "does it only do brand deals?" with a live yes-and.
 
@@ -27,12 +29,12 @@ Two stage rules so a literal judge cannot dock the requirements score: make the 
 Every team has voice input and model-written messages. Lead with what tooling does not give a team in 24 hours:
 
 1. Proof, not plausibility: every link quote-checked; the rejected count on screen.
-2. It works live: five measured rounds, a preflight doctor, deterministic targets on a warm cache, a fallback chain.
+2. It works live: several live rounds overnight, a real user's run, a preflight doctor, deterministic targets on a warm cache, a fallback chain.
 3. The judge participates: they text Bridge from their own phone.
-4. Built on Stan: the store is the input; the card is her media kit.
+4. Built for creators: the same engine runs a brand deal from her Stan link; the card as her media kit is next.
 5. Recognition, not import: we never ask for contacts.
 
-The pitch opens on the reply and the rejected links, not the mic. "Your voice" is one flip and one line.
+The pitch opens on Kenny's real ask and Nikolai's vouch (no reply claimed) and the rejected link, not the mic. The Your voice / Generic flip is cut: "he sends it himself; his friend's voice vouches."
 
 ## 4. Not locked into Stan
 
@@ -61,13 +63,13 @@ Order of operations: goal → Bridge finds who can say yes (three named deciders
 
 ## 8. The real risk: recognition yield
 
-The flow assumes she spots someone she knows. **Unmeasured.** All five live rounds used fictional personas; every tap was simulated. Issue #2 (P0 spike, ten real goals with real people) never ran.
+The flow assumes she spots someone she knows. **First measurement, Sun 3:30 AM:** one real run by a teammate (DEVLOG "first real recognition test"). Kenny recognised Nikolai Garnett in the orbit around a Shopify PM, tapped him Know a bit, and Nikolai vouched by voice. One run is a yes, not a rate. Before it, every live round used fictional personas and every tap was simulated.
 
 Why it is plausible for creators specifically: the people around an indie brand's partnerships lead are other creators who worked with the brand, agencies and co-panelists, i.e. her peer group; lead affinity (D39) pushes the orbit toward her city, platforms and collaborators; the design never dead-ends (direct opener + dated plan).
 
 Mitigation shipped: **ask, don't hope (D49).** "Anyone you already know in this world? Names." Each name is searched against each target's world; a verified link means a tap, because she declared it. Verified live: a given name was found, tapped, and every path went through her.
 
-**Human task before 10 AM:** each teammate runs one real goal of their own and reports whether they recognised anyone. That decides whether the pitch opens on a warm intro or on the honest "warmest possible cold approach" line. Both are defensible; guessing is not.
+**Decided:** the pitch opens on the warm intro (Kenny → Nikolai). More teammates' runs go into the real-users line only if measured.
 
 ## 9. A local browser agent on her accounts? No.
 
@@ -91,9 +93,9 @@ Backend fields and events waiting on UI, all additive:
 
 ## 11. Human-only before the demo
 
-- Pin a demo run on the hosted DB (`--pin demo`); doctor fails until then.
+- Pin the demo run on the hosted DB (`./scripts/demo.sh pin`); doctor fails until then. **Re-pin after the 6 AM backend merges** and fill pitch.md's [PATH 1 TARGET] / [PATH SCORES].
 - Set `PUBLIC_BASE_URL` to the HTTPS deploy (card links, vouch mic on phones).
-- BlueBubbles smoke test at the Mac (#59, Sun 8 AM); `/dev/phone` is the fallback.
-- `pnpm run doctor` 2 h and 15 min before; `pnpm warm` with the demo goal while Search shows PASS; `caffeinate -dims` on the demo laptop (the Mac slept mid-run tonight).
-- Fill the [BRACKETS] in `dev/demo/*` (real target, bridge, vouch, user tally).
+- BlueBubbles smoke test at the Mac (#59, Sun 8 AM); until it passes, the stage uses the simulated phone (`/dev/phone`) and says so.
+- `./scripts/demo.sh doctor` 2 h and 15 min before; `./scripts/demo.sh warm` while Search shows PASS; `caffeinate -dims` on the demo laptop (the Mac slept mid-run tonight).
+- Fill the [BRACKETS] in `dev/demo/*` (path order and scores after the re-pin, Text Bridge time, user tally).
 - Final Build in Public post before 4:30 PM.
