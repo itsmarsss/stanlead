@@ -155,6 +155,12 @@ CREATE TABLE IF NOT EXISTS owner_aliases (
   created_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS owner_aliases_canonical ON owner_aliases(canonical);
+
+-- D64: numbers that texted STOP (or Pingram reported unsubscribed). StanLead never texts them.
+CREATE TABLE IF NOT EXISTS sms_optouts (
+  handle TEXT PRIMARY KEY,
+  opted_out_at INTEGER
+);
 `;
 
 // Personal CRM columns on known_people (D51). ALTER TABLE, not the CREATE above, so a database
@@ -193,7 +199,7 @@ export function migrate(conn: Database.Database): void {
 // connection opened under an older schema is migrated again on its next use.
 const SCHEMA = JSON.stringify([MIGRATIONS, KNOWN_PEOPLE_COLUMNS, LI_PEOPLE_COLUMNS, "runs.owner_key"]);
 
-export const TABLES = ["kv", "runs", "run_events", "cards", "vouches", "conversations", "inbound_messages", "known_people", "crm_evidence", "crm_nudges", "li_people", "li_links", "li_jobs", "owner_aliases"] as const;
+export const TABLES = ["kv", "runs", "run_events", "cards", "vouches", "conversations", "inbound_messages", "known_people", "crm_evidence", "crm_nudges", "li_people", "li_links", "li_jobs", "owner_aliases", "sms_optouts"] as const;
 
 // Next dev hot reload re-evaluates modules; keeping the connection on globalThis avoids
 // opening a new one (and re-running migrations) on every edit.
@@ -356,6 +362,15 @@ export function handlesForRun(runId: string): string[] {
 export function markInbound(guid: string): boolean {
   return db().prepare("INSERT OR IGNORE INTO inbound_messages (guid, received_at) VALUES (?, ?)").run(guid, Date.now()).changes === 1;
 }
+
+// D64: SMS opt-outs (STOP). Keyed by the E.164 number.
+export function setSmsOptOut(handle: string, out: boolean, now = Date.now()): boolean {
+  if (out) return db().prepare("INSERT OR IGNORE INTO sms_optouts (handle, opted_out_at) VALUES (?, ?)").run(handle, now).changes === 1;
+  return db().prepare("DELETE FROM sms_optouts WHERE handle = ?").run(handle).changes === 1;
+}
+
+export const isSmsOptedOut = (handle: string): boolean =>
+  !!db().prepare("SELECT 1 FROM sms_optouts WHERE handle = ?").get(handle);
 
 // ---- Network memory (D40): who each owner told StanLead they know ----
 
