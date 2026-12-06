@@ -15,6 +15,13 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: stable ids, org-less merges, one edge per link (D43 follow-up)
+**Did:** looked into why 9 live runs had 0 `people.merged` and 4 edges for 2 links. No run ever had two ids for one person. The duplicates were ids drifting between runs (Frank `@x` in c2, `@in-good-company-podcast` in c3) and edges stored twice (`linkedin.com` vs `www.linkedin.com`, `guest_of` vs `hosted`). Fixes: new ids are `slug(name)` (only namesakes get `@org`), so the order mentions arrive in and an uncached org no longer change the id; a person keeps their id and gains the org. New rule 2c merges an org-less id into the same name with an org (vetoed when its headline names another org, or the name fits two orgs), at mention time and in a sweep at the start of `finalPass`. `storeEdge` dedupes on (pair, canonical relation, url without `www.`, quote), with `guest_of(A→B)` stored as `hosted(B→A)`. Memory reuses an existing row's key when the orgs agree and collapses duplicate rows.
+**Numbers:** every order of the 6 live mentions (720 orders) now gives one outcome, `brandon-nickerson` (Tiller Digital) and `frank-spadafora` (In Good Company Podcast). It gave 8 outcomes before. c2's 4 edges now count as 2, Frank and Bill's 4 memory rows become 2, and restored `@x` / `@org` pairs emit `people.merged`. 702 → 715 tests; offline eval PASS.
+**Broke / learned:** "0 merges" was the right answer for those runs. The real gaps only showed in unit tests: an `@x` id next to an `@org` id never merged, and nothing re-checked when no new mention came.
+
+---
+
 ## Sun Dec 6 — Mars + Claude: a shared university is not a shared team (D46)
 **Did:** the company link is now a function of the org (`companyLink` in `lib/score.ts`): 0.35 for a normal company or when B was found on D's own team page, 0.12 for a university, hospital, government or very large org, 0.06 when their headlines name different departments or labs. A verified edge is never added to the org link (it is the edge, with the org link as a floor). Discounted paths read "both at {org}" and the why input carries `weakOrg: true`.
 **Numbers:** d2 replayed in a fake world: Marinella → Röst (same university) 0.28 → 0.10; Marinella → Morris (his team page) stays 0.21 and is now first; with a lab edge it scores 0.45. 720 → 728 tests (6 score, 2 rank); offline eval PASS.
