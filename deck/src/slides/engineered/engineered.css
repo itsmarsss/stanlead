@@ -3,9 +3,9 @@
 .eng-h { position: absolute; left: 144px; top: 150px; width: 640px; font-size: 104px; font-weight: 700;
   line-height: .98; letter-spacing: -.035em; color: var(--navy); }
 
-.eng-caps { position: absolute; left: 144px; top: 560px; width: 600px; }
+.eng-caps { position: absolute; left: 144px; top: 560px; width: 690px; }
 .eng-cap { position: absolute; left: 0; top: 0; width: 100%; visibility: hidden; }
-.eng-say { font-size: 44px; max-width: 13em; font-weight: 600; line-height: 1.15; letter-spacing: -.015em; color: var(--navy); }
+.eng-say { font-size: 44px; font-weight: 600; line-height: 1.15; letter-spacing: -.015em; color: var(--navy); }
 
 .eng-stage { position: absolute; left: 880px; top: 0; width: 896px; height: 1080px; }
 .eng-panel { position: absolute; left: 0; width: 896px; visibility: hidden; }
