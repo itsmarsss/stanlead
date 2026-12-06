@@ -9,12 +9,15 @@
 // passages on A's pages, and A's first two newsletter posts, all from A's own pages only.
 // Code decides first whether the store is A's at all (storeOwner): someone else's store gives
 // nothing, not its offers, samples, name, handle or socials.
+// With no name given (D48: a goal plus one link), A's name is read from A's page titles in code,
+// then the store's, then the model's (kept only if it is written on one of A's pages); until then
+// A is "You", and if nothing gives a name the run goes on as "You".
 import { fetchPage } from "../fetchPage";
 import { anySignal, timeoutSignal } from "../http";
 import {
-  deriveAudience, firstPersonPassages, handleFromUrl, handlesFromUrls, isLinkInBio, isStoreOf, isStorefront, newsletterIndex, OFFER_KINDS,
-  offerKind, offersOnPages, parseStorefront, pickBookingUrl, pickStyleSamples, postLinks, productUrlFor, storeOwner, storeSamples,
-  storefrontUrl, type SampleCandidate,
+  deriveAudience, firstPersonPassages, handleFromUrl, handlesFromUrls, isLinkInBio, isPlaceholderName, isStoreOf, isStorefront,
+  looksLikePersonName, nameFromPages, newsletterIndex, OFFER_KINDS, offerKind, offersOnPages, parseStorefront, pickBookingUrl,
+  pickStyleSamples, postLinks, productUrlFor, storeOwner, storeSamples, storefrontUrl, verifiedName, type SampleCandidate,
 } from "../handles";
 import { llm } from "../llm";
 import { indexFor } from "../people";
@@ -40,6 +43,9 @@ async function run(ctx: StepCtx) {
   if (!links.length) return;
 
   const pages = await readLinks(ctx, links);
+  // A's own pages first, so a store behind them is checked against the name they give.
+  const asked = isPlaceholderName(snap.profile.name);
+  adoptName(ctx, nameFromPages(pages.filter(p => !isStorefront(p.requested)).map(p => ({ url: p.page.url, title: p.page.title }))));
   // Only A's own links and the links on A's link-in-bio pages count as A's.
   const ownOf = (ps: Read[]) => [...links, ...ps.filter(p => isLinkInBio(p.requested)).flatMap(p => p.page.links)];
   const found = await readStore(ctx, pages, ownOf(pages));
@@ -50,6 +56,7 @@ async function run(ctx: StepCtx) {
   const own = ownOf(pages).filter(u => !notA || !isStoreOf(u, notA));
   const platforms = platformsFromUrls(own);
   const fromStore = store ? parseStorefront(store.page, store.requested) : null;
+  if (fromStore?.name && looksLikePersonName(fromStore.name)) adoptName(ctx, fromStore.name);
   const pageTexts = () => pages.filter(p => p.page.text.trim()).map(p => p.page.text);
   const offers = fromStore ? offersOnPages(fromStore.offers, pageTexts()) : [];
   const storeName = fromStore?.name && fromStore.name.toLowerCase() !== snap.profile.name.trim().toLowerCase() ? [fromStore.name] : [];
@@ -70,6 +77,7 @@ async function run(ctx: StepCtx) {
       name: snap.profile.name, about: snap.profile.about, goal: snap.goal,
       pages: readable.map(p => ({ url: p.page.url, text: p.page.text })),
       ...(store ? { store: { offers } } : {}),
+      ...(asked && isPlaceholderName(snap.profile.name) ? { askName: true } : {}),
     }),
   }, ctx.run) : null;
   const fromPosts = (await posts).flatMap(p => firstPersonPassages(p.page.text, { url: p.page.url, kind: "post" }));
@@ -78,6 +86,7 @@ async function run(ctx: StepCtx) {
     return;
   }
 
+  adoptName(ctx, verifiedName(out.name, readable.map(p => p.page)));
   // The model's picks count only when they are really on one of A's pages.
   const fromModel = out.styleSamples.flatMap((s): SampleCandidate[] => {
     const page = readable.find(p => verifyQuote(s, p.page.text).ok);
@@ -142,7 +151,7 @@ async function readOne(ctx: StepCtx, url: string): Promise<Read | null> {
   if (ctx.signal.aborted) return null;
   ctx.progress(`Reading ${domainOf(url) || url}`, url);
   const page = await fetchPage(url, undefined, {
-    signal: anySignal(ctx.signal, timeoutSignal(POST_MS)), focal: [ctx.snap.profile.name], h: ctx.run,
+    signal: anySignal(ctx.signal, timeoutSignal(POST_MS)), focal: focalOf(ctx), h: ctx.run,
   }).catch(() => null);
   if (!page) return null;
   ctx.bumpStats({ pagesRead: 1 });
@@ -159,7 +168,7 @@ async function readStore(ctx: StepCtx, pages: Read[], own: string[]): Promise<Re
   const url = storefrontUrl(own);
   if (!url || ctx.signal.aborted) return null;
   ctx.progress(`Reading ${domainOf(url) || url}`, url);
-  const page = await fetchPage(url, undefined, { signal: anySignal(ctx.signal, timeoutSignal(STORE_MS)), focal: [ctx.snap.profile.name], h: ctx.run, keepShort: true }).catch(() => null);
+  const page = await fetchPage(url, undefined, { signal: anySignal(ctx.signal, timeoutSignal(STORE_MS)), focal: focalOf(ctx), h: ctx.run, keepShort: true }).catch(() => null);
   if (!page) return null;
   ctx.bumpStats({ pagesRead: 1 });
   return { requested: url, page };
@@ -236,7 +245,7 @@ type Read = { requested: string; page: Page };
 // At most 3 links at once. fetchPage goes through the shared page pool and gives up when the
 // step's signal fires, so one slow link can't hold the step past its 8 s timeout.
 async function readLinks(ctx: StepCtx, links: string[]): Promise<Read[]> {
-  const focal = [ctx.snap.profile.name];
+  const focal = focalOf(ctx);
   const got = await Promise.all(links.map(async url => {
     ctx.progress(`Reading ${domainOf(url) || url}`, url);
     // keepShort: these are A's own pages, where a short bio line is writing, not a menu.
@@ -245,6 +254,22 @@ async function readLinks(ctx: StepCtx, links: string[]): Promise<Read[]> {
     return page ? { requested: url, page } : null;
   }));
   return got.filter((x): x is Read => !!x);
+}
+
+// "You" is not a name to keep a window around on a long page.
+const focalOf = (ctx: StepCtx) => isPlaceholderName(ctx.snap.profile.name) ? [] : [ctx.snap.profile.name];
+
+// A gave no name and one was read (D48): it replaces the "You" placeholder everywhere A's name is
+// read (the profile, A's person), once. A name A typed is never replaced.
+function adoptName(ctx: StepCtx, name: string | undefined) {
+  if (!name || !isPlaceholderName(ctx.snap.profile.name)) return;
+  ctx.snap.profile.name = name;
+  const a = ctx.snap.people.a;
+  if (a) {
+    a.name = name;
+    a.aliases = a.aliases.filter(x => x.trim().toLowerCase() !== name.toLowerCase());
+  }
+  ctx.progress(`Reading your page… you're ${name}`);
 }
 
 type Normalized = NonNullable<RunSnapshot["normalized"]>;
