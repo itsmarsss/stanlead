@@ -1,0 +1,214 @@
+// Pure helpers for Text Bridge (#58): reading the user's texts and writing Bridge's replies.
+// No I/O, so the parsing and formatting are unit-tested on their own.
+import { RELATION_LABEL, domainOf, firstName } from "../client/labels";
+import type { RunEvent } from "../events";
+import type { Edge, Person, Profile, Ring, RunSnapshot, Target } from "../types";
+
+export const MAX_TEXT = 600;
+const RESET = new Set(["new", "reset", "start over"]);
+
+export const isReset = (text: string) => RESET.has(text.trim().toLowerCase().replace(/[.!?]+$/, "").replace(/\s+/g, " "));
+
+// ---- Splitting long replies ----
+
+// Texts stay under ~600 characters: pack whole lines, then sentences, then words.
+export function splitText(text: string, max = MAX_TEXT): string[] {
+  const t = text.trim();
+  if (t.length <= max) return t ? [t] : [];
+  const pieces = t.split("\n").flatMap(line => line.length <= max ? [line] : bySentence(line, max));
+  const out: string[] = [];
+  let cur = "";
+  for (const p of pieces) {
+    const next = cur ? `${cur}\n${p}` : p;
+    if (next.length <= max) { cur = next; continue; }
+    if (cur.trim()) out.push(cur.trim());
+    cur = p;
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
+
+function bySentence(line: string, max: number): string[] {
+  const out: string[] = [];
+  let cur = "";
+  for (const s of line.split(/(?<=[.!?])\s+/).flatMap(x => x.length <= max ? [x] : byWord(x, max))) {
+    const next = cur ? `${cur} ${s}` : s;
+    if (next.length <= max) { cur = next; continue; }
+    if (cur) out.push(cur);
+    cur = s;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+function byWord(s: string, max: number): string[] {
+  const out: string[] = [];
+  let cur = "";
+  for (const w of s.split(/\s+/)) {
+    const next = cur ? `${cur} ${w}` : w;
+    if (next.length <= max) { cur = next; continue; }
+    if (cur) out.push(cur);
+    cur = w.length > max ? w.slice(0, max) : w;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+// ---- The profile line ----
+
+const URL_RE = /https?:\/\/[^\s<>"]+/gi;
+
+// "Kay Brooks, beauty creator https://linktr.ee/kay" → name, about and links. A first part that
+// doesn't look like a name leaves the name as "You" (one word, so research never searches it).
+export function parseProfile(text: string): Profile {
+  const links = [...new Set((text.match(URL_RE) ?? []).map(u => u.replace(/[).,;!?]+$/, "")))].slice(0, 5);
+  const rest = text.replace(URL_RE, " ").replace(/\s+/g, " ").trim().replace(/^[,.;:\-–—\s]+|[,.;:\-–—\s]+$/g, "");
+  const line = rest.replace(/^(hi|hey|hello)[,!.\s]+/i, "").replace(/^(i'?m|i am|my name is|this is|it'?s)\s+/i, "");
+  const m = /^([^,.;:–—(]+?)\s*(?:[,.;:–—(]|\s-\s)\s*(.*)$/.exec(line);
+  const head = (m?.[1] ?? line).trim();
+  const looksLikeName = /^\p{Lu}[\p{L}'’-]*(\s+\p{Lu}[\p{L}'’.-]*){0,3}$/u.test(head);
+  const name = looksLikeName ? head : "You";
+  const about = (looksLikeName ? (m?.[2] ?? "") : rest).trim().slice(0, 200);
+  return { name, ...(about ? { about } : {}), links };
+}
+
+// ---- Number replies ----
+
+export type Tap = { n: number; closeness: 2 | 3; voiceNote?: string };
+export type Reply = { taps: Tap[]; none: boolean };
+
+const NONE_RE = /^(none|no one|nobody|noone|nope|0|neither)[.!]?$/i;
+const CLOSE_RE = /\b(know (them |him |her )?(really |very )?well|close)\b/i;
+const SEP_RE = /(\s*(?:,|;|\n|&|\+|\band\b)\s*)/i;
+
+// A note split at a comma or "and" is glued back with what split it.
+const joiner = (sep: string) => {
+  const s = sep.trim();
+  return !s ? " " : s === "," || s === ";" ? `${s} ` : ` ${s} `;
+};
+
+// "1,4", "1 and 4", "1 we did 2 collabs", "1 know well, 3". A number only counts at the start of
+// a part (the message, or after a comma / "and"), so "we did 2 collabs" stays in the note. Text
+// after a number is that person's note: "know well" or "close" in it means closeness 3.
+export function parseReply(text: string, max: number): Reply {
+  const t = text.trim().replace(/^(i know|know)\s+/i, "");
+  if (NONE_RE.test(t)) return { taps: [], none: true };
+  const parts = t.split(SEP_RE);
+  const found: { ns: number[]; note: string }[] = [];
+  for (let i = 0; i < parts.length; i += 2) {
+    const part = parts[i].trim();
+    if (!part) continue;
+    const m = /^#?((?:\d{1,2}\s+)*\d{1,2})(?![\d:/])\.?\)?\s*(.*)$/.exec(part);
+    const ns = m ? m[1].split(/\s+/).map(Number).filter(n => n >= 1 && n <= max) : [];
+    if (ns.length) { found.push({ ns, note: m![2].trim() }); continue; }
+    const cur = found.at(-1);
+    if (cur) cur.note = cur.note ? `${cur.note}${joiner(parts[i - 1] ?? "")}${part}` : part;
+  }
+  const byN = new Map<number, Tap>();
+  for (const { ns, note } of found) {
+    const close = CLOSE_RE.test(note);
+    const voiceNote = note.replace(CLOSE_RE, "").replace(/[\s,.;!-]+/g, "") ? note : undefined;
+    for (const n of ns) byN.set(n, { n, closeness: close ? 3 : 2, ...(voiceNote ? { voiceNote } : {}) });
+  }
+  return { taps: [...byN.values()], none: false };
+}
+
+// ---- The numbered people, from the run's events ----
+
+export type Pick = { personId: string; name: string; label: string };
+export type OrbitList = { target?: Target; picks: Pick[]; count: number };
+
+type NearInfo = { dId: string; ring: Ring; person: Person; edge?: Edge };
+
+// Follows people.merged so an id texted earlier still finds its person.
+export function resolveId(events: RunEvent[], id: string): string {
+  const into = new Map<string, string>();
+  for (const e of events) if (e.type === "people.merged") for (const f of e.from) into.set(f, e.into);
+  let cur = id;
+  for (let i = 0; i < 10 && into.has(cur); i++) cur = into.get(cur)!;
+  return cur;
+}
+
+const clip = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, n - 1).trimEnd()}…`);
+
+function labelOf(x: NearInfo): string {
+  if (x.edge) {
+    const where = domainOf(x.edge.evidenceUrl);
+    return clip(`${RELATION_LABEL[x.edge.relation]}${where ? ` (${where})` : ""}`, 48);
+  }
+  return clip(x.person.headline ?? (x.person.org ? `at ${x.person.org}` : "same org"), 48);
+}
+
+// The first target found (the one the orbit opens on) and up to `max` people around it:
+// "we think you know them" people first, then linked, then org ring; other targets' people after.
+export function orbitList(events: RunEvent[], max = 8): OrbitList {
+  const targets: Target[] = [];
+  const near = new Map<string, NearInfo>();
+  const suggested = new Set<string>();
+  for (const e of events) {
+    if (e.type === "target.found") targets.push(e.target);
+    if (e.type === "person.near") {
+      const have = near.get(e.person.id);
+      if (!have || (!have.edge && e.edge)) near.set(e.person.id, { dId: e.dId, ring: e.ring, person: e.person, ...(e.edge ? { edge: e.edge } : {}) });
+    }
+    if (e.type === "person.suggested") suggested.add(e.personId);
+  }
+  const res = (id: string) => resolveId(events, id);
+  const target = targets[0];
+  const targetIds = new Set(targets.map(t => res(t.person.id)));
+  const top = target ? res(target.person.id) : undefined;
+  const rows = new Map<string, NearInfo>();
+  for (const [id, x] of near) {
+    const rid = res(id);
+    if (rid === "a" || targetIds.has(rid)) continue;
+    if (!rows.has(rid) || (!rows.get(rid)!.edge && x.edge)) rows.set(rid, x);
+  }
+  const rank = (id: string, x: NearInfo) =>
+    (res(x.dId) === top ? 0 : 10) + (suggested.has(id) ? 0 : x.ring === "linked" ? 1 : 2);
+  const sorted = [...rows.entries()].sort((a, b) => rank(a[0], a[1]) - rank(b[0], b[1]));
+  const picks = sorted.slice(0, max).map(([id, x]) => ({
+    personId: id, name: x.person.name,
+    label: labelOf(x) + (res(x.dId) === top ? "" : `, near ${firstName(targets.find(t => res(t.person.id) === res(x.dId))?.person.name)}`),
+  }));
+  return { ...(target ? { target } : {}), picks, count: rows.size };
+}
+
+export function listText(l: OrbitList): string {
+  const t = l.target!.person;
+  const who = t.headline ? `${t.name}, ${t.headline}` : t.org ? `${t.name} at ${t.org}` : t.name;
+  const rows = l.picks.map((p, i) => `${i + 1}. ${p.name}: ${p.label}`).join("\n");
+  return `Best person to say yes: ${who}.\n\nPeople around them:\n${rows}\n\n`
+    + `Reply with the numbers of anyone you know (e.g. 1, 4 or 1 we did two collabs). Add "know well" if you're close.`;
+}
+
+// ---- The result ----
+
+const nameIn = (snap: RunSnapshot, id: string) => (id === "a" ? "You" : snap.people[id]?.name ?? id);
+
+// The best path, why, 3 things to talk about, the ask (ready to forward) and the card link.
+// With no path: the earn-a-link steps.
+export function resultTexts(snap: RunSnapshot, cardUrl?: string): string[] {
+  const best = snap.paths?.[0];
+  if (!best) return fallbackTexts(snap);
+  const m = snap.messages[best.id] ?? snap.messages[`${best.id}#generic`];
+  const d = nameIn(snap, best.nodes.at(-1)!);
+  const b = best.nodes.length === 3 ? nameIn(snap, best.nodes[1]) : undefined;
+  const out = [`${best.nodes.map(id => nameIn(snap, id)).join(" → ")}\n\n${best.why}`];
+  if (m) {
+    const points = m.talkingPoints.withD.length ? m.talkingPoints.withD.map(p => p.point) : m.talkingPoints.withB;
+    if (points.length) out.push(`Things to talk about with ${firstName(d)}:\n${points.slice(0, 3).map((p, i) => `${i + 1}. ${p}`).join("\n")}`);
+    if (b && m.toB) out.push(`Your ask to ${firstName(b)} (ready to forward):\n\n${m.toB}`);
+    else out.push(`Your message to ${firstName(d)}:\n\n${m.toD}`);
+  }
+  if (cardUrl) out.push(`Path Card${b ? ` (send it to ${firstName(b)} to vouch for you)` : ""}: ${cardUrl}`);
+  out.push(`Text "new" to start another goal.`);
+  return out.flatMap(t => splitText(t));
+}
+
+function fallbackTexts(snap: RunSnapshot): string[] {
+  const f = snap.fallback;
+  if (!f?.steps.length) return [`I couldn't find a path this time. Text "new" to try another goal.`];
+  const d = nameIn(snap, f.dId);
+  const steps = f.steps.map((s, i) => `${i + 1}. ${s.action}${s.where ? ` (${s.where})` : ""}${s.url ? ` ${s.url}` : ""}`).join("\n");
+  return splitText(`No warm path to ${d} yet. Ways to earn a link:\n${steps}\n\nText "new" to start another goal.`);
+}
