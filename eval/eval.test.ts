@@ -101,6 +101,16 @@ describe("output checks catch what got through", () => {
     expect(checkFallback(snap).failures).toHaveLength(1);
   });
 
+  it("an earn-a-link step for a target with no hooks may cite only that target's checked sources", async () => {
+    const snap = await finished();
+    const t = snap.targets[0];
+    snap.hooks[t.person.id] = [];
+    snap.fallback = { dId: t.person.id, steps: [{ action: "Comment on the page", where: "x", url: t.sourceUrl, why: "y" }] };
+    expect(checkFallback(snap).failures).toEqual([]);
+    snap.fallback.steps.push({ action: "Email the team", where: "x", url: "https://made-up.example/team", why: "y" });
+    expect(checkFallback(snap).failures).toEqual([expect.stringContaining("made-up.example")]);
+  });
+
   it("a card receipt that isn't a verified edge, and a target view carrying the token or toB", async () => {
     const snap = await finished();
     snap.paths![0].edges[0] = { ...snap.paths![0].edges[0], evidenceQuote: "A quote nobody verified, long enough to pass." };
