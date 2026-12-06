@@ -4,7 +4,6 @@
 // with their buttons, New chat; history in localStorage per owner. Server tools run fully from
 // here. Browser tools (browse, the LinkedIn reads) need the extension: the page answers them with
 // an error the model turns into "That needs the StanLead extension…" and shows an install hint.
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { TopBar } from "@/components/Brand";
@@ -204,8 +203,10 @@ export function Chat() {
 
   const bar = (
     <TopBar onHome={() => router.push("/")}>
-      <Link href="/people" className="btn btn-ghost btn-sm">People</Link>
-      {owner && <button type="button" onClick={newChat} className="btn btn-outline btn-sm">New chat</button>}
+      {owner && <button type="button" onClick={newChat} aria-label="New chat" title="New chat" className="btn btn-outline btn-sm">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+        <span className="hidden sm:inline">New chat</span>
+      </button>}
     </TopBar>
   );
 
