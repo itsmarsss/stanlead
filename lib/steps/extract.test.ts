@@ -110,3 +110,40 @@ describe("first-person quotes on the target's own page (D42)", () => {
     expect(pageAuthorMatch({ url: other, title: "Sam Ortiz - Host - Glow Talk | LinkedIn", text: snippet }, { ...MAYA, urls: [] })).toBeNull();
   });
 });
+
+// Live, Dec 6 (live3): "I just sat down with Alessandro Penno on The Party is Full Podcast …" on
+// Zachary Letter's own LinkedIn post was name_missing: the page's author was the *other* person,
+// and D42 only stood in for the focal one. Now either end may be the author (D42 follow-up).
+describe("first-person quotes on the other person's own page (D42 follow-up)", () => {
+  const post = "https://www.linkedin.com/posts/sam-ortiz-4b2a1c9_creator-budgets-activity-7425295425865269250-zke5";
+  const QUOTE = "I was so happy to be a guest of Maya Lee on Glow Talk this week, talking creator budgets";
+  const snippet = `Glow Recipe creator budgets. ${QUOTE} and long-term seeding.`;
+  const otherWorld = (url: string, title: string): FakeWorld => ({
+    ...world,
+    search: (q, d) => (q === '"Maya Lee" "Glow Recipe"' ? [{ url, title, text: snippet }] : world.search!(q, d)),
+    pages: { ...PAGES, [url]: htmlPage(title, [snippet]) },
+    llm: p => (orbitKey(p)?.url === url ? { people: [linked("Sam Ortiz", QUOTE, "guest_of")] } : llmReply(p)),
+  });
+
+  it("accepts it when the post's slug is spelled from the author's full name, stored from the author", async () => {
+    const { ctx } = await research(otherWorld(post, "Creator budgets on Glow Talk | LinkedIn"));
+    const edge = ctx.snap.edges.find(e => e.evidenceUrl === post);
+    expect(edge).toMatchObject({ authorMatch: "handle", evidenceQuote: QUOTE });
+    // Direction follows the relation (guest_of is stored as hosted), so the author may be either end.
+    const names = [ctx.snap.people[edge!.from].name, ctx.snap.people[edge!.to].name].sort();
+    expect(names).toEqual(["Maya Lee", "Sam Ortiz"]);
+    // The eval's re-check (author re-derived from whichever end owns the page) reproduces it.
+    const sam = Object.values(ctx.snap.people).find(p => p.name === "Sam Ortiz")!;
+    const author = pageAuthorMatch({ url: post, title: "", text: snippet }, { ...sam });
+    expect(author).toBe("handle");
+    expect(acceptEdge(QUOTE, { name: sam.name, aliases: sam.aliases }, { name: "Maya Lee", aliases: [] }, snippet, author).ok).toBe(true);
+  });
+
+  for (const url of ["https://beautynews.example/glow-talk-recap", "https://www.linkedin.com/posts/jane-doe-77aa21_creator-budgets-activity-1"]) {
+    it(`rejects the same quote on a page Sam didn't write (${new URL(url).hostname})`, async () => {
+      const { ctx } = await research(otherWorld(url, "Creator budgets on Glow Talk"));
+      expect(ctx.snap.edges.some(e => e.evidenceUrl === url)).toBe(false);
+      expect(ctx.snap.rejected).toContainEqual(expect.objectContaining({ url, to: "Sam Ortiz", reason: "name_missing" }));
+    });
+  }
+});
