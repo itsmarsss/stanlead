@@ -15,6 +15,13 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: the creator's audience is a preference; late hooks get a refit (D44 follow-up 2, D47 follow-up)
+**Did:** fixed live round 5 defects 2 and 4. The spec puts A's audience in a new `spec.prefer` (soft signals the fit prompt reads as +0.1 to +0.2, never a cap) and never in `mustHave`; `cleanSpec` moves any must-have sharing a word with A's audience or offer titles (minus goal and location words) into `prefer`. Step 8 re-checks its earn-a-link pick with step 6's refit when the pick's hooks arrive only in step 8, and moves to a target that still fits on a "no".
+**Numbers:** 1 live strong call on Erin's stored c' inputs: before `mustHave: ["customers include women founders and entrepreneurs", "indie skincare brand"]`, after `mustHave: []`, `prefer` holds the audience line. 861 → 874 tests; offline eval PASS.
+**Broke / learned:** the fit bonus needs one line in `3-targets.ts` (`prefer: spec.prefer` in `fitPrompt.build`), outside this change. Step 6's refit memo is private, so step 8 may ask once more for a target step 6 already cleared.
+
+---
+
 ## Sun Dec 6 — Mars + Claude: a target is one id everywhere (D43 follow-up 3)
 **Did:** fixed live round 5 defect 1. Co-host targets named in each other's orbit resolve to the target (`sameBrand`: "The MindSpa Podcast" = "MindSpa Mental Health Centre" for a seed), and a stored copy folds in at `finalPass`; a 3+-word full name is a tie by itself (Romeo Martin Rosales); an org's initials match the org ("OICR" = "Ontario Institute for Cancer Research", Jüri Reimand); a first-person quote on a seed's own page with the seed's first name and an unspoken surname is the seed ("Michelle Antwi" was Michelle Massunken).
 **Numbers:** `finalPass` over the stored round-5 snapshots: a1 `people` 11 → 10, a2 13 → 12 (Romeo), d1/d2 one Reimand candidate instead of two; b, c, c' unchanged. 861 → 866 tests; offline eval PASS. No live runs.
