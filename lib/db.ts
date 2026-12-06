@@ -369,7 +369,7 @@ export function deleteKnown(ownerKey: string, personKey?: string): number {
 
 // ---- Personal CRM (D51): receipts and nudges per remembered person ----
 
-export type EvidenceVia = "save" | "scout" | "run" | "smart";
+export type EvidenceVia = "save" | "scout" | "run" | "smart" | "smart-search";
 export type EvidenceRow = { ownerKey: string; personKey: string; url: string; quote: string; via: EvidenceVia; at: number };
 export type NudgeKind = "job_change" | "new_post";
 export type NudgeRow = { ownerKey: string; personKey: string; kind: NudgeKind; text: string; url: string; at: number };
