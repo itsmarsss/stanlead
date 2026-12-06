@@ -1,11 +1,11 @@
 // Network memory (D40): keys, matching, storage, and the run hooks (taps write, orbit events read).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEMO_TAPS, GOAL, PROFILE, world } from "../eval/fixtures/research/world";
-import { db } from "./db";
+import { db, upsertKnown } from "./db";
 import { resetEnvForTests } from "./env";
 import type { RunEvent } from "./events";
 import { findPaths, buildGraph } from "./graph";
-import { MAX_KNOWN, forget, matchKnown, memoryQuote, ownerKeyFor, personKeyFor, recall, remember, type Known } from "./memory";
+import { MAX_KNOWN, collapseRows, forget, matchKnown, memoryQuote, ownerKeyFor, personKeyFor, recall, remember, type Known } from "./memory";
 import { handleText, type BridgeDeps } from "./messaging/conversation";
 import { resultTexts } from "./messaging/text";
 import { registry, type RunHandle } from "./registry";
@@ -116,6 +116,43 @@ describe("storage", () => {
     remember("o", [{ name: "Sam Okafor", closeness: 3 }], "tap");
     expect(recall("o")).toEqual([]);
     expect(forget("o")).toBe(1);
+  });
+});
+
+describe("one row per person (live, Dec 6: 4 rows for Frank and Bill)", () => {
+  const IGC = "In Good Company Podcast";
+
+  it("an org found in a later run reuses the first run's row and records the org", () => {
+    remember("name:kay brooks", [{ name: "Frank Spadafora", closeness: 3 }, { name: "Bill Weiss", closeness: 2 }], "tap", { now: 10 });     // c2: no org
+    remember("name:kay brooks", [{ name: "Frank Spadafora", org: IGC, closeness: 3 }, { name: "Bill Weiss", org: IGC, closeness: 2 }], "tap", { now: 20 });   // c3
+    const rows = recall("name:kay brooks");
+    expect(rows.map(r => [r.personKey, r.org, r.firstSeen, r.lastSeen])).toEqual([
+      ["bill weiss", IGC, 10, 20], ["frank spadafora", IGC, 10, 20],
+    ]);
+    expect(personKeyFor({ name: "Frank Spadafora", org: IGC }, rows)).toBe("frank spadafora");
+    remember("name:kay brooks", [{ name: "Frank Spadafora", closeness: 2 }], "tap", { now: 30 });                                  // and back without one
+    expect(recall("name:kay brooks")).toHaveLength(2);
+    expect(recall("name:kay brooks")[0]).toMatchObject({ personKey: "frank spadafora", org: IGC, closeness: 2, firstSeen: 10, lastSeen: 30 });
+  });
+
+  it("collapses rows left by changing ids: earliest first_seen, latest last_seen, max closeness", () => {
+    const row = (personKey: string, org: string | undefined, closeness: 1 | 2 | 3, at: number): Known =>
+      ({ ownerKey: "o", personKey, name: "Frank Spadafora", ...(org ? { org } : {}), closeness, source: "tap", firstSeen: at, lastSeen: at });
+    upsertKnown([row("frank spadafora", undefined, 3, 10), row("frank spadafora@in good company podcast", IGC, 2, 20)], { refresh: true, cap: MAX_KNOWN });
+    expect(collapseRows([row("a", undefined, 3, 10), row("b", IGC, 2, 20)])).toMatchObject({ personKey: "a", org: IGC, closeness: 3, firstSeen: 10, lastSeen: 20 });
+    remember("o", [{ name: "Frank Spadafora", org: IGC, closeness: 1 }], "tap", { now: 30, refresh: false });   // a replay: collapse, don't refresh
+    expect(recall("o")).toEqual([{ ownerKey: "o", personKey: "frank spadafora", name: "Frank Spadafora", org: IGC, closeness: 3, source: "tap", firstSeen: 10, lastSeen: 20 }]);
+  });
+
+  it("keeps namesakes at different orgs apart, and forgetting one person removes all their rows", () => {
+    remember("o", [{ name: "Jordan Park", org: "Glow Recipe", closeness: 3 }, { name: "Jordan Park", org: "Topicals", closeness: 1 }], "tap", { now: 1 });
+    expect(recall("o")).toHaveLength(2);
+    remember("o", [{ name: "Jordan Park", closeness: 2 }], "tap", { now: 2 });          // fits both: its own org-less row
+    expect(recall("o").map(r => r.personKey).sort()).toEqual(["jordan park", "jordan park@glow recipe", "jordan park@topicals"]);
+    remember("o", [{ name: "Frank Spadafora", closeness: 3 }], "tap", { now: 3 });
+    remember("o", [{ name: "Frank Spadafora", org: IGC, closeness: 3 }], "tap", { now: 4, refresh: false });
+    expect(forget("o", { name: "Frank Spadafora", org: "In Good Company" })).toBe(1);
+    expect(recall("o").some(r => r.name === "Frank Spadafora")).toBe(false);
   });
 });
 
