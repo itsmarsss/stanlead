@@ -254,7 +254,7 @@ h1, h2, h3 { letter-spacing: -0.01em; }
 .talk-main { display: flex; min-width: 0; max-width: 680px; flex-direction: column; gap: 18px; padding-left: 44px; }
 @media (max-width: 767px) {
   .talk-stage { grid-template-columns: minmax(0, 1fr); align-items: start; gap: 0; padding: 8px 16px 28px; }
-  .talk-guide { align-self: start; justify-content: flex-start; margin-bottom: 22px; }
+  .talk-guide { align-self: start; justify-content: flex-start; margin-bottom: 6px; }
   .talk-npc { width: 96px; }
   .talk-main { padding-left: 0; gap: 16px; }
 }
