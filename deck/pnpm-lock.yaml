@@ -38,6 +38,9 @@ importers:
       three:
         specifier: ^0.187.0
         version: 0.187.0
+      three-stdlib:
+        specifier: ^2.36.1
+        version: 2.36.1(three@0.187.0)
     devDependencies:
       '@types/react':
         specifier: ^19.3.3
