@@ -3,6 +3,7 @@
 // guide asks for the goal, the name, a line about you and your links, one at a time.
 import type { Profile } from "@/lib/types";
 import { GoalInput } from "../GoalInput";
+import { MOCK_INPUTS } from "@/lib/client/mock-inputs";
 import { ThemeToggle } from "../ThemeToggle";
 
 export function InputScreen({ onSubmit, initial, mock, onMock }: {
@@ -14,7 +15,8 @@ export function InputScreen({ onSubmit, initial, mock, onMock }: {
   return (
     <main className="min-h-dvh">
       <h1 className="sr-only">StanLead: find your warm intro</h1>
-      <GoalInput onSubmit={onSubmit} initial={initial} />
+      {/* Mock data on: every field takes the recorded run's own inputs, ready to submit. */}
+      <GoalInput onSubmit={onSubmit} initial={initial} fill={mock ? MOCK_INPUTS : undefined} />
       <div className="mini-corner">
         {onMock
           ? <button type="button" role="switch" aria-checked={mock} onClick={() => onMock(!mock)} className={`mini-mock-toggle ${mock ? "on" : ""}`}>
