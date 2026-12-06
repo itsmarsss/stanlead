@@ -16,8 +16,10 @@ import { KnowPopover } from "../KnowPopover";
 import { Fold } from "../Fold";
 import { MiniBackdrop } from "../MiniBackdrop";
 import { Boosters } from "../Boosters";
+import { NewGoal } from "../NewGoal";
 import { TopBar } from "../Brand";
 import { gsap, reducedMotion, useCountUp, useGSAP, useStaggerIn, EASE } from "../motion";
+import { Meta } from "../Meta";
 
 export type OrbitHandlers = {
   onKnow: (personId: string, closeness: 1 | 2 | 3, voiceNote?: string) => void;
@@ -58,7 +60,7 @@ export function findLabel(s: UIState): string {
   const taps = Object.keys(s.knows).length;
   if (s.ranking) return taps ? "Finding your path…" : "Planning a way in…";
   if (!taps) return s.researchDone ? "Show me how to earn a link" : "Find my path";
-  return `Find my path · ${taps} tapped`;
+  return "Find my path";
 }
 
 export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
@@ -97,6 +99,7 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
     <button type="button" onClick={h.onFindPaths} disabled={s.ranking || !s.runId} data-find className={`btn btn-primary ${cls}`}>
       {s.ranking && <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden />}
       {findLabel(s)}
+      {!s.ranking && Object.keys(s.knows).length > 0 && <span className="count count-on" aria-label={`${Object.keys(s.knows).length} tapped`}>{Object.keys(s.knows).length}</span>}
     </button>
   );
 
@@ -105,7 +108,7 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
       <MiniBackdrop />
       <h1 className="sr-only">Tap the people you know</h1>
       <TopBar goal={s.goal} onHome={h.onNewGoal}>
-        <button type="button" onClick={h.onNewGoal} className="btn btn-ghost btn-sm">New goal</button>
+        <NewGoal onClick={h.onNewGoal} />
       </TopBar>
       <Progress s={s} />
 
@@ -167,7 +170,7 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
           )}
           {/* No buttons in the summary row (clicks there toggle the fold): the counter, with its
               rejected-links list, sits in the body. */}
-          <Fold title="Sources checked" meta={`${s.stats?.pagesRead ?? 0} pages read · ${s.stats?.edgesVerified ?? 0} links verified`}>
+          <Fold title="Sources checked" meta={<Meta parts={[`${s.stats?.pagesRead ?? 0} pages read`, `${s.stats?.edgesVerified ?? 0} links verified`]} />}>
             <div className="mb-4"><HonestyCounter stats={s.stats} people={s.people} loadRejected={h.onLoadRejected} /></div>
             <ResearchFeed lines={s.feed} />
           </Fold>

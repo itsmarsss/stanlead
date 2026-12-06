@@ -4,6 +4,7 @@
 import { forwardRef } from "react";
 import type { Person, Ring } from "@/lib/types";
 import { Avatar } from "./Avatar";
+import { Meta } from "./Meta";
 
 export type ChipState = "default" | "suggested" | "known";
 
@@ -46,7 +47,7 @@ export const OrbitChip = forwardRef<HTMLButtonElement, Props>(function OrbitChip
       type="button"
       onClick={onClick}
       data-person={person.id}
-      aria-label={`${person.name}${label ? `, ${label}` : ""}${status}`}
+      aria-label={`${person.name}${label ? `, ${label.split(" · ").join(", ")}` : ""}${status}`}
       className={`group flex h-11 ${wide ? "w-full" : "w-[168px]"} items-center gap-2 rounded-full border-[2.5px] pl-1 pr-3 text-left transition duration-200 hover:-translate-y-0.5 hover:-rotate-1 hover:border-ink active:scale-[.98] ${tone}`}
     >
       {/* A known chip keeps its check: the tap is the information there, not the face. */}
@@ -61,7 +62,7 @@ export const OrbitChip = forwardRef<HTMLButtonElement, Props>(function OrbitChip
         <span className="truncate text-[15px] font-bold">{person.name}</span>
         <span className="flex min-w-0 items-center gap-1.5">
           {known && closeness && <ClosenessDots closeness={closeness} light />}
-          <span className={`truncate text-[12px] ${known ? "text-white/90" : suggested ? "font-medium text-accent-strong" : "text-muted"}`}>{sub}</span>
+          <span className={`truncate text-[12px] ${known ? "text-white/90" : suggested ? "font-medium text-accent-strong" : "text-muted"}`}><Meta parts={sub} /></span>
         </span>
       </span>
     </button>

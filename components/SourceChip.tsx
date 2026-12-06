@@ -5,6 +5,7 @@
 import type { Edge } from "@/lib/types";
 import { receiptUrl } from "@/lib/client/receipt";
 import { RELATION_LABEL, domainOf } from "@/lib/client/labels";
+import { Meta } from "./Meta";
 
 type Props =
   | { edge: Edge; orgEvidence?: undefined; org?: undefined; size?: "sm" | "md" }
@@ -42,7 +43,7 @@ export function SourceChip(props: Props) {
           : <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0 text-ok" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
               <path d="M3.5 8.5l3 3 6-7" strokeLinecap="round" strokeLinejoin="round" />
             </svg>}
-        <span className="truncate">{label}</span>
+        <Meta parts={label} className="truncate" />
         {href && <svg viewBox="0 0 16 16" className="h-3 w-3 shrink-0 opacity-60" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
           <path d="M6 3h7v7M13 3L5 11" strokeLinecap="round" strokeLinejoin="round" />
         </svg>}
