@@ -2,6 +2,7 @@
 // valid bridge token opens the bridge view, anything else the target view. The token is only
 // handed to the client when it's valid, and the page sends no Referer, so the bridge's link
 // never leaks to a source it opens.
+import { PressFeedback } from "@/components/ScreenFade";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
@@ -55,5 +56,5 @@ async function origin(): Promise<URL | undefined> {
 export default async function PathCardPage(props: Props) {
   const { card, k } = await load(props);
   if (!card) notFound();
-  return <PathCardView initial={card} token={k} />;
+  return <><PressFeedback /><PathCardView initial={card} token={k} /></>;
 }

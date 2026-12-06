@@ -2,6 +2,7 @@
 // The messages for the selected path (06 § Components → MessagePanel): tabs Things to talk
 // about · Ask {B} · Forward to {D} · Opener for {D}, the Your voice / Generic toggle, regenerate
 // with a tone, editable textareas with copy buttons, and flagged words underlined.
+import { FadeIn } from "./ScreenFade";
 import { Fragment, useRef, useState } from "react";
 import type { MessageField } from "@/app/state";
 import type { Messages, TalkingPoints as TP } from "@/lib/types";
@@ -134,7 +135,7 @@ export function MessagePanel({ messages, bName, dName, style, regen, ranking, on
         ))}
       </div>
 
-      <div className="flex flex-col gap-4 p-6">
+      <FadeIn key={`${active}-${style}-${!!messages}`} className="flex flex-col gap-4 p-6">
         {!messages ? (
           <div className="flex min-h-[220px] flex-col gap-3 text-muted">
             {regen === "loading" || (ranking && style === "mine")
@@ -176,7 +177,7 @@ export function MessagePanel({ messages, bName, dName, style, regen, ranking, on
             </div>
           </>
         )}
-      </div>
+      </FadeIn>
     </section>
   );
 }

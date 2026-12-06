@@ -30,7 +30,7 @@ export function PathItem({ path, people, knows, rank, selected, onSelect }: {
   const d = people[path.nodes.at(-1)!];
   return (
     <article data-path={path.id} onClick={onSelect}
-      className={`rise w-full cursor-pointer rounded-card border bg-surface p-5 transition duration-200 ${selected
+      className={`w-full cursor-pointer rounded-card border bg-surface p-5 transition duration-200 ${selected
         ? "border-ink shadow-[0_0_0_1px_var(--ink)]" : "border-line hover:shadow-lift"}`}>
       <div className="flex items-start justify-between gap-4">
         <h3 className="min-w-0 flex-1">

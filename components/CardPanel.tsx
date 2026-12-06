@@ -49,7 +49,9 @@ export function CardPanel({ card, sendTo, statusError, onCreate }: {
       <h3 className="flex items-center gap-3 text-[18px] font-semibold"><CardIcon small />Path Card</h3>
       {card.card
         ? <Ladder rung={card.card.rung} vouch={card.card.vouch} />
-        : <p className="text-sm text-muted">{statusError ? `Live status unavailable (${statusError})` : <span className="shimmer">Checking status…</span>}</p>}
+        : statusError
+          ? <p className="text-sm text-muted">Live status unavailable ({statusError})</p>
+          : <div role="status"><span className="sr-only">Checking status…</span><LadderSkeleton /></div>}
       <div className="flex flex-wrap items-center gap-2">
         <input readOnly value={bridge} aria-label={`Link for ${sendTo}`} onFocus={e => e.currentTarget.select()}
           className="field min-w-0 flex-1 basis-56 bg-soft py-2 font-mono text-[13px]" />
@@ -71,5 +73,18 @@ function CardIcon({ small }: { small?: boolean }) {
         <rect x="3.5" y="5" width="17" height="14" rx="3" /><path d="M7 15c1.5-3 3-4.5 5-4.5s3.5 1.5 5 4.5" />
       </svg>
     </span>
+  );
+}
+
+// The ladder's shape while its status loads: four dots on a line, labels underneath.
+function LadderSkeleton() {
+  return (
+    <div className="grid grid-cols-4" aria-hidden>
+      {[0, 1, 2, 3].map(i => (
+        <span key={i} className="flex flex-col items-center gap-1.5">
+          <span className="skeleton h-7 w-7 !rounded-full" /><span className="skeleton h-3 w-14" />
+        </span>
+      ))}
+    </div>
   );
 }
