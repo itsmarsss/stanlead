@@ -49,7 +49,7 @@ body { background: var(--night); color: var(--navy); font-family: var(--sans); o
 [data-layer] [style*="overflow: clip"] { overflow-clip-margin: 0.24em; }
 
 /* One label for fictional example data, same place and case on every slide that shows it. */
-.example-tag { position: absolute; left: 144px; bottom: 40px; z-index: 5; font-family: var(--sans); font-weight: 500; font-size: 22px;
+.example-tag { position: absolute; left: 144px; bottom: 64px; z-index: 5; font-family: var(--sans); font-weight: 500; font-size: 22px;
   letter-spacing: 0; color: var(--muted); padding: 6px 16px; border-radius: 999px; background: rgb(128 142 182 / .10); }
 
 /* Persistent chrome (deck/Deck.tsx): slide number + section top-left, wordmark top-right.
