@@ -15,4 +15,5 @@ export const live = {
   goalToPeopleSecs: 60,                                // median, 4 runs at once
   costPerRun: "three to four cents",
   openerWords: { before: "91–114", after: "49–58" },
+  tests: "1,041",                                      // `pnpm test` on main + deck, all passing, Dec 6 (76 files)
 };

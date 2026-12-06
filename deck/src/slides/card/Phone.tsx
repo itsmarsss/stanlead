@@ -162,7 +162,7 @@ export function Back() {
           <div className="pc-book">
             <i className="pc-ripple" />
             <span className="todo">Book a call with {A.first}</span>
-            <span className="done"><span style={{ width: 24, height: 24, display: "inline-grid" }}><Check /></span>Booked with {A.first}</span>
+            <span className="done">Opening {A.first}'s Stan page…</span>
             <div className="pc-burst"><Sparks n={18} cls="pc-bspark" seed={5} /></div>
           </div>
           <div className="pc-url">
