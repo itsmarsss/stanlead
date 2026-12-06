@@ -14,11 +14,13 @@ type Props =
 export function sourceOf(p: Props): { href: string; label: string; quote: string } {
   if (p.edge) {
     const e = p.edge;
-    if (e.evidenceVia === "snippet") return { href: e.evidenceUrl, label: "LinkedIn · search result", quote: e.evidenceQuote };
-    if (e.evidenceVia === "import") return { href: e.evidenceUrl, label: "your LinkedIn connections", quote: e.evidenceQuote };
-    if (e.evidenceVia === "screenshot") return { href: "", label: "mutual connection, from your screenshot", quote: e.evidenceQuote };
-    if (e.evidenceVia === "memory") return { href: "", label: "you told Bridge", quote: e.evidenceQuote };
-    return { href: receiptUrl(e.evidenceUrl, e.evidenceQuote), label: `${domainOf(e.evidenceUrl) ?? "source"} · ${RELATION_LABEL[e.relation]}`, quote: e.evidenceQuote };
+    // The short quote to read; the link still finds the full one on the page.
+    const shown = e.displayQuote ?? e.evidenceQuote;
+    if (e.evidenceVia === "snippet") return { href: e.evidenceUrl, label: "LinkedIn · search result", quote: shown };
+    if (e.evidenceVia === "import") return { href: e.evidenceUrl, label: "your LinkedIn connections", quote: shown };
+    if (e.evidenceVia === "screenshot") return { href: "", label: "mutual connection, from your screenshot", quote: shown };
+    if (e.evidenceVia === "memory") return { href: "", label: "you told Bridge", quote: shown };
+    return { href: receiptUrl(e.evidenceUrl, e.evidenceQuote), label: `${domainOf(e.evidenceUrl) ?? "source"} · ${RELATION_LABEL[e.relation]}`, quote: shown };
   }
   const o = p.orgEvidence!;
   // A's own export (D29): labelled as theirs, never as a public source.

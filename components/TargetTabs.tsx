@@ -38,7 +38,7 @@ export function TargetTabs({ targets, focusD, knowsByD, direct = {}, onFocus }: 
         const deg = degreeOf(t.person.name, (knowsByD[id] ?? 0) - (direct[id] ? 1 : 0), !!direct[id]);
         return (
           <button key={id} ref={el => { refs.current[i] = el; }} type="button" role="tab" aria-selected={on}
-            aria-describedby={deg ? `deg-${id}` : undefined}
+            aria-describedby={[deg && `deg-${id}`, t.stale && `stale-${id}`].filter(Boolean).join(" ") || undefined}
             tabIndex={on ? 0 : -1} data-target={id}
             onClick={() => onFocus(id)}
             onKeyDown={e => {
@@ -53,9 +53,14 @@ export function TargetTabs({ targets, focusD, knowsByD, direct = {}, onFocus }: 
               <span className="flex items-center gap-1.5">
                 <span className="truncate font-display text-[17px] font-extrabold">{t.person.name}</span>
                 {t.named && <span className="rounded px-1.5 text-[12px] font-medium text-muted ring-1 ring-line">named</span>}
+                {t.stale && (
+                  <span className="stale-pill">May no longer fit
+                    <span role="tooltip" id={`stale-${id}`} className="degree-tip">{t.stale.reason}</span>
+                  </span>
+                )}
               </span>
               <span className="truncate text-[14px] text-muted">
-                <Meta parts={[t.person.org ?? t.person.headline, <span key="m" className="text-ink">{pct(t.fit)} match</span>]} />
+                <Meta parts={[t.person.org ?? t.person.headline, <span key="m" className={t.weak ? "" : "text-ink"}>{pct(t.fit)} match</span>, t.weak && <span key="w" className="weak-label">low match</span>]} />
               </span>
             </span>
             {deg && (

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Baloo_2, Inter, Nunito, Playfair_Display } from "next/font/google";
 import "./globals.css";
+import { THEME_BOOT } from "@/lib/client/theme";
 
 // Self-hosted at build time by next/font: no request to Google from the browser.
 const body = Inter({ subsets: ["latin"], variable: "--font-body", display: "swap" });
@@ -25,7 +26,9 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, them
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" data-theme="light" className={`${body.variable} ${round.variable} ${shout.variable} ${serif.variable}`}>
+    <html lang="en" data-theme="light" suppressHydrationWarning className={`${body.variable} ${round.variable} ${shout.variable} ${serif.variable}`}>
+      {/* The saved or ?theme= choice, applied before paint (lib/client/theme.ts). */}
+      <head><script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} /></head>
       <body className="min-h-screen antialiased"><div aria-hidden className="page-ht" />{children}</body>
     </html>
   );
