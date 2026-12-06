@@ -4,7 +4,7 @@ Rebuilt on the real demo run (Sun Dec 6). Submission is **Sun Dec 6, 4 PM**; roo
 
 **Every line on stage is backed by one real run:** `r_dbbaeb5f713f`, pinned with `./scripts/demo.sh pin`. Our teammate Kenny Wu (Waterloo CS/BBA) ran his own goal with his GitHub link, recognised someone in the orbit, and that person vouched by voice on the Path Card. Don't say a number that isn't in [Numbers we can say](#numbers-we-can-say).
 
-**`[BRACKETS]` that may change:** the backend fixes merging at 6 AM are followed by a **re-pin** (demo-day-checklist.md). Path scores, which target ranks first and which path is Path 1 can move. They are marked **[PATH 1 TARGET]** (Leonice Cheung in the run as pinned now), **[PATH 2 TARGET]** (Paul Nuschke) and **[PATH SCORES]**. Re-read them from `./scripts/demo.sh show` and the replay after the re-pin, then fill them in.
+**`[BRACKETS]` that may change:** the backend fixes merging at 6 AM are followed by a **re-pin** (demo-day-checklist.md). Path scores, which target ranks first and which path is Path 1 can move. They are marked **Leonice Cheung** (Leonice Cheung in the run as pinned now), **Paul Nuschke** (Paul Nuschke) and **0.09 and 0.07**. Re-read them from `./scripts/demo.sh show` and the replay after the re-pin, then fill them in.
 
 **Who it's for.** StanLead lets you **reach anyone through people you already know**. It's built for creators, Stan's world: our first real user is a student, and the same engine runs a creator's brand deal. The creator use case is one moment in the close ("for creators"), not the story of the demo.
 
@@ -97,7 +97,7 @@ Voice input and written-for-you messages are not on this list on purpose: everyo
 
 > "Part one: who can say yes. Three Shopify product people, each with a source. Cole was the best fit on paper, but his own farewell post says he left Shopify in April. StanLead caught it and moved him down. Nobody told it to look."
 
-Source: run snapshot, `targets[0].stale` (`left_org`, "Farewell post says he left Shopify…", hook dated 2026-04-27); DEVLOG "a target's own farewell or new-job post marks them stale" (4f37a62). **[CHECK at rehearsal: the web target tab may not render "may no longer fit" yet (PRODUCT-NOTES §10; only `/dev/lab` shows `stale`). If it doesn't, point at the results instead, where Cole has no path above [PATH 1 TARGET], and say the same line.]** **[PATH 1 TARGET]**: if the re-pin changes the order, keep the line about Cole and update which target you point at next.
+Source: run snapshot, `targets[0].stale` (`left_org`, "Farewell post says he left Shopify…", hook dated 2026-04-27); DEVLOG "a target's own farewell or new-job post marks them stale" (4f37a62). **[CHECK at rehearsal: the web target tab may not render "may no longer fit" yet (PRODUCT-NOTES §10; only `/dev/lab` shows `stale`). If it doesn't, point at the results instead, where Cole has no path above Leonice Cheung, and say the same line.]** **Leonice Cheung**: if the re-pin changes the order, keep the line about Cole and update which target you point at next.
 
 ### 1:00 · Demo: orbit and honesty (20 s)
 
@@ -126,15 +126,15 @@ If a judge asks "why so strict?": the quote must be on the page, both full names
 
 ### 1:30 · Demo: results (25 s)
 
-**Screen:** the paths You → Nicolas → [PATH 1 TARGET] and You → Nicolas → [PATH 2 TARGET]; a receipt on the Nicolas hop; the message panel.
+**Screen:** the paths You → Nicolas → Leonice Cheung and You → Nicolas → Paul Nuschke; a receipt on the Nicolas hop; the message panel.
 
 **Clicks:**
 1. Point at the path, then the receipt on the You → Nicolas → Shopify hop.
 2. Open **Things to talk about**, then the ask to Nicolas.
 
-> "Three parts, all on one screen. One: who can say yes, [PATH 1 TARGET]. Two: who can introduce you, Nicolas. Here's the proof: a post Paul shared names Nicolas on the Shopify Foundations team. Three: what to say: things to talk about from [PATH 1 TARGET]'s own posts, the ask to Nicolas and a note he can forward. Kenny sends it himself. StanLead never sends anything."
+> "Three parts, all on one screen. One: who can say yes, Leonice Cheung. Two: who can introduce you, Nicolas. Here's the proof: a post Paul shared names Nicolas on the Shopify Foundations team. Three: what to say: things to talk about from Leonice Cheung's own posts, the ask to Nicolas and a note he can forward. Kenny sends it himself. StanLead never sends anything."
 
-Source: run snapshot, `paths[0].orgEvidence`: a LinkedIn post Paul Nuschke reshared (original author Eytan Seidman; Paul's own words: "Come join the wider team that I'm part of"), "Work with Nicolas Grasset on our analytics product…"; `messages["p_nicolas-grasset_leonice-cheung"]` (talking points: the Dec 2018 Shopify Hack Days cover-letter workshop with Waterloo partners, and two more, each with a source). **[PATH SCORES]**: don't read scores aloud; if a judge asks, read them off the screen after the re-pin. The weakest link on screen is "both at Shopify, a large organisation": say so if asked, it's honest.
+Source: run snapshot, `paths[0].orgEvidence`: a LinkedIn post Paul Nuschke reshared (original author Eytan Seidman; Paul's own words: "Come join the wider team that I'm part of"), "Work with Nicolas Grasset on our analytics product…"; `messages["p_nicolas-grasset_leonice-cheung"]` (talking points: the Dec 2018 Shopify Hack Days cover-letter workshop with Waterloo partners, and two more, each with a source). **0.09 and 0.07**: don't read scores aloud; if a judge asks, read them off the screen after the re-pin. The weakest link on screen is "both at Shopify, a large organisation": say so if asked, it's honest.
 
 ### 1:55 · Demo: Path Card and the real vouch (20 s)
 
@@ -145,7 +145,7 @@ Source: run snapshot, `paths[0].orgEvidence`: a LinkedIn post Paul Nuschke resha
 2. Hold up the phone: Nicolas's card. **Play Nicolas's real vouch.**
 3. Point at the ladder: **Vouched**, level **Intro**. Not Accepted.
 
-> "This is what travels. Nicolas opened it, tapped Intro and recorded this. [play the vouch] [PATH 1 TARGET] sees a real person vouching for Kenny, with the proof. His friend's voice does the vouching."
+> "This is what travels. Nicolas opened it, tapped Intro and recorded this. [play the vouch] Leonice Cheung sees a real person vouching for Kenny, with the proof. His friend's voice does the vouching."
 
 Source: `cards` row `zcbf-LQGr0` (status `vouched`), `vouches` row (level `intro`, audio recorded). After the re-pin the card id changes only if the path changes; [CHECK the card opens with the vouch from the re-pinned run's results].
 
