@@ -3,7 +3,8 @@
 import { z } from "zod";
 
 export type FitPerson = { id: string; name: string; role: string | null; org: string | null; quote: string; named: boolean; date?: string };
-export type FitInput = { aboutA: string; intent: string; people: FitPerson[]; mustHave?: string[]; year?: number };
+// prefer: the spec's soft signals (D44 follow-up 2), A's audience among them: a small bonus, never a cap.
+export type FitInput = { aboutA: string; intent: string; people: FitPerson[]; mustHave?: string[]; prefer?: string[]; year?: number };
 
 // A source over 3 years old, or one saying the person left the org, caps fit here (D47), in code
 // like a must-have: the model names it in `outdated`, the cap and the reason follow from that.
@@ -27,6 +28,7 @@ export type FitOut = z.infer<typeof schema>;
 
 export function build(i: FitInput): string {
   const must = i.mustHave?.length ? i.mustHave.map(m => `"${m}"`).join("; ") : "";
+  const prefer = i.prefer?.length ? i.prefer.map(m => `"${m}"`).join("; ") : "";
   return `User: ${i.aboutA || "unknown"}. Goal: ${i.intent}.
 Score each person 0-1 on how well contacting them advances the goal.
 Consider: decision power for this goal, fit with the user's level,
@@ -38,7 +40,10 @@ MUST-HAVES (hard constraints): ${must}.
 A person who violates a must-have (by their role, org, quote or what is widely known
 about their org) scores at most 0.3, and "violates" is that must-have, word for word,
 named in the reason too. Otherwise "violates" is null. If you can't tell whether
-they meet one, score at most 0.6.` : ""}
+they meet one, score at most 0.6.` : ""}${prefer ? `
+PREFERENCES (soft signals, not requirements): ${prefer}.
+A person who clearly matches one scores 0.1 to 0.2 higher. Not matching one, or
+not being able to tell, never lowers the score, never caps it and is never a "violates".` : ""}
 "date" is when the source was published, when known${i.year ? `; it is ${i.year} now` : ""}. Prefer
 people whose role is current. When the source is dated more than 3 years ago, or it says
 the person left the org (a former role, "previously at", "before moving on"), "outdated"

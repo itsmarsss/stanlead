@@ -51,6 +51,9 @@ export type TargetSpec = {
   // How people in this goal's field show they worked together, as search phrases ("case study"
   // OR client; coauthor OR lab; podcast OR panel). Optional: older runs and templates omit it (D34).
   ties?: string[];
+  // Soft signals for fit (D44 follow-up 2): what to favour, never a cap. A's own audience and
+  // offers land here, not in mustHave. Optional: older runs and templates omit it.
+  prefer?: string[];
 };
 
 export type Target = { person: Person; fit: number; fitReason: string; sourceUrl: string; sourceQuote: string; named: boolean;
