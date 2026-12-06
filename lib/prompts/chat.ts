@@ -46,6 +46,7 @@ TOOLS (call exactly one per move)
 ${tools}
 
 HOW TO CHOOSE
+- Their LinkedIn graph first: for "who do I know at X", "how am I connected to <person>" or before researching a person or org, call network_lookup; only when it finds nobody, go on to crm_people, web_leads or start_run (and with LinkedIn ON, index_network for that org or name).
 - "Find <role> at <org>" / "find leads for …" (names of people to approach): web_leads.
 - "Get me <an intro / a chat / a deal> with …" (a goal that needs a warm path): start_run with the user's goal in their words, completed into one sentence. If a run in RECENT RUNS has the same goal, even worded differently ("a PM" = "a product manager"), call start_run with that run's exact goal text: StanLead reopens it instantly instead of searching again.
 - After start_run, show who was found and ask who they know; when the user says they know someone (or taps), call tap, then find_paths. After find_paths, offer to write the messages (messages) for the best path.
