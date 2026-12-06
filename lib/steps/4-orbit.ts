@@ -14,7 +14,7 @@ import { createQueue, orbitRegistrars, type OrbitWork } from "../queue";
 import { canonicalUrl, search, type SearchResult } from "../search";
 import type { KnownMatch } from "../boosters";
 import type { KnownName, Person, RunSnapshot } from "../types";
-import { norm, pageNamesOrg, tok } from "../verify";
+import { findName, norm, pageNamesOrg, tok } from "../verify";
 import { normName, normOrg } from "../people";
 import { DEFAULT_TIES, MAX_TIES } from "./ties";
 import { focalOf, headlineOrgs, processResult, startOrbitState, type OrbitState } from "./extract";
@@ -37,6 +37,19 @@ const LEAD_RESERVE = 3;        // of each target's 10 pages, kept for its lead r
 const DRAIN_MS = 3_000;        // at the timeout, in-flight work gets this long to finish
 const ABORT_GRACE_MS = 1_000;  // after Find my path, stop waiting for stragglers
 const CONCURRENCY = 8;
+
+// Top-up (D58). Live r_cbb7d407ebf7 (Dec 6) ended with 2 people around 3 targets: namesake pages
+// had used each target's 10 pages while well-anchored results were still queued behind the cap.
+// So at the halfway point a target with fewer than TOPUP_MIN_NEAR people near it gets, once,
+// TOPUP_PAGES more pages, the results the cap turned away first, and up to TOPUP_MS more time.
+const TOPUP_MIN_NEAR = 3;      // fewer than this reads as an empty orbit on screen ("2 people near any of them")
+const TOPUP_PAGES = 6;         // about one more wave query's worth of reads, on top of the 10 per target
+const TOPUP_MS = 20_000;       // two page deadlines (D37, 10 s each): room for a slow read plus its extraction
+const MIN_EXTEND_MS = 5_000;   // less than this finishes no read + extraction: grant the pages, not the time
+const TOPUP_PRIORITY = 105;    // above every wave (a thin target first), below known names (110)
+// Phase 1's worst case before the top-up: the sum of its step budgets (8 + 12 + 24 + 40 s). The
+// extra time comes only out of what steps 1-3 left unused, so phase 1 never runs longer than it could.
+export const PHASE1_MAX_MS = 84_000;
 
 export const orbit: Step = {
   id: "orbit",
@@ -75,6 +88,33 @@ export function knownQueries(name: string, d: Pick<Person, "name" | "org"> & { h
 }
 
 /**
+ * Did a known name's org search find anything (D58)? Only then are the per-target searches
+ * ("{name}" "{D}", "{name}" "{headline company}") worth running: a result whose title or snippet
+ * names the person in full and the org. In r_cbb7d407ebf7, 4 names x 3 targets ran ~22 searches
+ * and none named both; in r_8ae5c1d11bdf every "Nikolai Garnett" "Shopify" result did.
+ */
+export function knownFound(name: string, org: string, results: Pick<SearchResult, "title" | "snippet" | "url">[]): boolean {
+  return results.some(r => {
+    const text = `${r.title}\n${r.snippet ?? ""}`;
+    return findName(name, [], text) >= 0 && pageNamesOrg({ text }, org);
+  });
+}
+
+/**
+ * How much longer a top-up may keep the orbit going (D58): TOPUP_MS, cut so phase 1 ends inside
+ * PHASE1_MAX_MS of the run's start; 0 when what's left is under MIN_EXTEND_MS.
+ */
+export function topUpMs(orbitStartedAt: number, runStartedAt: number): number {
+  const ms = Math.min(TOPUP_MS, PHASE1_MAX_MS - (orbitStartedAt - runStartedAt) - TIMEOUT_MS);
+  return ms >= MIN_EXTEND_MS ? ms : 0;
+}
+
+/** The targets a top-up is for (D58): fewer than TOPUP_MIN_NEAR people near them so far. */
+export function thinTargets(snap: Pick<RunSnapshot, "targets" | "near" | "people">): string[] {
+  return snap.targets.map(t => t.person.id).filter(id => snap.people[id] && (snap.near[id]?.length ?? 0) < TOPUP_MIN_NEAR);
+}
+
+/**
  * The given name this person is (D49): the normalised full name (two or more tokens) equals their
  * name or an alias, the way network memory matches (lib/memory.ts matchKnown).
  */
@@ -93,6 +133,7 @@ export function unmatchedKnows(snap: Pick<RunSnapshot, "knowsGiven" | "targets" 
 async function run(ctx: StepCtx) {
   const targets = ctx.snap.targets;
   if (!targets.length) return;
+  const t0 = Date.now();
   const env = getEnv();
   const given = (ctx.snap.knowsGiven ?? []).filter(k => normName(k.name).split(" ").length >= 2);
   // Imported late: boosters imports the runner.
@@ -120,6 +161,14 @@ async function run(ctx: StepCtx) {
   });
   const st = startOrbitState(ctx, q);
 
+  // Results a target's page cap turned away, in the order they came, until its top-up (D58).
+  const spilled = new Map<string, (() => Promise<unknown>)[]>();
+  const topped = new Set<string>();
+  const spill = (dId: string, reserve: number, again: () => Promise<unknown>) => {
+    if (topped.has(dId) || ctx.signal.aborted || q.pagesLeft(dId) > reserve) return;
+    spilled.set(dId, [...(spilled.get(dId) ?? []), again]);
+  };
+
   // Each target's first wave; a page found by a wave query is more wave work for that target.
   const wave = (dId: string, priority: number, run: () => Promise<void>): OrbitWork => {
     waveLeft.set(dId, (waveLeft.get(dId) ?? 0) + 1);
@@ -131,10 +180,11 @@ async function run(ctx: StepCtx) {
       const results = await soft(() => search(query, TOP_N, ctx.signal, ctx.run, orbitObjective(t.person)), []);
       for (const r of results) {
         if (isGivenProfile(r)) continue;
+        const read = (reserve: number) => processResult(ctx, st, focal(ctx, t.person.id), r, {
+          capKey: t.person.id, reserve, allowOrgRing: true, foundVia: [`D${i + 1}:wave${k + 1}`],
+        });
         q.push(wave(t.person.id, priority, async () => {
-          await processResult(ctx, st, focal(ctx, t.person.id), r, {
-            capKey: t.person.id, reserve: LEAD_RESERVE, allowOrgRing: true, foundVia: [`D${i + 1}:wave${k + 1}`],
-          });
+          if (!(await read(LEAD_RESERVE))) spill(t.person.id, LEAD_RESERVE, () => read(0));
         }));
       }
     })));
@@ -146,8 +196,11 @@ async function run(ctx: StepCtx) {
   // only then are the pages read, in that same order, under the page cap. The person's own
   // LinkedIn results were already checked and are never read as pages: a garbled title would
   // pass the colleague check for an org that isn't theirs (live round six).
+  // D58: each name is searched against each org once (targets at the same org share it), and
+  // against a target's name or headline company only when that org search named both, or when
+  // the target has no org. Each search still fills its fixed (name, target, query) slot.
   const slots = given.map(k => targets.map(t => knownQueries(k.name, t.person).map(() => [] as SearchResult[])));
-  let searchesLeft = slots.flat(2).length;
+  let searchesLeft = 0;
   let settled = false;
   const announced = new Set<string>();
   const settle = () => {
@@ -166,26 +219,81 @@ async function run(ctx: StepCtx) {
       })));
     });
   };
-  given.forEach((k, n) => targets.forEach((t, i) => knownQueries(k.name, t.person).forEach((query, j) => q.push({
-    priority: KNOWN_PRIORITY, kind: "wave",
-    run: async () => {
-      if (!announced.has(k.name)) { announced.add(k.name); ctx.progress(`Checking ${k.name.trim()}, who you said you know`); }
-      slots[n][i][j] = await soft(() => search(query, TOP_N, ctx.signal, ctx.run, orbitObjective(t.person)), []);
-      if (--searchesLeft === 0) settle();
-    },
-  }))));
+  const knownSearch = (n: number, i: number, query: string, done: (results: SearchResult[]) => void) => {
+    searchesLeft++;
+    q.push({
+      priority: KNOWN_PRIORITY, kind: "wave",
+      run: async () => {
+        const k = given[n];
+        if (!announced.has(k.name)) { announced.add(k.name); ctx.progress(`Checking ${k.name.trim()}, who you said you know`); }
+        done(await soft(() => search(query, TOP_N, ctx.signal, ctx.run, orbitObjective(targets[i].person)), []));
+        // Follow-up searches were pushed (and counted) by `done` before this one is let go.
+        if (--searchesLeft === 0) settle();
+      },
+    });
+  };
+  const perTarget = (n: number, i: number, from: number) =>
+    knownQueries(given[n].name, targets[i].person).slice(from).forEach((query, j) => knownSearch(n, i, query, r => { slots[n][i][from + j] = r; }));
+  given.forEach((k, n) => {
+    const byOrg = new Map<string, number[]>();
+    targets.forEach((t, i) => {
+      if (!t.person.org) return perTarget(n, i, 0);
+      const key = normOrg(t.person.org) || t.person.org.trim().toLowerCase();
+      byOrg.set(key, [...(byOrg.get(key) ?? []), i]);
+    });
+    for (const group of byOrg.values()) {
+      const lead = group[0];
+      knownSearch(n, lead, knownQueries(k.name, targets[lead].person)[0], results => {
+        for (const i of group) {
+          slots[n][i][0] = results;
+          if (knownFound(k.name, targets[i].person.org!, results)) perTarget(n, i, 1);
+        }
+      });
+    }
+  });
 
   function scheduleLead(dId: string) {
     if (leadsQueued.has(dId) || q.stopped()) return;
     leadsQueued.add(dId);
     const i = targets.findIndex(t => t.person.id === dId);
-    q.push({ priority: LEAD_PRIORITY - Math.max(0, i), kind: "lead", dId, run: () => followLeads(ctx, st, dId, i) });
+    q.push({ priority: LEAD_PRIORITY - Math.max(0, i), kind: "lead", dId, run: () => followLeads(ctx, st, dId, i, spill) });
   }
 
   for (const register of orbitRegistrars()) register(q, ctx);
 
-  const half = setTimeout(() => targets.forEach(t => scheduleLead(t.person.id)), TIMEOUT_MS / 2);
-  const drain = setTimeout(() => q.stop(), TIMEOUT_MS - DRAIN_MS);
+  // D58: at the halfway point, each target with too few people near it gets its top-up, once:
+  // more pages, the results its cap turned away (first, above the waves), and more time when
+  // phase 1 has it. From the usual drain point on, only the topped-up targets' work runs.
+  let endMs = TIMEOUT_MS;
+  let drain: ReturnType<typeof setTimeout> | undefined;
+  const topUp = () => {
+    const thin = thinTargets(ctx.snap);
+    if (!thin.length || q.stopped()) return;
+    const extra = ctx.extend ? topUpMs(t0, ctx.run.startedAt) : 0;
+    for (const dId of thin) {
+      topped.add(dId);
+      q.grant(dId, TOPUP_PAGES);
+      for (const again of (spilled.get(dId) ?? []).slice(0, TOPUP_PAGES)) q.push(wave(dId, TOPUP_PRIORITY, async () => { await again(); }));
+      const name = ctx.snap.people[dId]?.name ?? dId;
+      const near = ctx.snap.near[dId]?.length ?? 0;
+      ctx.progress(`Looking harder around ${name}: ${near === 0 ? "nobody" : near === 1 ? "1 person" : `${near} people`} so far`);
+      ctx.run.emit({ type: "debug", kind: "page", detail: {
+        tag: "orbit:topup", cache: false, ms: Date.now() - t0,
+        note: `${name}: ${near} near, +${TOPUP_PAGES} pages, ${spilled.get(dId)?.length ?? 0} turned away, +${Math.round(extra / 1000)} s`,
+      } });
+    }
+    spilled.clear();
+    if (!extra) return;
+    ctx.extend!(extra);
+    endMs = TIMEOUT_MS + extra;
+    clearTimeout(drain);
+    drain = setTimeout(() => {
+      q.keepOnly(w => !!w.dId && topped.has(w.dId) && (w.kind === "wave" || w.kind === "lead"));
+      drain = setTimeout(() => q.stop(), endMs - TIMEOUT_MS);
+    }, Math.max(0, t0 + TIMEOUT_MS - DRAIN_MS - Date.now()));
+  };
+  const half = setTimeout(() => { targets.forEach(t => scheduleLead(t.person.id)); topUp(); }, TIMEOUT_MS / 2);
+  drain = setTimeout(() => q.stop(), TIMEOUT_MS - DRAIN_MS);
   const stopNow = () => q.stop();
   ctx.signal.addEventListener("abort", stopNow, { once: true });
   try {
@@ -281,7 +389,7 @@ export function orderLeads(snap: StepCtx["snap"], leads: { q: string; lead: stri
 }
 
 /** One lead-following round for a target (05 § Step 4 → Lead-following round, D24). */
-async function followLeads(ctx: StepCtx, st: OrbitState, dId: string, i: number) {
+async function followLeads(ctx: StepCtx, st: OrbitState, dId: string, i: number, spill?: (dId: string, reserve: number, again: () => Promise<unknown>) => void) {
   const d = ctx.snap.people[dId];
   if (!d) return;
   const titles = st.titles.get(dId) ?? [];
@@ -310,9 +418,10 @@ async function followLeads(ctx: StepCtx, st: OrbitState, dId: string, i: number)
       run: async () => {
         const results = await soft(() => search(lead.q, TOP_N, ctx.signal, ctx.run, leadObjective(d, lead.label)), []);
         for (const r of results) {
+          const read = () => processResult(ctx, st, focal(ctx, dId), r, { capKey: dId, allowOrgRing: true, foundVia: [`D${i + 1}:lead${k + 1}`] });
           st.q.push({
             priority, kind: "lead", dId,
-            run: async () => { await processResult(ctx, st, focal(ctx, dId), r, { capKey: dId, allowOrgRing: true, foundVia: [`D${i + 1}:lead${k + 1}`] }); },
+            run: async () => { if (!(await read())) spill?.(dId, 0, read); },
           });
         }
       },

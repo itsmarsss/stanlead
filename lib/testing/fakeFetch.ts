@@ -12,6 +12,8 @@ export type FakeWorld = {
   search?: (query: string, includeDomains: string[]) => ExaResult[];
   /** url -> HTML (200), or a function for slow or failing pages. Unknown URLs get a 404. */
   pages?: Record<string, string | ((signal?: AbortSignal | null) => Promise<Response>)>;
+  /** url -> Jina reader body (200). Unknown URLs get a 404 from Jina. */
+  jina?: Record<string, string>;
 };
 
 /** Optional delay per request, so a recorded run streams at a believable pace (the body tells a fast model from a strong one). */
@@ -49,7 +51,10 @@ export function fakeNet(w: FakeWorld, latency?: Latency): NetLog {
       return Response.json({ results: w.search?.(body.query, body.includeDomains ?? []) ?? [] });
     }
     if (/linkedin\.com/i.test(url)) throw new Error(`linkedin.com must never be requested: ${url}`);
-    if (url.startsWith("https://r.jina.ai/")) return new Response("not found", { status: 404 });
+    if (url.startsWith("https://r.jina.ai/")) {
+      const body = w.jina?.[url.slice("https://r.jina.ai/".length)];
+      return body === undefined ? new Response("not found", { status: 404 }) : new Response(body, { status: 200, headers: { "content-type": "text/plain" } });
+    }
     log.pages.push(url);
     const page = w.pages?.[url];
     if (typeof page === "function") return page(init?.signal);
