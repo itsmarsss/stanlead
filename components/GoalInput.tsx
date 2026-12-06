@@ -34,15 +34,22 @@ export function saveProfile(p: Profile) {
 
 const reduce = dialogueReducer(INPUT_STEPS);
 const GOAL_STEP = INPUT_STEPS.findIndex(st => st.id === "goal");
+const MAX_LINKS = 5;
+const isLink = (u: string) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) && x.hostname.includes("."); } catch { return false; } };
+// "https://www.kay.example/work/" → { host: "kay.example", path: "/work" }
+function linkParts(u: string) {
+  try { const x = new URL(u); const path = (x.pathname + x.search).replace(/\/$/, ""); return { host: x.hostname.replace(/^www\./, ""), path }; }
+  catch { return { host: u, path: "" }; }
+}
 
 // The question at each step, the short label for the transcript and step dots, and the word
 // that sits behind it in dots (`x` moves it sideways from step to step).
 const COPY: Record<string, { line: string; short: string; hint: string; shout: string; x: number }> = {
-  name: { line: "First things first: what's your name?", short: "Your name", hint: "It signs your messages.", shout: "YOU", x: 0.7 },
-  about: { line: "What do you do, in a line?", short: "About you", hint: "Optional. It helps us write like you.", shout: "WHY", x: 0.32 },
-  goal: { line: "Who are you trying to reach, and why?", short: "Your goal",
-    hint: "A business, an organisation or a person.", shout: "WHO?", x: 0.3 },
-  links: { line: "Anything online we should read about you?", short: "Your links",
+  name: { line: "What's your name?", short: "Your name", hint: "It signs your messages.", shout: "YOU", x: 0.7 },
+  about: { line: "What are you interested in?", short: "Your interests", hint: "Optional. It helps us write like you.", shout: "WHY", x: 0.32 },
+  goal: { line: "What are you looking for?", short: "What you're looking for",
+    hint: "An investor, a mentor, a first customer, a hire.", shout: "WHO?", x: 0.3 },
+  links: { line: "Any additional links?", short: "Your links",
     hint: "Optional. So we can write in your voice and spot people you've worked with.", shout: "LINKS", x: 0.68 },
 };
 
@@ -158,7 +165,26 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
   // step is skipped), Alt+← goes back, and the counter's earlier numbers jump back too.
   const plain = COPY[step.id].line.replace(/\*\*/g, "");
   const value = s.values[step.id] ?? "";
-  const go = () => { if (step.optional && !value.trim()) { if (canSubmit && last) submitSkipping(); else move({ type: "skip" }); } else primary(); };
+  // Links are added one at a time (Enter or the button) into a list under the field; Enter on
+  // an empty field goes on. A link without a scheme gets https:// in front.
+  const [draft, setDraft] = useState("");
+  const list = linkList(links);
+  const addLinks = () => {
+    const next = [...list];
+    for (const raw of draft.split(/[\s,]+/).filter(Boolean)) {
+      const url = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+      if (!isLink(url)) { dispatch({ type: "error", message: `"${raw}" doesn't look like a link.` }); setAttempt(a => a + 1); return; }
+      if (next.includes(url)) continue;
+      if (next.length >= MAX_LINKS) { dispatch({ type: "error", message: `Up to ${MAX_LINKS} links.` }); setAttempt(a => a + 1); break; }
+      next.push(url);
+    }
+    set("links")(next.join("\n"));
+    setDraft("");
+  };
+  const removeLink = (url: string) => set("links")(list.filter(l => l !== url).join("\n"));
+  const go = () => {
+    if (step.id === "links" && draft.trim()) { addLinks(); return; }
+    if (step.optional && !value.trim()) { if (canSubmit && last) submitSkipping(); else move({ type: "skip" }); } else primary(); };
   const enter = (e: React.KeyboardEvent) => {
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); go(); }
   };
@@ -178,7 +204,7 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
               </span>
               <textarea ref={field} data-answer name="goal" value={goal} rows={1} autoFocus {...goalLimit.inputProps}
                 aria-describedby={lineId} aria-label={plain}
-                placeholder="A person or a company, and what for"
+                placeholder="An investor, a mentor, a first customer…"
                 onChange={e => { stopTyping(); setGoal(e.target.value); trackCaret(e.currentTarget); }}
                 onSelect={e => trackCaret(e.currentTarget)}
                 onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
@@ -192,20 +218,35 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
               {!goal && ghost && <span aria-hidden className="mini-ghost">{ghost}</span>}
             </span>
           ) : step.id === "links" ? (
-            <input data-answer name="links" value={links.replace(/\n/g, " ")} onChange={e => set("links")(e.target.value)} onKeyDown={enter} autoFocus
-              aria-label={plain} aria-describedby={lineId} placeholder="Your site, portfolio or socials (optional)" className="mini-input" />
+            <input data-answer name="links" value={draft} onChange={e => { setDraft(e.target.value); if (s.error) dispatch({ type: "error" }); }} onKeyDown={enter} autoFocus
+              inputMode="url" autoComplete="off" spellCheck={false}
+              aria-label={plain} aria-describedby={lineId} placeholder={list.length ? "Add another" : "Your site, portfolio or socials (optional)"} className="mini-input" />
           ) : (
             <input data-answer name={step.id} value={value} autoFocus
               {...(step.id === "name" ? nameLimit.inputProps : aboutLimit.inputProps)}
               onChange={e => set(step.id)(e.target.value)} onKeyDown={enter} aria-label={plain} aria-describedby={lineId}
               autoComplete={step.id === "name" ? "name" : "off"}
-              placeholder={step.id === "name" ? "First and last name" : "Founder of a skincare brand (optional)"} className="mini-input" />
+              placeholder={step.id === "name" ? "First and last name" : "Skincare, early-stage startups, design… (optional)"} className="mini-input" />
           )}
-          <button type="submit" className={`mini-go ${canSubmit ? "final" : ""}`} disabled={busy} aria-label={canSubmit ? "Find who can say yes" : "Next"}>
+          {step.id === "links" && draft.trim()
+            ? <button type="submit" className="mini-go final add" aria-label="Add this link"><span>Add</span></button>
+            : <button type="submit" className={`mini-go ${canSubmit ? "final" : ""}`} disabled={busy} aria-label={canSubmit ? "Find who can say yes" : "Next"}>
             {canSubmit && <span>Find</span>}
             <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden><path d="M4 10h11M11 5l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
-          </button>
+          </button>}
         </div>
+        {step.id === "links" && list.length > 0 && (
+          <ul className="mini-links" aria-label="Your links">
+            {list.map(url => { const u = linkParts(url); return (
+              <li key={url}>
+                <span className="host">{u.host}</span><span className="path">{u.path}</span>
+                <button type="button" onClick={() => removeLink(url)} aria-label={`Remove ${u.host}${u.path}`}>
+                  <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
+                </button>
+              </li>
+            ); })}
+          </ul>
+        )}
         <p className="mini-steps" aria-label={`Step ${s.index + 1} of ${INPUT_STEPS.length}`}>
           {INPUT_STEPS.map((st, i) => (
             <button key={st.id} type="button" disabled={i > s.furthest || i === s.index} aria-current={i === s.index ? "step" : undefined}
