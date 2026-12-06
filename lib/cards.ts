@@ -16,7 +16,7 @@ import type { CardCreator, Path, Person, PlaceType, PublicCard, Rung, RunSnapsho
 
 // What a card freezes at creation, so a later re-rank never changes a card someone already got.
 // `toB` lives here but only reaches a request that carries the bridge token.
-export type CardPayload = Pick<PublicCard, "a" | "goal" | "people" | "path" | "forwardable" | "toD" | "talkingPointsWithD" | "toB" | "creator">;
+export type CardPayload = Pick<PublicCard, "a" | "goal" | "people" | "path" | "forwardable" | "forwardableToD" | "toD" | "talkingPointsWithD" | "toB" | "creator">;
 
 export type CardLinks = { id: string; bridgeUrl: string; targetUrl: string };
 
@@ -175,6 +175,7 @@ export function freezePayload(snap: RunSnapshot, pathId: string): CardPayload | 
     goal: n?.goal.intent || snap.goal,
     people, path: p,
     ...(m.forwardable ? { forwardable: m.forwardable } : {}),
+    ...(m.forwardableToD ? { forwardableToD: m.forwardableToD } : {}),
     toD: m.toD,
     talkingPointsWithD: m.talkingPoints.withD,
     ...(m.toB ? { toB: m.toB } : {}),
@@ -228,6 +229,7 @@ function toPublic(row: CardRow, bridge: boolean): PublicCard {
     id: row.id, rung: row.rung, createdAt: row.created_at,
     a: p.a, goal: p.goal, people: p.people, path: p.path,
     ...(p.forwardable ? { forwardable: p.forwardable } : {}),
+    ...(p.forwardableToD ? { forwardableToD: p.forwardableToD } : {}),
     toD: p.toD, talkingPointsWithD: p.talkingPointsWithD,
     ...(bridge && p.toB ? { toB: p.toB } : {}),
     bridge,

@@ -49,7 +49,7 @@ export class RunHandle {
     const key = `${e.dId}|${e.person.id}`;
     const prev = this.nearSent.get(key);
     if (!prev || (prev === "org" && e.ring === "linked")) { this.nearSent.set(key, e.ring); return e; }
-    return e.edge ? { type: "edge.added", dId: e.dId, personId: e.person.id, edge: e.edge } : undefined;
+    return e.edge ? { type: "edge.added", dId: e.dId, personId: e.person.id, edge: e.edge, ...(e.via ? { via: e.via, depth: e.depth } : {}) } : undefined;
   }
 
   private remapNear(into: string, from: string[]) {
