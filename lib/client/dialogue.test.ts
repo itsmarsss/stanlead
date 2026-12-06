@@ -6,7 +6,7 @@ import { LIMITS } from "./limit";
 const run = (steps: DialogueStep[], actions: DialogueAction[], s = startDialogue(steps)) =>
   actions.reduce<DialogueState>(dialogueReducer(steps), s);
 
-// The order: first name, last name, about you, the goal, links.
+// The order: first name, last name, about you, the goal, links, people you know.
 const answerAll: DialogueAction[] = [
   { type: "set", value: "Kay" }, { type: "next" },
   { type: "set", value: "Brooks" }, { type: "next" },
@@ -31,7 +31,7 @@ describe("dialogue: forward", () => {
   });
 
   it("asks the first and last name first, requires both, and lets about be skipped", () => {
-    expect(INPUT_STEPS.map(st => st.id)).toEqual(["first", "last", "about", "goal", "links"]);
+    expect(INPUT_STEPS.map(st => st.id)).toEqual(["first", "last", "about", "goal", "links", "knows"]);
     const s = run(INPUT_STEPS, [{ type: "skip" }]);
     expect(s.index).toBe(0);                              // skip does nothing on a required step
     const noLast = run(INPUT_STEPS, [{ type: "set", value: "Kay" }, { type: "next" }, { type: "next" }], s);
@@ -69,7 +69,7 @@ describe("dialogue: back and edit", () => {
     expect(s.index).toBe(2);
     expect(s.dir).toBe(-1);
     expect(s.values).toMatchObject({ about: "Beauty creator", goal: "Meet a seed investor who backs consumer apps", links: "https://kay.example" });
-    const fwd = run(INPUT_STEPS, [{ type: "next" }, { type: "next" }], s);
+    const fwd = run(INPUT_STEPS, [{ type: "next" }], s);
     expect(fwd.index).toBe(4);
     expect(fwd.values.links).toBe("https://kay.example");
   });
@@ -101,7 +101,7 @@ describe("dialogue: back and edit", () => {
   });
 
   it("a remembered profile lets a returning user jump straight to the goal", () => {
-    const s = run(INPUT_STEPS, [{ type: "fill", values: { first: "Kay", last: "Brooks", about: "", links: "" }, commit: true }, { type: "jump", index: 3 }]);
+    const s = run(INPUT_STEPS, [{ type: "fill", values: { first: "Kay", last: "Brooks", about: "", links: "", knows: "" }, commit: true }, { type: "jump", index: 3 }]);
     expect(s.index).toBe(3);
     expect(s.furthest).toBe(3);
     expect(restAnswered(INPUT_STEPS, s)).toBe(true);        // so Enter on the goal submits
@@ -133,7 +133,7 @@ describe("dialogue: back and edit", () => {
 
 describe("dialogue: prefill and submit", () => {
   it("a remembered profile is committed, so the goal step can submit straight away", () => {
-    const s = run(INPUT_STEPS, [{ type: "fill", values: { first: "Kay", last: "Brooks", about: "", links: "" }, commit: true }]);
+    const s = run(INPUT_STEPS, [{ type: "fill", values: { first: "Kay", last: "Brooks", about: "", links: "", knows: "" }, commit: true }]);
     const atGoal = run(INPUT_STEPS, [{ type: "jump", index: 3 }], s);
     expect(restAnswered(INPUT_STEPS, atGoal)).toBe(true);
     expect(firstInvalid(INPUT_STEPS, s.values)).toBe(3);

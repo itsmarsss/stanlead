@@ -11,7 +11,7 @@ import { useTypingSuggestion } from "./Examples";
 import { MiniCounter, nearLimit, useCharLimit } from "./CharLimit";
 import { suggestGoal } from "@/lib/client/suggest";
 import { LIMITS } from "@/lib/client/limit";
-import { dialogueReducer, firstInvalid, INPUT_STEPS, joinName, linkList, restAnswered, splitName, startDialogue } from "@/lib/client/dialogue";
+import { dialogueReducer, firstInvalid, INPUT_STEPS, joinName, linkList, MAX_KNOWS, nameList, restAnswered, splitName, startDialogue } from "@/lib/client/dialogue";
 import { useDialogueKeys } from "./Dialogue";
 import { MiniBackdrop } from "./MiniBackdrop";
 
@@ -57,6 +57,8 @@ const COPY: Record<string, { line: string; short: string; hint: string; shout: s
     hint: "An investor, a mentor, a first customer, a hire.", shout: "WHO?", x: 0.3 },
   links: { line: "Any additional links?", short: "Your links",
     hint: "Optional. So we can write in your voice and spot people you've worked with.", shout: "LINKS", x: 0.68 },
+  knows: { line: "Anyone you already know in this world?", short: "People you know",
+    hint: "Optional. We look for them near the people who can say yes.", shout: "WHO", x: 0.5 },
 };
 
 // The question for a step; the interests step greets you by your first name.
@@ -89,7 +91,7 @@ function SwapQuestion({ text, id, dir }: { text: string; id: string; dir: 1 | -1
 }
 
 export function GoalInput({ onSubmit, initial, busy, top }: {
-  onSubmit: (profile: Profile, goal: string) => void;
+  onSubmit: (profile: Profile, goal: string, knows?: string[]) => void;
   initial?: { profile?: Profile; goal?: string };
   busy?: boolean;
   top?: ReactNode;                                   // the scene's top bar (logo, mock badge)
@@ -144,7 +146,7 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
     if (initial?.profile) return;
     const p = loadProfile();
     if (!p) return;
-    const values = { ...splitName(p.name), about: p.about ?? "", links: p.links.join("\n") };
+    const values = { ...splitName(p.name), about: p.about ?? "", links: p.links.join("\n"), knows: "" };
     dispatch({ type: "fill", values, commit: true });
     // You're known: go straight to the goal (the step bar still lets you go back and edit), or
     // to the first thing we still need, like the last name of a profile saved before we asked.
@@ -154,7 +156,7 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
   useEffect(() => {
     if (initial?.goal) dispatch({ type: "fill", values: { goal: initial.goal } });
     if (initial?.profile) {
-      const values = { ...splitName(initial.profile.name), about: initial.profile.about ?? "", links: initial.profile.links.join("\n") };
+      const values = { ...splitName(initial.profile.name), about: initial.profile.about ?? "", links: initial.profile.links.join("\n"), knows: "" };
       dispatch({ type: "fill", values, commit: true });
       dispatch({ type: "jump", index: knownUpTo(values) });
     }
@@ -178,7 +180,7 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
     }
     const profile: Profile = { name: name.trim().slice(0, LIMITS.name), about: about.trim() || undefined, links: linkList(links) };
     saveProfile(profile);
-    onSubmit(profile, goal.trim());
+    onSubmit(profile, goal.trim(), nameList(s.values.knows ?? ""));
   };
 
   // The primary action submits on the last step, or as soon as every later step is answered.
@@ -227,8 +229,25 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
     setDraft("");
   };
   const removeLink = (url: string) => set("links")(list.filter(l => l !== url).join("\n"));
+  // People you know: the same one-at-a-time list, of full names (a comma separates several).
+  const names = nameList(s.values.knows ?? "");
+  const addNames = () => {
+    const next = [...names];
+    for (const raw of draft.split(/[,\n]+/).map(n => n.trim().replace(/\s+/g, " ")).filter(Boolean)) {
+      if (raw.length < 3 || raw.length > LIMITS.knowName) { dispatch({ type: "error", message: `"${raw.slice(0, 40)}" needs to be a full name (3 to ${LIMITS.knowName} characters).` }); setAttempt(a => a + 1); return; }
+      if (next.some(n => n.toLowerCase() === raw.toLowerCase())) continue;
+      if (next.length >= MAX_KNOWS) { dispatch({ type: "error", message: `Up to ${MAX_KNOWS} names.` }); setAttempt(a => a + 1); break; }
+      next.push(raw);
+    }
+    set("knows")(next.join("\n"));
+    setDraft("");
+  };
+  const removeName = (n: string) => set("knows")(names.filter(x => x !== n).join("\n"));
+  const listStep = step.id === "links" || step.id === "knows";
+  useEffect(() => { setDraft(""); }, [s.index]);
   const go = () => {
     if (step.id === "links" && draft.trim()) { addLinks(); return; }
+    if (step.id === "knows" && draft.trim()) { addNames(); return; }
     if (step.optional && !value.trim()) { if (canSubmit && last) submitSkipping(); else move({ type: "skip" }); } else primary(); };
   const enter = (e: React.KeyboardEvent) => {
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); go(); }
@@ -267,6 +286,10 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
             <input key="links" data-answer name="links" value={draft} onChange={e => { setDraft(e.target.value); if (s.error) dispatch({ type: "error" }); }} onKeyDown={enter} autoFocus
               inputMode="url" autoComplete="off" spellCheck={false}
               aria-label={plain} aria-describedby={lineId} placeholder={list.length ? "Add another" : "Optional: your site, portfolio, socials"} className="mini-input" />
+          ) : step.id === "knows" ? (
+            <input key="knows" data-answer name="knows" value={draft} onChange={e => { setDraft(e.target.value); if (s.error) dispatch({ type: "error" }); }} onKeyDown={enter} autoFocus
+              autoComplete="off" maxLength={LIMITS.knowName * 3}
+              aria-label={plain} aria-describedby={lineId} placeholder={names.length ? "Add another" : "Optional: a full name, like Maya Lee"} className="mini-input" />
           ) : (
             // Like the goal, these grow downward as you type instead of scrolling sideways: a
             // hidden mirror of the text sets the height. One line only (Enter goes on, and a
@@ -282,8 +305,8 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
             </span>
           )}
           {limit && <MiniCounter key={`count-${step.id}`} length={value.length} max={limit[1]} tick={limit[0].tick} />}
-          {step.id === "links" && draft.trim()
-            ? <button type="submit" className="mini-go final add" aria-label="Add this link"><span>Add</span></button>
+          {listStep && draft.trim()
+            ? <button type="submit" className="mini-go final add" aria-label={step.id === "links" ? "Add this link" : "Add this name"}><span>Add</span></button>
             : <button type="submit" className={`mini-go ${canSubmit ? "final" : ""}`} disabled={busy} aria-label={canSubmit ? "Done, find who can say yes" : "Next"}>
             {canSubmit && <span>Done</span>}
             <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden><path d="M4 10h11M11 5l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -299,6 +322,18 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
                 </button>
               </li>
             ); })}
+          </ul>
+        )}
+        {step.id === "knows" && names.length > 0 && (
+          <ul className="mini-links" aria-label="People you know">
+            {names.map(n => (
+              <li key={n}>
+                <span className="host">{n}</span><span className="path" />
+                <button type="button" onClick={() => removeName(n)} aria-label={`Remove ${n}`}>
+                  <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
+                </button>
+              </li>
+            ))}
           </ul>
         )}
         <div className="mini-nav">
@@ -328,6 +363,6 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
     if (bad >= 0) { move({ type: "jump", index: Math.min(bad, s.furthest) }); return; }
     const profile: Profile = { name: name.trim().slice(0, LIMITS.name), about: about.trim() || undefined, links: step.id === "links" ? [] : linkList(links) };
     saveProfile(profile);
-    onSubmit(profile, goal.trim());
+    onSubmit(profile, goal.trim(), step.id === "knows" ? [] : nameList(s.values.knows ?? ""));
   }
 }
