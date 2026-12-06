@@ -2,8 +2,10 @@
 // The top 3 paths in parallel, each with its own 25 s budget: hooks (prefetched, or gathered
 // now), then the writing prompt. messages.ready is emitted as each path finishes. Paths 4–5 are
 // written when the user opens them (POST /api/messages). Skipped when there are no paths.
+// A's style card (D38) is derived once, alongside the hooks; with no writing samples "Your voice"
+// falls back to the generic style and a debug event says why.
 import { hooksFor } from "../hooks";
-import { msgKey, writeMessages } from "../messages";
+import { hasVoice, msgKey, styleCardFor, writeMessages } from "../messages";
 import type { Path } from "../types";
 import type { Step, StepCtx } from "./types";
 import { timeoutSignal, anySignal } from "../http";
@@ -19,16 +21,20 @@ export const messages: Step = {
     const paths = (ctx.snap.paths ?? []).slice(0, WRITE_NOW);
     if (!paths.length) return;
     ctx.progress(`Writing messages for ${paths.length === 1 ? "your path" : `your top ${paths.length} paths`}`);
+    if (!hasVoice(ctx.snap)) {
+      ctx.run.emit({ type: "debug", kind: "messages", detail: {
+        tag: "voice", cache: false, note: "No writing samples from your links: Your voice uses the generic style" } });
+    }
     await Promise.all(paths.map(p => onePath(ctx, p)));
   },
 };
 
-// Your voice when there are writing samples; with none, "mine" is the same prompt without them,
-// so the Results screen's default tab always has messages (the Generic tab adds the neutral line).
+// Stored as style "mine" either way, so the Results screen's default tab always has messages; with
+// no samples its prompt is the generic one (messagesInput), so the Generic tab is a cache hit.
 async function onePath(ctx: StepCtx, path: Path) {
   const signal = anySignal(ctx.signal, timeoutSignal(PER_PATH_MS));
   const dId = path.nodes.at(-1)!;
-  await hooksFor(ctx.run, dId, signal);
+  await Promise.all([hooksFor(ctx.run, dId, signal), styleCardFor(ctx.snap, ctx.run, signal)]);
   const out = await writeMessages(ctx.run, ctx.snap, path, { style: "mine", signal });
   if (!out) {
     const who = ctx.snap.people[path.kind === "known" ? dId : path.nodes[1]]?.name ?? "this path";

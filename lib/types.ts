@@ -86,6 +86,13 @@ export type Messages = {
   style: "mine" | "generic";
 };
 
+// A's writing habits, derived once per run from styleSamples (D38). phrases are verbatim from the samples.
+export type StyleCard = {
+  sentenceLength: "short" | "medium" | "long"; formality: "casual" | "neutral" | "formal";
+  greeting: string | null; signOff: string | null; emoji: "none" | "some" | "lots";
+  punctuation: string; phrases: string[];
+};
+
 export type Fallback = { dId: string; steps: { action: string; where: string; url: string; why: string }[] };
 
 export type RunStats = { pagesRead: number; edgesVerified: number; edgesRejected: number; people: number; ms: number };
@@ -130,7 +137,8 @@ export type RunSnapshot = {
   createdAt: number;
   profile: Profile; goal: string;
   normalized?: { aboutA: string; goal: Goal; aliases: string[]; handles: string[]; orgs: string[];
-                 isCreator: boolean; styleSamples: string[]; bookingUrl?: string };
+                 isCreator: boolean; styleSamples: string[]; bookingUrl?: string;
+                 styleCard?: StyleCard };                // added by step 7 (D38)
   spec?: TargetSpec;
   targets: Target[];                                   // top 3
   people: Record<string, Person>;

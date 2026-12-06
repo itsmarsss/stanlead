@@ -18,12 +18,13 @@ export type RunEvent = { seq: number; t: number } & (
   | { type: "path.ranked"; paths: Path[]; people: Record<string, Person> }
   | { type: "messages.ready"; pathId: string; messages: Messages; flagged?: string[] }
   | { type: "fallback.ready"; fallback: Fallback }
-  | { type: "debug"; kind: "llm" | "search" | "page"; detail: DebugInfo }         // debug overlay only
+  | { type: "debug"; kind: "llm" | "search" | "page" | "messages"; detail: DebugInfo }         // debug overlay only
   | { type: "run.completed" }                                                      // ends phase 2
   | { type: "error"; step?: StepId; message: string; recoverable: boolean }
 );
 
-export type DebugInfo = { tag: string; cache: boolean; ms?: number; model?: string; inTok?: number; outTok?: number; url?: string; query?: string };
+export type DebugInfo = { tag: string; cache: boolean; ms?: number; model?: string; inTok?: number; outTok?: number; url?: string; query?: string;
+  note?: string };   // "messages" kind (D38): the voice fallback and lint results that didn't block the run
 
 export type RunEventType = RunEvent["type"];
 
