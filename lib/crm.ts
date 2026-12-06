@@ -27,7 +27,8 @@ export const CrmSaveBody = z.object({
     org: z.string().trim().max(120).optional(),
     url: httpUrl,
     handles: z.array(short(100)).max(10).optional(),
-    mutuals: z.array(short(100)).max(50).optional(),
+    // A name from a profile's mutuals line, or a card from LinkedIn's mutual-connections list (D52).
+    mutuals: z.array(z.union([short(100), z.object({ name: short(100), headline: z.string().trim().max(300).optional(), url: httpUrl.optional() })])).max(50).optional(),
   }),
   closeness: z.union([z.literal(1), z.literal(2), z.literal(3)]).nullable().optional(),
   wantToMeet: z.boolean().optional(),
@@ -35,6 +36,18 @@ export const CrmSaveBody = z.object({
   tags: z.array(short(40)).max(20).optional(),
 });
 export type CrmSave = z.infer<typeof CrmSaveBody>;
+
+// Browser Scout (D52): the visible text of one public page the user's own browser opened.
+export const INGEST_TEXT_MAX = 16_000;
+export const INGEST_BODY_BYTES = 128 * 1024;
+export const CrmIngestBody = z.object({
+  owner: CrmOwner,
+  personKey: short(200),
+  url: httpUrl,
+  title: z.string().trim().max(500).default(""),
+  text: z.string().trim().min(1).max(INGEST_TEXT_MAX),
+  links: z.array(z.string().trim().max(2000)).max(200).optional(),
+});
 
 export const CrmScoutBody = z.object({ owner: CrmOwner, limit: z.number().int().min(1).max(25).optional() });
 
@@ -103,15 +116,19 @@ export function mergeSave(ownerKey: string, rows: CrmRow[], s: CrmSave, now: num
   const out: CrmRow[] = [row];
   let all = prev ? rows.map(r => (r === prev ? row : r)) : [...rows, row];
   const seen = new Set([normName(p.name)]);
-  for (const m of s.person.mutuals ?? []) {
-    const nn = normName(m);
-    if (!fullName(m) || seen.has(nn)) continue;
+  for (const raw of s.person.mutuals ?? []) {
+    const m = typeof raw === "string" ? { name: raw } : raw;
+    const nn = normName(m.name);
+    if (!fullName(m.name) || seen.has(nn)) continue;
     seen.add(nn);
-    const had = rowFor({ name: m }, all)[0];
+    const had = m.url ? findRow(all, { name: m.name, urls: [m.url], handles: [] }) : rowFor({ name: m.name }, all)[0];
     if (had?.closeness) continue;   // already known: nothing new to say
+    const mUrls = union(had?.urls, m.url ? [m.url] : [], canonicalUrl);
+    const mHeadline = had?.headline ?? m.headline;
     const mutual: CrmRow = had
-      ? { ...had, closeness: 1, note: had.note ?? mutualNote(p.name), lastSeen: now }
-      : { ownerKey, personKey: freshKey(all, m, undefined, p.url), name: m.trim(), closeness: 1, note: mutualNote(p.name), source: "save", firstSeen: now, lastSeen: now };
+      ? { ...had, closeness: 1, note: had.note ?? mutualNote(p.name), lastSeen: now, ...(mUrls.length ? { urls: mUrls } : {}), ...(mHeadline ? { headline: mHeadline } : {}) }
+      : { ownerKey, personKey: freshKey(all, m.name, undefined, m.url ?? p.url), name: m.name.trim(), closeness: 1, note: mutualNote(p.name), source: "save", firstSeen: now, lastSeen: now,
+          ...(mUrls.length ? { urls: mUrls } : {}), ...(m.headline ? { headline: m.headline } : {}) };
     out.push(mutual);
     all = had ? all.map(r => (r === had ? mutual : r)) : [...all, mutual];
   }
