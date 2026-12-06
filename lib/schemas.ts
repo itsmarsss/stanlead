@@ -123,7 +123,7 @@ export const TargetSpecSchema = z.object({
 
 export const TargetSchema = z.object({
   person: PersonSchema, fit: z.number().min(0).max(1), fitReason: z.string(),
-  sourceUrl: z.string(), sourceQuote: z.string(), named: z.boolean(),
+  sourceUrl: z.string(), sourceQuote: z.string(), named: z.boolean(), weak: z.literal(true).optional(),
 }).strict();
 
 export const PathSchema = z.object({
@@ -152,6 +152,7 @@ export const MessagesSchema = z.object({
 export const FallbackSchema = z.object({
   dId: z.string(),
   steps: z.array(z.object({ action: z.string(), where: z.string(), url: z.string(), why: z.string() }).strict()),
+  note: z.string().optional(),
 }).strict();
 
 export const RunStatsSchema = z.object({

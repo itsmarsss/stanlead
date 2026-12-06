@@ -15,6 +15,14 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: cold runs read pages while searches finish (D41 follow-up)
+**Did:** fixed live round 3's cold-run starvation (a1: 0 targets, an empty plan). Step 3's searches now have their own window and pages start reading as each search answers; extraction's 10 s starts at the first readable page, and results still apply in search order. Round 1 reads at least 10 pages before its early stop. Nobody over 0.5 → the closest candidates come back as `weak: true` targets; nobody at all → step 8 plans from the spec and the pages read (or says in one sentence there was nothing). `parseLinkedInTitle` reads `@` as `at` ("@ Cossette") and returns places as `location`.
+**Numbers:** cold goal (a): 0 targets / 15 pages → 3 targets (Derek Vaz @ With 0.6, Shawn Johnston 0.6, Pam Kearley 0.55 @ Forge and Smith), 12/12 pages applied, step 13.0 s; the warm rerun gave the same 3 with the same fits in 45 ms. Cold goal (c): 1 target / 31 pages → 2 targets (Graydon Moffat 0.8, Sherlyn Gregory 0.72), 10/12 pages, step 14.7 s; warm: 3 targets, 12/12, 10.6 s. The fake-world test with one slow search reads 6 of 12 pages under the old clock and 10+ now.
+**Broke / learned:** a second warm run of (c) after rebasing onto #98 rescored everyone (Moffat 0.9, Gregory 0.7, Wesel dropped): the new `slug(name)` ids changed every fit prompt, so the cache missed. That's a one-off from the id change, not arrival order. Cold vs warm can still differ when the cold run hits the extraction deadline (aborted reads aren't cached), as D41 says. The web UI doesn't show `Fallback.note` or `Target.weak` yet.
+**Next:** render the weak flag and the note in the results screen.
+
+---
+
 ## Sun Dec 6 — Mars + Claude: why places and author matches gave nothing live (D39, D42 follow-ups)
 **Did:** reproduced live3's zero `place.shared` and zero `authorMatch` on the real pages (4 fetched, 6 orbit calls). Author matches: Kit's "Name / date" byline is read, a Medium/Kit/Substack/Beehiiv subdomain or personal domain spelled from the full name is a handle, and either end of a link may be the page's author (edge stored from the author). Places: the prompt no longer demands one sentence naming both the place and the person, a first-person place under the person's own byline is theirs, and a year may sit just outside the quote.
 **Numbers:** A had 0 places in all 9 runs (64 of 65 A-side pages were namesakes, 1 a store front page). Old prompt: 0 places on 3 real pages. New prompt: 3 (newsletter), 3 (thepartyisfull.com), 1 (Wolf's Medium post); 6 of 7 pass `placeOnPage` (EA, two letters, is refused) and 5 have an owner. Mike Arnone's newsletter: 2 edges `names_far_from_quote` → 2 `byline` edges; Wolf's Medium post and site: 2 rejected → 2 `handle` edges.

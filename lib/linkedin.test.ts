@@ -124,4 +124,35 @@ describe("parseLinkedInTitle rejects taglines as the org (live run, Dec 6)", () 
       .toEqual({ name: "Jane Doe", headline: "Student", org: "University of California, Los Angeles" });
     expect(parseLinkedInTitle("Jane Doe - Acme | Prev. Globex | LinkedIn")).toEqual({ name: "Jane Doe", headline: "Acme" });
   });
+
+  it("reads '@' like 'at' and cuts the org at a spaced slash (live round 3: Cossette)", () => {
+    expect(parseLinkedInTitle("Becca Lucas Lord - Vice President, Managing Director @ Cossette / Executive Leader / Digital Marketing & Transformation | LinkedIn"))
+      .toEqual({ name: "Becca Lucas Lord", headline: "Vice President, Managing Director", org: "Cossette" });
+    expect(parseLinkedInTitle("Spencer Koroll - Host & Co-Creator @ Indie Innovators | LinkedIn"))
+      .toEqual({ name: "Spencer Koroll", headline: "Host & Co-Creator", org: "Indie Innovators" });
+    expect(parseLinkedInTitle("Jane Doe - Designer @Acme | LinkedIn")).toEqual({ name: "Jane Doe", headline: "Designer", org: "Acme" });
+  });
+  it("keeps a place out of the org and returns it as location", () => {
+    const u = "https://www.linkedin.com/in/rochelle-jacobs";
+    expect(parseLinkedInTitle("Rochelle Jacobs - New York City Metropolitan Area | LinkedIn", u))
+      .toEqual({ name: "Rochelle Jacobs", location: "New York City Metropolitan Area" });
+    expect(parseLinkedInTitle("Jane Doe - Marketing Manager at Greater Toronto Area | LinkedIn"))
+      .toEqual({ name: "Jane Doe", headline: "Marketing Manager", location: "Greater Toronto Area" });
+    expect(parseLinkedInTitle("Jane Doe - Toronto, Ontario, Canada | LinkedIn")).toEqual({ name: "Jane Doe", location: "Toronto, Ontario, Canada" });
+    expect(parseLinkedInTitle("Jane Doe - Vancouver, BC | LinkedIn")).toEqual({ name: "Jane Doe", location: "Vancouver, BC" });
+    expect(parseLinkedInTitle("Jane Doe - United States | LinkedIn")).toEqual({ name: "Jane Doe", location: "United States" });
+    expect(parseLinkedInTitle("Jane Doe - Marketing Manager @ Acme - Toronto, ON | LinkedIn"))
+      .toEqual({ name: "Jane Doe", headline: "Marketing Manager", org: "Acme", location: "Toronto, ON" });
+    // Orgs that merely contain a place stay orgs.
+    expect(parseLinkedInTitle("Jane Doe - Government of Ontario | LinkedIn")).toEqual({ name: "Jane Doe", org: "Government of Ontario" });
+    expect(parseLinkedInTitle("Jane Doe - Analyst at Bank of Canada | LinkedIn")).toEqual({ name: "Jane Doe", headline: "Analyst", org: "Bank of Canada" });
+  });
+  it("keeps the 60-character cap, the tagline guard and credential stripping with '@'", () => {
+    expect(parseLinkedInTitle("marcello gortana, mba - Founder @ Studio Gortana | LinkedIn"))
+      .toEqual({ name: "Marcello Gortana", headline: "Founder", org: "Studio Gortana" });
+    expect(parseLinkedInTitle("Jane Doe - Lead @ Building relationships to grow with Vena. | LinkedIn"))
+      .toEqual({ name: "Jane Doe", headline: "Lead @ Building relationships to grow with Vena." });
+    const long = "The Very Long Name Of An Organisation That Goes On And On Forever";
+    expect(parseLinkedInTitle(`Jane Doe - Director @ ${long} | LinkedIn`)?.org).toBeUndefined();
+  });
 });

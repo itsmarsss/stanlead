@@ -43,7 +43,8 @@ export type TargetSpec = {
   ties?: string[];
 };
 
-export type Target = { person: Person; fit: number; fitReason: string; sourceUrl: string; sourceQuote: string; named: boolean };
+export type Target = { person: Person; fit: number; fitReason: string; sourceUrl: string; sourceQuote: string; named: boolean;
+  weak?: true };   // below the 0.5 pick line, shown because nobody reached it (D41 follow-up); additive
 
 export type Ring = "linked" | "org";
 export type Near = { personId: string; ring: Ring };
@@ -110,7 +111,8 @@ export type StyleCard = {
   punctuation: string; phrases: string[];
 };
 
-export type Fallback = { dId: string; steps: { action: string; where: string; url: string; why: string }[] };
+export type Fallback = { dId: string; steps: { action: string; where: string; url: string; why: string }[];
+  note?: string };  // one honest sentence when there is nothing sourced to plan from (D41 follow-up); additive
 
 export type RunStats = { pagesRead: number; edgesVerified: number; edgesRejected: number; people: number; ms: number };
 
@@ -202,6 +204,7 @@ export type RunSnapshot = {
   stepTimings: Partial<Record<StepId, number>>;
   rejected: RejectedEdge[];
   retriedTargets?: boolean;
+  searchSources?: { url: string; quote: string; date?: string }[];   // pages step 3 read when it picked nobody (D41 follow-up)
   connections?: Connection[];                          // A's LinkedIn connections (#31), never emails
   ownerKey?: string;                                   // whose network memory this run reads and writes (D40)
   partial?: { step: StepId; message: string };         // phase 2 stopped early after ranking (#79): paths kept
