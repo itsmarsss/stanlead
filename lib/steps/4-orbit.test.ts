@@ -7,7 +7,9 @@ import { fakeNet, htmlPage, orbitKey, resetNet, stubKeys, type FakeWorld } from 
 import { profile } from "./1-profile";
 import { spec } from "./2-spec";
 import { targets } from "./3-targets";
-import { leadOnTarget, orbit, waveQueries } from "./4-orbit";
+import { givenFor, knownQueries, leadOnTarget, orbit, waveQueries } from "./4-orbit";
+import { createRun, phase2 } from "../runner";
+import { recall } from "../memory";
 import { MAX_ORG_PER_PAGE, linkedInColleague } from "./extract";
 
 beforeEach(() => stubKeys());
@@ -233,5 +235,90 @@ describe("edge dedupe at store time (live, Dec 6)", () => {
     expect(edges[0]).toMatchObject({ from: omar.id, to: maya, relation: "hosted" });   // guest_of is stored as its inverse
     expect(near(orbitEvents).filter(e => e.person.id === omar.id)).toHaveLength(1);
     expect(orbitEvents.filter(e => e.type === "edge.added" && e.personId === omar.id)).toEqual([]);
+  });
+});
+
+describe("names the user said they know (D49)", () => {
+  const WORKSHOP = "https://glowtalk.example/workshop";
+  const LIAR = "https://gossip.example/ivy";
+  const knownWorld: FakeWorld = {
+    ...world,
+    search: (q, d) => {
+      if (/^"Nora Fields" "Glow Recipe"$/.test(q)) return [{ url: WORKSHOP, title: "Glow Recipe creator workshop" }];
+      if (/^"Ivy Liar" "Glow Recipe"$/.test(q)) return [{ url: LIAR, title: "Glow Recipe gossip" }];
+      if (/"(Nora Fields|Ivy Liar|Zed Quill)"/.test(q)) return [];
+      return world.search!(q, d);
+    },
+    pages: {
+      ...PAGES,
+      [WORKSHOP]: htmlPage("Glow Recipe creator workshop", ["Nora Fields and Maya Lee ran the Glow Recipe creator workshop together in May."], [], "2025-05-20"),
+      [LIAR]: htmlPage("Glow Recipe gossip", ["Glow Recipe launched a new toner this spring.", "Ivy Liar posted a review of it."], [], "2025-05-20"),
+    },
+    llm: p => {
+      const k = orbitKey(p);
+      if (k?.url === WORKSHOP && k.focal === "Maya Lee") return { people: [{ name: "Nora Fields", handle: null, role: null, org: null, ring: "linked", relation: "collaborated",
+        quote: "Nora Fields and Maya Lee ran the Glow Recipe creator workshop together in May." }] };
+      // A quote the page doesn't hold: acceptEdge must reject it, so Ivy is never stored or tapped.
+      if (k?.url === LIAR && k.focal === "Maya Lee") return { people: [{ name: "Ivy Liar", handle: null, role: null, org: null, ring: "linked", relation: "worked_with",
+        quote: "Ivy Liar and Maya Lee co-founded the Glow Recipe creator council." }] };
+      return llmReply(p);
+    },
+  };
+  const KNOWS = [
+    { name: "Nora Fields", closeness: 3 as const, note: "We shot a launch video together" },
+    { name: "Zed Quill" },
+    { name: "Ivy Liar" },
+  ];
+
+  it("searches each name first, taps a verified match with the given closeness and note, and a path goes through them", async () => {
+    const net = fakeNet(knownWorld);
+    const h = createRun(PROFILE, GOAL, undefined, "owner:d49", KNOWS);
+    await h.phase1Done;
+    const evs = h.events;
+
+    // Known-name queries go before every other orbit query (top priority, above lead affinity).
+    const firstWave = net.queries.indexOf('"Maya Lee" "Glow Recipe"');
+    const known = net.queries.indexOf('"Nora Fields" "Glow Recipe"');
+    expect(known).toBeGreaterThanOrEqual(0);
+    expect(known).toBeLessThan(firstWave);
+    expect(net.queries).toContain('"Nora Fields" "Maya Lee"');
+    expect(net.queries).toContain('"Zed Quill" "Topicals"');
+    const progress = evs.flatMap(e => (e.type === "step.progress" ? [e.message] : []));
+    expect(progress).toContain("Checking Nora Fields, who you said you know");
+    expect(progress.filter(m => m.startsWith("Checking Nora Fields"))).toHaveLength(1);
+
+    // The edge passed acceptEdge and was stored like any other; Nora is a normal orbit person, tapped.
+    const nora = Object.values(h.snap.people).find(p => p.name === "Nora Fields")!;
+    const maya = Object.values(h.snap.people).find(p => p.name === "Maya Lee")!.id;
+    expect(h.snap.edges.some(e => [e.from, e.to].includes(nora.id) && e.evidenceUrl === WORKSHOP && e.evidenceVia === "page")).toBe(true);
+    expect(near(evs).some(e => e.person.id === nora.id && e.dId === maya)).toBe(true);
+    expect(h.snap.knows[nora.id]).toMatchObject({ closeness: 3, voiceNote: "We shot a launch video together" });
+    expect(progress).toContain("Tapped Nora Fields: you said you know them");
+    expect(recall("owner:d49").map(k => [k.name, k.closeness])).toContainEqual(["Nora Fields", 3]);   // D40
+
+    // Not found, and found only with an invented quote: recorded as unmatched, never stored or tapped.
+    expect(h.snap.knowsUnmatched).toEqual(["Zed Quill", "Ivy Liar"]);
+    expect(progress).toContain("Couldn't find Zed Quill near any target (yet)");
+    expect(progress).toContain("Couldn't find Ivy Liar near any target (yet)");
+    expect(Object.values(h.snap.people).some(p => p.name === "Ivy Liar")).toBe(false);
+    expect(h.snap.rejected.some(r => r.url === LIAR && r.to === "Ivy Liar")).toBe(true);
+    expect(Object.keys(h.snap.knows)).toEqual([nora.id]);
+
+    await phase2(h);
+    expect(h.snap.paths?.some(p => p.nodes.join(">") === `a>${nora.id}>${maya}`)).toBe(true);
+  });
+
+  it("builds the name queries from the target's org, name and a different headline company", () => {
+    expect(knownQueries("Nora Fields", { name: "Maya Lee", org: "Glow Recipe" })).toEqual(['"Nora Fields" "Glow Recipe"', '"Nora Fields" "Maya Lee"']);
+    expect(knownQueries("Nora Fields", { name: "Ali Abdaal" })).toEqual(['"Nora Fields" "Ali Abdaal"']);
+    expect(knownQueries("Nora Fields", { name: "Mike Ro", org: "Acme", headline: "Founder at Ro Studio" })).toEqual(['"Nora Fields" "Acme"', '"Nora Fields" "Mike Ro"', '"Nora Fields" "Ro Studio"']);
+  });
+
+  it("matches a person by full normalised name or alias only", () => {
+    const given = [{ name: "Nora  Fields" }, { name: "Cher" }];
+    expect(givenFor(given, { name: "nora fields", aliases: [] })?.name).toBe("Nora  Fields");
+    expect(givenFor(given, { name: "N. Fields", aliases: ["Nora Fields"] })).toBeDefined();
+    expect(givenFor(given, { name: "Cher", aliases: [] })).toBeUndefined();          // one word is too weak
+    expect(givenFor(given, { name: "Nora Fieldstone", aliases: [] })).toBeUndefined();
   });
 });

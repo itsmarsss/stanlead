@@ -280,4 +280,10 @@ it("runKey ignores the about line, case, whitespace and link order", () => {
   const k = runKey({ name: "Kay", about: "a", links: ["https://b.example/", "http://a.example/x?utm_source=1"] }, "Get  a brand deal");
   expect(runKey({ name: " kay ", about: "other", links: ["https://a.example/x", "https://b.example"] }, "get a brand deal ")).toBe(k);
   expect(runKey({ name: "Kay", links: [] }, "get a brand deal")).not.toBe(k);
+  // D49: no known names keeps the old key; names join it, in any order or spelling.
+  const p = { name: "Kay", links: [] };
+  expect(runKey(p, "get a brand deal", [])).toBe(runKey(p, "get a brand deal"));
+  const kk = runKey(p, "get a brand deal", [{ name: "Arina Hemati" }, { name: "Sam Okafor", closeness: 3 }]);
+  expect(kk).not.toBe(runKey(p, "get a brand deal"));
+  expect(runKey(p, "get a brand deal", [{ name: "sam  okafor" }, { name: "Arina Hemati" }])).toBe(kk);
 });

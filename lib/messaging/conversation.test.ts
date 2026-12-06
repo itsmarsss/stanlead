@@ -5,8 +5,8 @@ import { RunHandle } from "../registry";
 import type { KnowBody, RunRequest } from "../schemas";
 import { emptySnapshot } from "../testing/ctx";
 import type { Person } from "../types";
-import { ASK_GOAL, ASK_PROFILE, LOOKING, handleText, type BridgeDeps } from "./conversation";
-import { ASK_PROFILE_AGAIN, NEXT_GOAL } from "./text";
+import { ASK_GOAL, ASK_KNOWS, ASK_PROFILE, LOOKING, handleText, type BridgeDeps } from "./conversation";
+import { ASK_KNOWS_AGAIN, ASK_PROFILE_AGAIN, NEXT_GOAL } from "./text";
 import { createSim } from "./sim";
 
 afterEach(() => { db().exec("DELETE FROM conversations;"); });
@@ -71,6 +71,10 @@ describe("conversation", () => {
     expect(textsTo(f, "+1")).toEqual([ASK_PROFILE]);
 
     await handleText(f.deps, "+1", "Kay Brooks, beauty creator https://linktr.ee/kay");
+    expect(loadConversation("+1")?.state).toBe("profile");
+    expect(textsTo(f, "+1").at(-1)).toBe(ASK_KNOWS);
+    expect(f.reqs).toEqual([]);
+    await handleText(f.deps, "+1", "skip");
     expect(f.reqs[0]).toEqual({ profile: { name: "Kay Brooks", about: "beauty creator", links: ["https://linktr.ee/kay"] }, goal: "get a skincare brand deal", mode: "auto" });
     expect(loadConversation("+1")).toMatchObject({ state: "researching", runId: "r_1" });
     expect(textsTo(f, "+1").at(-1)).toBe(LOOKING);
@@ -109,6 +113,7 @@ describe("conversation", () => {
     const f = fake({ listAfterMs: 10 });
     await handleText(f.deps, "+1", "get a skincare brand deal");
     await handleText(f.deps, "+1", "Kay Brooks");
+    await handleText(f.deps, "+1", "skip");
     research(f.runs[0], 5, false);
     await new Promise(r => setTimeout(r, 40));
     expect(loadConversation("+1")?.state).toBe("researching");   // 5 < 6: keeps waiting
@@ -120,6 +125,7 @@ describe("conversation", () => {
     const f = fake();
     await handleText(f.deps, "+1", "get a skincare brand deal");
     await handleText(f.deps, "+1", "Kay Brooks");
+    await handleText(f.deps, "+1", "skip");
     research(f.runs[0], 3);
     await until(() => loadConversation("+1")?.state === "numbers");
     await handleText(f.deps, "+1", "hmm");
@@ -131,6 +137,7 @@ describe("conversation", () => {
     const f = fake();
     await handleText(f.deps, "+1", "get a skincare brand deal");
     await handleText(f.deps, "+1", "Kay Brooks");
+    await handleText(f.deps, "+1", "skip");
     await handleText(f.deps, "+1", "Start over");
     expect(loadConversation("+1")).toMatchObject({ state: "new" });
     expect(loadConversation("+1")?.runId).toBeUndefined();
@@ -154,6 +161,7 @@ describe("conversation", () => {
     await handleText(f.deps, "+1", "a podcast slot on a skincare show");
     expect(textsTo(f, "+1").at(-1)).toBe("On it. Send your Stan Store or link-in-bio, or tell me who you are in one line.");
     await handleText(f.deps, "+1", "https://stan.store/kaybeauty");
+    await handleText(f.deps, "+1", "no");
     expect(f.reqs[0].profile).toEqual({ name: "You", links: ["https://stan.store/kaybeauty"] });
   });
 
@@ -161,10 +169,12 @@ describe("conversation", () => {
     const f = fake();
     await handleText(f.deps, "+1", "get a skincare brand deal");
     await handleText(f.deps, "+1", "stan.store/erintreloar");
+    await handleText(f.deps, "+1", "no");
     expect(f.reqs[0].profile).toEqual({ name: "You", links: ["https://stan.store/erintreloar"] });
     expect(textsTo(f, "+1").at(-1)).toBe(LOOKING);
     await handleText(f.deps, "+2", "get a skincare brand deal");
     await handleText(f.deps, "+2", "Erin Treloar");
+    await handleText(f.deps, "+2", "no");
     expect(f.reqs[1].profile).toEqual({ name: "Erin Treloar", links: [] });
   });
 
@@ -173,16 +183,18 @@ describe("conversation", () => {
     await handleText(f.deps, "+1", "get a skincare brand deal");
     await handleText(f.deps, "+2", "book a podcast guest");
     await handleText(f.deps, "+2", "Sam Lee, game dev");
+    await handleText(f.deps, "+2", "no");
     expect(loadConversation("+1")).toMatchObject({ state: "profile", goal: "get a skincare brand deal" });
     expect(loadConversation("+2")).toMatchObject({ state: "researching", goal: "book a podcast guest", runId: "r_1" });
     expect(textsTo(f, "+1")).toEqual([ASK_PROFILE]);
-    expect(textsTo(f, "+2")).toEqual([ASK_PROFILE, LOOKING]);
+    expect(textsTo(f, "+2")).toEqual([ASK_PROFILE, ASK_KNOWS, LOOKING]);
   });
 
   // Live round 4 (N11): a goal sent right after the card was dropped, and "new" re-asked the profile.
   async function toDone(f: Fake) {
     await handleText(f.deps, "+1", "get a skincare brand deal");
     await handleText(f.deps, "+1", "Kay Brooks, beauty creator https://stan.store/kay");
+    await handleText(f.deps, "+1", "no");
     research(f.runs[0], 3);
     await until(() => loadConversation("+1")?.state === "numbers");
     await handleText(f.deps, "+1", "1");
@@ -232,6 +244,7 @@ describe("conversation", () => {
     await new Promise(r => setTimeout(r, 20));
     expect(textsTo(f, "+1").filter(t => t.startsWith("Best person"))).toHaveLength(1);
     await handleText(f.deps, "+1", "Kay B, skincare podcaster https://linktr.ee/kayb");
+    await handleText(f.deps, "+1", "no");
     expect(f.reqs[2]).toEqual({ profile: { name: "Kay B", about: "skincare podcaster", links: ["https://linktr.ee/kayb"] }, goal: "a podcast slot on a skincare show", mode: "auto" });
     expect(textsTo(f, "+1").at(-1)).toBe(LOOKING);
   });
@@ -246,10 +259,48 @@ describe("conversation", () => {
     expect(textsTo(f, "+1").at(-1)).toBe(ASK_PROFILE);
   });
 
+  // D49: one optional question after a new profile; names become the run's knows.
+  it("asks who they already know after the profile: names go into the run, a sentence is asked again", async () => {
+    const f = fake();
+    await handleText(f.deps, "+1", "get a skincare brand deal");
+    await handleText(f.deps, "+1", "Kay Brooks, beauty creator");
+    expect(loadConversation("+1")).toMatchObject({ state: "profile", profile: { name: "Kay Brooks", about: "beauty creator", links: [] } });
+    expect(textsTo(f, "+1").at(-1)).toBe("Anyone you already know in this world? Send names, or 'skip'.");
+    await handleText(f.deps, "+1", "maybe a couple people");
+    expect(textsTo(f, "+1").at(-1)).toBe(ASK_KNOWS_AGAIN);
+    expect(f.reqs).toEqual([]);
+    expect(loadConversation("+1")?.state).toBe("profile");
+    await handleText(f.deps, "+1", "Arina Hemati (know well), Sam Okafor");
+    expect(f.reqs[0]).toEqual({
+      profile: { name: "Kay Brooks", about: "beauty creator", links: [] }, goal: "get a skincare brand deal", mode: "auto",
+      knows: [{ name: "Arina Hemati", closeness: 3 }, { name: "Sam Okafor" }],
+    });
+    expect(loadConversation("+1")).toMatchObject({ state: "researching", runId: "r_1" });
+    expect(textsTo(f, "+1").at(-1)).toBe(LOOKING);
+  });
+
+  it('"skip", "no" or "none" moves on with no names; a saved profile never asks again', async () => {
+    for (const [i, w] of ["skip", "No", "none."].entries()) {
+      const f = fake();
+      const who = `+${i + 10}`;
+      await handleText(f.deps, who, "get a skincare brand deal");
+      await handleText(f.deps, who, "Kay Brooks");
+      await handleText(f.deps, who, w);
+      expect(f.reqs[0].knows).toBeUndefined();
+      expect(loadConversation(who)?.state).toBe("researching");
+    }
+    const f = fake();
+    await toDone(f);
+    await handleText(f.deps, "+1", "a podcast slot on a skincare show");
+    expect(f.reqs[1].knows).toBeUndefined();
+    expect(textsTo(f, "+1").filter(t => t === ASK_KNOWS)).toHaveLength(1);   // only after the first profile
+  });
+
   it("reports a failed run", async () => {
     const f = fake();
     await handleText(f.deps, "+1", "get a skincare brand deal");
     await handleText(f.deps, "+1", "Kay Brooks");
+    await handleText(f.deps, "+1", "skip");
     f.runs[0].emit({ type: "error", message: "OPENROUTER_API_KEY is not set", recoverable: false });
     await until(() => loadConversation("+1")?.state === "done");
     expect(textsTo(f, "+1").at(-1)).toMatch(/Something went wrong: OPENROUTER_API_KEY is not set/);

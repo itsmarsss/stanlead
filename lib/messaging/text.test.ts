@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { RunEvent } from "../events";
 import { emptySnapshot } from "../testing/ctx";
 import type { Person } from "../types";
-import { KIT_LINE, NEXT_GOAL, isAck, isProfileWord, isReset, orbitList, parseProfile, parseReply, relationLabel, resolveId, resultTexts, splitText } from "./text";
+import { KIT_LINE, MAX_KNOWS, NEXT_GOAL, isAck, isSkip, parseKnows, isProfileWord, isReset, orbitList, parseProfile, parseReply, relationLabel, resolveId, resultTexts, splitText } from "./text";
 
 describe("parseReply", () => {
   it("reads 1,4 and 1 and 4 as two taps at closeness 2", () => {
@@ -34,6 +34,35 @@ describe("parseReply", () => {
     expect(parseReply("hmm not sure", 8).taps).toEqual([]);
     expect(parseReply("none", 8)).toEqual({ taps: [], none: true });
     expect(parseReply("I know 3", 8).taps).toEqual([{ n: 3, closeness: 2 }]);
+  });
+});
+
+describe("parseKnows and isSkip (D49)", () => {
+  it("reads comma, semicolon, newline or 'and' separated full names, with 'know well' meaning closeness 3", () => {
+    expect(parseKnows("Arina Hemati, Sam Okafor")).toEqual([{ name: "Arina Hemati" }, { name: "Sam Okafor" }]);
+    expect(parseKnows("Arina Hemati (know well)\nSam Okafor; Priya Shah")).toEqual([{ name: "Arina Hemati", closeness: 3 }, { name: "Sam Okafor" }, { name: "Priya Shah" }]);
+    expect(parseKnows("Jordan Park and Lena O'Neil close")).toEqual([{ name: "Jordan Park" }, { name: "Lena O'Neil", closeness: 3 }]);
+    expect(parseKnows("Sam Okafor, Sam OKAFOR")).toEqual([{ name: "Sam Okafor" }]);
+  });
+
+  it("is null unless every part is a full name", () => {
+    expect(parseKnows("Arina")).toBeNull();
+    expect(parseKnows("maybe a couple people")).toBeNull();
+    expect(parseKnows("Ana de Souza")).toEqual([{ name: "Ana de Souza" }]);
+    expect(parseKnows("Arina Hemati, Sam")).toBeNull();
+    expect(parseKnows("I think I know a few people at Glossier maybe")).toBeNull();
+    expect(parseKnows("https://linktr.ee/kay")).toBeNull();
+    expect(parseKnows("")).toBeNull();
+  });
+
+  it(`keeps at most ${MAX_KNOWS} names`, () => {
+    const names = Array.from({ length: 12 }, (_, i) => `Person ${"ABCDEFGHIJKL"[i]}name`);
+    expect(parseKnows(names.join(", "))).toHaveLength(MAX_KNOWS);
+  });
+
+  it("skip words move on", () => {
+    for (const w of ["skip", "Skip.", "no", "None", "nobody", "no one", "nope", "pass"]) expect(isSkip(w), w).toBe(true);
+    for (const w of ["Arina Hemati", "yes", "skipper"]) expect(isSkip(w), w).toBe(false);
   });
 });
 

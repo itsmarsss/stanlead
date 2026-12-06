@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MAX_CONNECTIONS_PER_TARGET, connectionsRoute, knowNameRoute, mutualsRoute, orgMatches, proveAtOrg } from "./boosters";
+import { MAX_CONNECTIONS_PER_TARGET, connectionsRoute, knowNameRoute, knownToOrgRing, mutualsRoute, orgMatches, proveAtOrg } from "./boosters";
 import { countCached } from "./cache";
 import { resetEnvForTests } from "./env";
 import { buildGraph, findPaths } from "./graph";
@@ -25,6 +25,27 @@ function handle(over: Partial<RunSnapshot> = {}): RunHandle {
 
 const li = (title: string, url: string, snippet = ""): SearchResult => ({ url, title, snippet, provider: "exa", snippetOnly: true });
 const web = (url: string, snippet: string): SearchResult => ({ url, title: "Team", snippet, provider: "exa", snippetOnly: false });
+
+describe("knownToOrgRing (D49)", () => {
+  it("puts a given name proven to work at the target's org into its org ring, with that evidence", () => {
+    const h = handle();
+    const url = "https://www.linkedin.com/in/samortiz";
+    const evs = knownToOrgRing(h, MAYA.id, "Sam Ortiz", [li("Sam Ortiz - Brand Manager - Glow Recipe | LinkedIn", url)]);
+    const near = evs.find(e => e.type === "person.near");
+    expect(near).toMatchObject({ dId: MAYA.id, ring: "org", person: { name: "Sam Ortiz", org: "Glow Recipe" }, orgEvidence: { url } });
+    expect(h.snap.near[MAYA.id].map(n => n.personId)).toContain(near!.type === "person.near" ? near!.person.id : "");
+    expect(h.snap.knows).toEqual({});                       // the runner taps; this only adds the person
+  });
+
+  it("adds nobody without proof, or for a target with no org", () => {
+    const h = handle();
+    expect(knownToOrgRing(h, MAYA.id, "Sam Ortiz", [web("https://x.example", "Sam Ortiz spoke at a Glow Recipe launch party in May.")])).toEqual([]);
+    expect(h.snap.near[MAYA.id]).toBeUndefined();
+    const noOrg = handle();
+    delete noOrg.snap.people[MAYA.id].org;
+    expect(knownToOrgRing(noOrg, MAYA.id, "Sam Ortiz", [li("Sam Ortiz - Brand Manager - Glow Recipe | LinkedIn", "https://www.linkedin.com/in/samortiz")])).toEqual([]);
+  });
+});
 
 describe("orgMatches", () => {
   it("ignores suffixes and accepts an org with extra words", () => {

@@ -162,6 +162,8 @@ describe("replay", () => {
       connections: "own",                                 // A's upload to this run
       ownerKey: "own",                                    // replay uses its own owner (D40)
       partial: "own",                                     // phase 2's, not research
+      knowsGiven: "own",                                  // this run's request (D49)
+      knowsUnmatched: "own",                              // recomputed by the runner after a replay (D49)
       normalized: "copy", spec: "copy", targets: "copy", people: "copy", edges: "copy", near: "copy", aLinked: "copy",
       suggested: "copy", hooks: "copy", stats: "copy", stepTimings: "copy", rejected: "copy", retriedTargets: "copy",
       searchSources: "copy", places: "copy",
