@@ -55,6 +55,15 @@ export function Boosters({ targetName, org, showKnowAnyone, onKnowName, onMutual
   );
 }
 
+// Numbered how-to steps for a booster: each one short, in order, with its action inline.
+function Steps({ children }: { children: ReactNode }) {
+  return <ol className="steps">{children}</ol>;
+}
+
+// LinkedIn's own "Get a copy of your data" page. Opened by the user in a new tab; the app
+// itself never requests linkedin.com.
+const LINKEDIN_EXPORT = "https://www.linkedin.com/mypreferences/d/download-my-data";
+
 // #31: LinkedIn's Connections.csv, read and parsed here. Only names, companies, positions,
 // dates and profile URLs are sent; the file and its emails stay in the browser.
 export function ConnectionsUpload({ onUpload }: { onUpload: (list: Connection[]) => Promise<string> }) {
@@ -77,14 +86,26 @@ export function ConnectionsUpload({ onUpload }: { onUpload: (list: Connection[])
 
   return (
     <div data-connections>
-      <p className="text-[14px] text-muted">
-        LinkedIn → Settings → Data privacy → Get a copy of your data → Connections. Read on this device. Emails are never sent.
-      </p>
-      <label className="btn btn-outline btn-sm mt-2 cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-ink">
-        {busy ? "Reading…" : "Choose Connections.csv"}
-        <input type="file" accept=".csv,text/csv" className="sr-only" disabled={busy}
-          onChange={e => { void read(e.target.files?.[0]); e.target.value = ""; }} />
-      </label>
+      <Steps>
+        <li>
+          <span>Open LinkedIn&rsquo;s data export page.</span>
+          <a href={LINKEDIN_EXPORT} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-sm">
+            Open LinkedIn
+            <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M6 3h7v7M13 3L5 11" /></svg>
+            <span className="sr-only">(opens in a new tab)</span>
+          </a>
+        </li>
+        <li><span>Tick <b>Connections</b> only, then <b>Request archive</b>. LinkedIn emails you when it&rsquo;s ready.</span></li>
+        <li>
+          <span>Download it and choose <b>Connections.csv</b> here.</span>
+          <label className="btn btn-outline btn-sm cursor-pointer">
+            {busy ? "Reading…" : "Choose file"}
+            <input type="file" accept=".csv,text/csv" className="sr-only" disabled={busy}
+              onChange={e => { void read(e.target.files?.[0]); e.target.value = ""; }} />
+          </label>
+        </li>
+      </Steps>
+      <p className="steps-note">Read on this device. Emails are never sent.</p>
       <Status msg={msg} />
     </div>
   );
@@ -141,12 +162,17 @@ export function MutualsPaste({ targetName, onSubmit }: { targetName: string; onS
 
   return (
     <div data-mutuals>
-      <p className="text-[14px] text-muted">Their &ldquo;Followed by…&rdquo; line or mutuals list. Paste with Ctrl/⌘+V, or upload. Not stored.</p>
+      <Steps>
+        <li><span>Open {firstName(targetName)}&rsquo;s LinkedIn profile.</span></li>
+        <li><span>Screenshot the mutual connections line under their name, or the full list.</span></li>
+        <li><span>Paste it here with Ctrl/⌘+V, or upload it.</span></li>
+      </Steps>
+      <p className="steps-note">We read the names once and don&rsquo;t keep the image.</p>
       {image && (
         <img src={image} alt="Screenshot preview" className="mt-2 max-h-40 w-full rounded-ctl border border-line object-contain" />
       )}
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <label className="btn btn-outline btn-sm cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-ink">
+        <label className="btn btn-outline btn-sm cursor-pointer">
           {image ? "Change" : "Upload image"}
           <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="sr-only"
             onChange={e => { void take(e.target.files?.[0]); e.target.value = ""; }} />

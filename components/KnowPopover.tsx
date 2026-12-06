@@ -137,7 +137,7 @@ export function KnowPopover(p: KnowPopoverProps) {
             <VoiceButton size="sm" label="Hold to record a voice note" onAvailable={setVoice}
               onInterim={t => { setListening(true); setNote(t); }}
               onFinal={t => { setListening(false); if (t) setNote(t); }} />
-            <textarea id="voice-note" value={note} onChange={e => { setNote(e.target.value); setError(""); }} rows={2} maxLength={500}
+            <textarea id="voice-note" value={note} onChange={e => { setNote(e.target.value); setError(""); }} rows={1} maxLength={500}
               onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); done(); } }}
               placeholder={voice ? `Hold the mic, or type: "we did two collabs"` : `"We did two collabs last year"`} />
           </div>
