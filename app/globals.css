@@ -363,3 +363,21 @@ button.reply:hover { transform: none; box-shadow: none; background: #C6F51F; }
 .step-dot[data-done=true] { background: var(--ink); }
 .step-dot[aria-current=step] { width: 40px; background: var(--ink); }
 .bubble { border: 1px solid var(--line); box-shadow: none; }
+/* Combined pass: the question stays put. The stage is top-anchored, and the header (progress
+   plus one row of answer chips) has a fixed height whether there are 0 or 4 answers. */
+.talk-stage { align-items: flex-start; padding-top: 3vh; }
+.talk-progress { display: flex; height: 60px; flex-direction: column; gap: 10px; }
+.talk-progress ol { flex-direction: row; flex-wrap: nowrap; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.talk-progress ol::-webkit-scrollbar { display: none; }
+.talk-progress li { flex: none; justify-content: flex-start; gap: 6px; }
+.talk-progress li > span:first-child { font-size: 12px; font-weight: 500; }
+.talk-progress .reply { max-width: 220px; padding: 3px 8px; }
+.talk-progress .reply > span:first-child { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; -webkit-line-clamp: unset; }
+
+/* The main button: black, lime on hover, so it isn't confused with the lime highlight. */
+.btn-primary { background: var(--ink); color: #fff; }
+.btn-primary:hover:not(:disabled) { background: var(--lime); color: var(--ink); }
+/* Skip and other quick replies read as buttons. */
+.qr { border-color: #CFCFCA; }
+.qr-plain { min-height: 38px; padding: 4px 14px; font-size: 14px; background: var(--soft); }
+.qr-plain:hover:not(:disabled) { background: #fff; }

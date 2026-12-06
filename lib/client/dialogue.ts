@@ -105,8 +105,11 @@ export function dialogueReducer(steps: DialogueStep[]) {
         if (s.index === 0) return s;
         return { ...s, index: s.index - 1, dir: -1, error: undefined, returnTo: undefined };
       case "jump": {
-        if (a.index < 0 || a.index > s.furthest || a.index === s.index) return s;
-        return { ...s, index: a.index, dir: a.index < s.index ? -1 : 1, error: undefined, returnTo: a.index < s.index ? s.index : undefined };
+        // Ahead of the furthest step only when every step before it (bar this one) is answered:
+        // a returning user's remembered profile lets them jump straight to "your name".
+        const reachable = a.index <= s.furthest || steps.slice(0, a.index).every((st, i) => i === s.index || isAnswered(s, st.id));
+        if (a.index < 0 || a.index >= steps.length || !reachable || a.index === s.index) return s;
+        return { ...s, index: a.index, furthest: Math.max(s.furthest, a.index), dir: a.index < s.index ? -1 : 1, error: undefined, returnTo: a.index < s.index ? s.index : undefined };
       }
     }
   };

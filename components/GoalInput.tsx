@@ -39,10 +39,10 @@ const reduce = dialogueReducer(INPUT_STEPS);
 // The question at each step, the short label for the transcript and step dots, and the word
 // that sits behind it in dots (`x` moves it sideways from step to step).
 const COPY: Record<string, { line: string; short: string; hint: string; shout: string; x: number }> = {
-  goal: { line: "**Who do you want to reach,** and what for?", short: "Your goal",
+  goal: { line: "Who do you **want to reach,** and what for?", short: "Your goal",
     hint: "A business, an organisation or a person. Say it or type it.", shout: "WHO?", x: 0.3 },
-  name: { line: "**What's your name?**", short: "Your name", hint: "It signs your messages.", shout: "YOU", x: 0.7 },
-  about: { line: "**About you,** in one line.", short: "About you", hint: "Optional. It helps us write like you.", shout: "WHY", x: 0.32 },
+  name: { line: "What's your **name?**", short: "Your name", hint: "It signs your messages.", shout: "YOU", x: 0.7 },
+  about: { line: "About **you,** in one line.", short: "About you", hint: "Optional. It helps us write like you.", shout: "WHY", x: 0.32 },
   links: { line: "**Any links** we should read?", short: "Your links",
     hint: "Optional, one per line. So we can write in your voice and spot people you've worked with.", shout: "LINKS", x: 0.68 },
 };
@@ -188,18 +188,23 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
     <form ref={stage} onSubmit={e => { e.preventDefault(); primary(); }} noValidate>
       <TalkScene shout={COPY[step.id].shout} shoutX={COPY[step.id].x} line={COPY[step.id].line} stepKey={stepKey} dir={s.dir} lineId={lineId} top={top}
         transcript={
-          <div className="flex flex-col gap-3">
+          // A fixed-height header: progress, then every answer given so far (before and after
+          // this step) in one row of chips, so the question never moves between steps.
+          <div className="talk-progress">
             <StepDots index={s.index} total={INPUT_STEPS.length} furthest={s.furthest} labels={INPUT_STEPS.map(st => COPY[st.id].short)}
               onJump={i => move({ type: "jump", index: i })} />
-            <Transcript items={items} />
+            <Transcript items={[...items, ...ahead]} />
           </div>
         }
         footer={
           <>
             <DialogueNav canBack={s.index > 0} onBack={back} onPrimary={primary} busy={busy}
               primary={canSubmit ? "Find who can say yes" : "Next"} hint={false}
-              secondary={canSubmit && !last ? <button type="button" onClick={() => move({ type: "next" })} className="btn btn-ghost btn-sm">Next step</button> : undefined} />
-            <Transcript items={ahead} label="Answers further on" />
+              secondary={step.id === "goal" && canSubmit && name.trim()
+                // Returning: the profile is remembered, so the goal is the only question.
+                ? <span className="text-[14px] text-muted">as <b className="font-medium text-ink">{name.trim()}</b> · <button type="button"
+                    onClick={() => move({ type: "jump", index: INPUT_STEPS.findIndex(st => st.id === "name") })} className="underline underline-offset-2 hover:text-ink">change</button></span>
+                : canSubmit && !last ? <button type="button" onClick={() => move({ type: "next" })} className="btn btn-ghost btn-sm">Next step</button> : undefined} />
           </>
         }>
         <p className="-mt-2 text-[16px] text-muted">{COPY[step.id].hint}</p>

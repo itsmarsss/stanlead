@@ -80,6 +80,14 @@ describe("dialogue: back and edit", () => {
     expect(run(INPUT_STEPS, [{ type: "jump", index: 3 }], s).index).toBe(1);
   });
 
+  it("a remembered profile lets the goal step jump ahead to the name (\"as Kay · change\")", () => {
+    const s = run(INPUT_STEPS, [{ type: "fill", values: { name: "Kay", about: "", links: "" }, commit: true }, { type: "jump", index: 1 }]);
+    expect(s.index).toBe(1);
+    expect(s.furthest).toBe(1);
+    // Without the profile, the same jump is refused.
+    expect(run(INPUT_STEPS, [{ type: "jump", index: 2 }]).index).toBe(0);
+  });
+
   it("an edit clears only the steps that depend on it, and only when the value changed", () => {
     const steps: DialogueStep[] = [{ id: "level" }, { id: "detail", dependsOn: ["level"] }, { id: "note", optional: true }];
     const done = run(steps, [
