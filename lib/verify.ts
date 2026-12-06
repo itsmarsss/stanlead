@@ -39,12 +39,11 @@ export function verifyQuote(quote: string, pageText: string):
   return { ok: false, how: "none" };
 }
 
-/** Position of the name (or an alias / handle / last name) nearest to `near`, or -1. */
+/** Position of the name (or an alias / handle / "F. Last" form) nearest to `near`, or -1. */
 export function findName(name: string, aliases: string[], pageText: string, near = 0): number {
   const p = norm(pageText);
   const variants = [name, ...aliases].filter(Boolean).map(norm);
-  const last = tok(norm(name)).at(-1) ?? "";
-  if (last.length >= 3) variants.push(last);
+  variants.push(...nameForms(norm(name)));
   let best = -1;
   for (const v of variants) {
     if (!v) continue;
@@ -54,6 +53,21 @@ export function findName(name: string, aliases: string[], pageText: string, near
     }
   }
   return best;
+}
+
+// Other ways a page writes the same full name: "first last" without the middle name, and the
+// initial form "f. last". A bare surname (or first name) is deliberately NOT a match (D35):
+// live runs linked "Marcus Chen" to Dave Ramsey because "Chen" sat near the quote, and a page
+// that names the person in full near the quote already matches without it. The cost is recall
+// on prose that says "Lee booked Park" with the full names more than 600 characters away.
+function nameForms(n: string): string[] {
+  const parts = n.split(" ").filter(Boolean);
+  if (parts.length < 2) return [];
+  const first = parts[0], last = parts.at(-1)!;
+  const out: string[] = [];
+  if (parts.length > 2) out.push(`${first} ${last}`);
+  if (/^[a-z]/.test(first) && last.length >= 2) out.push(`${first[0]}. ${last}`);
+  return out;
 }
 
 export type NameRef = { name: string; aliases: string[] };

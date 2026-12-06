@@ -58,6 +58,7 @@ export const PAGES: Record<string, string> = {
   ], [], "2025-04-10"),
   [URL.collab]: htmlPage("Night routine collab", [
     "Kay Brooks and Jordan Park filmed a nighttime skincare routine together for both channels.",
+    "Watch the full routine on YouTube at @kaybeauty.",
   ], [], "2025-08-15"),
   // Hook pages (#16): recent things the targets said or did.
   [URL.mayaFund]: htmlPage("Introducing the creator fund | Glow Recipe", [

@@ -46,3 +46,29 @@ describe("parseLinkedInTitle", () => {
     expect(parseLinkedInTitle("Glow Recipe - Skincare | LinkedIn", "https://www.linkedin.com/company/glow-recipe")).toBeNull();
   });
 });
+
+describe("parseLinkedInTitle cleans names (live run, Dec 5)", () => {
+  const li = "https://www.linkedin.com/in/x";
+  it.each([
+    ["marcello gortana, mba - Partner - Acme | LinkedIn", "Marcello Gortana"],
+    ["Greg Allen, ICD.D - Board Director - Acme | LinkedIn", "Greg Allen"],
+    ["Douglas Lui, CPA, CA - Controller - Acme | LinkedIn", "Douglas Lui"],
+    ["walter wardrop, p.eng, fec - Principal - Acme | LinkedIn", "Walter Wardrop"],
+    ["Ana Ruiz, PhD - Research Lead - Acme | LinkedIn", "Ana Ruiz"],
+    ["Sam Ode, PEng, PMP - Engineer - Acme | LinkedIn", "Sam Ode"],
+    ["Lee Park MBA - Partner - Acme | LinkedIn", "Lee Park"],
+  ])("%s → %s", (title, name) => {
+    expect(parseLinkedInTitle(title, li)?.name).toBe(name);
+  });
+  it("keeps generational suffixes and the source casing of mixed-case names", () => {
+    expect(parseLinkedInTitle("John Smith, Jr., MBA - Partner - Acme | LinkedIn", li)?.name).toBe("John Smith, Jr.");
+    expect(parseLinkedInTitle("Henry Ford III - Chair - Acme | LinkedIn", li)?.name).toBe("Henry Ford III");
+    expect(parseLinkedInTitle("Mary McAdams - Chair - Acme | LinkedIn", li)?.name).toBe("Mary McAdams");
+  });
+  it("title-cases hyphens and apostrophes in all-lowercase names", () => {
+    expect(parseLinkedInTitle("anne-marie o'neil - Partner - Acme | LinkedIn", li)?.name).toBe("Anne-Marie O'Neil");
+  });
+  it("a name that is only one word after cleaning is still rejected", () => {
+    expect(parseLinkedInTitle("Marcello, MBA - Partner - Acme | LinkedIn", li)).toBeNull();
+  });
+});

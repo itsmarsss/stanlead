@@ -19,7 +19,7 @@ export function parseLinkedInTitle(title: string, url?: string): Parsed | null {
   if (url !== undefined && !/linkedin\.com\/in\//i.test(url)) return null;
   const t = title.replace(/\s*[|·\-–—]\s*LinkedIn\b.*$/i, "").trim();
   const parts = t.split(/\s+[-–—]\s+/);
-  const name = parts[0]?.trim() ?? "";
+  const name = cleanName(parts[0] ?? "");
   if (!/^\S+\s+\S+/.test(name) || name.length > 60) return null;      // need at least first + last name
   if (parts.length === 1) return url !== undefined ? { name } : null;
   if (parts.length === 2) {
@@ -30,6 +30,20 @@ export function parseLinkedInTitle(title: string, url?: string): Parsed | null {
   }
   const org = cleanOrg(parts.at(-1)!);
   return result(name, (org ? parts.slice(1, -1) : parts.slice(1)).join(" - "), org);
+}
+
+// Live runs (Dec 5) got "marcello gortana, mba" and "Douglas Lui, CPA, CA": the credentials
+// became part of the person id and findName couldn't match the page's "Marcello Gortana".
+// Trailing credentials go (generational suffixes stay) and an all-lowercase name is title-cased.
+const CREDENTIAL = /^(mba|cpa|ca|p\.?\s?eng|fec|icd\.d|ph\.?d|md|cfa|pmp|msc|bsc|esq\.?)$/i;
+
+function cleanName(raw: string): string {
+  let segs = raw.split(",").map(s => s.trim()).filter(Boolean);
+  while (segs.length > 1 && CREDENTIAL.test(segs.at(-1)!)) segs = segs.slice(0, -1);
+  const words = segs.join(", ").split(/\s+/).filter(Boolean);
+  while (words.length > 2 && CREDENTIAL.test(words.at(-1)!)) words.pop();
+  const name = words.join(" ");
+  return /[A-Z]/.test(name) ? name : name.replace(/(^|[\s'-])([a-z])/g, (_, b: string, c: string) => b + c.toUpperCase());
 }
 
 const ROLE = /\b(manager|lead|head|director|vp|president|chief|officer|founder|co-?founder|ceo|cmo|coo|cto|coordinator|associate|specialist|consultant|strategist|analyst|editor|producer|engineer|designer|marketing|partnerships?|influencer|creator|content|social|communications|intern|assistant|senior|junior|executive|advisor|freelancer?|self-employed|student)\b/i;

@@ -54,7 +54,12 @@ export function focalOf(p: Person): Focal {
 
 const refOf = (f: { name: string; aliases: string[]; handles: string[] }): NameRef => ({ name: f.name, aliases: [...f.aliases, ...f.handles] });
 
-export type PageOpts = { capKey: string; reserve?: number; allowOrgRing: boolean; foundVia: string[] };
+export type PageOpts = {
+  capKey: string; reserve?: number; allowOrgRing: boolean; foundVia: string[];
+  // A-side pages only: is this page about A (D35 follow-up)? A page that isn't is still extracted,
+  // so the links it would have given land in snap.rejected, but none is stored.
+  about?: (page: Page, url: string) => boolean | Promise<boolean>;
+};
 
 /**
  * One search result for one focal person: dedupe on (url, focal), take a page from the cap,
@@ -73,6 +78,12 @@ export async function processResult(ctx: StepCtx, st: OrbitState, focal: Focal, 
   // org word). It still used up a page of the cap, but nothing is extracted and it can't seed leads.
   if (focal.id !== "a" && !aboutFocal(focal, page) && ![focal.org, ...headlineOrgs(focal.headline)].some(o => o && pageNamesOrg(page, o))) {
     ctx.run.emit({ type: "debug", kind: "page", detail: { tag: "skip:other-person", cache: false, url: page.url } });
+    return true;
+  }
+  if (o.about && !(await o.about(page, url))) {
+    if (ctx.signal.aborted) return true;
+    ctx.run.emit({ type: "debug", kind: "page", detail: { tag: "skip:not-about-a", cache: false, url: page.url } });
+    await extractPage(ctx, focal, page, o, false);
     return true;
   }
   const titles = st.titles.get(o.capKey) ?? [];
@@ -158,7 +169,7 @@ function readOnce(ctx: StepCtx, st: OrbitState, url: string, r: Result, focal: s
   return p;
 }
 
-export async function extractPage(ctx: StepCtx, focal: Focal, page: Page, o: PageOpts) {
+export async function extractPage(ctx: StepCtx, focal: Focal, page: Page, o: PageOpts, about = true) {
   const out = await llm({
     tier: "fast", tag: focal.id === "a" ? "orbit:a" : "orbit", signal: ctx.signal, schema: orbitPrompt.schema,
     prompt: orbitPrompt.build({ focal, allowOrgRing: o.allowOrgRing, url: page.url, date: page.date, text: page.text }),
@@ -167,7 +178,7 @@ export async function extractPage(ctx: StepCtx, focal: Focal, page: Page, o: Pag
   const people = out.people.filter(p => p.name.trim() && p.quote.trim());
   const linked = people.filter(p => p.ring === "linked");
   const org = o.allowOrgRing && focal.org ? capOrg(people.filter(p => p.ring === "org"), ctx.snap.spec?.roles) : [];
-  for (const p of linked) onLinked(ctx, focal, page, p, o.foundVia);
+  for (const p of linked) onLinked(ctx, focal, page, p, o.foundVia, about);
   for (const p of org) onOrg(ctx, focal, page, p);
 }
 
@@ -183,7 +194,7 @@ export function capOrg(list: Extracted[], roles: string[] = []): Extracted[] {
 
 const isFocal = (f: Focal, name: string) => [f.name, ...f.aliases].some(n => normName(n) === normName(name));
 
-function onLinked(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, foundVia: string[]) {
+function onLinked(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, foundVia: string[], about = true) {
   const name = p.name.trim();
   const handle = p.handle?.trim() || undefined;
   if (isFocal(focal, name) || (!hasFullName(name) && !handle)) return;
@@ -203,6 +214,8 @@ function onLinked(ctx: StepCtx, focal: Focal, page: Page, p: Extracted, foundVia
   const pRef: NameRef = { name, aliases: handle ? [handle] : [] };
   const ok = acceptEdge(p.quote, fRef, pRef, page.text);
   if (!ok.ok) { reject(ctx, { url: page.url, from: focal.id, to: name, quote: p.quote, reason: ok.reason }); return; }
+  // The quote names A in full, but the page may be about a namesake (D35 follow-up).
+  if (!about) { reject(ctx, { url: page.url, from: focal.id, to: name, quote: p.quote, reason: "not_about_a" }); return; }
   const { id: pid } = addMention(ctx, {
     name, ...(handle ? { handle } : {}), ...(p.role ? { role: p.role } : {}), ...(p.org ? { org: p.org } : {}),
     url: page.url, quote: p.quote,
