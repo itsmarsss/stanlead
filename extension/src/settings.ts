@@ -158,3 +158,29 @@ export async function loadLiCap(): Promise<number> {
 export async function saveLiCap(n: number): Promise<void> {
   await chrome.storage.sync.set({ liCap: Math.max(1, Math.min(2_000, Math.floor(n) || 500)) });
 }
+
+// ---- Theme: System / Light / Dark (Options), applied on every extension page by theme.ts ----
+
+export type ThemePref = "system" | "light" | "dark";
+/** Its own chrome.storage.local key: the side panel rewrites the setup record whole. */
+export const THEME_KEY = "theme";
+export const THEME_PREFS: readonly ThemePref[] = ["system", "light", "dark"];
+
+/** What storage holds, as a preference; anything unknown is "system" (pure). */
+export function parseTheme(v: unknown): ThemePref {
+  return THEME_PREFS.includes(v as ThemePref) ? v as ThemePref : "system";
+}
+
+/** The theme a page shows: the preference, or the browser's when it's "system" (pure). */
+export function resolveTheme(pref: ThemePref, systemDark: boolean): "light" | "dark" {
+  return pref === "system" ? (systemDark ? "dark" : "light") : pref;
+}
+
+export async function loadTheme(): Promise<ThemePref> {
+  const s = await chrome.storage.local.get([THEME_KEY]).catch(() => ({} as Record<string, unknown>));
+  return parseTheme(s[THEME_KEY]);
+}
+
+export async function saveTheme(t: ThemePref): Promise<void> {
+  await chrome.storage.local.set({ [THEME_KEY]: parseTheme(t) });
+}

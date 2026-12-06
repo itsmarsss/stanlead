@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { BROWSE_PERMISSIONS, DEFAULT_BASE, migrateSettings, SETTINGS_KEY } from "./settings";
+import { BROWSE_PERMISSIONS, DEFAULT_BASE, migrateSettings, parseTheme, resolveTheme, SETTINGS_KEY } from "./settings";
 
 const manifest = JSON.parse(readFileSync(new URL("../static/manifest.json", import.meta.url), "utf8"));
 
@@ -34,5 +34,20 @@ describe("settings migration from the old Options keys", () => {
     const local = { [SETTINGS_KEY]: { setupDone: true, base: "http://localhost:3271/x", owner: "https://a.co", name: " Kenny Wu ", linkedin: true, warned: { linkedin: true, junk: "x" } } };
     expect(migrateSettings({ base: "https://old.example.com", owner: "https://old.co" }, local))
       .toEqual({ v: 1, setupDone: true, base: "http://localhost:3271", owner: "https://a.co", name: "Kenny Wu", linkedin: true, warned: { linkedin: true } });
+  });
+});
+
+describe("theme setting", () => {
+  it("parses what storage holds and defaults to system", () => {
+    expect(parseTheme("light")).toBe("light");
+    expect(parseTheme("dark")).toBe("dark");
+    expect(parseTheme("system")).toBe("system");
+    for (const v of [undefined, null, "", "Dark", 1, {}]) expect(parseTheme(v)).toBe("system");
+  });
+  it("follows the browser only on system", () => {
+    expect(resolveTheme("system", true)).toBe("dark");
+    expect(resolveTheme("system", false)).toBe("light");
+    expect(resolveTheme("light", true)).toBe("light");
+    expect(resolveTheme("dark", false)).toBe("dark");
   });
 });
