@@ -5,12 +5,14 @@ import { initial, reducer } from "../app/state";
 import { GET as demoGET } from "../app/api/demo/[label]/route";
 import { POST as pinPOST } from "../app/api/run/[id]/pin/route";
 import { DEMO_TAPS, GOAL, PROFILE, world } from "../eval/fixtures/research/world";
-import { db, events as storedEvents, findLatestCompleted, loadSnapshot, pinRun } from "./db";
+import { db, events as storedEvents, findLatestCompleted, loadSnapshot, pinRun, saveSnapshot } from "./db";
 import type { RunEvent } from "./events";
 import { registry, type RunHandle } from "./registry";
-import { MAX_GAP_MS, tapsMatch } from "./replay";
+import { MAX_GAP_MS, copyResearch, tapsMatch } from "./replay";
 import { applyKnow, createRun, phase2, startOrReplay } from "./runner";
 import { RunEventSchema } from "./schemas";
+import { targetSources } from "./steps/8-fallback";
+import type { RunSnapshot } from "./types";
 import { fakeNet, resetNet, stubKeys } from "./testing/fakeNet";
 
 const of = <T extends RunEvent["type"]>(evs: RunEvent[], t: T) => evs.filter((e): e is Extract<RunEvent, { type: T }> => e.type === t);
@@ -117,6 +119,53 @@ describe("replay", () => {
     await phase2(rep);
     expect(rep.snap.status).toBe("completed");
     expect(findLatestCompleted(src.snap.runKey)?.id).toBe(src.snap.id);
+  });
+
+  it("a replay of a run with no candidates keeps the pages step 3 read, so the plan isn't the note", async () => {
+    const src = await liveRun();
+    const snap = loadSnapshot(src.snap.id)!;
+    const read = [{ url: "https://list.example/agencies", quote: "Top agencies" }, { url: "https://blog.example/pick", quote: "How to pick", date: "2026-10-02" }];
+    saveSnapshot({ ...snap, targets: [], searchSources: read });
+    const h = (await startOrReplay({ profile: PROFILE, goal: GOAL }))!;
+    expect(h.snap.sourceRunId).toBe(src.snap.id);
+    await h.phase1Done;
+    expect(h.snap.targets).toEqual([]);
+    expect(h.snap.searchSources).toEqual(read);
+    expect(targetSources(h.snap, "")).toEqual(read);      // earn-a-link plan sources, not NO_SOURCES_NOTE
+  });
+
+  it("copyResearch copies every phase-1 field and only the documented exclusions stay the run's own", () => {
+    // Every RunSnapshot key, so a new field fails typecheck until it is classified here.
+    const FIELDS: Record<keyof RunSnapshot, "copy" | "own"> = {
+      id: "own", runKey: "own", status: "own", sourceRunId: "own", createdAt: "own", profile: "own", goal: "own",
+      knows: "own", dismissed: "own", parsedNotes: "own", focusD: "own", paths: "own", messages: "own", fallback: "own",
+      connections: "own",                                 // A's upload to this run
+      ownerKey: "own",                                    // replay uses its own owner (D40)
+      partial: "own",                                     // phase 2's, not research
+      normalized: "copy", spec: "copy", targets: "copy", people: "copy", edges: "copy", near: "copy", aLinked: "copy",
+      suggested: "copy", hooks: "copy", stats: "copy", stepTimings: "copy", rejected: "copy", retriedTargets: "copy",
+      searchSources: "copy", places: "copy",
+    };
+    const mk = (side: string) => Object.fromEntries(Object.keys(FIELDS).map(k => [k, { [side]: k }])) as unknown as RunSnapshot;
+    const src = mk("src"), dst = mk("dst");
+    src.normalized = { aboutA: "a", goal: { intent: "i" } as never, aliases: [], handles: [], orgs: [], isCreator: true, styleSamples: ["s"],
+      styleCard: { src: "card" } as never, styleSampleSources: [{ src: "ss" }] as never, offers: [{ src: "offer" }] as never, audience: "aud" };
+    src.targets = [{ src: "t", weak: true }] as never;
+    src.suggested = { p1: [{ dId: "d1", edgeId: "e_src" }] };
+    dst.suggested = {};
+    src.stepTimings = { profile: 1, spec: 2, targets: 3, orbit: 4, rank: 5 };
+    dst.stepTimings = { rank: 9 };
+    const before = structuredClone(dst);
+    copyResearch(dst, src);
+    for (const [k, how] of Object.entries(FIELDS) as [keyof RunSnapshot, "copy" | "own"][]) {
+      const want = how === "own" ? before[k]
+        : k === "people" ? { ...before.people, ...src.people }
+        : k === "stepTimings" ? { profile: 1, spec: 2, targets: 3, orbit: 4 }
+        : src[k];
+      expect(dst[k], k).toEqual(want);
+    }
+    expect(dst.normalized).not.toBe(src.normalized);    // a clone, not shared
+    expect(dst.targets[0].weak).toBe(true);
   });
 
   it("tap matching compares {personId, closeness} sets, not notes or order", () => {
