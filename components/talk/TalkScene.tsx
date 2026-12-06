@@ -1,5 +1,5 @@
 "use client";
-// The talk scene (D34): the whole screen becomes the guide's world, as in the user's own NPC
+// The talk scene (D36): the whole screen becomes the guide's world, as in the user's own NPC
 // talk mode. A paper-coloured backdrop with halftone texture, the shout word in hopping dots
 // behind, the guide on the left, and a boiling hand-drawn speech bubble whose letters pop in
 // 30 ms apart. The answer (a text field, quick replies) sits under the bubble; earlier answers

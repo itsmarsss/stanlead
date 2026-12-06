@@ -40,7 +40,7 @@ export function ResultsScreen({ s, h, regen, cardError }: {
   const bName = b ? firstName(b.name) : undefined;
   const dName = firstName(d?.name);
   const list = useRef<HTMLOListElement>(null);
-  useStaggerIn(list, "li", [s.paths.length], { opacity: 0, y: 16 });
+  useStaggerIn(list, ":scope > li", [s.paths.length], { opacity: 0, y: 16 });
 
   return (
     <div className="min-h-dvh pb-16">
@@ -60,7 +60,7 @@ export function ResultsScreen({ s, h, regen, cardError }: {
             <h2 className="font-display text-[28px] font-extrabold leading-tight">
               Your best {s.paths.length === 1 ? "path" : `${s.paths.length} paths`}
             </h2>
-            {/* The guide sums it up (D34). */}
+            {/* The guide sums it up (D36). */}
             <div className="flex min-w-0 max-w-[560px] flex-1 basis-[300px] items-start gap-1 [&_.talk-bubble]:!px-5 [&_.talk-bubble]:!pb-4 [&_.talk-bubble]:!pt-5 [&_.talk-name]:!text-[13px] [&_.talk-text]:!min-h-0 [&_.talk-text]:!text-[17px]">
               <Npc talking={false} emote={s.paths.length} className="mt-3 w-11 shrink-0" />
               <div className="min-w-0 flex-1">

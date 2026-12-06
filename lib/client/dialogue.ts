@@ -1,4 +1,4 @@
-// The dialogue that collects the user's answers (D34): Bridge's guide asks one question at a
+// The dialogue that collects the user's answers (D36): Bridge's guide asks one question at a
 // time, the user types or picks an answer, and earlier answers stay as a transcript they can
 // click to edit. Pure: the components keep this state in a useReducer.
 //

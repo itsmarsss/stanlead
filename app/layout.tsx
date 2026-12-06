@@ -4,7 +4,7 @@ import "./globals.css";
 
 // Self-hosted at build time by next/font: no request to Google from the browser.
 const body = Inter({ subsets: ["latin"], variable: "--font-body", display: "swap" });
-// The rounded face for the guide's speech bubbles, name plates and quick replies (D34).
+// The rounded face for the guide's speech bubbles, name plates and quick replies (D36).
 const round = Nunito({ subsets: ["latin"], weight: ["700", "800", "900"], variable: "--font-round", display: "swap" });
 // The display face for the shout word, the name tag and the choices.
 const shout = Baloo_2({ subsets: ["latin"], weight: ["700", "800"], variable: "--font-shout", display: "swap" });

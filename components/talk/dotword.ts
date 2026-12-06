@@ -1,4 +1,4 @@
-// The talk scene's "shout" word (D34): a word drawn as a hex grid of halftone dots behind the
+// The talk scene's "shout" word (D36): a word drawn as a hex grid of halftone dots behind the
 // guide, sampled from an offscreen canvas. Dots hop from one word to the next with an arc,
 // bob while idle, and fall away on drain(). Ported from the user's own NPC dialogue
 // (bcfm shop, pebble-bay/js/dialogue.js) and sized to its canvas instead of the window.

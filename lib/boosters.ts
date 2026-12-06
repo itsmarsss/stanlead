@@ -134,8 +134,9 @@ function addToOrgRing(h: RunHandle, dId: string, org: string, proof: OrgProof): 
 // A big employer can hold hundreds of A's connections; the org ring stays readable.
 export const MAX_CONNECTIONS_PER_TARGET = 15;
 
-const connectionQuote = (c: Connection) =>
-  `${c.position ? `${c.position} at` : "Works at"} ${c.company} (your LinkedIn connection)`;
+// From Dec 20, 2026 LinkedIn's export has no Company / Position columns, so a row may carry a name only.
+const connectionQuote = (c: Connection) => !c.company ? "your LinkedIn connection (no company in export)"
+  : `${c.position ? `${c.position} at` : "Works at"} ${c.company} (your LinkedIn connection)`;
 
 /**
  * The A–person edge behind a "LinkedIn connection" glow (D29): A's own export, never public
@@ -169,6 +170,8 @@ export type ConnectionsResult = { events: BoostEvent[]; matched: number; added: 
  * Stores A's connections and applies them (#31): orbit people whose name and org match a
  * connection glow as suggestions, and connections at a target's org join that target's org ring
  * with `orgEvidence.via = "import"`. A connection who *is* the target glows on the target.
+ * A row with no company (the post-Dec-2026 export) only glows an orbit person whose full name
+ * (two or more tokens) matches exactly; it never joins an org ring, which needs the company.
  */
 export function applyConnections(h: RunHandle, connections: Connection[]): ConnectionsResult {
   h.snap.connections = connections;
@@ -179,8 +182,10 @@ export function applyConnections(h: RunHandle, connections: Connection[]): Conne
     if (k.split(" ").length < 2) continue;
     byName.set(k, [...(byName.get(k) ?? []), c]);
   }
-  const atOrg = (p: Person) => !p.org ? undefined
-    : [p.name, ...p.aliases].flatMap(n => byName.get(normName(n)) ?? []).find(c => c.company && orgMatches(c.company, p.org!));
+  const match = (p: Person) => {
+    const named = [p.name, ...p.aliases].flatMap(n => byName.get(normName(n)) ?? []);
+    return named.find(c => c.company && p.org && orgMatches(c.company, p.org)) ?? named.find(c => !c.company);
+  };
 
   let matched = 0, added = 0;
   const targets = h.snap.targets.map(t => t.person.id);
@@ -188,7 +193,7 @@ export function applyConnections(h: RunHandle, connections: Connection[]): Conne
   for (const dId of targets) {
     for (const pid of [dId, ...(h.snap.near[dId] ?? []).map(n => n.personId)]) {
       const p = h.snap.people[pid];
-      const c = p && pid !== "a" ? atOrg(p) : undefined;
+      const c = p && pid !== "a" ? match(p) : undefined;
       if (!c) continue;
       matched++;
       suggest(h, pid, dId, importEdge(h, pid, c), events);

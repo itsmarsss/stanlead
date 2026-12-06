@@ -1,5 +1,5 @@
 "use client";
-// Bridge's guide, drawn as a simple toon character (D34): one ink outline, flat fills, a
+// Bridge's guide, drawn as a simple toon character (D36): one ink outline, flat fills, a
 // halftone ground shadow. It breathes and blinks, flaps its mouth while a line types out, and
 // waves when a new question starts (`emote`). All of it stops under reduced motion.
 

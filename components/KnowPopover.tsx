@@ -1,5 +1,5 @@
 "use client";
-// Tap a chip → "do you know them?" (06 § Components → KnowPopover, D34) as a two-step
+// Tap a chip → "do you know them?" (06 § Components → KnowPopover, D36) as a two-step
 // dialogue: Bridge asks "Do you know {first}?" (Know well / Know a bit as quick replies, keys
 // 1 / 2, or typed in words), then "How do you know them?" for the optional voice or text note.
 // The answer is saved as soon as it's picked; Back and the transcript bubble go back to change
@@ -215,7 +215,7 @@ export function KnowPopover(p: KnowPopoverProps) {
               <input value={typed} onChange={e => { setTyped(e.target.value); if (s.error) dispatch({ type: "error" }); }}
                 onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); primary(); } }}
                 aria-describedby="know-line" maxLength={200} placeholder={`Or type it: "we worked together"`}
-                className="min-w-0 flex-1 bg-transparent py-1.5 text-[17px] font-semibold outline-none focus-visible:outline-none placeholder:text-muted" />
+                className="min-w-0 flex-1 bg-transparent py-1.5 text-[17px] font-semibold outline-none field-bare placeholder:text-muted" />
             </label>
           </div>
         ) : (
@@ -232,7 +232,7 @@ export function KnowPopover(p: KnowPopoverProps) {
                 onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); primary(); } }}
                 aria-describedby="know-line" maxLength={500}
                 placeholder={voice ? `Hold the mic: how you know ${first}` : `How you know ${first}, last time you talked`}
-                className="min-h-[64px] flex-1 resize-y bg-transparent px-1 py-1.5 text-[16px] font-semibold outline-none focus-visible:outline-none placeholder:text-muted" />
+                className="min-h-[64px] flex-1 resize-y bg-transparent px-1 py-1.5 text-[16px] font-semibold outline-none field-bare placeholder:text-muted" />
             </div>
           </div>
         )}

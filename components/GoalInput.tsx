@@ -1,5 +1,5 @@
 "use client";
-// The input screen's form (06 § Screens → Input, D34) as a dialogue: Bridge's guide asks for
+// The input screen's form (06 § Screens → Input, D36) as a dialogue: Bridge's guide asks for
 // the goal, then the name, a line about you and your links, one at a time. Each answer becomes
 // a reply bubble in the transcript; clicking one goes back to edit it, and nothing typed is lost
 // going back and forth. The goal keeps its typing suggestion, autocomplete and character limit.
@@ -8,10 +8,10 @@
 import { useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import type { Profile } from "@/lib/types";
 import { VoiceButton } from "./VoiceButton";
-import { ExamplePills, TypingDots, useTypingSuggestion } from "./Examples";
+import { ExamplePills, useTypingSuggestion } from "./Examples";
 import { reducedMotion } from "./motion";
 import { useCharLimit } from "./CharLimit";
-import { suggestGoal } from "@/lib/client/suggest";
+import { goalGhost, suggestGoal } from "@/lib/client/suggest";
 import { LIMITS } from "@/lib/client/limit";
 import { dialogueReducer, firstInvalid, INPUT_STEPS, linkList, restAnswered, startDialogue, transcript } from "@/lib/client/dialogue";
 import { DialogueNav, QuickReplies, StepDots, Transcript, useDialogueKeys } from "./Dialogue";
@@ -70,10 +70,9 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
   const moved = useRef(false);
 
   // The suggestion runs only while the goal field is empty, unfocused and the mic is idle.
-  const sug = useTypingSuggestion(step.id === "goal" && !goal && !focused && !listening);
-  const shown = sug.phase === "hold" ? sug.goal : sug.phase === "dots" ? "" : sug.text;
-  // Focused: freeze the example in full, so Tab accepts exactly what is shown.
-  const ghost = goal ? "" : focused ? (shown ? sug.goal : "") : shown;
+  const sugActive = step.id === "goal" && !goal && !focused && !listening;
+  const sug = useTypingSuggestion(sugActive);
+  const { ghost, caret } = goalGhost({ goal, focused, active: sugActive, phase: sug.phase, text: sug.text, example: sug.goal });
 
   const stopTyping = () => { if (typer.current) { clearInterval(typer.current); typer.current = null; } };
   useEffect(() => stopTyping, []);
@@ -91,7 +90,8 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
       if (n >= g.length) { stopTyping(); field.current?.focus(); }
     }, 16);
   };
-  const accept = () => { if (!goal && sug.goal) { setGoal(sug.goal); return true; } return false; };
+  // Takes the example only while it is drawn; otherwise Tab moves focus as usual.
+  const accept = () => { if (!goal && ghost) { setGoal(sug.goal); return true; } return false; };
 
   // Inline autocomplete once the user is writing: grey text after the caret that Tab or →
   // takes, Esc dismisses (until the text changes), and more typing narrows.
@@ -190,7 +190,7 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
         }>
         <p className="-mb-2 px-1 text-[15px] font-bold">{COPY[step.id].hint}</p>
         {step.id === "goal" && (
-          <div className="composer flex items-start gap-3 p-3 sm:gap-4 sm:p-4">
+          <div className={`composer flex items-start gap-3 p-3 sm:gap-4 sm:p-4 ${goalLimit.areaClass}`}>
             <VoiceButton
               size="lg"
               label="Hold to say your goal"
@@ -232,16 +232,12 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
                     if (completion && e.key === "Escape") { e.preventDefault(); setDismissed(goal); return; }
                     onEnter(e);
                   }}
-                  className={`h-full w-full resize-none overflow-hidden bg-transparent py-1 text-[18px] font-semibold leading-snug outline-none [overflow-wrap:anywhere] focus-visible:outline-none [grid-area:1/1] placeholder:text-muted ${!goal && (ghost || sug.phase === "dots") ? "placeholder:text-transparent" : ""}`}
+                  className={`h-full w-full resize-none overflow-hidden bg-transparent py-1 text-[18px] font-semibold leading-snug outline-none [overflow-wrap:anywhere] field-bare [grid-area:1/1] placeholder:text-muted ${goalLimit.textClass} ${ghost || caret ? "placeholder:text-transparent" : ""}`}
                 />
                 {!goal && (
                   <span aria-hidden className="pointer-events-none absolute inset-0 py-1 text-[18px] font-semibold leading-snug text-muted">
-                    {!focused && sug.phase === "dots" && !ghost
-                      ? <TypingDots />
-                      : ghost
-                        ? <>{ghost}{!focused && sug.phase !== "hold" && <span className="caret" />}
-                            {focused && <kbd className="kbd ml-2 translate-y-[-1px]">Tab</kbd>}</>
-                        : null}
+                    {ghost}{caret && <span className="caret" />}
+                    {focused && ghost && <kbd className="kbd ml-2 translate-y-[-1px]">Tab</kbd>}
                   </span>
                 )}
               </span>
@@ -253,20 +249,20 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
         {step.id === "goal" && <ExamplePills onPick={typeGoal} />}
 
         {step.id === "name" && (
-          <label className="composer flex flex-col gap-1 px-4 py-3 sm:px-5">
+          <label className={`composer flex flex-col gap-1 px-4 py-3 sm:px-5 ${nameLimit.areaClass}`}>
             <span className="flex items-baseline justify-between gap-3"><span className="label">Your name</span>{nameLimit.counter}</span>
             <input data-answer name="name" value={name} {...nameLimit.inputProps} onChange={e => set("name")(e.target.value)} onKeyDown={onEnter}
               autoComplete="name" aria-describedby={lineId} placeholder="Kay Brooks"
-              className="w-full bg-transparent text-[19px] font-semibold outline-none focus-visible:outline-none placeholder:text-muted" />
+              className={`w-full bg-transparent text-[19px] font-semibold outline-none field-bare placeholder:text-muted ${nameLimit.textClass}`} />
           </label>
         )}
 
         {step.id === "about" && (
-          <label className="composer flex flex-col gap-1 px-4 py-3 sm:px-5">
+          <label className={`composer flex flex-col gap-1 px-4 py-3 sm:px-5 ${aboutLimit.areaClass}`}>
             <span className="flex items-baseline justify-between gap-3"><span className="label">About you, in one line</span>{aboutLimit.counter}</span>
             <input data-answer name="about" value={about} {...aboutLimit.inputProps} onChange={e => set("about")(e.target.value)} onKeyDown={onEnter}
               aria-describedby={lineId} placeholder="Beauty creator, 40k on YouTube"
-              className="w-full bg-transparent text-[19px] font-semibold outline-none focus-visible:outline-none placeholder:text-muted" />
+              className={`w-full bg-transparent text-[19px] font-semibold outline-none field-bare placeholder:text-muted ${aboutLimit.textClass}`} />
           </label>
         )}
 
@@ -275,7 +271,7 @@ export function GoalInput({ onSubmit, initial, busy, top }: {
             <span className="label">Your links, one per line</span>
             <textarea data-answer id="profile-links" name="links" value={links} rows={3} onChange={e => set("links")(e.target.value)} onKeyDown={onEnter}
               aria-describedby={lineId} placeholder={"https://your-site.example\nhttps://stan.store/you"}
-              className="w-full resize-none bg-transparent font-mono text-[15px] outline-none focus-visible:outline-none placeholder:text-muted" />
+              className="field-bare w-full resize-none bg-transparent font-mono text-[15px] outline-none placeholder:text-muted" />
           </label>
         )}
 

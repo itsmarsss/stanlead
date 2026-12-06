@@ -22,3 +22,76 @@ describe("earn-a-link and hooks prompts keep the target's current org", () => {
     expect(hooksPrompt.build({ name: "Rachel Aaker", pages: [] })).not.toContain("They work at");
   });
 });
+
+describe("earn-a-link prompt with no hooks known", () => {
+  const sources = [{ url: "https://example.com/panel", quote: "Rachel Aaker, Creator Manager at BYOMA, spoke on the panel.", date: "2026-10-01" }];
+  it("plans from the target's sources and keeps the no-warm-path marker", () => {
+    const p = fallbackPrompt.build({ aName: "Ana", d: { name: "Rachel Aaker", org: "BYOMA", why: "Runs creator deals" }, intent: "a brand deal", hooks: [], sources });
+    expect(p).toContain("There is no warm path yet.");
+    expect(p).toContain("Rachel Aaker works at BYOMA now.");
+    expect(p).toContain("No recent posts, talks or launches by Rachel Aaker are known.");
+    expect(p).toContain("Why Rachel Aaker fits the goal: Runs creator deals");
+    expect(p).toContain('- "Rachel Aaker, Creator Manager at BYOMA, spoke on the panel." (https://example.com/panel, 2026-10-01)');
+    expect(p).toContain("Each step's url must be one of the source urls above.");
+    expect(p).not.toContain("Each step must use one of the hooks above.");
+  });
+  it("uses the hooks branch whenever hooks exist", () => {
+    const p = fallbackPrompt.build({ aName: "Ana", d: { name: "Rachel Aaker" }, intent: "a brand deal", hooks, sources });
+    expect(p).toContain("Each step must use one of the hooks above.");
+    expect(p).not.toContain("https://example.com/panel");
+  });
+});
+
+import { fitPrompt } from "./fit";
+import { whyPrompt } from "./why";
+import { cleanTies } from "../steps/2-spec";
+import { DEFAULT_TIES } from "../steps/ties";
+
+describe("goal-agnostic research (D34)", () => {
+  it("keeps the spec's own ties, else the generic default", () => {
+    expect(cleanTies(['"case study" OR client', ' "case study" OR client ', "x".repeat(90)])).toEqual(['"case study" OR client']);
+    expect(cleanTies(undefined)).toEqual(DEFAULT_TIES);
+    expect(DEFAULT_TIES.join(" ")).not.toMatch(/campaign|creator|brand/i);
+  });
+  it("scores a person's own role, not who they appeared next to", () => {
+    expect(fitPrompt.build({ aboutA: "x", intent: "y", people: [] })).toContain("Score the person's OWN role");
+  });
+  it("tells the path writer who each edge connects", () => {
+    const p = whyPrompt.build([{ pathId: "p1", kind: "known", nodes: [], edges: [{ between: ["Lorraine Lee", "Alanah Joseph"], relation: "collaborated", quote: "q" }], orgEvidence: null, sharedContext: null }]);
+    expect(p).toContain('"between":["Lorraine Lee","Alanah Joseph"]');
+    expect(p).toContain("never say the user worked");
+  });
+});
+
+import { headlineOrgs } from "../steps/extract";
+import { waveQueries } from "../steps/4-orbit";
+
+describe("a founder's own company from the headline (D34)", () => {
+  it("reads the companies a headline names", () => {
+    expect(headlineOrgs("Founder of Harborview Web Design")).toEqual(["Harborview Web Design"]);
+    expect(headlineOrgs("Partner at Acme & Co")).toEqual(["Acme & Co"]);
+    expect(headlineOrgs("Partner at Acme & Co, advisor at Northwind")).toEqual(["Acme & Co", "Northwind"]);
+    expect(headlineOrgs("Creative Director")).toEqual([]);
+    expect(headlineOrgs(undefined)).toEqual([]);
+  });
+  it("never reads a job title as an org (only the employer part counts)", () => {
+    expect(headlineOrgs("Head of Partnerships at Glow Recipe")).toEqual(["Glow Recipe"]);
+    expect(headlineOrgs("Head of Growth @ Stripe")).toEqual(["Stripe"]);
+    expect(headlineOrgs("Chief of Staff at Notion")).toEqual(["Notion"]);
+    expect(headlineOrgs("Director of Brand Marketing")).toEqual([]);
+    expect(headlineOrgs("Co-founder of Acme at Northwind")).toEqual(["Northwind"]);
+    expect(headlineOrgs("CEO of Bloom | advisor @Stripe")).toEqual(["Bloom", "Stripe"]);
+  });
+  it("never runs a query without the org when the target has one", () => {
+    for (const headline of ["Head of Partnerships at Glow Recipe", "Head of Growth @ Stripe", "Director of Brand Marketing", "Chief of Staff at Notion"]) {
+      const qs = waveQueries({ name: "Maya Lee", org: "Glow Recipe", headline });
+      expect(qs.every(q => q.includes('"Glow Recipe"') || /^"Maya Lee" "(Stripe|Notion)"$/.test(q))).toBe(true);
+      expect(qs.join(" ")).not.toMatch(/"(Partnerships|Growth|Staff|Brand Marketing)"/);
+    }
+  });
+  it("adds a query for it when it isn't the org", () => {
+    const q = waveQueries({ name: "Austin Miedler", org: "Logos", headline: "Founder of Harborview Web Design" });
+    expect(q[1]).toBe('"Austin Miedler" "Harborview Web Design"');
+    expect(waveQueries({ name: "Maya Lee", org: "Glow Recipe", headline: "Partnerships at Glow Recipe" })).toHaveLength(5);
+  });
+});

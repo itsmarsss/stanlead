@@ -38,7 +38,7 @@ function cast(card: PublicCard) {
 
 export function PathCardView({ initial, token }: { initial: PublicCard; token?: string }) {
   const [card, setCard] = useState(initial);
-  // The bridge is asked in the guide's talk scene (D34), full screen.
+  // The bridge is asked in the guide's talk scene (D36), full screen.
   if (card.bridge && token) return <main className="min-h-dvh"><BridgeView card={card} token={token} onCard={setCard} /></main>;
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-[520px] flex-col gap-8 px-4 pb-36 pt-4 sm:px-6">
@@ -285,7 +285,7 @@ function BridgeView({ card, token, onCard }: { card: PublicCard; token: string; 
               <input value={typed} onChange={e => { setTyped(e.target.value); if (s.error) dispatch({ type: "error" }); }}
                 onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); primary(); } }}
                 aria-describedby="vouch-line" maxLength={200} placeholder={`Or type it: "happy to introduce them"`}
-                className="min-w-0 flex-1 bg-transparent py-1.5 text-[17px] font-semibold outline-none focus-visible:outline-none placeholder:text-muted" />
+                className="min-w-0 flex-1 bg-transparent py-1.5 text-[17px] font-semibold outline-none field-bare placeholder:text-muted" />
             </label>
           </div>
         ) : (

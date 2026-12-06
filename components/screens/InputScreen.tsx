@@ -1,5 +1,5 @@
 "use client";
-// The Input screen (06 § Screens → Input, D34): the whole screen is Bridge's talk scene. The
+// The Input screen (06 § Screens → Input, D36): the whole screen is Bridge's talk scene. The
 // guide asks for the goal, the name, a line about you and your links, one at a time.
 import type { Profile } from "@/lib/types";
 import { GoalInput } from "../GoalInput";

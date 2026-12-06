@@ -12,6 +12,7 @@ const REASON: Record<RejectedEdge["reason"], string> = {
   names_far_from_quote: "names too far from the quote",
   self_edge: "same person twice",
   quote_too_short: "quote too short",
+  target_no_org: "no org to tell them from namesakes",
 };
 
 export function HonestyCounter({ stats, people, loadRejected }: {
@@ -33,12 +34,16 @@ export function HonestyCounter({ stats, people, loadRejected }: {
 
   return (
     <section aria-label="Honesty counter" className="text-[14px] text-muted">
-      <p aria-live="polite" className="flex flex-wrap items-center gap-x-2">
-        <span><b className="font-semibold tabular-nums text-ink"><Count n={n.pagesRead} /></b> pages read</span>
+      {/* The count-up is visual only; screen readers get the final numbers once, here. */}
+      <p aria-live="polite" className="sr-only">
+        {n.pagesRead} pages read, {n.edgesVerified} links verified, {n.edgesRejected} rejected
+      </p>
+      <p className="flex flex-wrap items-center gap-x-2">
+        <span aria-hidden><b className="font-semibold tabular-nums text-ink"><Count n={n.pagesRead} /></b> pages read</span>
         <span aria-hidden>·</span>
-        <span><b className="font-semibold tabular-nums text-ink"><Count n={n.edgesVerified} /></b> links verified</span>
+        <span aria-hidden><b className="font-semibold tabular-nums text-ink"><Count n={n.edgesVerified} /></b> links verified</span>
         <span aria-hidden>·</span>
-        <button type="button" onClick={toggle} aria-expanded={open}
+        <button type="button" onClick={toggle} aria-expanded={open} aria-label={`${n.edgesRejected} rejected`}
           className="inline-flex min-h-6 items-center gap-1 rounded underline decoration-dotted underline-offset-4 transition hover:text-ink">
           <b className="font-semibold tabular-nums text-ink"><Count n={n.edgesRejected} /></b> rejected
         </button>
@@ -52,7 +57,7 @@ export function HonestyCounter({ stats, people, loadRejected }: {
           <ul className="flex flex-col gap-2">
             {list?.map((r, i) => (
               <li key={i} className="min-w-0">
-                <span className="font-semibold">{name(r.from)} – {name(r.to)}</span>
+                <span className="font-semibold">{r.from === "targets" ? name(r.to) : `${name(r.from)} – ${name(r.to)}`}</span>
                 <span className="text-warn"> · {REASON[r.reason]}</span>
                 <span className="block truncate text-muted" title={r.quote}>“{r.quote}”</span>
                 <a href={r.url} target="_blank" rel="noopener noreferrer" className="text-[13px] text-muted underline">{domainOf(r.url) ?? r.url}</a>

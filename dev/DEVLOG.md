@@ -15,11 +15,45 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
-## Sun Dec 6 — Tim + Claude: halftone theme, answers as an NPC talk scene (D34)
+## Sun Dec 6 — Tim + Claude: halftone theme, answers as an NPC talk scene (D36)
 **Did:** Hard UI pivot. Every question is now asked by a toon guide in a full-screen talk scene ported from Tim's own NPC dialogue: halftone shout words in hopping dots, a boiling speech bubble that types its line, quick replies plus free text, earlier answers as reply bubbles you can click to edit. Covers the input (goal, name, about, links), "Do you know them?" (pick + optional voice/text note), "Know anyone at {org}?" and the Path Card vouch. Back/Next, Enter, Alt+←/→; editing an earlier answer returns you to where you were with later answers kept. The rest of the app (orbit, results, no-path, Path Card, boosters) restyled in paper, cream and ink with halftone shadows, and the guide gives a one-line hint on the orbit and results screens.
 **Numbers:** 435 → 448 tests (dialogue reducer, limits, free-text parsers); offline eval PASS; typecheck and build clean. Drove it in headless Chrome over CDP on a production build at 1440 × 900 and 375 × 812 (mock, stored run, `/c/demo`): vouch POST 200, stored run hydrates. GIF: 57 frames, 1 MB.
 **Broke / learned:** A hidden browser pane throttles rAF, so GSAP tweens stall mid-way and screenshots look washed out; headless Chrome over CDP captures them properly. A dotted halftone shadow behind a card needs an L-shaped `clip-path` on a `::before`, or the dots show through a translucent card. "Ahead" answers at 70% opacity fell under AA, so they get a dashed border instead. On phones the results bubble was squeezed until it got a flex basis.
 📸 `dev/docs/images/halftone/dialogue-back-and-forth.gif`, `desktop-input.jpg`, `mobile-know.jpg`
+
+---
+
+## Sun Dec 6 — Mars + Claude: the orbit already ends when idle; the 40 s runs are stragglers
+**Did:** two live CLI runs looked like the orbit always waits out its budget: run 1 (one target, 33 pages, 0 people) took 39.7 s with a 12 s silent gap (56 s → 68 s) at the end; run 2 took 25.2 s. The step already resolves on `q.idle()` (nothing queued, nothing running), which is how run 2 ended early, and work pushes its follow-ups before it settles, so there's no microtask window where it looks idle too soon. Run 1 was waiting on something still running: an earlier run in `data/bridge.db` (orbit 35.5 s, not partial) ends right after an 18 s page read (8 s direct timeout, Jina, then the snippet, then skipped as a namesake) and a 5.6 s hooks call, with silence in between. No code change; added `4-orbit.idle.test.ts` (fake clock: idle finish with no timer, the lead round runs before the end, no finish while a page is pending, 40 s bound when model calls hang) and two queue tests, and wrote the endings into 05 § Step 4.
+**Numbers:** 474 → 480 tests; offline eval PASS.
+**Next:** the tail is the slow page path and the hooks prefetch, not the queue. Shortening it means a faster give-up in `fetchPage` when nothing else is queued, or letting hooks finish in phase 2: both cut research a little, so they need a decision first.
+
+---
+
+## Sun Dec 6 — Tim + Claude: A-side edges must name the user; cleaner LinkedIn names (D35)
+**Did:** two live CLI runs showed the A side linking the user to namesakes as verified edges at 0.8: "Marcus Chen" (SaaS founder) got `collaborated` with a cardiologist ("Dr. Marcus Chen and Dr. Catalin Loghin speaking on cardiac CT") and `guest_of` Dave Ramsey from a quote that never names him; "Priya Raman" got `collaborated` with Julie Sweet ("the incredible work Priya and Accenture CEO, Julie Sweet…") and `guest_of` an Accenture podcast guest; one edge's 89-char quote didn't contain the linked person's name. `acceptEdge` already requires both names within 600 chars of the quote, but `findName` counted a bare surname as the person, so a stray "Chen" satisfied it. Now a surname or first name alone never counts; the full name, "first last" without the middle name, and "F. Last" do (D35). A-side queries are anchored to A's org, else two distinctive words from the about line, and skipped when there's nothing to anchor on. `parseLinkedInTitle` drops trailing credentials ("marcello gortana, mba" → "Marcello Gortana", "Douglas Lui, CPA, CA" → "Douglas Lui") and title-cases all-lowercase names, so ids and `findName` work. Step 8 no longer ends a one-weak-target run with an empty plan: with no hooks it plans from the target's checked sources (source quote, org evidence, verified edges), and the eval's earn-a-link check accepts exactly those urls in that case.
+**Numbers:** 423 → 441 tests; offline eval PASS (10 edges re-verified, 0 blocking failures).
+**Broke / learned:** the recall cost is prose that refers to someone by surname only with their full name more than 600 chars away ("Lee booked Park"); that used to pass and is now `name_missing`. Pages are not yet gated on A's org the way D30 gates a target's pages (needs a change in `extract.ts`).
+
+---
+
+## Sun Dec 6 — Claude: review follow-ups for any-goal research (D34)
+**Did:** `headlineOrgs` read job titles as orgs ("Head of Partnerships at Glow Recipe" gave "Partnerships", "Head of Growth @ Stripe" gave "Growth" and missed Stripe), so orbit ran a name-only `"{name}" "Partnerships"` query and a page that just said "partnerships" counted as about the target (the D30 namesake hole). Now only the employer part counts: the last "at X" / "@ X" of each headline part, and "of X" only after founder, owner, CEO, president or partner. Step 3 stops round-1 extraction once 12 people with an org are in and sizes the retry's fit reserve from round 1's measured fit call (it was the 2 s floor, so the retry's fit call was cut off). Org-less candidates the goal doesn't name are recorded as rejected (`target_no_org`) and no longer sent to the fit call. Spec org names lose bracketed notes ("Fuze (Toronto)"); "(not Canadian, skip)" orgs are dropped. Ties capped at 2, matching the two wave queries.
+**Numbers:** 453 tests with main merged in (+6 on this branch); offline eval PASS.
+
+---
+
+## Sun Dec 6 — Tim + Claude: research works for any goal (D34)
+**Did:** removed the creator and media vocabulary built into research. The spec now returns `ties` (how people in the goal's field show they worked together) and the wave queries use them; orbit, lead and hooks prompts and objectives list every kind of tie (clients, vendors, hires, co-authors, investors, events); the org-ring cap prefers the spec's roles; the fit prompt scores a person's own role (a guest or customer next to a decider scores at most 0.3); the path explanation knows who each edge connects. Target picking keeps model scores across its two rounds and gives the retry an extraction cap (it was usually the 2 s floor, fixed in the follow-up below); retry queries are `"{org}" team OR about`. A company named in a target's headline ("Founder of Harborview Web Design") counts as theirs and gets a query.
+**Numbers (live, through the app, no mock):** podcast goal: 3 targets, 3 verified links, path + messages in ~20 s after a tap. Agency goal ("Find a small web design agency to rebuild our company website", HVAC owner in Austin), 3 runs: the spec's ties were `"case study" OR client OR portfolio` and `testimonial OR review OR "website by"`. Run 1 lost its fit scores to a timed-out retry and picked a 0.3-scored person; run 3 (all fixes): Isaac Siler, Founder/Owner of Austin Web and Design (0.9), and Austin Miedler (0.6) with his co-founder found on harborviewwebdesign.com. 425 tests; offline eval PASS.
+**Broke / learned:** a LinkedIn title's last part can be an old or side employer ("Logos") while the headline names the person's own company. Tavily returns few LinkedIn profiles below founders, so org rings stay thin.
+**Next:** junk LinkedIn "names" that are company pages ("Logos Travel Support Logos") still reach the org ring.
+
+---
+
+## Sun Dec 6 — Mars + Claude: connections CSV without a company column
+**Did:** LinkedIn's Connections.csv loses its Company and Position columns on Dec 20, 2026. The parser already read columns by name, so the new header parses; the #31 booster now glows an orbit person from a company-less row only on an exact normalised full-name match (two or more tokens, never surname-only), labelled "your LinkedIn connection (no company in export)", and never adds such a row to an org ring. Rows with a company work as before.
+**Numbers:** 423 tests (+3).
 
 ---
 

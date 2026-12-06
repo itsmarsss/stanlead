@@ -16,17 +16,42 @@ export const ASIDE_PRIORITY = 90;
 const TOP_N = 4;
 const MAX_LINKS = 3;
 
-/** The A-side queries: collabs and interviews by name, and the best handle for creators. */
+/**
+ * The A-side queries: collabs and interviews by name, each anchored to A's org (else 1-2
+ * distinctive words from A's about line), and the best handle for creators. The bare name found
+ * namesakes in live runs (Dec 5): "Marcus Chen", a SaaS founder, got a cardiologist's co-speaker.
+ * With nothing to anchor on, the name searches are skipped rather than run bare.
+ */
 export function asideQueries(snap: RunSnapshot): string[] {
   const a = snap.people.a;
   const out: string[] = [];
+  const anchor = a ? asideAnchor(snap) : "";
   // A one-word name finds strangers, not A.
-  if (a && normName(a.name).split(" ").length >= 2) {
-    out.push(`"${a.name}" collab OR collaboration OR "worked with" OR featuring`, `"${a.name}" podcast OR interview`);
+  if (a && anchor && normName(a.name).split(" ").length >= 2) {
+    out.push(`"${a.name}" collab OR collaboration OR "worked with" OR featuring ${anchor}`, `"${a.name}" podcast OR interview ${anchor}`);
   }
   const handle = a?.handles[0]?.replace(/^@/, "");
   if (snap.normalized?.isCreator && handle) out.push(`"${handle}"`);
   return out;
+}
+
+const MAX_ABOUT_WORDS = 2;
+// Words that say nothing about which person of that name this is.
+const STOP = new Set(("the and for with from that this who what our your their about into over just also very " +
+  "i'm im am are was were been being have has had will would can could i me my we us you they them she her he him his its " +
+  "work works working worked love loves based help helps helping make makes making people things stuff currently").split(" "));
+
+/** A's org, quoted, else up to two distinctive words from the about line; "" when there are none. */
+export function asideAnchor(snap: RunSnapshot): string {
+  const org = (snap.normalized?.orgs[0] ?? snap.people.a?.org ?? "").trim();
+  if (org) return `"${org.replace(/"/g, "")}"`;
+  const about = snap.profile.about?.trim() || snap.normalized?.aboutA.trim() || "";
+  const nameWords = new Set(normName(snap.profile.name).split(" "));
+  const words = [...new Set(about.split(/[^\p{L}\p{N}'&+.-]+/u).map(w => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "")))]
+    .filter(w => w.length >= 3 && /\p{L}/u.test(w) && !/\d/.test(w) && !STOP.has(w.toLowerCase()) && !nameWords.has(w.toLowerCase()));
+  // Capitalised words (YouTube, SaaS, Toronto) first: they're the most distinctive.
+  const caps = words.filter(w => /\p{Lu}/u.test(w));
+  return [...caps, ...words.filter(w => !caps.includes(w))].slice(0, MAX_ABOUT_WORDS).join(" ");
 }
 
 export function asideWork(q: OrbitQueue, ctx: StepCtx) {

@@ -1,6 +1,7 @@
 // LinkedIn Connections.csv (#31), parsed in the browser. Pure. The export starts with a few
 // "Notes:" lines before the header row; its columns are First Name, Last Name, URL, Email Address,
-// Company, Position, Connected On. The email column is never read, so it can't be sent.
+// Company, Position, Connected On (from Dec 20, 2026 without Company and Position; columns are read
+// by name, so both shapes work). The email column is never read, so it can't be sent.
 import type { Connection } from "../types";
 
 // RFC 4180-ish: quoted fields, doubled quotes, commas and newlines inside quotes, CRLF.

@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
-/* Tokens (06 § Visual design, D32, D34). Halftone over a calm SaaS layout: a warm paper page,
+/* Tokens (06 § Visual design, D32, D36). Halftone over a calm SaaS layout: a warm paper page,
    white cards with one ink outline and a halftone dot shadow, bubbly radii, and one ink colour
-   for every line, plate and outline (D34, taken from the user's own NPC-dialogue style). Dots
+   for every line, plate and outline (D36, taken from the user's own NPC-dialogue style). Dots
    are texture only: never behind body text at full strength. Every text pair meets WCAG AA
    (ink on paper 15.8:1, muted on paper 6.5:1, muted on soft 6.2:1, accent on paper 4.6:1,
    white on accent 4.9:1, ok on ok-soft 5.3:1, warn on warn-soft 5.4:1). */
@@ -57,7 +57,7 @@
 
 html, body { background: var(--bg); color: var(--ink); font-family: var(--font); }
 body { background: transparent; }
-/* Every page sits on the guide's paper, with accent halftone printed into two corners (D34).
+/* Every page sits on the guide's paper, with accent halftone printed into two corners (D36).
    One fixed layer behind everything (app/layout.tsx), so it never sits under a card's text. */
 .page-ht { position: fixed; inset: 0; z-index: -1; pointer-events: none;
   background-image: radial-gradient(circle, rgb(214 31 105 / .42) 2.2px, transparent 2.9px); background-size: 13px 13px;
@@ -69,8 +69,10 @@ h1, h2, h3 { letter-spacing: -0.01em; }
 
 /* One visible focus style everywhere (keyboard only). */
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-/* Text fields show focus with their own border or background (and the caret), not a ring. */
-textarea:focus-visible, input:not([type=checkbox], [type=radio], [type=file]):focus-visible { outline: none; }
+/* Fields that show focus their own way drop the ring: .field draws a border, .field-bare sits
+   in a row whose background changes (focus-within). Any other field keeps the ring. Unlayered,
+   so it beats the global ring above (Tailwind's outline-none utility is layered and can't). */
+.field:focus-visible, .field-bare:focus-visible { outline: none; }
 ::selection { background: var(--accent-soft); }
 
 @layer components {
@@ -79,7 +81,7 @@ textarea:focus-visible, input:not([type=checkbox], [type=radio], [type=file]):fo
   @media (min-width: 640px) { .page { padding-inline: 24px; } }
   @media (min-width: 1024px) { .page { padding-inline: 40px; } }
 
-  /* Cards: white on paper, one ink outline, and a halftone dot shadow offset down-right (D34).
+  /* Cards: white on paper, one ink outline, and a halftone dot shadow offset down-right (D36).
      The shadow is a pseudo-element clipped to the L-shaped strip outside the card, so it never
      sits under the card's own content and survives transforms. */
   .card, .card-raised, .ht-shadow { position: relative; background: var(--surface); border: 2.5px solid var(--ink); border-radius: var(--radius); }
@@ -142,7 +144,7 @@ textarea:focus-visible, input:not([type=checkbox], [type=radio], [type=file]):fo
   @media (hover: none) { .reveal { opacity: 1; transform: none; } }
   .nudge { display: inline-block; transition: transform .3s var(--spring); }
   .group:hover .nudge, .group:focus-visible .nudge { transform: translateX(3px); }
-  /* Halftone (D34). .ht-dots is a flat dot field in --ht-color; .ht-fade-* fade it out so it reads
+  /* Halftone (D36). .ht-dots is a flat dot field in --ht-color; .ht-fade-* fade it out so it reads
      as a printed gradient. .ht-grade is a true halftone: dots that grow toward one edge (a
      screen-blended dot tile thresholded with contrast()), for big decorative areas only. */
   .ht-dots { background-image: radial-gradient(circle, var(--ht-color, var(--dot)) var(--ht-r), transparent calc(var(--ht-r) + .7px));
@@ -153,14 +155,11 @@ textarea:focus-visible, input:not([type=checkbox], [type=radio], [type=file]):fo
   .ht-fade-edges { -webkit-mask-image: radial-gradient(ellipse 70% 80% at 50% 40%, transparent 35%, #000 80%); mask-image: radial-gradient(ellipse 70% 80% at 50% 40%, transparent 35%, #000 80%); }
   .ht-grade { background: radial-gradient(circle, #000 0, #fff 70%) 0 0 / 12px 12px, linear-gradient(var(--ht-dir, 180deg), #000 0%, #fff 90%);
     background-blend-mode: screen; filter: contrast(28); mix-blend-mode: multiply; opacity: var(--ht-alpha, .09); }
-  /* The old hero dot grid, now halftone dots that fade out around the form. */
-  .dot-grid { --ht-color: var(--dot); background-image: radial-gradient(circle, var(--ht-color) 1.4px, transparent 2.1px); background-size: 14px 14px;
-    mask-image: radial-gradient(ellipse 75% 85% at 50% 20%, transparent 30%, #000 55%, transparent 85%); -webkit-mask-image: radial-gradient(ellipse 75% 85% at 50% 20%, transparent 30%, #000 55%, transparent 85%); }
   /* A section divider: a strip of dots that fades out at both ends. */
   .ht-rule { height: 9px; border: 0; background-image: radial-gradient(circle, var(--dot) 1.5px, transparent 2.2px); background-size: 9px 9px;
     -webkit-mask-image: linear-gradient(90deg, transparent, #000 20%, #000 80%, transparent); mask-image: linear-gradient(90deg, transparent, #000 20%, #000 80%, transparent); }
 
-  /* ---- Dialogue (D34): Bridge's guide asks, the user answers in bubbles ---- */
+  /* ---- Dialogue (D36): Bridge's guide asks, the user answers in bubbles ---- */
   .name-plate { display: inline-block; padding: 3px 14px 2px; border-radius: 9px; background: var(--ink); color: var(--butter);
     font: 800 13px/1.4 var(--round); letter-spacing: .08em; text-transform: uppercase; transform: rotate(-4deg); box-shadow: 2px 2px 0 var(--accent); }
   .bubble { position: relative; background: var(--surface); color: var(--ink); border: 2px solid var(--ink); border-radius: var(--bubble);
@@ -210,7 +209,6 @@ textarea:focus-visible, input:not([type=checkbox], [type=radio], [type=file]):fo
 @keyframes shimmer { 0% { opacity: .5; } 50% { opacity: 1; } 100% { opacity: .5; } }
 @keyframes sheen { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 @keyframes sheet-up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes typing-dot { 0%, 60%, 100% { transform: translateY(0); opacity: .45; } 30% { transform: translateY(-4px); opacity: 1; } }
 @keyframes caret { 50% { opacity: 0; } }
 @keyframes ht-sheen { from { mask-position: 150% 0; -webkit-mask-position: 150% 0; } to { mask-position: -50% 0; -webkit-mask-position: -50% 0; } }
 @keyframes ch-pop { from { opacity: 0; transform: scale(0) translateY(.3em); } }
@@ -229,13 +227,10 @@ textarea:focus-visible, input:not([type=checkbox], [type=radio], [type=file]):fo
 .shimmer { animation: shimmer 1.6s ease-in-out infinite; }
 .sheet-up { animation: sheet-up 260ms var(--ease-out) both; }
 .progress-bar { transition: width 600ms cubic-bezier(.2,.8,.2,1); }
-.typing-dot { width: 8px; height: 8px; border-radius: 999px; background: var(--ink); animation: typing-dot 1.1s ease-in-out infinite; }
-.typing-dot:nth-child(2) { animation-delay: .15s; }
-.typing-dot:nth-child(3) { animation-delay: .3s; }
 .caret { display: inline-block; width: 2px; height: 1.1em; margin-left: 1px; vertical-align: -0.15em; background: var(--ink); animation: caret 1s steps(1) infinite; }
 .indeterminate { animation: indeterminate 1.4s ease-in-out infinite; }
 
-/* ---- The talk scene (D34), after the user's own NPC talk mode ---- */
+/* ---- The talk scene (D36), after the user's own NPC talk mode ---- */
 .talk { position: relative; isolation: isolate; display: flex; min-height: 100dvh; flex-direction: column; overflow: hidden; background: var(--paper); color: var(--ink); }
 .talk-overlay { position: fixed; inset: 0; z-index: 50; overflow-y: auto; overscroll-behavior: contain; }
 .talk-shout { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -285,7 +280,7 @@ textarea:focus-visible, input:not([type=checkbox], [type=radio], [type=file]):fo
 
 @media (prefers-reduced-motion: reduce) {
   .talk-text .ch, .npc .npc-body, .npc .npc-eyes, .npc .npc-arm, .npc.talking .npc-mouth, .talk-bubble.typed .talk-next { animation: none !important; }
-  .chip-in, .chip-out, .draw, .rise, .shimmer, .sheet-up, .skeleton, .skeleton::after, .indeterminate, .typing-dot, .caret { animation: none !important; }
+  .chip-in, .chip-out, .draw, .rise, .shimmer, .sheet-up, .skeleton, .skeleton::after, .indeterminate, .caret { animation: none !important; }
   .chip-out { opacity: 0; }
   .slot, .btn, .progress-bar, .hover-lift, .lift, .pop, .reveal, .nudge, .qr, button.reply, .step-dot, .composer { transition: none !important; }
   .qr:hover:not(:disabled), button.reply:hover { transform: none; }

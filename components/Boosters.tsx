@@ -169,7 +169,7 @@ export function MutualsPaste({ targetName, onSubmit }: { targetName: string; onS
 
 // #29: "Know anyone at {org}? Type or say a name." The server only adds the person when a
 // search result shows they work there. onSubmit resolves to an error message, or null. Asked as
-// a small talk scene (D34): the guide asks, each name tried stays as a reply bubble (click one
+// a small talk scene (D36): the guide asks, each name tried stays as a reply bubble (click one
 // to put it back in the field and try again), and the guide answers with the result.
 export function KnowAnyone({ org, onSubmit }: { org: string; onSubmit: (name: string) => Promise<string | null> }) {
   const [name, setName] = useState("");
@@ -212,7 +212,7 @@ export function KnowAnyone({ org, onSubmit }: { org: string; onSubmit: (name: st
         <VoiceButton size="sm" label="Hold to say a name" onInterim={setName} onFinal={t => { if (t) { setName(t); void submit(t); } }} />
         <label htmlFor="know-name" className="sr-only">A name at {org}</label>
         <input ref={field} id="know-name" value={name} onChange={e => setName(e.target.value)} placeholder="First and last name" {...limit.inputProps}
-          aria-describedby="know-name-line" className="min-w-0 flex-1 bg-transparent py-2 text-[16px] font-semibold outline-none focus-visible:outline-none placeholder:text-muted" />
+          aria-describedby="know-name-line" className="min-w-0 flex-1 bg-transparent py-2 text-[16px] font-semibold outline-none field-bare placeholder:text-muted" />
         <button type="submit" disabled={busy || name.trim().length < 3} className="btn btn-ink btn-sm shrink-0">
           {busy ? "Checking…" : "Check"}
         </button>

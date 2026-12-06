@@ -152,7 +152,7 @@ export function OrbitScreen({ s, h }: { s: UIState; h: OrbitHandlers }) {
           {/* The action panel: sticky beside the orbit on desktop; a bottom bar on phones. */}
           <aside aria-label="Your taps" className="card-raised hidden flex-col gap-5 p-6 lg:sticky lg:top-[104px] lg:mt-[46px] lg:flex">
             <h2 className="font-display text-[22px] font-extrabold">{taps ? <>You know <TapCount n={taps} /></> : "Who do you know?"}</h2>
-            {/* The guide keeps talking here (D34): one line that changes with what you've done. */}
+            {/* The guide keeps talking here (D36): one line that changes with what you've done. */}
             <div className="-mt-2 flex items-start gap-1 [&_.talk-bubble]:!px-5 [&_.talk-bubble]:!pb-5 [&_.talk-bubble]:!pt-6 [&_.talk-name]:!text-[13px] [&_.talk-text]:!min-h-0 [&_.talk-text]:!text-[17px]">
               <Npc talking={false} emote={taps} className="mt-5 w-12 shrink-0" />
               <div className="min-w-0 flex-1">

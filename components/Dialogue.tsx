@@ -1,5 +1,5 @@
 "use client";
-// The dialogue pieces (D34), styled after the user's own NPC talk UI: Bridge's guide (a face,
+// The dialogue pieces (D36), styled after the user's own NPC talk UI: Bridge's guide (a face,
 // a name plate and a speech bubble with an ink outline and a hard shadow) asks; the user answers
 // in accent reply bubbles. Every step pops its bubble in the same way, forwards and backwards:
 // the bubble eases out of a small scale toward its tail and the words follow 30 ms apart.

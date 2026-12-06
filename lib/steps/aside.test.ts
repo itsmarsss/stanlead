@@ -9,7 +9,7 @@ import { profile } from "./1-profile";
 import { spec } from "./2-spec";
 import { targets } from "./3-targets";
 import { orbit } from "./4-orbit";
-import { asideQueries } from "./aside";
+import { asideAnchor, asideQueries } from "./aside";
 
 beforeEach(() => stubKeys());
 afterEach(() => resetNet());
@@ -75,13 +75,35 @@ describe("A-side suggestions", () => {
     expect(forA[0].prompt).toContain("Kay Brooks may appear as: Kay Beauty, @kaybeauty");
   });
 
-  it("asks for collabs and interviews by name, and the best handle for creators only", () => {
+  it("asks for collabs and interviews by name, anchored, and the best handle for creators only", () => {
     const snap = emptySnapshot(PROFILE, GOAL);
     snap.people.a.handles = ["@kaybeauty"];
-    expect(asideQueries(snap)).toEqual(['"Kay Brooks" collab OR collaboration OR "worked with" OR featuring', '"Kay Brooks" podcast OR interview']);
+    expect(asideQueries(snap)).toEqual(['"Kay Brooks" collab OR collaboration OR "worked with" OR featuring YouTube beauty', '"Kay Brooks" podcast OR interview YouTube beauty']);
     snap.normalized = { aboutA: "", goal: { intent: GOAL, domain: "", constraints: [] }, aliases: [], handles: ["@kaybeauty"], orgs: [], isCreator: true, styleSamples: [] };
     expect(asideQueries(snap).at(-1)).toBe('"kaybeauty"');
     snap.people.a.name = "Kay";
     expect(asideQueries(snap)).toEqual(['"kaybeauty"']);
+  });
+
+  it("anchors on A's org first, else distinctive words from the about line", () => {
+    const snap = emptySnapshot({ name: "Marcus Chen", about: "SaaS founder building tools for small clinics", links: [] }, GOAL);
+    expect(asideAnchor(snap)).toBe("SaaS founder");
+    expect(asideQueries(snap)).toEqual([
+      '"Marcus Chen" collab OR collaboration OR "worked with" OR featuring SaaS founder',
+      '"Marcus Chen" podcast OR interview SaaS founder',
+    ]);
+    snap.normalized = { aboutA: "", goal: { intent: GOAL, domain: "", constraints: [] }, aliases: [], handles: [], orgs: ["Ledgerly"], isCreator: false, styleSamples: [] };
+    expect(asideQueries(snap)).toEqual([
+      '"Marcus Chen" collab OR collaboration OR "worked with" OR featuring "Ledgerly"',
+      '"Marcus Chen" podcast OR interview "Ledgerly"',
+    ]);
+  });
+
+  it("skips the name searches when there is nothing to anchor on, instead of searching the bare name", () => {
+    const bare = emptySnapshot({ name: "Priya Raman", links: [] }, GOAL);
+    expect(asideAnchor(bare)).toBe("");
+    expect(asideQueries(bare)).toEqual([]);
+    const vague = emptySnapshot({ name: "Priya Raman", about: "I'm Priya, I love my work", links: [] }, GOAL);
+    expect(asideQueries(vague)).toEqual([]);
   });
 });
