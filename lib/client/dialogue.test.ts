@@ -30,14 +30,14 @@ describe("dialogue: forward", () => {
     expect(run(INPUT_STEPS, [{ type: "set", value: "hey there" }], s).error).toBeUndefined();
   });
 
-  it("asks the first and last name first, requires both, and lets about be skipped", () => {
+  it("asks the first and last name first, requires only the first, and lets the last name and about be skipped", () => {
     expect(INPUT_STEPS.map(st => st.id)).toEqual(["first", "last", "about", "goal", "links", "knows"]);
     const s = run(INPUT_STEPS, [{ type: "skip" }]);
     expect(s.index).toBe(0);                              // skip does nothing on a required step
-    const noLast = run(INPUT_STEPS, [{ type: "set", value: "Kay" }, { type: "next" }, { type: "next" }], s);
+    expect(run(INPUT_STEPS, [{ type: "next" }], s).error).toBe("Add your first name to go on.");
+    const noLast = run(INPUT_STEPS, [{ type: "set", value: "Kay" }, { type: "next" }], s);
     expect(noLast.index).toBe(1);
-    expect(noLast.error).toBe("Add your last name to go on.");
-    expect(run(INPUT_STEPS, [{ type: "skip" }], noLast).index).toBe(1);
+    expect(run(INPUT_STEPS, [{ type: "skip" }], noLast).index).toBe(2);   // the last name is optional
     const t = run(INPUT_STEPS, [{ type: "set", value: "Brooks" }, { type: "next" }, { type: "skip" }], noLast);
     expect(t.index).toBe(3);
     expect(t.committed.about).toBe("");
@@ -107,11 +107,9 @@ describe("dialogue: back and edit", () => {
     expect(restAnswered(INPUT_STEPS, s)).toBe(true);        // so Enter on the goal submits
     // Without the profile, the same jump is refused.
     expect(run(INPUT_STEPS, [{ type: "jump", index: 3 }]).index).toBe(0);
-    // A profile saved with a one-word name has no last name: the jump to the goal is refused,
-    // and the one to the last name goes through.
-    const old = run(INPUT_STEPS, [{ type: "fill", values: { ...splitName("Kay"), about: "", links: "" }, commit: true }]);
-    expect(run(INPUT_STEPS, [{ type: "jump", index: 3 }], old).index).toBe(0);
-    expect(run(INPUT_STEPS, [{ type: "jump", index: 1 }], old).index).toBe(1);
+    // A profile saved with a one-word name is fine too: the last name is optional.
+    const old = run(INPUT_STEPS, [{ type: "fill", values: { ...splitName("Kay"), about: "", links: "", knows: "" }, commit: true }]);
+    expect(run(INPUT_STEPS, [{ type: "jump", index: 3 }], old).index).toBe(3);
   });
 
   it("an edit clears only the steps that depend on it, and only when the value changed", () => {

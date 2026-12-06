@@ -13,6 +13,7 @@ import { FallbackPlan } from "../FallbackPlan";
 import { useRef } from "react";
 import { NewGoal } from "../NewGoal";
 import { TopBar } from "../Brand";
+import { OutreachSteps } from "../OutreachSteps";
 import { Fold } from "../Fold";
 import { MiniBackdrop } from "../MiniBackdrop";
 import { useStaggerIn } from "../motion";
@@ -76,12 +77,13 @@ export function ResultsScreen({ s, h, regen, cardError }: {
             </ol>
           </section>
 
-          <div className="mt-8 flex min-w-0 flex-col gap-2">
-            <Fold title="What to say" meta={bName ? `To ${bName}, then ${dName}` : `To ${dName}`} open>
+          <OutreachSteps bName={bName} dName={dName} cardMade={!!s.cards[path.id]} />
+          <div className="mt-4 flex min-w-0 flex-col gap-2">
+            <Fold title={bName ? `Your messages: ask ${bName}, the note they forward to ${dName}` : `Your opener for ${dName}`} meta={undefined} open>
               <MessagePanel key={path.id} messages={msgs} bName={bName} dName={dName} style={s.style} regen={regen[key]} ranking={s.ranking}
                 onStyle={h.onStyle} onRegenerate={tone => h.onRegenerate(path.id, tone)} onEdit={(f, v) => h.onEdit(path.id, f, v)} />
             </Fold>
-            <Fold title="Path Card" meta={`A page ${bName ?? dName} can vouch on`}>
+            <Fold title={bName ? `Path Card: the link you send ${bName}` : "Path Card"} meta={bName ? `${bName} vouches on it, then sends it to ${dName}` : `A page ${dName} can open`} open>
               <CardPanel key={`card-${path.id}`} card={s.cards[path.id]} sendTo={bName ?? dName} statusError={cardError}
                 onCreate={() => h.onCreateCard(path.id)} />
             </Fold>
