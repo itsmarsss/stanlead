@@ -15,6 +15,10 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Mars + Claude: three small follow-ups
+**Did:** step 8 now tells the model who is asking (a "Who's asking: <aboutA>" line in both earn-a-link prompt branches). `parseLinkedInTitle` no longer makes a tagline the org: a candidate that reads like a sentence (ends in . ! ?, more than 5 words, or a gerund plus lowercase words) stays in the headline, and "Acme | Building the future" / "Acme – Building the future" keep Acme. With PUBLIC_BASE_URL unset and PORT set, the default is http://localhost:$PORT, and `npm run doctor` warns when PUBLIC_BASE_URL is localhost under NODE_ENV=production or on Railway.
+**Numbers:** 643 tests (+8 cases in 4 files); offline eval PASS. No live runs.
+
 ## Sun Dec 6 — Mars + Claude: messages pass a rubric; voice from a style card (D38)
 **Did:** the writing prompt now states a founder's rubric (ask ≤ 90 words naming the shared thing, forward ≤ 70 in B's voice, opener ≤ 60 leading with D's own recent thing, one easy out, a goal-shaped next step, sourced topic talking points) and `lib/messages.lint.ts` enforces it offline, with one regeneration and best-of-two. Your voice gets a style card (fast, temperature 0, once per run) plus 2–3 samples; no samples means Generic, with a debug event. Hooks get past/upcoming labels against TODAY. The why names both people per edge with the relation verb and ends on the weakest link. The mock demo's three messages were rewritten to pass the rubric (they said "Jordan Park suggested I reach out").
 **Numbers:** 11 live calls on two fixtures (Kay → Jordan → Maya; Kay → Felix Grant of Patchwork Agency → Dev Rao). Before: 4 of 4 drafts failed the linter (openers 91–114 words, one "suggested I reach out", 13 instruction-style talking points). After: 4 of 4 first drafts passed, openers 49–58 words. 532 tests (+19); offline eval PASS.
