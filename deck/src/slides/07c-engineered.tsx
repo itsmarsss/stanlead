@@ -143,7 +143,6 @@ function Slide({ step }: SlideProps) {
         <Corrupt />
         <Measured />
       </div>
-      <div className="example-tag eng-c3-tag" style={{ visibility: "hidden" }}>Example · names are illustrative</div>
     </div>
   );
 }

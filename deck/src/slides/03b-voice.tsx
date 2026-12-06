@@ -82,7 +82,6 @@ function Slide({ step }: SlideProps) {
 
   return (
     <div ref={root} className="slide" style={{ padding: 0 }}>
-      <div className="example-tag">Example · names are illustrative</div>
 
       {/* s1 + s2: the ask to Jordan */}
       <div className="v-s1">

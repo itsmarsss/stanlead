@@ -137,7 +137,6 @@ function Slide({ step }: SlideProps) {
         </div>
       </Phone>
 
-      <div className="example-tag">Example · names are illustrative</div>
     </div>
   );
 }
