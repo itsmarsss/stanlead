@@ -22,6 +22,13 @@
   </div>
 </header>
 
+<!-- Chat · History · People: the panel's three views, once set up. -->
+<nav id="tabs" class="tabs" role="tablist" aria-label="StanLead" hidden>
+  <button type="button" role="tab" class="tab" id="tab-chat" data-view="chat" aria-controls="chat" aria-selected="true">Chat</button>
+  <button type="button" role="tab" class="tab" id="tab-history" data-view="history" aria-controls="history" aria-selected="false" tabindex="-1">History</button>
+  <button type="button" role="tab" class="tab" id="tab-people" data-view="people" aria-controls="people" aria-selected="false" tabindex="-1">People</button>
+</nav>
+
 <!-- One-time setup (D55): three screens, then never again. -->
 <main id="setup" class="setup" hidden>
   <ol class="dots" aria-label="Setup progress"><li data-step="1"></li><li data-step="2"></li><li data-step="3"></li></ol>
@@ -79,7 +86,7 @@
 </main>
 
 <!-- The chat (D55). -->
-<main id="chat" class="chat" hidden>
+<main id="chat" class="chat" role="tabpanel" aria-labelledby="tab-chat" hidden>
   <div id="thread" class="thread" role="log" aria-live="polite" aria-relevant="additions" aria-label="Conversation">
     <div id="empty" class="empty-chat">
       <svg class="mark hero-mark" viewBox="0 0 128 128" aria-hidden="true"><rect width="128" height="128" rx="30"/><path d="M74 100.66A38 38 0 1 0 54 100.66V66a10 10 0 0 1 20 0Z"/></svg>
@@ -98,6 +105,45 @@
       <svg class="i-stop" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.6" fill="currentColor"/></svg>
     </button>
   </form>
+</main>
+
+<!-- Every conversation, kept in this browser per StanLead link. -->
+<main id="history" class="view" role="tabpanel" aria-labelledby="tab-history" hidden>
+  <div class="view-head">
+    <h1 class="view-h">Your chats</h1>
+    <button class="btn btn-outline btn-sm" id="hi-new" type="button">New chat</button>
+  </div>
+  <p class="view-sub">Kept in this browser, the newest 30. Open one to pick up where you left off.</p>
+  <ul id="hi-list" class="hi-list" aria-label="Past chats"></ul>
+  <div id="hi-empty" class="pe-empty" hidden>
+    <p class="pe-empty-h">No chats yet</p>
+    <p class="pe-muted">Ask StanLead something in Chat and the conversation shows up here.</p>
+  </div>
+</main>
+
+<!-- People: the web app's /people (D57), narrow. -->
+<main id="people" class="view" role="tabpanel" aria-labelledby="tab-people" hidden>
+  <div class="view-head">
+    <h1 class="view-h">Your people</h1>
+    <a class="pe-full" id="pe-full" href="#" target="_blank" rel="noreferrer">Full page<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3h7v7M13 3 6.5 9.5M11 9.5V13H3V5h3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="sr-only"> (opens the People page in a new tab)</span></a>
+  </div>
+  <p class="pe-stats" id="pe-stats"></p>
+  <div class="pe-seg" role="tablist" aria-label="People sections">
+    <button type="button" role="tab" data-section="leads" aria-selected="true">Leads <span class="pe-count"></span></button>
+    <button type="button" role="tab" data-section="network" aria-selected="false" tabindex="-1">Network <span class="pe-count"></span></button>
+  </div>
+  <div class="pe-filters" id="pe-filters" role="search" hidden>
+    <label class="sr-only" for="pe-q">Search your network</label>
+    <input class="field" id="pe-q" type="search" placeholder="Search names, orgs, notes, tags" autocomplete="off">
+    <label class="sr-only" for="pe-close">Closeness</label>
+    <select class="field" id="pe-close">
+      <option value="any">Anyone</option><option value="3">Know well</option><option value="2">Know</option><option value="1">Know a bit</option><option value="none">Don't know yet</option>
+    </select>
+  </div>
+  <p id="pe-error" class="chat-error" role="alert" hidden></p>
+  <div id="pe-list" class="pe-list"></div>
+  <button class="btn btn-outline btn-sm pe-more" id="pe-more" type="button" hidden></button>
+  <p id="pe-toast" class="pe-toast" role="status" aria-live="polite" hidden></p>
 </main>
 <script src="sidepanel.js"></script>
 </body>
