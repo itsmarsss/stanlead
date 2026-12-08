@@ -1,16 +1,18 @@
 "use client";
 // /chat: StanLead's chat (D55) in the web app. The same conversation as the extension's side
-// panel: her StanLead link once, then she asks; one collapsible "Working…" row, Stop, result cards
-// with their buttons, New chat; history in localStorage per owner. Server tools run fully from
-// here. Browser tools (browse, the LinkedIn reads) need the extension: the page answers them with
+// panel, under her phone sign-in (signed out: /login): she asks; one collapsible "Working…" row,
+// Stop, result cards with their buttons, New chat; history in localStorage per signed-in owner.
+// Server tools run fully from here. Browser tools (browse, the LinkedIn reads) need the extension: the page answers them with
 // an error the model turns into "That needs the StanLead extension…" and shows an install hint.
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { TopBar } from "@/components/Brand";
 import { MiniBackdrop } from "@/components/MiniBackdrop";
+import { SignedIn } from "@/components/SignedIn";
+import { fetchMe, guardSignIn, loginHref, signOut } from "@/lib/client/auth";
 import {
-  applyEvent, chatKey, cleanOwner, extensionPresent, finish, forStorage, greeting, historyForServer, MESSAGE_MAX,
-  newId, noExtensionResult, OWNER_KEY, personAct, readChat, sseFeed, SUGGESTIONS, DONE_LABEL, withInstallHint,
+  applyEvent, chatKey, extensionPresent, finish, forStorage, greeting, historyForServer, MESSAGE_MAX,
+  newId, noExtensionResult, personAct, readChat, sseFeed, SUGGESTIONS, DONE_LABEL, withInstallHint,
   type CardItem, type ChatEvent, type ClientTool, type Hello, type Item, type MessagesCard, type PathCard, type PersonAction, type PersonCard,
 } from "@/lib/client/chat";
 import { Mark, Row, type Handlers } from "./cards";
@@ -28,8 +30,8 @@ async function errorText(res: Response): Promise<string> {
 }
 const post = (url: string, body: unknown, signal?: AbortSignal) =>
   fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal });
-async function postJson<T>(url: string, body: unknown): Promise<T> {
-  const res = await post(url, body);
+async function postJson<T>(url: string, body: unknown, onSignIn: () => void): Promise<T> {
+  const res = await guardSignIn(await post(url, body), onSignIn);
   if (!res.ok) throw new Error(await errorText(res));
   return res.json() as Promise<T>;
 }
@@ -37,7 +39,10 @@ async function postJson<T>(url: string, body: unknown): Promise<T> {
 export function Chat() {
   const router = useRouter();
   const [ready, setReady] = useState(false);
+  // Her session's owner key, only to keep her conversation in this browser: the server reads the
+  // cookie, so no request carries it.
   const [owner, setOwner] = useState<string | null>(null);
+  const [masked, setMasked] = useState("");
   const [items, setItemsState] = useState<Item[]>([]);
   const [hello, setHello] = useState<Hello | null>(null);
   const [busy, setBusy] = useState(false);
@@ -59,12 +64,21 @@ export function Chat() {
   const patch = (id: string, f: (it: CardItem) => Item) => setItems(xs => xs.map(x => (x.id === id && x.kind === "card" ? f(x) : x)), false);
   const hold = (id: string, on: boolean) => setPending(s => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n; });
 
-  // Load: the owner, then her conversation.
+  // Signed out (on load, or a sign_in 401 mid-chat): to /login, and back here after.
+  const toLogin = useCallback(() => { ctl.current?.abort(); router.replace(loginHref("/chat")); }, [router]);
+
+  // Load: who is signed in, then her conversation.
   useEffect(() => {
-    const o = store.get(OWNER_KEY);
-    if (o) { setOwner(o); const c = readChat(store.get(chatKey(o))); chatId.current = c.chatId; setItems(c.items, false); }
-    setReady(true);
-  }, [setItems]);
+    let live = true;
+    void fetchMe().then(me => {
+      if (!live) return;
+      if (!me) { toLogin(); return; }
+      setOwner(me.owner); setMasked(me.masked);
+      const c = readChat(store.get(chatKey(me.owner))); chatId.current = c.chatId; setItems(c.items, false);
+      setReady(true);
+    });
+    return () => { live = false; };
+  }, [setItems, toLogin]);
 
   // Save (debounced) whenever the conversation changes.
   useEffect(() => {
@@ -74,10 +88,10 @@ export function Chat() {
   }, [items, owner]);
 
   // The greeting, on load: always the heading of an empty chat; with news, also a row and its cards.
-  const greet = useCallback(async (o: string) => {
+  const greet = useCallback(async () => {
     const hour = new Date().getHours();
     try {
-      const res = await fetch(`/api/chat/hello?owner=${encodeURIComponent(o)}&hour=${hour}`);
+      const res = await guardSignIn(await fetch(`/api/chat/hello?hour=${hour}`), toLogin);
       if (!res.ok) return;
       const j = await res.json();
       const h: Hello = { text: String(j.text ?? ""), cards: Array.isArray(j.cards) ? j.cards : [], suggestions: Array.isArray(j.suggestions) ? j.suggestions : [] };
@@ -87,18 +101,18 @@ export function Chat() {
       setItems(xs => [...xs, { id: newId("a"), kind: "assistant", text: h.text || `${greeting(hour)}.`, hello: today, ...(h.suggestions.length ? { suggestions: h.suggestions.slice(0, 3) } : {}) },
         ...h.cards.map(card => ({ id: newId("c"), kind: "card" as const, card }))]);
     } catch { /* the greeting is a nicety */ }
-  }, [setItems]);
-  useEffect(() => { if (owner) void greet(owner); }, [owner, greet]);
+  }, [setItems, toLogin]);
+  useEffect(() => { if (owner) void greet(); }, [owner, greet]);
 
   // ---- A turn ----
 
-  async function clientTool(o: string, callId: string, tool: ClientTool, signal: AbortSignal) {
+  async function clientTool(callId: string, tool: ClientTool, signal: AbortSignal) {
     // The web page can't browse. The extension marks <html> when it's here; handing it the job
     // needs a route it polls (not on main yet), so for now both cases answer in words.
     const r = noExtensionResult(tool, extensionPresent(document.documentElement));
     setItems(xs => withInstallHint(xs, tool));
     if (signal.aborted) return;
-    await post("/api/chat/tool-result", { owner: o, callId, ...r }).catch(() => {});
+    await post("/api/chat/tool-result", { callId, ...r }).then(res => guardSignIn(res, toLogin)).catch(() => {});
   }
 
   async function submit(text: string) {
@@ -112,14 +126,15 @@ export function Chat() {
     ctl.current = c; setBusy(true);
     const tools: Promise<void>[] = [];
     const onEvent = (e: ChatEvent) => {
-      if (e.type === "client_tool") { tools.push(clientTool(owner, e.callId, e.tool, c.signal)); return; }
+      if (e.type === "client_tool") { tools.push(clientTool(e.callId, e.tool, c.signal)); return; }
       setItems(xs => applyEvent(xs, e, work), e.type !== "progress");
     };
     try {
       // LinkedIn on: its tools then reach this page and come back with the install hint, rather
       // than the model pointing at a menu the web app doesn't have.
-      const res = await post("/api/chat", { owner, chatId: chatId.current, message: msg, history, linkedin: true }, c.signal)
+      const res = await post("/api/chat", { chatId: chatId.current, message: msg, history, linkedin: true }, c.signal)
         .catch(err => { throw c.signal.aborted ? err : new Error("Can't reach StanLead. Check your connection and try again."); });
+      await guardSignIn(res, toLogin);
       if (!res.ok || !res.body) throw new Error(await errorText(res));
       const feed = sseFeed(onEvent);
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -143,7 +158,7 @@ export function Chat() {
     if ("error" in body) { patch(item.id, x => ({ ...x, error: `Couldn't do that: ${body.error}` })); return; }
     hold(item.id, true);
     try {
-      const r = await postJson<{ text?: string }>("/api/chat/act", { owner, ...body });
+      const r = await postJson<{ text?: string }>("/api/chat/act", body, toLogin);
       patch(item.id, x => ({ ...x, done: r.text || DONE_LABEL[a], error: undefined }));
     } catch (err) { patch(item.id, x => ({ ...x, error: `Couldn't do that: ${(err as Error).message}` })); }
     finally { hold(item.id, false); }
@@ -152,7 +167,7 @@ export function Chat() {
   async function writeFor(item: CardItem, c: PathCard) {
     hold(item.id, true);
     try {
-      const r = await postJson<{ card?: MessagesCard }>("/api/chat/act", { owner, act: "messages", runId: c.runId, pathId: c.pathId });
+      const r = await postJson<{ card?: MessagesCard }>("/api/chat/act", { act: "messages", runId: c.runId, pathId: c.pathId }, toLogin);
       if (!r.card || r.card.kind !== "messages") throw new Error("StanLead didn't send the messages");
       const card = r.card;
       setItems(xs => {
@@ -168,7 +183,7 @@ export function Chat() {
   async function pathCard(item: CardItem, c: MessagesCard) {
     hold(item.id, true);
     try {
-      const r = await postJson<{ bridgeUrl: string }>("/api/cards", { runId: c.runId, pathId: c.pathId });
+      const r = await postJson<{ bridgeUrl: string }>("/api/cards", { runId: c.runId, pathId: c.pathId }, toLogin);
       patch(item.id, x => ({ ...x, cardUrl: r.bridgeUrl, error: undefined }));
     } catch (err) { patch(item.id, x => ({ ...x, error: `Couldn't create the Lead: ${(err as Error).message}` })); }
     finally { hold(item.id, false); }
@@ -189,14 +204,14 @@ export function Chat() {
     ctl.current?.abort();
     chatId.current = newId("chat");
     setItems([], false);
-    if (owner) void greet(owner);
+    if (owner) void greet();
     input.current?.focus();
   }
 
-  function changeOwner() {
+  async function out() {
     ctl.current?.abort();
-    store.del(OWNER_KEY);
-    setOwner(null); setHello(null); setItems([], false);
+    await signOut();
+    router.replace(loginHref("/chat"));
   }
 
   // ---- Screens ----
@@ -207,20 +222,11 @@ export function Chat() {
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
         <span className="hidden sm:inline">New chat</span>
       </button>}
+      {masked && <SignedIn masked={masked} onSignOut={() => void out()} />}
     </TopBar>
   );
 
   if (!ready) return <div className="run min-h-dvh"><MiniBackdrop />{bar}</div>;
-
-  if (!owner) return (
-    <div className="run min-h-dvh">
-      <MiniBackdrop />
-      {bar}
-      <main className="sc-setup">
-        <Setup onDone={o => { store.set(OWNER_KEY, o); const c = readChat(store.get(chatKey(o))); chatId.current = c.chatId; setItems(c.items, false); setOwner(o); }} />
-      </main>
-    </div>
-  );
 
   const starters = (hello?.suggestions.length ? [...new Set([...hello.suggestions, ...SUGGESTIONS])] : SUGGESTIONS).slice(0, 5);
   const heading = hello?.text || `${greeting(new Date().getHours())}. What can I find for you?`;
@@ -258,42 +264,7 @@ export function Chat() {
               : <svg viewBox="0 0 24 24" aria-hidden><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>}
           </button>
         </form>
-        <p className="sc-foot">
-          Chatting as <span className="sc-owner" title={owner}>{owner.replace(/^https?:\/\/(www\.)?/, "")}</span>
-          <button type="button" className="sc-link" onClick={changeOwner}>Change</button>
-        </p>
       </div>
     </div>
-  );
-}
-
-function Setup({ onDone }: { onDone: (owner: string) => void }) {
-  const [v, setV] = useState("");
-  const [err, setErr] = useState("");
-  const [checking, setChecking] = useState(false);
-  async function go(e: React.FormEvent) {
-    e.preventDefault();
-    const o = cleanOwner(v);
-    if (!o) { setErr("Paste a link to you, like your GitHub, your site or your Stan Store."); return; }
-    setChecking(true); setErr("");
-    try {
-      const res = await fetch(`/api/chat/hello?owner=${encodeURIComponent(o)}&hour=${new Date().getHours()}`);
-      if (res.status === 400) { setErr("StanLead can't use that as your link. Try your GitHub, your site or your Stan Store."); return; }
-      onDone(o);   // anything else (even a busy server) is fine: the chat retries on its own
-    } catch { onDone(o); } finally { setChecking(false); }
-  }
-  return (
-    <form className="card sc-setup-card" onSubmit={go}>
-      <Mark />
-      <h1 className="run-h1">Chat with StanLead</h1>
-      <p className="sc-setup-sub">Your StanLead link is whose network this is: the first link you gave StanLead, like your GitHub, your site or your Stan Store. It&rsquo;s the same link the extension asks for.</p>
-      <label className="label" htmlFor="sc-owner">Your StanLead link</label>
-      <div className="sc-setup-row">
-        <input id="sc-owner" className="field" value={v} onChange={e => { setV(e.target.value); setErr(""); }} autoFocus inputMode="url" autoComplete="url"
-          placeholder="https://github.com/you" aria-invalid={!!err} aria-describedby={err ? "sc-owner-err" : undefined} />
-        <button type="submit" className="btn btn-primary" disabled={checking || !v.trim()}>{checking ? "Checking…" : "Start"}</button>
-      </div>
-      {err && <p id="sc-owner-err" className="sc-error" role="alert">{err}</p>}
-    </form>
   );
 }

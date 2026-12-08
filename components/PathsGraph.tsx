@@ -61,7 +61,7 @@ export function PathsGraph({ targets, people, near, edges, knows, paths, onPerso
           <button key={k.id} type="button" data-person={k.id} onClick={() => onPerson(k.id)}
             className={`pg-node pg-known ${k.dIds.length ? "" : "stray"}`} style={{ left: `${X.known}%`, top: yAt(i, g.known.length) }}
             aria-label={`${p?.name ?? k.id}, ${level}${k.dIds.length ? `, reaches ${k.dIds.map(d => people[d]?.name ?? d).join(" and ")}` : ", not near a target yet"}`}>
-            <Avatar name={p?.name ?? k.id} photoUrl={p?.photoUrl} className="h-7 w-7 text-[11px]" />
+            <Avatar name={p?.name ?? k.id} photoUrl={p?.photoUrl} className="h-7 w-7 bg-soft text-[11px] font-semibold" />
             <span className="min-w-0">
               <span className="block truncate font-semibold">{firstName(p?.name)}</span>
               <span className="block truncate text-[12px] text-muted">{k.dIds.length ? level : "Not near a target yet"}</span>
@@ -79,7 +79,7 @@ export function PathsGraph({ targets, people, near, edges, knows, paths, onPerso
           <button key={id} type="button" data-person={id} onClick={() => onPerson(id)}
             className={`pg-node pg-target ${on ? "on" : ""}`} style={{ left: `${X.target}%`, top: yAt(i, targets.length) }}
             aria-label={`${tp.name}${tp.org ? ` at ${tp.org}` : ""}, ${pct(t.fit)} match, ${on ? "you have a way in" : "no way in yet"}${t.stale ? `, may no longer fit: ${t.stale.reason}` : ""}`}>
-            <Avatar name={tp.name} photoUrl={tp.photoUrl} className="h-8 w-8 text-[12px]" />
+            <Avatar name={tp.name} photoUrl={tp.photoUrl} className="h-8 w-8 bg-soft text-[12px] font-semibold" />
             <span className="min-w-0">
               <span className="block truncate font-semibold">{tp.name}</span>
               <span className="block truncate text-[12px] text-muted">
@@ -108,8 +108,8 @@ export function PersonTip({ name, role, lines, right }: { name: string; role?: s
   return (
     <span role="tooltip" className={`pg-tip ${right ? "right" : ""}`}>
       <span className="block font-semibold">{name}</span>
-      {role && <span className="block text-white/75">{role}</span>}
-      {lines.map((l, i) => <span key={i} className="mt-1 block text-white/90">{l}</span>)}
+      {role && <span className="block text-bg/75">{role}</span>}
+      {lines.map((l, i) => <span key={i} className="mt-1 block text-bg/90">{l}</span>)}
     </span>
   );
 }

@@ -178,7 +178,7 @@ export function MutualsPaste({ targetName, org, onSubmit }: { targetName: string
         <>
           <img src={image} alt="Screenshot preview" className="mt-3 max-h-40 w-full rounded-ctl border border-line object-contain" />
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <button type="button" onClick={() => void send()} disabled={busy} className="btn btn-ink btn-sm">
+            <button type="button" onClick={() => void send()} disabled={busy} className="btn btn-primary btn-sm">
               {busy ? "Reading names…" : "Read names"}
             </button>
             <button type="button" onClick={() => setImage(null)} disabled={busy} className="btn btn-ghost btn-sm">Remove</button>
@@ -241,7 +241,7 @@ export function KnowAnyone({ org, onSubmit }: { org: string; onSubmit: (name: st
         <label htmlFor="know-name" className="sr-only">A name at {org}</label>
         <input ref={field} id="know-name" value={name} onChange={e => setName(e.target.value)} placeholder="First and last name" {...limit.inputProps}
           aria-describedby="know-name-line" className="min-w-0 flex-1 bg-transparent py-2 text-[16px] font-semibold outline-none focus-visible:outline-none placeholder:text-muted" />
-        <button type="submit" disabled={busy || name.trim().length < 3} className="btn btn-ink btn-sm shrink-0">
+        <button type="submit" disabled={busy || name.trim().length < 3} className="btn btn-primary btn-sm shrink-0">
           {busy ? "Checking…" : "Check"}
         </button>
       </form>

@@ -8,7 +8,7 @@ import { clearCacheForTests } from "./cache";
 import { db } from "./db";
 import { resetEnvForTests } from "./env";
 import type { RunEvent } from "./events";
-import { recall } from "./memory";
+import { ownerKeyFor, recall } from "./memory";
 import { registry, type RunHandle } from "./registry";
 import { applyKnow, createRun, phase2 } from "./runner";
 import { breakerState } from "./search";
@@ -95,14 +95,14 @@ beforeAll(async () => {
   // Each run alone, on a cold cache: what it should find.
   for (const r of RUNS) {
     resetStores();
-    const h = createRun(r.profile, r.goal);
+    const h = createRun(r.profile, r.goal, undefined, ownerKeyFor(r.profile));
     await h.phase1Done;
     solo.push(found(h));
   }
 
   // The three at once, each with a browser streaming it.
   resetStores();
-  hs = RUNS.map(r => createRun(r.profile, r.goal));
+  hs = RUNS.map(r => createRun(r.profile, r.goal, undefined, ownerKeyFor(r.profile)));   // D67: the owner is passed, never read from the profile
   const reads = hs.map(h => sseFrom(h, -1, new AbortController().signal, "research.done").text());
   // Judge C presses Find my path as soon as its first target shows: research stops, phase 2 runs.
   const c = hs[2];

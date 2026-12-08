@@ -1,0 +1,53 @@
+{
+ "model": "elevenlabs/eleven-v4",
+ "voice": "matilda",
+ "speed": 1.0,
+ "text": "In live runs, it threw out twenty-nine of thirty-eight.",
+ "words": [
+  {
+   "text": "In",
+   "start": 0,
+   "end": 0.16
+  },
+  {
+   "text": "live",
+   "start": 0.24,
+   "end": 0.48
+  },
+  {
+   "text": "runs,",
+   "start": 0.56,
+   "end": 1.12
+  },
+  {
+   "text": "it",
+   "start": 1.2,
+   "end": 1.28
+  },
+  {
+   "text": "threw",
+   "start": 1.32,
+   "end": 1.52
+  },
+  {
+   "text": "out",
+   "start": 1.6,
+   "end": 1.84
+  },
+  {
+   "text": "twenty-nine",
+   "start": 2.04,
+   "end": 2.56
+  },
+  {
+   "text": "of",
+   "start": 2.64,
+   "end": 2.88
+  },
+  {
+   "text": "thirty-eight.",
+   "start": 2.92,
+   "end": 3.84
+  }
+ ]
+}

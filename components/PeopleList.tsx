@@ -58,7 +58,7 @@ export function PeopleList({ targets, people, near, edges, knows, suggested, dis
               <li key={r.id}>
                 <button type="button" data-person={r.id} onClick={() => onPerson(r.id)}
                   className={`pl-row ${r.known ? "known" : r.suggested ? "suggested" : ""}`}>
-                  <Avatar name={p.name} photoUrl={p.photoUrl} className="h-10 w-10 shrink-0 text-[13px]" />
+                  <Avatar name={p.name} photoUrl={p.photoUrl} className="h-10 w-10 shrink-0 bg-soft text-[13px] font-semibold" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold">{p.name}</span>
                     <Meta className="block truncate text-[13px] text-muted" parts={chipLabel(p, r.dIds[0] ?? "a", edges)} />

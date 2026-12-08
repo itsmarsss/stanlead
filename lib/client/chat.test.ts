@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  applyEvent, chatKey, cleanOwner, extensionPresent, finish, forStorage, formatText, fromStorage, historyForServer, NEEDS_EXTENSION,
-  noExtensionResult, OWNER_KEY, personAct, readChat, runHref, safeHref, sseFeed, STORE_MAX, withInstallHint, workLabel,
+  applyEvent, chatKey, extensionPresent, finish, forStorage, formatText, fromStorage, historyForServer, NEEDS_EXTENSION,
+  noExtensionResult, personAct, readChat, runHref, safeHref, sseFeed, STORE_MAX, withInstallHint, workLabel,
   type ChatEvent, type Item, type PersonCard,
 } from "./chat";
 
@@ -83,8 +83,7 @@ describe("cards", () => {
 
 describe("persistence", () => {
   it("keys per owner, case-insensitively", () => {
-    expect(chatKey(" https://GitHub.com/itsmarsss ")).toBe("stanlead.chat:https://github.com/itsmarsss");
-    expect(OWNER_KEY).toBe("stanlead.chat.owner");
+    expect(chatKey(" SMS:+15550100123 ")).toBe("stanlead.chat:sms:+15550100123");
   });
 
   it("stores the newest rows with working rows stopped, and reads back only good rows", () => {
@@ -96,16 +95,6 @@ describe("persistence", () => {
     expect(fromStorage([{ id: "a", kind: "user", text: "x" }, { kind: "user" }, null, { id: "b", kind: "evil" }, { id: "c", kind: "install", tool: "browse" }]).map(x => x.id)).toEqual(["a", "c"]);
     expect(readChat("{bad json").items).toEqual([]);
     expect(readChat(JSON.stringify({ chatId: "chat_1", items: [{ id: "a", kind: "user", text: "x" }] }))).toMatchObject({ chatId: "chat_1", items: [{ id: "a" }] });
-  });
-});
-
-describe("owner", () => {
-  it("accepts what the server accepts", () => {
-    expect(cleanOwner("https://github.com/itsmarsss")).toBe("https://github.com/itsmarsss");
-    expect(cleanOwner("github.com/itsmarsss")).toBe("https://github.com/itsmarsss");
-    expect(cleanOwner("me@x.com")).toBe("me@x.com");
-    expect(cleanOwner("itsmarsss")).toBeNull();
-    expect(cleanOwner("http://localhost")).toBeNull();
   });
 });
 

@@ -11,8 +11,7 @@ export const HISTORY_TEXT_MAX = 4_000;
 export const STORE_MAX = 150;
 export const MESSAGE_MAX = 2_000;
 
-/** localStorage keys: the owner link, and one conversation per owner. */
-export const OWNER_KEY = "stanlead.chat.owner";
+/** The localStorage key of her conversation, per signed-in owner. */
 export const chatKey = (owner: string) => `stanlead.chat:${owner.trim().toLowerCase()}`;
 
 export const SUGGESTIONS = [
@@ -36,21 +35,6 @@ export type Item =
   | { id: string; kind: "install"; tool: ClientTool };
 export type CardItem = Extract<Item, { kind: "card" }>;
 export type WorkItem = Extract<Item, { kind: "work" }>;
-
-// ---- The owner: the link the extension calls "Your StanLead link" ----
-
-/**
- * The owner as typed, cleaned, or null when StanLead wouldn't accept it (lib/memory.ts
- * ownerKeyForClaim: a link with a dotted host, an email or a phone number). The server checks again.
- */
-export function cleanOwner(raw: string): string | null {
-  const o = raw.trim();
-  if (!o || o.length > 300) return null;
-  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(o) || /^\+?[\d\s().-]{7,20}$/.test(o)) return o;
-  const link = /^https?:\/\//i.test(o) ? o : /^[\w-]+(\.[\w-]+)+(\/|$)/.test(o) ? `https://${o}` : null;
-  if (!link) return null;
-  try { return new URL(link).hostname.includes(".") ? link : null; } catch { return null; }
-}
 
 // ---- Text: **bold**, line breaks and bare http(s) links, as tokens (never HTML) ----
 

@@ -131,7 +131,7 @@ export function QuickReplies({ options, stepKey, label, role = "group", numbered
           {numbered && <span className="k" aria-hidden>{i + 1}</span>}
           <span className="flex flex-col">
             <span>{o.label}</span>
-            {o.sub && <span className={`font-sans text-[12px] font-bold ${o.pressed ? "text-paper" : "text-muted"}`}>{o.sub}</span>}
+            {o.sub && <span className={`font-sans text-[12px] font-bold ${o.pressed ? "text-on-accent" : "text-muted"}`}>{o.sub}</span>}
           </span>
         </button>
       ))}

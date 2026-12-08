@@ -185,7 +185,8 @@ describe("indexFor", () => {
 it("the module is pure (no network, database or Next imports)", () => {
   const src = readFileSync(new URL("./people.ts", import.meta.url), "utf8");
   const imports = [...src.matchAll(/^import (type )?.* from "(.+)";$/gm)];
-  expect(imports.every(i => i[1] === "type " && (i[2] === "./registry" || i[2] === "./types"))).toBe(true);
+  // Types, plus the in-memory profile-photo lookup (itself pure: search-result metadata, no fetch).
+  expect(imports.every(i => (i[1] === "type " && (i[2] === "./registry" || i[2] === "./types")) || (!i[1] && i[2] === "./profile-photos"))).toBe(true);
 });
 
 describe("same person under two ids (rule 2b, live run Dec 5)", () => {

@@ -1,0 +1,43 @@
+{
+ "model": "elevenlabs/eleven-v4",
+ "voice": "matilda",
+ "speed": 1.0,
+ "text": "A minute later, the path is there.",
+ "words": [
+  {
+   "text": "A",
+   "start": 0,
+   "end": 0.08
+  },
+  {
+   "text": "minute",
+   "start": 0.16,
+   "end": 0.4
+  },
+  {
+   "text": "later,",
+   "start": 0.48,
+   "end": 1.12
+  },
+  {
+   "text": "the",
+   "start": 1.2,
+   "end": 1.28
+  },
+  {
+   "text": "path",
+   "start": 1.44,
+   "end": 1.6
+  },
+  {
+   "text": "is",
+   "start": 1.68,
+   "end": 1.76
+  },
+  {
+   "text": "there.",
+   "start": 1.96,
+   "end": 2.48
+  }
+ ]
+}

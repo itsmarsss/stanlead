@@ -17,7 +17,7 @@ const CSS = `
 /* The palette (dev/brand/palette.md, as extension/static/tokens.css), repeated here: a shadow root
    can't see the extension's tokens, and this sits on linkedin.com, so it carries its own values. */
 .panel, .btn { --accent: #594DE5; --accent-strong: #4638C9; --accent-text: #4F43D6; --on-accent: #FFFFFF; --soft: #EFEEF8;
-  --ink: #16142B; --muted: #5D5A73; --line: #E1E0EE; --surface: #FFFFFF; --ok: #13733A; --err: #D92D20; --tick: #FFFFFF;
+  --ink: #16142B; --muted: #5D5A73; --line: #E1E0EE; --surface: #FFFFFF; --ok: #13733A; --err: #D12B1F; --tick: #FFFFFF;
   --ring: rgb(89 77 229 / .18); }
 .btn { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 16px 0 10px; border-radius: 999px; border: 0;
   background: var(--accent); color: var(--on-accent); font-size: 14px; font-weight: 600; cursor: pointer;
@@ -65,13 +65,13 @@ textarea { min-height: 56px; resize: vertical; }
 .save:disabled { opacity: .45; cursor: not-allowed; }
 a { color: var(--accent-text); font-weight: 600; }
 @media (prefers-color-scheme: dark) {
-  .panel, .btn { --accent: #6F64F0; --accent-strong: #8A80F5; --accent-text: #A59EF8; --on-accent: #FFFFFF; --soft: #1F1D35;
+  .panel, .btn { --accent: #6C61EE; --accent-strong: #5D51E6; --accent-text: #A59EF8; --on-accent: #FFFFFF; --soft: #1F1D35;
     --ink: #F2F1FA; --muted: #A6A3BD; --line: #2C2A44; --surface: #17162A; --ok: #4ADE80; --err: #F87171; --tick: #0E0D1A;
     --ring: rgb(111 100 240 / .24); }
   .panel { box-shadow: 0 12px 40px rgb(0 0 0 / .45); }
   .btn { box-shadow: none; }
 
-  .mark rect { fill: #6F64F0; }
+  .mark rect { fill: #6C61EE; }
 }`;
 
 const MARK_SVG = '<svg viewBox="0 0 128 128" aria-hidden="true"><rect width="128" height="128" rx="28"/><path d="M74 100.66A38 38 0 1 0 54 100.66V66a10 10 0 0 1 20 0Z"/></svg>';
@@ -136,7 +136,7 @@ async function open() {
     name: name.value, headline: headline.value, org: org.value, url: read.url, handles: read.handles,
     mutuals: mutualBoxes.filter(b => b.checked).map(b => b.value), choice, note: note.value, tags: tags.value,
   });
-  const refresh = () => { const why = saveBlocker(settings.owner, form()); status.textContent = why ?? ""; save.disabled = !!why; };
+  const refresh = () => { const why = saveBlocker(settings.token, form()); status.textContent = why ?? ""; save.disabled = !!why; };
   const closeBtn = el("button", { class: "x", type: "button", "aria-label": "Close" }, "×");
   closeBtn.addEventListener("click", close);
   panel = el("div", { class: "panel", role: "dialog", "aria-label": "Save to StanLead" },
@@ -155,10 +155,10 @@ async function open() {
   panel.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
   save.addEventListener("click", async () => {
     const f = form();
-    if (saveBlocker(settings.owner, f)) return;
+    if (saveBlocker(settings.token, f)) return;
     save.disabled = true; save.textContent = "Saving…";
     const res = await chrome.runtime.sendMessage<{ ok: boolean; merged?: boolean; count?: number; error?: string; peopleUrl?: string }>(
-      { type: "stanlead.save", body: buildSaveBody(settings.owner, f) }).catch(err => ({ ok: false, error: (err as Error).message } as { ok: false; error: string; merged?: boolean; count?: number; peopleUrl?: string }));
+      { type: "stanlead.save", body: buildSaveBody(f) }).catch(err => ({ ok: false, error: (err as Error).message } as { ok: false; error: string; merged?: boolean; count?: number; peopleUrl?: string }));
     if (res?.ok) {
       const done = el("p", { class: "ok", role: "status" }, `${res.merged ? "Updated" : "Saved"}${res.count ? ` · ${res.count} in your network` : ""}`);
       const link = el("a", { href: res.peopleUrl ?? "#", target: "_blank", rel: "noopener" }, "See your People in StanLead");

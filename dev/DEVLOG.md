@@ -15,6 +15,28 @@ Newest entries at the top. Short is fine. Good entries double as Build in Public
 
 ---
 
+## Sun Dec 6 — Claude: the phone is the identity (D67) 📸
+**Did:** owners come only from a phone session: the web cookie or the extension's bearer token (`client: "extension"` on verify). Every personal route answers 401 `{ error: "sign_in" }` signed out and ignores `owner`. Links are attributes of the phone (`POST /api/auth/profile`, D57 merge on add, detach on remove; a link on another phone is refused). Signed-out runs have no owner and no memory; taps only remember from the run owner's session. Closes #118, #119.
+**Broke / learned:** the old `withMemory` fallback keyed a signed-out run by its profile's first link, so typing someone's GitHub on the home page quietly read their network; and `linkOwner` would have moved a whole phone network to whoever added one of its links. Both closed. Login codes went through Pingram whenever the key was set, even on `MESSAGING=sim`; now only with `MESSAGING=pingram`.
+**Numbers:** on a copy of the live DB, a fresh test phone adding the founder's two old links merged 506 rows (504 people, 7 runs, 500 LinkedIn 1st-degree) in one call; a second phone adding the same link got 400.
+
+## Sun Dec 6 — Claude: faces from Exa profile results 📸
+**Did:** Exa's `image` on a `linkedin.com/in/<slug>` result is that person's profile photo; `lib/search.ts` keeps it (only `profile-displayphoto` urls on media.licdn.com, never a post's image) and `lib/profile-photos.ts` remembers it by slug, so `PeopleIndex.add` gives anyone met through that profile url a `photoUrl`. Avatars are round everywhere, with initials when there's no photo.
+**Broke / learned:** cached searches from before this have no image, so the pinned demo needs a live re-run to show faces.
+
+## Sun Dec 6 — Claude: one palette from #594DE5 (D63) 📸
+**Did:** collapsed four stacked palettes in `globals.css` into the one in `dev/brand/palette.md`; tokens replace every hex in app/ and components/ (except the mark, the unused `talk/Npc.tsx` illustration and dev/lab's Tailwind greys); outlines calmed to 1px/1.5px `--line` with soft shadows; dark mode now follows the system when nothing is saved.
+**Numbers:** `scripts/contrast.ts`: 46 text/UI pairs, all AA in both themes after three lightness fixes (dark accent 4.41 → 4.58:1 with white, dark accent-strong 3.24 → 5.55:1, light err on bg 4.48 → 4.78:1).
+**Broke / learned:** a saved "light" from the old `bridge.theme` key pinned light for dark-mode users; the key is now `stanlead.theme`.
+
+---
+
+## Sun Dec 6 — Claude: phone login (D65) 📸
+**Did:** `/login` texts a 6-digit code (hashed, 10 min, 5 tries, per-phone and per-IP limits) and sets an HttpOnly session; the phone's key is Text StanLead's, so texting and the web are one network. Every owner-taking route prefers the session (`ownerFrom`); signed out, claims still work for the demo, but a verified phone can't be typed in. "Link your link too" merges the old `web:` network into the phone. Partly addresses #118/#119.
+**Next:** founder: test with a real number once Pingram SMS merges.
+
+---
+
 ## Sun Dec 6 — Mars + Claude: real SMS through Pingram (D64) 📸
 **Did:** `MESSAGING=pingram`: text StanLead from any phone. Signed webhook at `/api/sms/pingram` into the same conversation engine as iMessage; the number is the login (aliases resolve, so a phone linked on the web sees the same network); STOP/START/HELP handled and opt-outs stored. `sendSms()` exported for phone login codes. Tests use a fake client and locally signed webhooks.
 **Next:** founder adds the webhook in the Pingram dashboard and runs `scripts/pingram-smoke.ts` once.

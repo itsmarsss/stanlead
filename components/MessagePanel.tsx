@@ -27,7 +27,7 @@ export function CopyButton({ text, label = "Copy" }: { text: string; label?: str
   const [done, setDone] = useState<"ok" | "fail" | null>(null);
   return (
     <button type="button" data-copy onClick={async () => { setDone(await copyText(text) ? "ok" : "fail"); setTimeout(() => setDone(null), 1500); }}
-      className={`btn btn-sm ${done === "ok" ? "bg-ok-soft text-ok" : "btn-ink"}`} aria-live="polite">
+      className={`btn btn-sm ${done === "ok" ? "bg-ok-soft text-ok" : "btn-outline"}`} aria-live="polite">
       {done === "ok" ? "Copied ✓" : done === "fail" ? "Select and copy" : label}
     </button>
   );
@@ -55,7 +55,7 @@ export function FlaggedTextarea({ value, flagged, onChange, label }: { value: st
       </div>
       <textarea aria-label={label} value={value} onChange={e => onChange(e.target.value)}
         onScroll={e => { if (back.current) back.current.scrollTop = e.currentTarget.scrollTop; }}
-        className={`field-bare ${shared} relative h-full min-h-[160px] resize-y border-[#B0B0B0] bg-transparent outline-none transition focus:border-ink focus:shadow-[0_0_0_1px_var(--ink)]`} />
+        className={`field-bare ${shared} relative h-full min-h-[160px] resize-y border-ink/25 bg-transparent outline-none transition focus:border-accent focus:shadow-[0_0_0_3px_var(--accent-soft)]`} />
     </div>
   );
 }
@@ -79,7 +79,7 @@ export function TalkingPoints({ points, bName, dName }: { points: TP; bName?: st
               {t.point}
               {t.url && (
                 <a href={t.url} target="_blank" rel="noopener noreferrer"
-                  className="ml-2 inline-flex min-h-7 items-center gap-1 rounded-full bg-ok-soft px-2.5 py-0.5 align-middle text-[13px] font-medium text-[#14532D] ring-1 ring-ok/15 hover:ring-ok/50">
+                  className="ml-2 inline-flex min-h-7 items-center gap-1 rounded-full bg-ok-soft px-2.5 py-0.5 align-middle text-[13px] font-medium text-ok ring-1 ring-ok/15 hover:ring-ok/50">
                   <span className="text-ok" aria-hidden>✓</span>{domainOf(t.url) ?? "source"}
                 </a>
               )}
@@ -122,7 +122,7 @@ export function MessagePanel({ messages, bName, dName, style, regen, ranking, mo
         <div role="group" aria-label="Writing style" className="flex rounded-full border border-line p-1 text-[14px]">
           {(["mine", "generic"] as const).map(st => (
             <button key={st} type="button" aria-pressed={style === st} onClick={() => onStyle(st)}
-              className={`min-h-8 rounded-full px-3 font-medium transition ${style === st ? "bg-ink text-white" : "text-muted hover:text-ink"}`}>
+              className={`min-h-8 rounded-full px-3 font-medium transition ${style === st ? "bg-accent text-on-accent" : "text-muted hover:text-ink"}`}>
               {st === "mine" ? "Your voice" : "Generic"}
             </button>
           ))}
@@ -135,7 +135,7 @@ export function MessagePanel({ messages, bName, dName, style, regen, ranking, mo
         {tabs.map(t => (
           <button key={t.id} type="button" role="tab" aria-selected={active === t.id} onClick={() => setTab(t.id)}
             className={`-mb-px min-h-11 shrink-0 border-b-2 text-[15px] font-medium transition ${active === t.id
-              ? "border-ink text-ink" : "border-transparent text-muted hover:border-line hover:text-ink"}`}>
+              ? "border-accent text-ink" : "border-transparent text-muted hover:border-line hover:text-ink"}`}>
             {t.label}
           </button>
         ))}

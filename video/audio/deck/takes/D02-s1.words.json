@@ -1,0 +1,38 @@
+{
+ "model": "elevenlabs/eleven-v4",
+ "voice": "matilda",
+ "speed": 1.0,
+ "text": "A cold DM. Read. No reply.",
+ "words": [
+  {
+   "text": "A",
+   "start": 0,
+   "end": 0.16
+  },
+  {
+   "text": "cold",
+   "start": 0.24,
+   "end": 0.64
+  },
+  {
+   "text": "DM.",
+   "start": 0.8,
+   "end": 1.68
+  },
+  {
+   "text": "Read.",
+   "start": 2,
+   "end": 2.48
+  },
+  {
+   "text": "No",
+   "start": 2.96,
+   "end": 3.04
+  },
+  {
+   "text": "reply.",
+   "start": 3.12,
+   "end": 3.92
+  }
+ ]
+}

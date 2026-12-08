@@ -2,8 +2,7 @@
    so it takes the run tokens (--surface, --ink, --muted, --line, --accent…) in both themes, the
    .card panel, .btn buttons and the top bar. Only chat-specific parts live here, prefixed sc-. */
 
-.sc-page { display: flex; min-height: 100dvh; flex-direction: column; --sc-go: var(--g-mint); --sc-go-ink: #0B1033; --sc-me: rgb(242 244 248 / .1); }
-[data-theme="light"] .sc-page { --sc-go-ink: #fff; --sc-me: #1A1A2E; }
+.sc-page { display: flex; min-height: 100dvh; flex-direction: column; --sc-go: var(--accent); --sc-go-ink: var(--on-accent); --sc-me: var(--accent-soft); }
 .sc-main { flex: 1; width: min(760px, 100% - 32px); margin: 0 auto; padding: 28px 0 24px; }
 
 /* ---- Setup: one field ---- */
@@ -37,8 +36,6 @@
 .sc-row-user { justify-content: flex-end; }
 .sc-bubble { max-width: min(560px, 85%); padding: 10px 16px; border-radius: 18px 18px 6px 18px; background: var(--sc-me); color: var(--ink);
   font-size: 16px; line-height: 1.45; overflow-wrap: anywhere; }
-[data-theme="light"] .sc-bubble { color: #fff; }
-[data-theme="light"] .sc-bubble a { color: #fff; }
 .sc-row-assistant { align-items: flex-start; }
 .sc-row-assistant .sc-mark { margin-top: 1px; }
 .sc-say { display: flex; min-width: 0; flex-direction: column; gap: 10px; }
@@ -47,7 +44,7 @@
 .sc-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .sc-row-card { padding-left: 42px; }
 .sc-row-card > * { flex: 1; min-width: 0; max-width: 620px; }
-.sc-chat-error { margin: 0 0 0 42px; padding: 10px 14px; border-radius: 12px; background: rgb(255 107 107 / .1); color: var(--err); font-size: 15px; }
+.sc-chat-error { margin: 0 0 0 42px; padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--err) 10%, transparent); color: var(--err); font-size: 15px; }
 
 /* ---- The working row: one line, opens to every step ---- */
 .sc-work { margin-left: 42px; min-width: 0; max-width: 620px; flex: 1; }
@@ -110,9 +107,9 @@ a.sc-src:hover { color: var(--ink); text-decoration: underline; text-underline-o
 .sc-dock { position: sticky; bottom: 0; z-index: 20; padding: 12px 16px max(12px, env(safe-area-inset-bottom));
   background: linear-gradient(transparent, var(--bg) 34%); }
 .sc-composer { display: flex; width: min(760px, 100%); margin: 0 auto; align-items: flex-end; gap: 8px; padding: 8px 8px 8px 18px;
-  border: 1px solid var(--line); border-radius: 22px; background: #13162E; box-shadow: 0 16px 40px -18px rgb(0 0 0 / .6);
+  border: 1px solid var(--line); border-radius: 22px; background: var(--surface); box-shadow: 0 16px 40px -18px color-mix(in srgb, var(--shade) 60%, transparent);
   transition: border-color .15s, box-shadow .15s; }
-[data-theme="light"] .sc-composer { background: #fff; border-color: #E4E4E8; box-shadow: 0 1px 2px rgb(16 24 40 / .04), 0 12px 32px -16px rgb(16 24 40 / .18); }
+[data-theme="light"] .sc-composer { background: var(--surface); border-color: var(--line); box-shadow: 0 1px 2px color-mix(in srgb, var(--shade) 4%, transparent), 0 12px 32px -16px color-mix(in srgb, var(--shade) 18%, transparent); }
 .sc-composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
 .sc-composer textarea { flex: 1; min-width: 0; min-height: 40px; max-height: 160px; padding: 8px 0; resize: none; field-sizing: content;
   background: transparent; color: var(--ink); font-size: 16px; line-height: 24px; outline: none; }
@@ -121,8 +118,6 @@ a.sc-src:hover { color: var(--ink); text-decoration: underline; text-underline-o
 .sc-send:disabled { opacity: .35; cursor: default; }
 .sc-send:active:not(:disabled) { transform: scale(.94); }
 .sc-send.stop { background: var(--ink); color: var(--bg); }
-.sc-foot { display: flex; width: min(760px, 100%); margin: 8px auto 0; align-items: center; justify-content: center; gap: 8px; color: var(--muted); font-size: 12.5px; }
-.sc-owner { max-width: 50vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
 .sc-link { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .sc-link:hover { color: var(--ink); }
 

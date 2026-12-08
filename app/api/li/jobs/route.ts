@@ -2,10 +2,10 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 import { parseBody } from "@/lib/apiUtil";
-import { badOwner, preflight, withCors } from "@/lib/crm-http";
+import { preflight, withCors } from "@/lib/crm-http";
 import { guard } from "@/lib/http";
 import { claimJobs, listJobs, LiJobCreate, LiJobUpdate, queueJob, reportJob } from "@/lib/li-graph";
-import { ownerKeyForClaim } from "@/lib/memory";
+import { ownerFrom, signIn } from "@/lib/auth/session";
 
 // Jobs for her extension (D56). The web app or the chat asks; the extension, while open, claims
 // and runs them in her own browser. StanLead never reads LinkedIn itself.
@@ -20,16 +20,16 @@ export async function POST(req: Request) {
   if (raw && typeof raw === "object" && "id" in raw) {
     const body = await parseBody(req, LiJobUpdate);
     if ("res" in body) return withCors(req, body.res);
-    const owner = ownerKeyForClaim(body.data.owner);
-    if (!owner) return withCors(req, badOwner());
+    const owner = ownerFrom(req);
+    if (!owner) return withCors(req, signIn());
     const { owner: _o, ...u } = body.data;
     const job = reportJob(owner, u);
     return withCors(req, job ? Response.json({ ok: true, job }) : Response.json({ error: "No such job" }, { status: 404 }));
   }
   const body = await parseBody(req, LiJobCreate);
   if ("res" in body) return withCors(req, body.res);
-  const owner = ownerKeyForClaim(body.data.owner);
-  if (!owner) return withCors(req, badOwner());
+  const owner = ownerFrom(req);
+  if (!owner) return withCors(req, signIn());
   const { owner: _o, ...j } = body.data;
   return withCors(req, Response.json({ ok: true, ...queueJob(owner, j) }));
 }
@@ -38,8 +38,8 @@ export async function GET(req: Request) {
   const limited = guard(req, "crm");
   if (limited) return withCors(req, limited);
   const sp = new URL(req.url).searchParams;
-  const owner = ownerKeyForClaim(sp.get("owner") ?? "");
-  if (!owner) return withCors(req, badOwner());
+  const owner = ownerFrom(req);
+  if (!owner) return withCors(req, signIn());
   const claim = Number(sp.get("claim") ?? 0);
   return withCors(req, Response.json({ jobs: claim > 0 ? claimJobs(owner, claim) : listJobs(owner) }));
 }

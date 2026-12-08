@@ -8,6 +8,8 @@
   .page-head .wordmark { font-size: 20px; }
   .page-head .crumb { font-size: 15px; line-height: 20px; }
   .actions-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .acct-line { font-size: 14px; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .acct-line .muted { font-size: 13px; }
   #saved:empty, #social-status:empty, #forget-status:empty { display: none; }
   .confirm-row { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
   .subhead { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-top: 8px; }
@@ -26,6 +28,14 @@
   </div>
   <p class="page-intro">Settings for this browser. Changes apply right away to the popup, the chat and every StanLead page.</p>
 
+  <p class="group-label">Account</p>
+  <section class="card stack-sm" aria-labelledby="acct-h">
+    <div><h2 id="acct-h">Account</h2><p class="card-sub">Your phone is your StanLead account, on the web and in this browser.</p></div>
+    <p id="acct-line" class="acct-line"></p>
+    <div class="actions-row"><button class="btn btn-outline btn-sm" id="sign-out" type="button" hidden>Sign out</button>
+      <p id="acct-status" class="small muted" role="status" aria-live="polite"></p></div>
+  </section>
+
   <p class="group-label">General</p>
   <section class="card stack-sm" aria-labelledby="theme-h">
     <div><h2 id="theme-h">Theme</h2><p class="card-sub">System follows your computer's light or dark setting.</p></div>
@@ -38,16 +48,11 @@
   </section>
 
   <form id="form" class="card stack" novalidate aria-labelledby="conn-h">
-    <div><h2 id="conn-h">Connection</h2><p class="card-sub">Where StanLead runs, and whose people the extension saves to.</p></div>
+    <div><h2 id="conn-h">Connection</h2><p class="card-sub">Where StanLead runs.</p></div>
     <div>
       <label class="label" for="base">StanLead base URL</label>
       <input class="field" id="base" type="url" inputmode="url" autocomplete="off" aria-describedby="base-help" placeholder="http://localhost:3000">
       <p class="help" id="base-help">Where your StanLead runs: <code>http://localhost:3000</code> in development, or your HTTPS deploy. Chrome asks once for access to a new address.</p>
-    </div>
-    <div>
-      <label class="label" for="owner">Your StanLead link</label>
-      <input class="field" id="owner" type="url" inputmode="url" autocomplete="off" aria-describedby="owner-help" placeholder="https://example.com/your-profile">
-      <p class="help" id="owner-help">The first link you gave StanLead (your GitHub or Stan Store URL). Your saved people are kept under it.</p>
     </div>
     <div class="actions-row"><button class="btn btn-primary" type="submit">Save options</button>
       <p id="saved" class="small muted" role="status" aria-live="polite"></p></div>
@@ -78,7 +83,7 @@
   <p class="group-label">Your data</p>
   <section class="card danger stack-sm" aria-labelledby="forget-h">
     <div><h2 id="forget-h">Forget everything</h2>
-      <p class="card-sub">Deletes every person you saved under your StanLead link from the StanLead server. This can't be undone.</p></div>
+      <p class="card-sub">Deletes every person you saved with your phone's account from the StanLead server. This can't be undone.</p></div>
     <div><button class="btn btn-danger btn-sm" id="forget" type="button">Forget everything</button></div>
     <div id="confirm" hidden class="note note-danger" role="alertdialog" aria-labelledby="confirm-text">
       <p id="confirm-text">Delete all saved people for <strong id="confirm-owner"></strong>?</p>

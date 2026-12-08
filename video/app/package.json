@@ -1,0 +1,36 @@
+{
+  "name": "bridge-video",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.9",
+  "scripts": {
+    "scan": "node scripts/scan.mjs",
+    "studio": "node scripts/scan.mjs && remotion studio src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "render": "node scripts/scan.mjs && node scripts/render.mjs",
+    "render:all": "node scripts/scan.mjs && node scripts/render.mjs Hero BIP60 BIP60Vertical Teaser15 Thumbnail",
+    "render:proxy": "node scripts/scan.mjs && node scripts/render.mjs --proxy Hero",
+    "still": "node scripts/scan.mjs && node scripts/still.mjs",
+    "stills:review": "node scripts/scan.mjs && node scripts/review-stills.mjs",
+    "timeline": "node scripts/scan.mjs && node scripts/timeline.mjs"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.548",
+    "@remotion/google-fonts": "4.0.548",
+    "@remotion/media-utils": "4.0.548",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.548",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3",
+    "esbuild": "0.28.1",
+    "typescript": "5.9.3"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  }
+}

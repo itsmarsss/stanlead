@@ -1,5 +1,5 @@
 // The People page's pure parts (/people, D57): owner keys as the server computes them (so the page
-// can tell whether the extension's link is already hers), goal grouping, lead and network filters,
+// shows links the way she typed them), goal grouping, lead and network filters,
 // and what the extension says about itself on <html>. No I/O; the page does the fetching.
 import type { CrmPerson } from "../crm";
 import type { GoalRun } from "../goals";
@@ -34,30 +34,18 @@ export const ownerLabel = (s: string) => s.replace(/^(web|sms):/, "").replace(/^
 
 // ---- The extension's marks on <html> (extension/src/app-mark.ts) ----
 
-export type ExtensionState = { installed: false } | {
-  installed: true; version: string; linkedin: boolean; ownerSet: boolean; ownerLink?: string;
-};
+export type ExtensionState = { installed: false } | { installed: true; version: string; linkedin: boolean; signedIn: boolean };
 
 type Root = { getAttribute(n: string): string | null };
 
+/** The extension's marks: its version, LinkedIn on/off, and whether it is signed in with a phone. */
 export function extensionState(root: Root | null | undefined): ExtensionState {
   const version = root?.getAttribute("data-stanlead-extension");
   if (!root || !version) return { installed: false };
-  const link = root.getAttribute("data-stanlead-owner-link")?.trim();
   return {
     installed: true, version, linkedin: root.getAttribute("data-stanlead-linkedin") === "on",
-    ownerSet: root.getAttribute("data-stanlead-owner") === "set", ...(link ? { ownerLink: link } : {}),
+    signedIn: root.getAttribute("data-stanlead-signed-in") === "yes",
   };
-}
-
-/**
- * The extension's link when it is someone the page doesn't know as her yet: neither her own key
- * nor one of her linked identities. That's the one-click "link this identity" offer.
- */
-export function unlinkedExtensionOwner(ext: ExtensionState, canonical: string | undefined, aliases: string[]): string | undefined {
-  if (!ext.installed || !ext.ownerLink || !canonical) return undefined;
-  const k = claimKeyOf(ext.ownerLink);
-  return k && k !== canonical && !aliases.includes(k) ? ext.ownerLink : undefined;
 }
 
 // ---- Goals ----

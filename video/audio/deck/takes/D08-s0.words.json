@@ -1,0 +1,48 @@
+{
+ "model": "elevenlabs/eleven-v4",
+ "voice": "matilda",
+ "speed": 1.0,
+ "text": "She sends a Path Card. Jordan taps Intro.",
+ "words": [
+  {
+   "text": "She",
+   "start": 0,
+   "end": 0.24
+  },
+  {
+   "text": "sends",
+   "start": 0.32,
+   "end": 0.56
+  },
+  {
+   "text": "a",
+   "start": 0.64,
+   "end": 0.72
+  },
+  {
+   "text": "Path",
+   "start": 0.8,
+   "end": 1.12
+  },
+  {
+   "text": "Card.",
+   "start": 1.2,
+   "end": 1.6
+  },
+  {
+   "text": "Jordan",
+   "start": 2.16,
+   "end": 2.48
+  },
+  {
+   "text": "taps",
+   "start": 2.56,
+   "end": 2.96
+  },
+  {
+   "text": "Intro.",
+   "start": 3.12,
+   "end": 3.92
+  }
+ ]
+}

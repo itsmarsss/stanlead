@@ -1,10 +1,11 @@
-// The side panel (D55): StanLead as a chat in her browser. First open: a three-screen setup (her
-// link and server, one permission click, LinkedIn opt-in), stored in chrome.storage.local and never
+// The side panel (D55): StanLead as a chat in her browser. First open: sign in with her phone (the
+// only identity: number, texted code, a token), one permission click and the LinkedIn opt-in, stored
+// in chrome.storage.local; signed out (a 401 anywhere) it asks her to sign in again. Setup is never
 // shown again (Edit setup in the ⋯ menu reopens it). Then a chat: she types, StanLead works (one
 // collapsible "Working…" row), answers with cards, and asks this panel to browse when it must.
 // Opening the panel greets her with what changed in her network, without a click. Every chat is kept
 // (History) and her CRM is one tab away (People).
-import { HttpError } from "./api";
+import { HttpError, me, SignedOut, startPhone, verifyPhone, type PhoneStart } from "./api";
 import { act, healthy, hello, postToolResult, streamChat, writeMessages } from "./chat/api";
 import { ChatStore, when } from "./chat/history";
 import { applyEvent, finish, greeting, historyForServer, MESSAGE_MAX, newId, SUGGESTIONS } from "./chat/model";
@@ -13,7 +14,8 @@ import type { ChatEvent, ClientTool, Item, PathCard, PersonAction, PersonCard } 
 import { renderItem, type Handlers } from "./chat/view";
 import { $ } from "./dom";
 import { createPeople } from "./people/view";
-import { BROWSE_PERMISSIONS, DEFAULT_BASE, LI_NOTICE, loadChatSettings, normalizeBase, saveChatSettings, type ChatSettings } from "./settings";
+import { BROWSE_PERMISSIONS, DEFAULT_BASE, ensureAccess, LI_NOTICE, loadChatSettings, maskPhone, normalizeBase, saveChatSettings, SETTINGS_KEY, signedOut, type ChatSettings } from "./settings";
+import { cleanCode, cleanPhone, devCodeOf, resendSeconds, signInError } from "./signin";
 
 let settings: ChatSettings;
 let items: Item[] = [];
@@ -30,7 +32,7 @@ const composer = $<HTMLFormElement>("composer"), send = $<HTMLButtonElement>("se
 let store: ChatStore;
 
 async function loadChat(): Promise<void> {
-  store = new ChatStore(chrome.storage.local, settings.owner);
+  store = new ChatStore(chrome.storage.local, settings.account || settings.phone);
   ({ chatId, items } = await store.load());
 }
 
@@ -101,7 +103,7 @@ async function submit(text: string): Promise<void> {
     set(applyEvent(items, e, work));
   };
   try {
-    await streamChat(settings.base, { owner: settings.owner, ...(settings.name ? { name: settings.name } : {}), chatId, message: msg, history, linkedin: settings.linkedin }, onEvent, ctl.signal);
+    await streamChat(settings.base, settings.token, { ...(settings.name ? { name: settings.name } : {}), chatId, message: msg, history, linkedin: settings.linkedin }, onEvent, ctl.signal);
     set(finish(items, work, "done"));
   } catch (err) {
     if (ctl.signal.aborted) set(finish(items, work, "stopped"));
@@ -113,7 +115,7 @@ async function submit(text: string): Promise<void> {
   }
 }
 
-const errText = (err: unknown) => err instanceof HttpError && err.status === 429 ? "StanLead is busy. Wait a minute and try again." : (err as Error).message || "Something went wrong.";
+const errText = (err: unknown) => err instanceof SignedOut ? err.message : err instanceof HttpError && err.status === 429 ? "StanLead is busy. Wait a minute and try again." : (err as Error).message || "Something went wrong.";
 
 /** Runs a tool StanLead asked for and sends back what happened, success or not. */
 async function clientTool(callId: string, tool: ClientTool, args: Record<string, unknown>, work: string, signal: AbortSignal): Promise<void> {
@@ -123,7 +125,7 @@ async function clientTool(callId: string, tool: ClientTool, args: Record<string,
   try {
     const win = await chrome.windows.getCurrent().catch(() => ({ id: undefined }));
     const result = await runTool(tool, args, {
-      base: settings.base, owner: settings.owner, linkedin: settings.linkedin, windowId: win.id, signal,
+      base: settings.base, token: settings.token, linkedin: settings.linkedin, windowId: win.id, signal,
       progress: text => set(applyEvent(items, { type: "progress", text }, work)),
     });
     r = { ok: true, result };
@@ -135,7 +137,7 @@ async function clientTool(callId: string, tool: ClientTool, args: Record<string,
   }
   if (li) liIndex?.postMessage({ type: "release" });
   if (signal.aborted) return;
-  await postToolResult(settings.base, settings.owner, callId, r).catch(() => {});
+  await postToolResult(settings.base, settings.token, callId, r).catch(() => {});
 }
 
 // ---- Card buttons ----
@@ -143,11 +145,11 @@ async function clientTool(callId: string, tool: ClientTool, args: Record<string,
 async function personAction(item: Extract<Item, { kind: "card" }>, c: PersonCard, a: PersonAction): Promise<void> {
   try {
     let res: { text?: string };
-    if (a === "dismiss") res = await act(settings.base, settings.owner, { act: "dismiss", ...(c.runId ? { runId: c.runId } : {}), ...(c.personId ? { personId: c.personId } : {}), ...(c.personKey ? { personKey: c.personKey } : {}) });
-    else if (a !== "save" && c.runId && c.personId) res = await act(settings.base, settings.owner, { act: "tap", runId: c.runId, personId: c.personId, closeness: a === "know_well" ? 3 : 2 });
+    if (a === "dismiss") res = await act(settings.base, settings.token, { act: "dismiss", ...(c.runId ? { runId: c.runId } : {}), ...(c.personId ? { personId: c.personId } : {}), ...(c.personKey ? { personKey: c.personKey } : {}) });
+    else if (a !== "save" && c.runId && c.personId) res = await act(settings.base, settings.token, { act: "tap", runId: c.runId, personId: c.personId, closeness: a === "know_well" ? 3 : 2 });
     else {
       if (!c.sourceUrl && !c.personKey) throw new Error("StanLead has no page for this person to save");
-      res = await act(settings.base, settings.owner, {
+      res = await act(settings.base, settings.token, {
         act: "save", person: { name: c.name, ...(c.role ? { headline: c.role } : {}), ...(c.org ? { org: c.org } : {}), url: c.sourceUrl ?? "" },
         ...(c.personKey ? { personKey: c.personKey } : {}),
         ...(a === "save" ? { wantToMeet: true } : { closeness: a === "know_well" ? 3 : 2 }),
@@ -162,7 +164,7 @@ async function personAction(item: Extract<Item, { kind: "card" }>, c: PersonCard
 
 async function writeFor(item: Extract<Item, { kind: "card" }>, c: PathCard): Promise<void> {
   try {
-    const card = await writeMessages(settings.base, settings.owner, c.runId, c.pathId);
+    const card = await writeMessages(settings.base, settings.token, c.runId, c.pathId);
     const at = items.findIndex(x => x.id === item.id);
     const next = items.map(x => (x.id === item.id ? { ...x, done: "written", error: undefined } as Item : x));
     next.splice(at + 1, 0, { id: newId("c"), kind: "card", card });
@@ -185,11 +187,11 @@ async function allow(item: Extract<Item, { kind: "perm" }>): Promise<void> {
 // ---- Greeting: on open, no click ----
 
 async function greet(): Promise<void> {
-  if (!settings.owner) return;
+  if (!settings.token) return;
   const hour = new Date().getHours();
   const today = new Date().toDateString();
   try {
-    const h = await hello(settings.base, settings.owner, hour, settings.name);
+    const h = await hello(settings.base, settings.token, hour, settings.name);
     // Only when something changed: a quiet network keeps the empty state and its starters.
     if (!h.cards.length || items.some(i => i.kind === "assistant" && i.hello === today)) return;
     const name = settings.name.split(" ")[0];
@@ -235,7 +237,7 @@ async function newChat(): Promise<void> {
   input.focus();
 }
 
-// ---- History: every conversation, per owner (chat/history.ts) ----
+// ---- History: every conversation, per account (chat/history.ts) ----
 
 const historyView = $("history"), hiList = $("hi-list");
 
@@ -292,7 +294,7 @@ $("hi-new").addEventListener("click", () => void newChat());
 
 // ---- People (people/view.ts) ----
 
-const people = createPeople({ base: () => settings.base, owner: () => settings.owner });
+const people = createPeople({ base: () => settings.base, token: () => settings.token });
 
 // ---- Tabs: Chat · History · People ----
 
@@ -337,31 +339,39 @@ menu.addEventListener("keydown", e => {
 });
 $("new-chat").addEventListener("click", () => void newChat());
 $("m-new").addEventListener("click", () => { toggleMenu(false); void newChat(); });
-$("m-edit").addEventListener("click", () => { toggleMenu(false); showSetup(1); });
+$("m-edit").addEventListener("click", () => { toggleMenu(false); showSetup(2); });
 $("m-open").addEventListener("click", () => { toggleMenu(false); void chrome.tabs.create({ url: settings.base }); });
 $("m-options").addEventListener("click", () => { toggleMenu(false); void chrome.runtime.openOptionsPage(); });
 
 // ---- Setup ----
 
 const setup = $("setup"), chat = $("chat");
-const ownerIn = $<HTMLInputElement>("owner"), nameIn = $<HTMLInputElement>("uname"), baseIn = $<HTMLInputElement>("base");
+const phoneIn = $<HTMLInputElement>("phone"), codeIn = $<HTMLInputElement>("code"), baseIn = $<HTMLInputElement>("base");
+const phoneForm = $<HTMLFormElement>("phone-form"), codeForm = $<HTMLFormElement>("code-form");
 const baseStatus = $("base-status"), liSwitch = $<HTMLInputElement>("li-switch"), liNotice = $("li-notice");
-let step = 1;
+const who = $("who");
 
 function showStep(n: number): void {
-  step = n;
   for (const s of Array.from(setup.querySelectorAll<HTMLElement>(".step"))) s.hidden = s.dataset.step !== String(n);
   for (const d of Array.from(setup.querySelectorAll<HTMLElement>(".dots li"))) d.classList.toggle("on", Number(d.dataset.step) <= n);
   setup.querySelector<HTMLElement>(`.step[data-step="${n}"] .step-h`)?.focus?.();
 }
 
-function showSetup(n = 1): void {
-  ownerIn.value = settings.owner; nameIn.value = settings.name; baseIn.value = settings.base;
+/** The signed-in line in the top bar: her masked number, nothing else. */
+function showWho(): void { who.textContent = settings.phone; who.hidden = !settings.token || !settings.phone; }
+
+function showSetup(n = 1, why = ""): void {
+  baseIn.value = settings.base;
   liSwitch.checked = settings.linkedin; liNotice.hidden = true;
   setup.hidden = false; chat.hidden = true; $("new-chat").hidden = true;
   tabs.hidden = true; historyView.hidden = true; people.hide();
+  showWho();
   showStep(n);
-  if (n === 1) void detect();
+  if (n === 1) {
+    phoneStep();
+    $("s1-sub").textContent = why || (settings.setupDone ? "Sign in again with your phone. StanLead texts you a code." : "StanLead texts you a code. Your number is your account, on the web and here.");
+    void detect();
+  }
   void chrome.permissions.contains(BROWSE_PERMISSIONS).then(ok => { $("s2-ok").hidden = !ok; $("s2-skip").hidden = ok; $("allow").textContent = ok ? "Continue" : "Allow StanLead to browse for you"; }).catch(() => {});
 }
 
@@ -377,16 +387,123 @@ async function detect(): Promise<void> {
 }
 baseIn.addEventListener("change", () => void detect());
 
-$("s1-next").addEventListener("click", async () => {
-  const err = $("s1-error");
-  const owner = ownerIn.value.trim();
+// ---- Phone sign-in: number → texted code → token (the only identity) ----
+
+/** The number the code went to, as she typed it (kept only for verify and resend). */
+let pendingPhone = "";
+let resendTimer: ReturnType<typeof setInterval> | undefined;
+
+function phoneStep(): void {
+  clearInterval(resendTimer);
+  codeForm.hidden = true; phoneForm.hidden = false;
+  $("s1-error").textContent = "";
+  phoneIn.focus();
+}
+
+function codeStep(sent: PhoneStart): void {
+  phoneForm.hidden = true; codeForm.hidden = false;
+  $("c-to").textContent = sent.masked || maskPhone(pendingPhone);
+  // A dev server returns the code so no SMS is needed; show it (and fill it in).
+  const dev = $("dev-code");
+  const devCode = devCodeOf(sent);
+  dev.hidden = !devCode;
+  dev.textContent = devCode ? `Dev server: your code is ${devCode}` : "";
+  codeIn.value = devCode;
+  $("c-error").textContent = "";
+  startResendTimer(resendSeconds(sent));
+  $("c-h").focus();
+  codeIn.focus();
+}
+
+function startResendTimer(seconds: number): void {
+  const resend = $<HTMLButtonElement>("resend"), help = $("c-help");
+  let left = seconds;
+  const tick = () => {
+    resend.disabled = left > 0;
+    resend.textContent = left > 0 ? `Resend in ${left}s` : "Resend code";
+    help.textContent = left > 0 ? "" : "Didn't get it? Send a new code.";
+    if (left-- <= 0) clearInterval(resendTimer);
+  };
+  clearInterval(resendTimer);
+  tick();
+  resendTimer = setInterval(tick, 1_000);
+}
+
+/** Sends the code. Returns false (and says why) if it couldn't. */
+async function sendCode(errEl: HTMLElement, btn: HTMLButtonElement): Promise<PhoneStart | null> {
+  btn.disabled = true;
+  try {
+    return await startPhone(settings.base, pendingPhone);
+  } catch (err) {
+    errEl.textContent = signInError(err, settings.base);
+    return null;
+  } finally { btn.disabled = false; }
+}
+
+phoneForm.addEventListener("submit", async e => {
+  e.preventDefault();
+  const err = $("s1-error"), btn = $<HTMLButtonElement>("send-code");
   const base = normalizeBase(baseIn.value || DEFAULT_BASE);
-  if (!/^https?:\/\/\S+\.\S+/.test(owner) && !/^[\w-]+(\.[\w-]+)+\/?\S*$/.test(owner) && !/^\+?\d[\d\s-]{6,}$/.test(owner)) { err.textContent = "Add your link, like https://github.com/you."; ownerIn.focus(); return; }
+  const phone = cleanPhone(phoneIn.value);
+  if (!phone) { err.textContent = "Type your mobile number with its country code, like +1 555 555 0100."; phoneIn.focus(); return; }
   if (!base) { err.textContent = "Use an https:// address, or http://localhost."; baseIn.focus(); return; }
+  // Host access first, while the click still counts as her gesture (a deploy isn't in the manifest).
+  if (!(await ensureAccess(base).catch(() => false))) { err.textContent = `Chrome needs access to ${base} to sign you in.`; return; }
   err.textContent = "";
-  settings = { ...settings, owner: /^[\w-]+(\.[\w-]+)+/.test(owner) ? `https://${owner}` : owner, name: nameIn.value.trim(), base };
+  settings = { ...settings, base };
   await saveChatSettings(settings);
-  showStep(2);
+  pendingPhone = phone;
+  btn.textContent = "Sending…";
+  const sent = await sendCode(err, btn);
+  btn.textContent = "Text me a code";
+  if (sent) codeStep(sent);
+});
+
+$("resend").addEventListener("click", async () => {
+  const btn = $<HTMLButtonElement>("resend"), err = $("c-error");
+  err.textContent = "";
+  const sent = await sendCode(err, btn);
+  if (sent) { codeStep(sent); $("c-help").textContent = "Sent a new code."; }
+  else btn.disabled = false;
+});
+$("change-number").addEventListener("click", () => { pendingPhone = ""; phoneStep(); });
+codeIn.addEventListener("input", () => {
+  const v = cleanCode(codeIn.value);
+  if (v !== codeIn.value) codeIn.value = v;
+  // Autofill (one-time-code) or a paste fills all six: sign in without another click.
+  if (v.length === 6 && !$<HTMLButtonElement>("verify").disabled) codeForm.requestSubmit();
+});
+
+codeForm.addEventListener("submit", async e => {
+  e.preventDefault();
+  const err = $("c-error"), btn = $<HTMLButtonElement>("verify");
+  const code = cleanCode(codeIn.value);
+  if (code.length < 4) { err.textContent = "Type the code from the text."; codeIn.focus(); return; }
+  btn.disabled = true; btn.textContent = "Signing in…"; err.textContent = "";
+  try {
+    const s = await verifyPhone(settings.base, pendingPhone, code);
+    clearInterval(resendTimer);
+    settings = { ...settings, token: s.token, phone: maskPhone(s.phone || pendingPhone), account: s.owner || maskPhone(pendingPhone), name: s.name?.trim() || settings.name };
+    pendingPhone = ""; codeIn.value = "";
+    await saveChatSettings(settings);
+    showWho();
+    if (settings.setupDone) await startChat(); else showStep(2);
+  } catch (ex) {
+    err.textContent = signInError(ex, settings.base);
+    codeIn.select();
+  } finally { btn.disabled = false; btn.textContent = "Sign in"; }
+});
+
+/** Signed out (a 401 anywhere, or Sign out in Options): stop what's running and ask her to sign in. */
+function onSignedOut(): void {
+  busy?.abort();
+  showSetup(1, "You're signed out. Sign in again with your phone to keep going.");
+}
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local" || !changes[SETTINGS_KEY] || !settings) return;
+  const next = changes[SETTINGS_KEY].newValue as { token?: string } | undefined;
+  if (settings.token && !next?.token) { settings = signedOut(settings); onSignedOut(); }
 });
 
 $("allow").addEventListener("click", async () => {
@@ -438,7 +555,7 @@ function watchIndexing(): void {
 }
 
 async function startChat(): Promise<void> {
-  setup.hidden = true; $("new-chat").hidden = false; tabs.hidden = false;
+  setup.hidden = true; $("new-chat").hidden = false; tabs.hidden = false; showWho();
   people.reset();
   show("chat");
   watchIndexing();
@@ -452,6 +569,14 @@ async function startChat(): Promise<void> {
 
 void (async () => {
   settings = await loadChatSettings();
-  if (!settings.setupDone || !settings.owner) showSetup(1);
-  else await startChat();
+  if (!settings.token) { showSetup(1); return; }
+  if (!settings.setupDone) showSetup(2); else await startChat();
+  // Still signed in? A 401 clears the token and the listener above shows sign-in.
+  void me(settings.base, settings.token).then(async m => {
+    const phone = maskPhone(m.phone) || settings.phone, name = m.name?.trim() || settings.name;
+    if (phone === settings.phone && name === settings.name) return;
+    settings = { ...settings, phone, name };
+    await saveChatSettings(settings);
+    showWho();
+  }).catch(() => { /* unreachable or signed out: handled elsewhere */ });
 })();

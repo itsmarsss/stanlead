@@ -56,7 +56,7 @@ export function MicCheck() {
 
   return (
     <div className="flex flex-col gap-4">
-      <button type="button" onClick={record} className="rounded-card bg-accent px-5 py-3 font-semibold text-white shadow-card">
+      <button type="button" onClick={record} className="rounded-card bg-accent px-5 py-3 font-semibold text-on-accent shadow-card">
         Record 3 seconds
       </button>
       <p role="status">{status}</p>

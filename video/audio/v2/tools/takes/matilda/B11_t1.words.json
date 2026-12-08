@@ -1,0 +1,48 @@
+{
+ "model": "elevenlabs/eleven-v4",
+ "voice": "matilda",
+ "speed": 1.0,
+ "text": "StanLead. Reach anyone through people you already know.",
+ "words": [
+  {
+   "text": "StanLead.",
+   "start": 0,
+   "end": 0.8
+  },
+  {
+   "text": "Reach",
+   "start": 1.28,
+   "end": 1.52
+  },
+  {
+   "text": "anyone",
+   "start": 1.68,
+   "end": 2.16
+  },
+  {
+   "text": "through",
+   "start": 2.24,
+   "end": 2.4
+  },
+  {
+   "text": "people",
+   "start": 2.48,
+   "end": 2.8
+  },
+  {
+   "text": "you",
+   "start": 2.88,
+   "end": 3.04
+  },
+  {
+   "text": "already",
+   "start": 3.12,
+   "end": 3.52
+  },
+  {
+   "text": "know.",
+   "start": 3.6,
+   "end": 4.24
+  }
+ ]
+}

@@ -1,22 +1,28 @@
 import type { SiteAllow } from "./scout-plan";
 
-// Settings (D55): one record in chrome.storage.local, written by the side panel's one-time setup
-// (and by Options). The old Options keys in chrome.storage.sync (base, owner, scoutAllow, liButton,
-// warned) are read once and migrated (migrateSettings, pure). The popup, the LinkedIn Save button
-// and Options read base and owner through loadSettings, so everything shares one source.
+// Settings (D55, phone identity): one record in chrome.storage.local, written by the side panel's
+// sign-in and setup (and by Options). The phone is the only identity: signing in with a texted code
+// gives a token, sent as `Authorization: Bearer` on every call; no call sends an owner any more.
+// Older records (a typed StanLead link as `owner`) migrate with that link dropped and no token, so
+// she signs in once (migrateSettings, pure). Everything reads base and token through loadSettings.
 export const DEFAULT_BASE = "http://localhost:3000";
 export const SETTINGS_KEY = "settings";
-export const SETTINGS_VERSION = 1;
+export const SETTINGS_VERSION = 2;
 
-export interface Settings { base: string; owner: string }
+export interface Settings { base: string; token: string }
 
 /** Everything the chat needs, set once at setup. */
 export interface ChatSettings {
   v: number;
-  /** Setup finished (or skipped through): the chat shows instead of onboarding. */
+  /** Setup finished (or skipped through): the chat shows instead of onboarding once she's signed in. */
   setupDone: boolean;
   base: string;
-  owner: string;
+  /** The session token from POST /api/auth/phone/verify; "" = signed out. */
+  token: string;
+  /** Her number, masked for display only ("+1 •••• 0123"). */
+  phone: string;
+  /** The server's id for her account: only keeps chat history apart in this browser, never sent. */
+  account: string;
   name: string;
   /** "Use my LinkedIn too" (D54): the chat may read her own LinkedIn in her browser. */
   linkedin: boolean;
@@ -37,30 +43,51 @@ const flags = (v: unknown): Record<string, boolean> => {
   return Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([, x]) => typeof x === "boolean")) as Record<string, boolean>;
 };
 
+/** A number for display: "+1 •••• 0123" (pure). Text that is already masked is kept. */
+export function maskPhone(raw: string): string {
+  const t = raw.trim();
+  if (!t || t.includes("•")) return t;
+  const d = t.replace(/\D/g, "");
+  if (d.length < 4) return "";
+  const cc = d.length === 11 && d[0] === "1" ? "+1" : t.startsWith("+") && d.length > 10 ? `+${d.slice(0, d.length - 10)}` : "";
+  return `${cc ? `${cc} ` : ""}•••• ${d.slice(-4)}`;
+}
+
 /**
- * The settings from what storage holds (pure). A current local record wins. Otherwise the old
- * Options keys migrate: base and owner; LinkedIn is on if "Allow Scout on LinkedIn" was on (and its
- * notice counts as seen if she confirmed it there). setupDone stays false after a migration, so she
- * still sees setup once: her link and server are prefilled and the one permission click is new.
+ * The settings from what storage holds (pure). A current (v2) local record wins. A v1 record, or
+ * the old Options keys in sync, keeps base, name, LinkedIn and notices but not the typed link (and
+ * has no token), so the panel asks her to sign in with her phone. After a sync-key migration
+ * LinkedIn is on if "Allow Scout on LinkedIn" was on (its notice counts as seen if she confirmed it).
  */
 export function migrateSettings(sync: Record<string, unknown>, local: Record<string, unknown>): ChatSettings {
   const cur = local[SETTINGS_KEY];
   if (cur && typeof cur === "object") {
     const c = cur as Record<string, unknown>;
+    const token = c.v === SETTINGS_VERSION ? str(c.token).trim() : "";
     return {
       v: SETTINGS_VERSION, setupDone: c.setupDone === true,
-      base: normalizeBase(str(c.base)) ?? DEFAULT_BASE, owner: str(c.owner).trim(), name: str(c.name).trim(),
-      linkedin: c.linkedin === true, warned: flags(c.warned),
+      base: normalizeBase(str(c.base)) ?? DEFAULT_BASE,
+      token, phone: token ? maskPhone(str(c.phone)) : "", account: token ? str(c.account) : "",
+      name: str(c.name).trim(), linkedin: c.linkedin === true, warned: flags(c.warned),
     };
   }
   const allow = flags(sync.scoutAllow), warned = flags(sync.warned);
   const linkedin = allow.linkedin === true;
   return {
     v: SETTINGS_VERSION, setupDone: false,
-    base: normalizeBase(str(sync.base)) ?? DEFAULT_BASE, owner: str(sync.owner).trim(), name: "",
+    base: normalizeBase(str(sync.base)) ?? DEFAULT_BASE, token: "", phone: "", account: "", name: "",
     linkedin, warned: { ...(linkedin && (warned["scout-linkedin"] || warned["li-session"]) ? { linkedin: true } : {}) },
   };
 }
+
+/** The attributes app-mark.ts puts on StanLead's own pages (pure): on/off flags, never who she is. */
+export function appMarks(local: Record<string, unknown>): Record<string, string> {
+  const s = migrateSettings({}, local);
+  return { "data-stanlead-linkedin": s.linkedin ? "on" : "off", "data-stanlead-signed-in": s.token ? "yes" : "no" };
+}
+
+/** Signed out (pure): token, number and account gone; everything else kept. */
+export const signedOut = (s: ChatSettings): ChatSettings => ({ ...s, token: "", phone: "", account: "" });
 
 export function normalizeBase(raw: string): string | null {
   try {
@@ -74,7 +101,7 @@ export function normalizeBase(raw: string): string | null {
 
 export async function loadChatSettings(): Promise<ChatSettings> {
   const [sync, local] = await Promise.all([
-    chrome.storage.sync.get(["base", "owner", "scoutAllow", "warned", "liButton"]).catch(() => ({})),
+    chrome.storage.sync.get(["base", "scoutAllow", "warned", "liButton"]).catch(() => ({})),
     chrome.storage.local.get([SETTINGS_KEY]).catch(() => ({})),
   ]);
   return migrateSettings(sync, local);
@@ -86,13 +113,23 @@ export async function saveChatSettings(s: ChatSettings): Promise<void> {
 
 export async function loadSettings(): Promise<Settings> {
   const s = await loadChatSettings();
-  return { base: s.base, owner: s.owner };
+  return { base: s.base, token: s.token };
 }
 
-/** Options' Save: base and owner into the one record (the rest kept). */
-export async function saveSettings(s: Settings): Promise<void> {
+/** Options' Save: the base URL into the one record (the rest kept). */
+export async function saveBase(base: string): Promise<void> {
   const cur = await loadChatSettings();
-  await saveChatSettings({ ...cur, base: s.base, owner: s.owner });
+  await saveChatSettings({ ...cur, base });
+}
+
+/**
+ * Drops the token (a 401 {error:"sign_in"}, or Sign out). Every open page and the worker watch
+ * this record, so the panel shows sign-in and background jobs stop. A no-op outside Chrome.
+ */
+export async function clearToken(): Promise<void> {
+  if (typeof chrome === "undefined" || !chrome.storage?.local) return;
+  const cur = await loadChatSettings();
+  if (cur.token) await saveChatSettings(signedOut(cur));
 }
 
 /** Host access for the base URL: localhost:3000 ships in the manifest, anything else is asked for once. */

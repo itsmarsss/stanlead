@@ -1,0 +1,58 @@
+{
+ "model": "elevenlabs/eleven-v4",
+ "voice": "matilda",
+ "speed": 1.0,
+ "text": "Quote on the page, both full names near it. Verified.",
+ "words": [
+  {
+   "text": "Quote",
+   "start": 0,
+   "end": 0.32
+  },
+  {
+   "text": "on",
+   "start": 0.36,
+   "end": 0.4
+  },
+  {
+   "text": "the",
+   "start": 0.48,
+   "end": 0.56
+  },
+  {
+   "text": "page,",
+   "start": 0.64,
+   "end": 1.44
+  },
+  {
+   "text": "both",
+   "start": 1.52,
+   "end": 1.76
+  },
+  {
+   "text": "full",
+   "start": 1.84,
+   "end": 2.08
+  },
+  {
+   "text": "names",
+   "start": 2.16,
+   "end": 2.48
+  },
+  {
+   "text": "near",
+   "start": 2.56,
+   "end": 2.72
+  },
+  {
+   "text": "it.",
+   "start": 2.8,
+   "end": 3.2
+  },
+  {
+   "text": "Verified.",
+   "start": 3.44,
+   "end": 4.4
+  }
+ ]
+}

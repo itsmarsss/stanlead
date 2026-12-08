@@ -18,7 +18,7 @@ export const LINKS_MAX = 100;
 
 export class NeedsPermission extends Error {}
 
-export interface ToolCtx { base: string; owner: string; linkedin: boolean; windowId?: number; signal: AbortSignal; progress: (text: string) => void }
+export interface ToolCtx { base: string; token: string; linkedin: boolean; windowId?: number; signal: AbortSignal; progress: (text: string) => void }
 
 async function need(origins: string[]): Promise<void> {
   const ok = await chrome.permissions.contains({ permissions: ["tabs", "tabGroups"], origins }).catch(() => false);
@@ -63,8 +63,8 @@ export async function runTool(tool: ClientTool, args: Record<string, unknown>, c
     open: url => tab.open(url),
     page: cmd => tab.page(cmd),
     close: () => tab.close(),
-    importBatch: people => importConnections(c.base, c.owner, people),
-    postMutuals: (t, mutuals, profileUrl) => postMutuals(c.base, c.owner, t.runId, { dId: t.dId, profileUrl, mutuals }),
+    importBatch: people => importConnections(c.base, c.token, people),
+    postMutuals: (t, mutuals, profileUrl) => postMutuals(c.base, c.token, t.runId, { dId: t.dId, profileUrl, mutuals }),
     sleep,
     emit: (e: LiEvent) => { if (e.type === "state" && e.state === "running" && e.status) c.progress(e.status); },
   });

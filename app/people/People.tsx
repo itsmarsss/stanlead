@@ -2,19 +2,20 @@
 // /people (D57): everything StanLead keeps for her, organised in sticky tabs. Leads (people she
 // wants to meet or StanLead suggested, with their receipts), Network (her personal CRM: search,
 // filters, inline edits, add someone), Goals (every run she started, web or chat) and Extension
-// (install steps, or "Save on any profile" with saves appearing live). Same owner as /chat
-// (localStorage); her other links ("Also me") join one network, set in the chip by the title.
-// Reads and writes only the CRM routes; no LLM.
+// (install steps, or "Save on any profile" with saves appearing live) and Profile (her phone, name
+// and links). Signed in with her phone, like /chat; signed out, /login. Reads and writes only the
+// CRM and profile routes; no LLM.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Mark, TopBar } from "@/components/Brand";
+import { TopBar } from "@/components/Brand";
 import { Avatar } from "@/components/Avatar";
 import { MiniBackdrop } from "@/components/MiniBackdrop";
-import { cleanOwner, OWNER_KEY } from "@/lib/client/chat";
+import { SignedIn } from "@/components/SignedIn";
+import { cleanLink, fetchMe, guardSignIn, loginHref, parseMe, profileErrors, signOut, type Me } from "@/lib/client/auth";
 import {
   ago, CLOSENESS_LABEL, extensionState, facets, filterNetwork, groupGoals, isLead, leadGoal, NO_FILTER, ownerLabel, parseTags,
-  SOURCE_LABEL, STATUS_LABEL, unlinkedExtensionOwner,
+  SOURCE_LABEL, STATUS_LABEL,
   type CrmPerson, type ExtensionState, type GoalGroup, type GoalRun, type NetworkFilter,
 } from "@/lib/client/people";
 import { receiptUrl } from "@/lib/client/receipt";
@@ -22,46 +23,41 @@ import "./people.css";
 
 // Leads first: they are what StanLead made for her and each has a next step (met them, keep,
 // dismiss). Network is the CRM she edits, Goals the history she opens runs from, and the
-// extension tab is setup, so it goes last.
-type Tab = "goals" | "leads" | "network" | "extension";
+// extension tab and her profile are setup, so they go last.
+type Tab = "goals" | "leads" | "network" | "extension" | "profile";
 const TABS: { id: Tab; label: string }[] = [
   { id: "leads", label: "Leads" }, { id: "network", label: "Network" }, { id: "goals", label: "Goals" }, { id: "extension", label: "Extension" },
+  { id: "profile", label: "Profile" },
 ];
 type LiStatus = { people: Record<"1" | "2" | "3", number>; links: number; lastSync?: number; jobs: { label: string }[] };
-type Ids = { canonical: string; aliases: string[] };
+type ProfileBody = { name?: string; addLinks?: string[]; removeLinks?: string[] };
 type Patch = { note?: string | null; tags?: string[]; closeness?: 1 | 2 | 3 | null; wantToMeet?: boolean; contacted?: boolean };
 
 const POLL_MS = 5_000;
 const PAGE = 60;
 
-const store = {
-  get: (k: string) => { try { return window.localStorage.getItem(k); } catch { return null; } },
-  set: (k: string, v: string) => { try { window.localStorage.setItem(k, v); } catch { /* private mode */ } },
-  del: (k: string) => { try { window.localStorage.removeItem(k); } catch { /* ignore */ } },
-};
-
 async function errorText(res: Response): Promise<string> {
   if (res.status === 429) return "StanLead is busy. Wait a minute and try again.";
   try { const j = await res.json(); return typeof j?.error === "string" ? j.error : `HTTP ${res.status}`; } catch { return `HTTP ${res.status}`; }
 }
-async function call<T>(url: string, init?: { method: string; body?: unknown }): Promise<T> {
-  const res = await fetch(url, init ? { method: init.method, headers: { "content-type": "application/json" }, ...(init.body ? { body: JSON.stringify(init.body) } : {}) } : { cache: "no-store" });
+// Every call is signed in: a sign_in 401 sends her to /login (onSignIn) instead of an error.
+async function call<T>(onSignIn: () => void, url: string, init?: { method: string; body?: unknown }): Promise<T> {
+  const res = await guardSignIn(await fetch(url, init ? { method: init.method, headers: { "content-type": "application/json" }, ...(init.body ? { body: JSON.stringify(init.body) } : {}) } : { cache: "no-store" }), onSignIn);
   if (!res.ok) throw new Error(await errorText(res));
   return res.json() as Promise<T>;
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const isHttp = (u: string) => /^https?:\/\//i.test(u);
+const linkHref = (l: string) => (isHttp(l) ? l : `https://${l.replace(/^web:/, "")}`);
 const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } };
 
 export function People() {
   const router = useRouter();
-  const [ready, setReady] = useState(false);
-  const [owner, setOwner] = useState<string | null>(null);
+  const [me, setMe] = useState<Me | null>(null);
   const [tab, setTabState] = useState<Tab>("leads");
   const [people, setPeople] = useState<CrmPerson[] | null>(null);
   const [runs, setRuns] = useState<GoalRun[] | null>(null);
-  const [ids, setIds] = useState<Ids | null>(null);
   const [li, setLi] = useState<LiStatus | null>(null);
   const [ext, setExt] = useState<ExtensionState>({ installed: false });
   const [error, setError] = useState("");
@@ -69,13 +65,19 @@ export function People() {
   const [fresh, setFresh] = useState<Set<string>>(new Set());
   const seen = useRef<Set<string> | null>(null);
 
-  // Load: the owner /chat uses, and the tab from the URL.
+  // Signed out (on load, or a sign_in 401 later): to /login, and back here after.
+  const toLogin = useCallback(() => router.replace(loginHref("/people")), [router]);
+  const api = useCallback(<T,>(url: string, init?: { method: string; body?: unknown }) => call<T>(toLogin, url, init), [toLogin]);
+  const owner = me?.owner;
+
+  // Load: who is signed in, and the tab from the URL.
   useEffect(() => {
-    setOwner(store.get(OWNER_KEY));
     const t = new URLSearchParams(window.location.search).get("tab");
     if (TABS.some(x => x.id === t)) setTabState(t as Tab);
-    setReady(true);
-  }, []);
+    let live = true;
+    void fetchMe().then(m => { if (live) { if (m) setMe(m); else toLogin(); } });
+    return () => { live = false; };
+  }, [toLogin]);
   const setTab = (t: Tab) => {
     setTabState(t);
     const q = new URLSearchParams(window.location.search); q.set("tab", t);
@@ -87,16 +89,14 @@ export function People() {
     const read = () => setExt(extensionState(document.documentElement));
     read();
     const mo = new MutationObserver(read);
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-stanlead-extension", "data-stanlead-linkedin", "data-stanlead-owner", "data-stanlead-owner-link"] });
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-stanlead-extension", "data-stanlead-linkedin", "data-stanlead-signed-in"] });
     return () => mo.disconnect();
   }, []);
-
-  const q = owner ? `owner=${encodeURIComponent(owner)}` : "";
 
   const loadPeople = useCallback(async () => {
     if (!owner) return;
     try {
-      const r = await call<{ people: CrmPerson[] }>(`/api/crm/people?${q}`);
+      const r = await api<{ people: CrmPerson[] }>("/api/crm/people");
       const keys = new Set(r.people.map(p => p.personKey));
       // Someone who wasn't here on the last read (a save from the extension) is marked new for a while.
       if (seen.current) {
@@ -110,29 +110,24 @@ export function People() {
       seen.current = keys;
       setPeople(r.people); setError("");
     } catch (err) { setError((err as Error).message); }
-  }, [owner, q]);
+  }, [owner, api]);
 
   const loadRuns = useCallback(async () => {
     if (!owner) return;
-    try { setRuns((await call<{ runs: GoalRun[] }>(`/api/crm/goals?${q}`)).runs); } catch (err) { setError((err as Error).message); }
-  }, [owner, q]);
-
-  const loadIds = useCallback(async () => {
-    if (!owner) return;
-    try { setIds(await call<Ids>(`/api/crm/aliases?${q}`)); } catch { /* the identity line is a nicety */ }
-  }, [owner, q]);
+    try { setRuns((await api<{ runs: GoalRun[] }>("/api/crm/goals")).runs); } catch (err) { setError((err as Error).message); }
+  }, [owner, api]);
 
   const loadLi = useCallback(async () => {
     if (!owner) return;
-    try { setLi(await call<LiStatus>(`/api/li/status?${q}`)); } catch { /* counts are optional */ }
-  }, [owner, q]);
+    try { setLi(await api<LiStatus>("/api/li/status")); } catch { /* counts are optional */ }
+  }, [owner, api]);
 
   useEffect(() => {
     if (!owner) return;
     seen.current = null;
-    setPeople(null); setRuns(null); setIds(null); setLi(null);
-    void loadPeople(); void loadRuns(); void loadIds(); void loadLi();
-  }, [owner, loadPeople, loadRuns, loadIds, loadLi]);
+    setPeople(null); setRuns(null); setLi(null);
+    void loadPeople(); void loadRuns(); void loadLi();
+  }, [owner, loadPeople, loadRuns, loadLi]);
 
   // Live while visible: people every 5 s (saves from the extension appear), runs while one is active.
   const active = !!runs?.some(r => r.stage === "active");
@@ -169,7 +164,7 @@ export function People() {
 
   async function patch(p: CrmPerson, body: Patch, done: string) {
     try {
-      const r = await call<{ person: CrmPerson }>(`/api/crm/people/${encodeURIComponent(p.personKey)}`, { method: "PATCH", body: { owner, ...body } });
+      const r = await api<{ person: CrmPerson }>(`/api/crm/people/${encodeURIComponent(p.personKey)}`, { method: "PATCH", body });
       setPeople(xs => xs?.map(x => (x.personKey === p.personKey ? r.person : x)) ?? xs);
       setToast(done);
     } catch (err) { setToast(`Couldn't save that: ${(err as Error).message}`); }
@@ -178,7 +173,7 @@ export function People() {
   async function remove(p: CrmPerson) {
     if (!window.confirm(`Forget ${p.name}? Their notes and receipts go too.`)) return;
     try {
-      await call(`/api/crm/people/${encodeURIComponent(p.personKey)}?${q}`, { method: "DELETE" });
+      await api(`/api/crm/people/${encodeURIComponent(p.personKey)}`, { method: "DELETE" });
       setPeople(xs => xs?.filter(x => x.personKey !== p.personKey) ?? xs);
       setToast(`Forgot ${p.name}`);
     } catch (err) { setToast(`Couldn't forget them: ${(err as Error).message}`); }
@@ -186,8 +181,8 @@ export function People() {
 
   async function add(f: { name: string; org: string; url: string; closeness: 0 | 1 | 2 | 3; want: boolean }): Promise<string | null> {
     try {
-      await call("/api/crm/save", { method: "POST", body: {
-        owner, person: { name: f.name, url: f.url, ...(f.org ? { org: f.org } : {}) },
+      await api("/api/crm/save", { method: "POST", body: {
+        person: { name: f.name, url: f.url, ...(f.org ? { org: f.org } : {}) },
         ...(f.closeness ? { closeness: f.closeness } : {}), ...(f.want ? { wantToMeet: true } : {}),
       } });
       await loadPeople();
@@ -196,38 +191,42 @@ export function People() {
     } catch (err) { return (err as Error).message; }
   }
 
-  async function link(alias: string): Promise<string | null> {
+  // Her profile: name and links. A link she adds brings its network in, so the lists reload.
+  // A link the server refuses (on another phone, or a phone number) comes back in `errors`.
+  async function saveProfile(body: ProfileBody, done: string): Promise<string | null> {
     try {
-      const r = await call<{ merged: number }>("/api/crm/aliases", { method: "POST", body: { owner, alias } });
-      setToast(r.merged ? `Linked. ${r.merged} ${r.merged === 1 ? "person" : "people"} moved into this network.` : "Linked.");
-      await Promise.all([loadIds(), loadPeople(), loadRuns(), loadLi()]);
+      const res = await guardSignIn(await fetch("/api/auth/profile", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }), toLogin);
+      const j: unknown = await res.json().catch(() => null);
+      const m = parseMe(j);
+      if (m) setMe(m);
+      const bad = profileErrors(j);
+      if (bad.length) return bad.join(" ");
+      if (!res.ok) return res.status === 429 ? "StanLead is busy. Wait a minute and try again." : (j as { error?: string } | null)?.error ?? `HTTP ${res.status}`;
+      const merged = Number((j as { merged?: unknown }).merged ?? 0);
+      if (body.addLinks?.length) await Promise.all([loadPeople(), loadRuns(), loadLi()]);
+      setToast(merged ? `${done}. ${merged} ${merged === 1 ? "person" : "people"} joined your network.` : done);
       return null;
     } catch (err) { return (err as Error).message; }
   }
 
-  function changeOwner() {
-    store.del(OWNER_KEY);
-    setOwner(null);
+  async function out() {
+    await signOut();
+    router.replace(loginHref("/people"));
   }
 
   // ---- Screens ----
 
+  const masked = me?.masked ?? "";
   const bar = (
     <TopBar onHome={() => router.push("/")}>
+      {me && <SignedIn masked={masked} onSignOut={() => void out()} />}
     </TopBar>
   );
 
-  if (!ready) return <div className="run min-h-dvh"><MiniBackdrop />{bar}</div>;
-  if (!owner) return (
-    <div className="run min-h-dvh">
-      <MiniBackdrop />
-      {bar}
-      <main className="pp-setup"><Setup onDone={o => { store.set(OWNER_KEY, o); setOwner(o); }} /></main>
-    </div>
-  );
+  if (!me) return <div className="run min-h-dvh"><MiniBackdrop />{bar}</div>;
 
   const leads = people?.filter(isLead) ?? null;
-  const offer = unlinkedExtensionOwner(ext, ids?.canonical, ids?.aliases ?? []);
+  const extSignedOut = ext.installed && !ext.signedIn;
   const count = (t: Tab) => (t === "goals" ? runs?.length : t === "leads" ? leads?.length : t === "network" ? people?.length : undefined);
 
   return (
@@ -240,7 +239,10 @@ export function People() {
             <h1 className="run-h1">Your people</h1>
             <p className="pp-sub">The people to meet, everyone you know, and every goal you&rsquo;ve started.</p>
           </div>
-          <Identity owner={owner} ids={ids} ext={ext} offer={offer} onLink={link} onChange={changeOwner} onExtension={() => setTab("extension")} />
+          <button type="button" className="pp-me" onClick={() => setTab("profile")} aria-label={`Your profile: ${me.name ?? masked}`}>
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><circle cx="12" cy="8.5" r="3.5" /><path d="M5 20c.8-3.6 3.6-5.6 7-5.6s6.2 2 7 5.6" /></svg>
+            <span className="pp-me-name">{me.name ?? masked}</span>
+          </button>
         </header>
 
         {error && <p className="pp-error" role="alert">{error}</p>}
@@ -271,10 +273,11 @@ export function People() {
           {tab === "goals" && <Goals runs={runs} />}
           {tab === "leads" && <Leads leads={leads} runs={runs ?? []} fresh={fresh} onPatch={patch} onRemove={remove} />}
           {tab === "network" && <>
-            {offer && <LinkOffer link={offer} onLink={link} />}
+            {extSignedOut && <ExtensionSignIn masked={masked} onOpen={() => setTab("extension")} />}
             <Network people={people} li={li} fresh={fresh} onPatch={patch} onRemove={remove} onAdd={add} />
           </>}
-          {tab === "extension" && <Extension ext={ext} owner={owner} people={people ?? []} fresh={fresh} offer={offer} onLink={link} li={li} />}
+          {tab === "extension" && <Extension ext={ext} masked={masked} people={people ?? []} fresh={fresh} li={li} />}
+          {tab === "profile" && <Profile me={me} masked={masked} onSave={saveProfile} onSignOut={() => void out()} />}
         </section>
       </main>
       {toast && <p className="pp-toast" role="status">{toast}</p>}
@@ -282,121 +285,103 @@ export function People() {
   );
 }
 
-// ---- Owner and her other links ----
+// ---- Her profile ----
 
-function Setup({ onDone }: { onDone: (owner: string) => void }) {
-  const [v, setV] = useState("");
-  const [err, setErr] = useState("");
-  return (
-    <form className="card pp-setup-card" onSubmit={e => {
-      e.preventDefault();
-      const o = cleanOwner(v);
-      if (!o) { setErr("Paste a link to you, like your GitHub, your site or your Stan Store."); return; }
-      onDone(o);
-    }}>
-      <Mark className="h-10 w-10" />
-      <h1 className="run-h1">Your people</h1>
-      <p className="pp-sub">Your StanLead link is whose network this is: the same link you use in the chat and the extension.</p>
-      <label className="label" htmlFor="pp-owner">Your StanLead link</label>
-      <div className="pp-row">
-        <input id="pp-owner" className="field pp-field" value={v} onChange={e => { setV(e.target.value); setErr(""); }} autoFocus inputMode="url"
-          autoComplete="url" placeholder="https://github.com/you" aria-invalid={!!err} aria-describedby={err ? "pp-owner-err" : undefined} />
-        <button type="submit" className="btn btn-primary" disabled={!v.trim()}>Open</button>
-      </div>
-      {err && <p id="pp-owner-err" className="pp-error" role="alert">{err}</p>}
-    </form>
-  );
-}
-
-// Whose network this is, her other links and the extension's state: setup, so it folds into one
-// chip beside the title instead of sitting above the tabs. A dot on the chip asks for attention
-// when the extension saves under a link that isn't linked yet.
-function Identity({ owner, ids, ext, offer, onLink, onChange, onExtension }: {
-  owner: string; ids: Ids | null; ext: ExtensionState; offer?: string;
-  onLink: (alias: string) => Promise<string | null>; onChange: () => void; onExtension: () => void;
+// Her phone is her account; her name and links are attributes of it. Adding a link brings the
+// network StanLead kept under it into hers (the server merges it).
+function Profile({ me, masked, onSave, onSignOut }: {
+  me: Me; masked: string; onSave: (body: ProfileBody, done: string) => Promise<string | null>; onSignOut: () => void;
 }) {
-  const box = useRef<HTMLDetailsElement>(null);
-  // Close on Escape or a click outside, like a menu.
-  useEffect(() => {
-    const close = (e: Event) => {
-      const d = box.current;
-      if (!d?.open) return;
-      if (e instanceof KeyboardEvent ? e.key === "Escape" : !d.contains(e.target as Node)) { d.open = false; if (e instanceof KeyboardEvent) d.querySelector("summary")?.focus(); }
-    };
-    document.addEventListener("keydown", close); document.addEventListener("pointerdown", close);
-    return () => { document.removeEventListener("keydown", close); document.removeEventListener("pointerdown", close); };
-  }, []);
-  return (
-    <details ref={box} className="pp-me">
-      <summary aria-label={`Your setup: ${ownerLabel(owner)}`}>
-        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><circle cx="12" cy="8.5" r="3.5" /><path d="M5 20c.8-3.6 3.6-5.6 7-5.6s6.2 2 7 5.6" /></svg>
-        <span className="pp-me-name">{ownerLabel(owner)}</span>
-        {offer && <span aria-hidden className="pp-dot" />}
-        <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden className="pp-me-caret" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m4 6 4 4 4-4" /></svg>
-      </summary>
-      <div className="card pp-me-pop">
-        <IdentityForm owner={owner} ids={ids} onLink={onLink} onChange={onChange} />
-        <p className="pp-ident-line">
-          <span>Extension: <b>{ext.installed ? (ext.ownerSet ? "on" : "needs setup") : "not installed"}</b></span>
-          <button type="button" className="pp-link" onClick={() => { if (box.current) box.current.open = false; onExtension(); }}>{ext.installed ? "Open" : "Get it"}</button>
-        </p>
-        {offer && <LinkOffer link={offer} onLink={onLink} />}
-      </div>
-    </details>
-  );
-}
+  const [name, setName] = useState(me.name ?? "");
+  const [link, setLink] = useState("");
+  const [busy, setBusy] = useState<"" | "name" | "link" | string>("");
+  const [err, setErr] = useState<{ at: "name" | "link"; text: string } | null>(null);
+  useEffect(() => setName(me.name ?? ""), [me.name]);
 
-function IdentityForm({ owner, ids, onLink, onChange }: { owner: string; ids: Ids | null; onLink: (alias: string) => Promise<string | null>; onChange: () => void }) {
-  const [open, setOpen] = useState(false);
-  const [v, setV] = useState("");
-  const [err, setErr] = useState("");
-  const [busy, setBusy] = useState(false);
-  async function go(e: React.FormEvent) {
+  async function saveName(e: React.FormEvent) {
     e.preventDefault();
-    const o = cleanOwner(v);
-    if (!o) { setErr("Paste a link to you (https://…), an email or a phone number."); return; }
-    setBusy(true);
-    const r = await onLink(o);
-    setBusy(false);
-    if (r) setErr(r); else { setV(""); setOpen(false); }
+    setBusy("name"); setErr(null);
+    const r = await onSave({ name: name.trim() }, name.trim() ? "Name saved" : "Name removed");
+    setBusy("");
+    if (r) setErr({ at: "name", text: r });
   }
-  const others = ids ? [ids.canonical, ...ids.aliases].filter(k => ownerLabel(k) !== ownerLabel(owner)) : [];
+  async function addLink(e: React.FormEvent) {
+    e.preventDefault();
+    const l = cleanLink(link);
+    if (!l) { setErr({ at: "link", text: "Paste a link to you, like https://github.com/you or your LinkedIn." }); return; }
+    setBusy("link"); setErr(null);
+    const r = await onSave({ addLinks: [l] }, `Added ${ownerLabel(l)}`);
+    setBusy("");
+    if (r) setErr({ at: "link", text: r }); else setLink("");
+  }
+  async function removeLink(l: string) {
+    if (!window.confirm(`Remove ${ownerLabel(l)} from your profile?`)) return;
+    setBusy(l); setErr(null);
+    const r = await onSave({ removeLinks: [l] }, `Removed ${ownerLabel(l)}`);
+    setBusy("");
+    if (r) setErr({ at: "link", text: r });
+  }
+
   return (
-    <div className="pp-ident">
-      <p className="pp-ident-line">
-        <span>Your link: <b title={owner}>{ownerLabel(owner)}</b></span>
-        {others.length > 0 && <span className="pp-muted">Also you: {others.map(ownerLabel).join(", ")}</span>}
-        <button type="button" className="pp-link" onClick={() => setOpen(o => !o)} aria-expanded={open}>Also me…</button>
-        <button type="button" className="pp-link" onClick={onChange}>Change</button>
-      </p>
-      {open && (
-        <form className="pp-row pp-also" onSubmit={go}>
-          <label className="sr-only" htmlFor="pp-alias">Another link that is you</label>
-          <input id="pp-alias" className="field pp-field" value={v} onChange={e => { setV(e.target.value); setErr(""); }} inputMode="url"
-            placeholder="https://www.linkedin.com/in/you" aria-invalid={!!err} />
-          <button type="submit" className="btn btn-outline btn-sm" disabled={busy || !v.trim()}>{busy ? "Linking…" : "Link"}</button>
-          <p className="pp-hint">If the chat or the extension knows you by another link, link it here: both become one network, and everyone saved under it moves here.</p>
-          {err && <p className="pp-error" role="alert">{err}</p>}
+    <div className="pp-stack">
+      <div className="card pp-card pp-profile">
+        <div className="pp-prof-row">
+          <div className="pp-who">
+            <p className="pp-eyebrow">Phone</p>
+            <p className="pp-name">{masked}</p>
+          </div>
+          <button type="button" className="btn btn-outline btn-sm" onClick={onSignOut}>Sign out</button>
+        </div>
+        <p className="pp-muted">Your phone is your StanLead account. Sign in with it here, in the extension, and text StanLead from it: one network everywhere.</p>
+      </div>
+
+      <form className="card pp-card pp-profile" onSubmit={saveName}>
+        <label className="pp-eyebrow" htmlFor="pp-name">Name</label>
+        <div className="pp-row">
+          <input id="pp-name" className="field pp-field" value={name} onChange={e => { setName(e.target.value); setErr(null); }} autoComplete="name" maxLength={80}
+            placeholder="Your name" aria-invalid={err?.at === "name"} aria-describedby={err?.at === "name" ? "pp-name-err" : undefined} />
+          <button type="submit" className="btn btn-outline btn-sm" disabled={busy === "name" || name.trim() === (me.name ?? "")}>{busy === "name" ? "Saving…" : "Save"}</button>
+        </div>
+        {err?.at === "name" && <p id="pp-name-err" className="pp-error" role="alert">{err.text}</p>}
+      </form>
+
+      <div className="card pp-card pp-profile">
+        <p className="pp-eyebrow" id="pp-links-h">Your links</p>
+        {me.links.length ? (
+          <ul className="pp-links" aria-labelledby="pp-links-h">
+            {me.links.map(l => (
+              <li key={l} className="pp-linkrow">
+                <a href={linkHref(l)} target="_blank" rel="noreferrer" className="pp-linkurl">{ownerLabel(l)}</a>
+                <button type="button" className="pp-link" disabled={!!busy} onClick={() => void removeLink(l)} aria-label={`Remove ${ownerLabel(l)}`}>
+                  {busy === l ? "Removing…" : "Remove"}
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="pp-muted">No links yet.</p>}
+        <form className="pp-row" onSubmit={addLink}>
+          <label className="sr-only" htmlFor="pp-add-link">Add a link that is you</label>
+          <input id="pp-add-link" className="field pp-field" value={link} onChange={e => { setLink(e.target.value); setErr(null); }} inputMode="url" autoComplete="url"
+            placeholder="https://github.com/you" aria-invalid={err?.at === "link"} aria-describedby={err?.at === "link" ? "pp-link-err" : "pp-link-hint"} />
+          <button type="submit" className="btn btn-primary btn-sm" disabled={busy === "link" || !link.trim()}>{busy === "link" ? "Adding…" : "Add link"}</button>
+          <p id="pp-link-hint" className="pp-hint">Your GitHub, LinkedIn or site. If you used StanLead with that link before, adding it brings that link&rsquo;s StanLead network with it: everyone saved under it joins yours.</p>
         </form>
-      )}
+        {err?.at === "link" && <p id="pp-link-err" className="pp-error" role="alert">{err.text}</p>}
+      </div>
     </div>
   );
 }
 
-function LinkOffer({ link, onLink }: { link: string; onLink: (alias: string) => Promise<string | null> }) {
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
+// The extension is here but not signed in: its saves don't reach her network until she signs it in
+// with her phone.
+function ExtensionSignIn({ masked, onOpen }: { masked: string; onOpen: () => void }) {
   return (
-    <aside className="card pp-offer" aria-label="Link the extension's identity">
+    <aside className="card pp-offer" aria-label="Sign in the extension">
       <div>
-        <p className="pp-offer-title">Your extension saves as <b>{ownerLabel(link)}</b></p>
-        <p className="pp-muted">That&rsquo;s a different link from this page&rsquo;s, so its saves land in another network. If it&rsquo;s you too, link it: one network everywhere.</p>
-        {err && <p className="pp-error" role="alert">{err}</p>}
+        <p className="pp-offer-title">Sign in the extension with your phone</p>
+        <p className="pp-muted">Open the StanLead side panel and sign in with <b>{masked}</b>, and everyone you save there lands here.</p>
       </div>
-      <button type="button" className="btn btn-primary btn-sm" disabled={busy}
-        onClick={async () => { setBusy(true); const r = await onLink(link); setBusy(false); if (r) setErr(r); }}>
-        {busy ? "Linking…" : "Link this identity"}
-      </button>
+      <button type="button" className="btn btn-outline btn-sm" onClick={onOpen}>Extension setup</button>
     </aside>
   );
 }
@@ -715,8 +700,8 @@ function AddPerson({ onAdd }: { onAdd: (f: { name: string; org: string; url: str
 
 // ---- Add from the extension ----
 
-function Extension({ ext, owner, people, fresh, offer, onLink, li }: {
-  ext: ExtensionState; owner: string; people: CrmPerson[]; fresh: Set<string>; offer?: string; onLink: (alias: string) => Promise<string | null>; li: LiStatus | null;
+function Extension({ ext, masked, people, fresh, li }: {
+  ext: ExtensionState; masked: string; people: CrmPerson[]; fresh: Set<string>; li: LiStatus | null;
 }) {
   const [zip, setZip] = useState<boolean | null>(null);
   useEffect(() => { fetch("/api/extension", { method: "HEAD" }).then(r => setZip(r.ok)).catch(() => setZip(false)); }, []);
@@ -730,7 +715,7 @@ function Extension({ ext, owner, people, fresh, offer, onLink, li }: {
           <li>{zip ? <><a href="/api/extension" download>Download stanlead-extension.zip</a> and unzip it.</> : <>Build it: <code>corepack pnpm ext:build</code> (makes <code>extension/dist</code>).</>}</li>
           <li>Open <code>chrome://extensions</code> and turn on <b>Developer mode</b>.</li>
           <li><b>Load unpacked</b> → the unzipped folder{zip ? "" : <> (<code>extension/dist</code>)</>}.</li>
-          <li>Open the StanLead side panel and finish setup with this link: <code>{ownerLabel(owner)}</code>.</li>
+          <li>Open the StanLead side panel and sign in with your phone, <b>{masked}</b>.</li>
         </ol>
         <div className="pp-actions"><button type="button" className="btn btn-outline btn-sm" onClick={() => window.location.reload()}>Check again</button></div>
       </div>
@@ -746,8 +731,8 @@ function Extension({ ext, owner, people, fresh, offer, onLink, li }: {
           </div>
           <span className="pp-live" aria-label="Live"><span aria-hidden className="pp-dot pp-dot-live" />Live</span>
         </div>
-        {!ext.ownerSet ? (
-          <p className="pp-why">Open the StanLead side panel and finish setup with this link: <code>{ownerLabel(owner)}</code>.</p>
+        {!ext.signedIn ? (
+          <p className="pp-why">Open the StanLead side panel and sign in with your phone, <b>{masked}</b>.</p>
         ) : (
           <ol className="pp-steps">
             <li>Open someone&rsquo;s page: their site, Stan Store, GitHub or LinkedIn profile.</li>
@@ -755,8 +740,6 @@ function Extension({ ext, owner, people, fresh, offer, onLink, li }: {
             <li>They show up below within a few seconds, and in <b>Network</b> with the page as a receipt.</li>
           </ol>
         )}
-        {offer && <p className="pp-hint">Its saves go to <b>{ownerLabel(offer)}</b>. <button type="button" className="pp-link" onClick={() => void onLink(offer)}>Link it to this network</button> so they land here.</p>}
-        {!ext.ownerLink && ext.ownerSet && <p className="pp-hint">If the extension&rsquo;s setup uses a different link from <b>{ownerLabel(owner)}</b>, add it with <b>Also me…</b> above so its saves land here.</p>}
         <p className="pp-muted">LinkedIn: {ext.linkedin ? <>on{li ? ` · ${li.people["1"]} connections, ${li.people["2"]} one step away` : ""}{li?.jobs[0] ? ` · ${li.jobs[0].label}` : ""}</> : "off (side panel → ⋯ → Edit setup → Use my LinkedIn too)"}</p>
       </div>
       <div className="pp-section">

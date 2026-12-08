@@ -33,6 +33,7 @@ export const EnvSchema = z.object({
   BLUEBUBBLES_URL: str(),        // MESSAGING=bluebubbles (#59): the server's public URL, no trailing path
   BLUEBUBBLES_PASSWORD: str(),
   SMS_WEBHOOK_SECRET: str(),     // the ?secret= on the BlueBubbles webhook to /api/sms/inbound
+  AUTH_SECRET: str(),            // D65: peppers the phone login codes' hashes (empty = random per server start)
   PINGRAM_API_KEY: str(),        // MESSAGING=pingram (D64): real SMS through Pingram
   PINGRAM_BASE_URL: z.preprocess(blankToUndef, z.string().url().optional()),   // region, e.g. https://api.ca.pingram.io; unset = US
   PINGRAM_SMS_TYPE: z.preprocess(blankToUndef, z.string().default("stanlead_reply")),   // Pingram notification type (created on first send)

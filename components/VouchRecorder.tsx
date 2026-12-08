@@ -102,7 +102,7 @@ export function VouchRecorder({ prompt, onChange }: { prompt: string; onChange: 
           {recording && <circle cx="40" cy="40" r={R} fill="none" stroke="var(--accent)" strokeWidth="5" strokeLinecap="round"
             strokeDasharray={C} strokeDashoffset={C * (elapsed / MAX_SECONDS)} className="transition-[stroke-dashoffset] duration-100 ease-linear" />}
         </svg>
-        <span className={`flex h-14 w-14 items-center justify-center rounded-full text-white shadow-card transition ${recording ? "bg-ink" : "bg-accent pulse"}`}>
+        <span className={`flex h-14 w-14 items-center justify-center rounded-full shadow-card transition ${recording ? "bg-ink text-bg" : "bg-accent text-on-accent pulse"}`}>
           {recording
             ? <span className="text-[20px] font-bold tabular-nums">{left}</span>
             : <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>

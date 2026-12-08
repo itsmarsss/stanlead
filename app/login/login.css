@@ -1,0 +1,20 @@
+/* /login (D65). Built on the chat's setup card (app/chat/chat.css); colours only from the tokens. */
+.lg-phone { align-items: stretch; }
+.lg-cc { display: flex; flex: 0 0 auto; align-items: center; gap: 2px; padding-left: 12px; border: 1px solid var(--line); border-radius: 12px; color: var(--muted); }
+.lg-cc:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.lg-phone .lg-cc .field { width: 3.2em; flex: none; padding-left: 2px; border: 0; box-shadow: none; }
+.lg-code { width: 100%; background: transparent; color: var(--ink); border: 1px solid var(--line); border-radius: 12px; font-family: var(--mono); font-size: 24px; letter-spacing: .4em; text-align: center; }
+.lg-code:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.lg-submit { width: 100%; justify-content: center; }
+.lg-fine { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.lg-ink { color: var(--ink); font-weight: 600; }
+.lg-ok { margin: 0; color: var(--ok); font-size: 14px; }
+.lg-actions { display: flex; flex-wrap: wrap; gap: 16px; margin: 0; font-size: 14px; }
+.lg-actions .sc-link:disabled { cursor: default; text-decoration: none; opacity: .7; }
+.lg-actions .lg-fine { align-self: center; }
+.lg-row { display: flex; flex-direction: column; gap: 6px; }
+.lg-field { width: 100%; background: transparent; color: var(--ink); border: 1px solid var(--line); border-radius: 12px; font-size: 16px; }
+.lg-field:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.lg-field[aria-invalid="true"] { border-color: var(--err); }
+.lg-note { margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--accent-soft); color: var(--ink); font-size: 14px; line-height: 1.5; }
+@media (max-width: 480px) { .lg-phone { flex-direction: row; } }
